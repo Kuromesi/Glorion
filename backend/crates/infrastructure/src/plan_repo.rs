@@ -98,7 +98,10 @@ impl PlanRepository for PgPlanRepository {
     ) -> Result<TripPlan, DomainError> {
         let row = sqlx::query(
             "INSERT INTO trip_plans (owner_id, title, destination_city, start_date, end_date, description) \
-             VALUES ($1, $2, $3, $4, $5, $6) RETURNING *",
+             VALUES ($1, $2, $3, $4, $5, $6) \
+             RETURNING id, owner_id, title, destination_city, start_date, end_date, description, \
+                       visibility::TEXT as visibility, cover_image_url, version, published_at, \
+                       created_at, updated_at, deleted_at",
         )
         .bind(owner_id)
         .bind(&req.title)
@@ -114,7 +117,12 @@ impl PlanRepository for PgPlanRepository {
     }
 
     async fn find_by_id(&self, id: Uuid) -> Result<Option<TripPlan>, DomainError> {
-        let row = sqlx::query("SELECT * FROM trip_plans WHERE id = $1")
+        let row = sqlx::query(
+            "SELECT id, owner_id, title, destination_city, start_date, end_date, description, \
+                    visibility::TEXT as visibility, cover_image_url, version, published_at, \
+                    created_at, updated_at, deleted_at \
+             FROM trip_plans WHERE id = $1",
+        )
             .bind(id)
             .fetch_optional(&self.pool)
             .await
@@ -140,7 +148,10 @@ impl PlanRepository for PgPlanRepository {
         .map_err(|e| DomainError::Internal(e.to_string()))?;
 
         let rows = sqlx::query(
-            "SELECT * FROM trip_plans WHERE owner_id = $1 AND deleted_at IS NULL \
+            "SELECT id, owner_id, title, destination_city, start_date, end_date, description, \
+                    visibility::TEXT as visibility, cover_image_url, version, published_at, \
+                    created_at, updated_at, deleted_at \
+             FROM trip_plans WHERE owner_id = $1 AND deleted_at IS NULL \
              ORDER BY created_at DESC LIMIT $2 OFFSET $3",
         )
         .bind(owner_id)
@@ -199,7 +210,10 @@ impl PlanRepository for PgPlanRepository {
 
         let set_clause = sets.join(", ");
         let sql = format!(
-            "UPDATE trip_plans SET {set_clause} WHERE id = $1 AND version = ${param_idx} RETURNING *"
+            "UPDATE trip_plans SET {set_clause} WHERE id = $1 AND version = ${param_idx} \
+             RETURNING id, owner_id, title, destination_city, start_date, end_date, description, \
+                       visibility::TEXT as visibility, cover_image_url, version, published_at, \
+                       created_at, updated_at, deleted_at"
         );
 
         let mut query = sqlx::query(&sql).bind(id);
