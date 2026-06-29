@@ -1,31 +1,260 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { plansApi } from '../api/plans'
+import { pointsApi, type PlanPoint, type CreatePointRequest } from '../api/points'
+import { type PlaceResult } from '../api/map'
 import type { TripPlan } from '../types/api'
+import { useAMap } from '../hooks/use-amap'
+import SearchPanel from '../components/SearchPanel'
+
+const PIN_COLORS = ['#E86F5A', '#1A5C4C', '#5BA4B5', '#F0C27F', '#9B59B6', '#3498DB']
 
 export default function PlanEditPage() {
   const { id } = useParams<{ id: string }>()
-  const [plan, setPlan] = useState<TripPlan | null>(null)
   const navigate = useNavigate()
+  const [plan, setPlan] = useState<TripPlan | null>(null)
+  const [points, setPoints] = useState<PlanPoint[]>([])
+  const [showSearch, setShowSearch] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const markersRef = useRef<any[]>([])
+  const polylineRef = useRef<any>(null)
+
+  const { map, AMap, ready } = useAMap({
+    containerId: 'map-container',
+    center: [121.4737, 31.2304],
+    zoom: 13,
+  })
 
   useEffect(() => {
-    if (id) plansApi.get(id).then(({ data }) => setPlan(data.data))
+    if (!id) return
+    plansApi.get(id).then(({ data }) => setPlan(data.data))
+    pointsApi.list(id).then(({ data }) => setPoints(data.data)).catch(() => {})
   }, [id])
+
+  const renderMarkers = useCallback(() => {
+    if (!map.current || !AMap.current) return
+    const M = AMap.current
+
+    markersRef.current.forEach((m) => map.current.remove(m))
+    markersRef.current = []
+    if (polylineRef.current) {
+      map.current.remove(polylineRef.current)
+      polylineRef.current = null
+    }
+
+    if (points.length === 0) return
+
+    const path: [number, number][] = []
+    points.forEach((pt, i) => {
+      const color = PIN_COLORS[i % PIN_COLORS.length]
+      const marker = new M.Marker({
+        position: [Number(pt.longitude), Number(pt.latitude)],
+        content: `<div style="
+          width:30px;height:30px;border-radius:50% 50% 50% 0;
+          background:${color};transform:rotate(-45deg);
+          display:flex;align-items:center;justify-content:center;
+          box-shadow:0 3px 8px rgba(0,0,0,0.2);
+        "><span style="transform:rotate(45deg);color:#fff;font-weight:700;font-size:12px">${i + 1}</span></div>`,
+        offset: new M.Pixel(-15, -30),
+        anchor: 'bottom-center',
+      })
+
+      map.current.add(marker)
+      markersRef.current.push(marker)
+      path.push([Number(pt.longitude), Number(pt.latitude)])
+    })
+
+    if (path.length >= 2) {
+      const polyline = new M.Polyline({
+        path,
+        strokeColor: '#1A5C4C',
+        strokeWeight: 3,
+        strokeStyle: 'dashed',
+        strokeDasharray: [8, 6],
+        lineJoin: 'round',
+        lineCap: 'round',
+      })
+      map.current.add(polyline)
+      polylineRef.current = polyline
+    }
+
+    map.current.setFitView(markersRef.current, false, [80, 80, 200, 80])
+  }, [points, map, AMap])
+
+  useEffect(() => {
+    if (ready) renderMarkers()
+  }, [ready, renderMarkers])
+
+  useEffect(() => {
+    if (!map.current || !AMap.current || !ready) return
+    const handler = (e: any) => {
+      if (!id) return
+      const name = prompt('标点名称')
+      if (!name) return
+      const req: CreatePointRequest = {
+        day_index: 1,
+        name,
+        longitude: e.lnglat.getLng(),
+        latitude: e.lnglat.getLat(),
+      }
+      pointsApi.create(id, req).then(({ data }) => {
+        setPoints((prev) => [...prev, data.data])
+      })
+    }
+    map.current.on('click', handler)
+    return () => { map.current?.off('click', handler) }
+  }, [ready, id])
+
+  const handleSearchSelect = async (place: PlaceResult) => {
+    if (!id) return
+    const req: CreatePointRequest = {
+      day_index: 1,
+      name: place.name,
+      address: place.address,
+      amap_poi_id: place.poi_id,
+      longitude: place.longitude,
+      latitude: place.latitude,
+    }
+    const { data } = await pointsApi.create(id, req)
+    setPoints((prev) => [...prev, data.data])
+    setShowSearch(false)
+  }
+
+  const handleDeletePoint = async (pointId: string) => {
+    if (!id) return
+    await pointsApi.delete(id, pointId)
+    setPoints((prev) => prev.filter((p) => p.id !== pointId))
+  }
+
+  const handleMoveUp = async (index: number) => {
+    if (index === 0 || !id) return
+    const newPoints = [...points]
+    ;[newPoints[index - 1], newPoints[index]] = [newPoints[index], newPoints[index - 1]]
+    setPoints(newPoints)
+    await pointsApi.reorder(id, newPoints.map((p) => p.id))
+  }
+
+  const handleMoveDown = async (index: number) => {
+    if (index === points.length - 1 || !id) return
+    const newPoints = [...points]
+    ;[newPoints[index], newPoints[index + 1]] = [newPoints[index + 1], newPoints[index]]
+    setPoints(newPoints)
+    await pointsApi.reorder(id, newPoints.map((p) => p.id))
+  }
 
   if (!plan) return <div style={{ padding: 40, textAlign: 'center' }}>加载中...</div>
 
   return (
-    <div style={{ maxWidth: 600, margin: '40px auto', padding: 20 }}>
-      <button onClick={() => navigate('/plans')} style={{ background: 'none', border: 'none', cursor: 'pointer', marginBottom: 16, color: '#1A5C4C' }}>
-        ← 返回列表
-      </button>
-      <h1>{plan.title}</h1>
-      <p style={{ color: '#666' }}>{plan.destination_city}</p>
-      <div style={{ marginTop: 40, padding: 40, background: '#f6f3ee', borderRadius: 16, textAlign: 'center' }}>
-        <p style={{ color: '#999', fontSize: 18 }}>🗺️</p>
-        <p style={{ color: '#999' }}>地图编辑器将在 Phase 2 实现</p>
-        <p style={{ color: '#bbb', fontSize: 13 }}>这里将展示高德地图、标点和路线</p>
+    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', position: 'relative', background: '#f6f3ee' }}>
+      {/* Top bar */}
+      <div style={{
+        position: 'absolute', top: 0, left: 0, right: 0, zIndex: 20,
+        padding: '48px 16px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+        background: 'linear-gradient(to bottom, #f6f3ee 60%, transparent)',
+      }}>
+        <button onClick={() => navigate('/plans')} style={{
+          width: 40, height: 40, background: 'rgba(255,252,245,0.95)', borderRadius: 12,
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          border: '1px solid #e8e4dc', cursor: 'pointer', fontSize: 18,
+        }}>←</button>
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: 15, fontWeight: 700 }}>{plan.title}</div>
+          <div style={{ fontSize: 12, color: '#6b6860' }}>第 1 天 · {points.length} 个标点</div>
+        </div>
+        <button onClick={() => setShowSearch(true)} style={{
+          width: 40, height: 40, background: '#1A5C4C', borderRadius: 12,
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          border: 'none', cursor: 'pointer', color: '#fff', fontSize: 18,
+        }}>+</button>
       </div>
+
+      {/* Map */}
+      <div id="map-container" style={{
+        flex: expanded ? '0 0 40%' : '1',
+        minHeight: 200,
+        transition: 'flex 0.3s ease',
+      }} />
+
+      {/* Bottom bar / timeline */}
+      <div style={{
+        background: '#fffcf5', borderRadius: '20px 20px 0 0',
+        marginTop: -16, position: 'relative', zIndex: 15,
+        boxShadow: '0 -4px 20px rgba(0,0,0,0.05)',
+        flex: expanded ? '1' : '0 0 auto',
+        overflow: expanded ? 'auto' : 'hidden',
+        transition: 'flex 0.3s ease',
+      }}>
+        <div style={{ width: 36, height: 4, background: '#c4bfb4', borderRadius: 2, margin: '10px auto 0' }} />
+
+        {!expanded && (
+          <div onClick={() => setExpanded(true)} style={{ padding: '14px 20px 16px', cursor: 'pointer' }}>
+            {points.length === 0 ? (
+              <div style={{ textAlign: 'center', color: '#c4bfb4', padding: '8px 0' }}>
+                点击右上角 + 搜索地点，或直接点击地图添加标点
+              </div>
+            ) : (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                  {points.map((_, i) => (
+                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <div style={{ width: 8, height: 8, borderRadius: '50%', background: PIN_COLORS[i % PIN_COLORS.length] }} />
+                      {i < points.length - 1 && <div style={{ width: 16, height: 2, background: '#e8e4dc', borderRadius: 1 }} />}
+                    </div>
+                  ))}
+                </div>
+                <div style={{ fontSize: 13, fontWeight: 700 }}>{points.map((p) => p.name).join(' → ')}</div>
+                <div style={{ fontSize: 11, color: '#6b6860', marginTop: 2 }}>{points.length} 标点 · ↑ 上滑查看完整行程</div>
+              </>
+            )}
+          </div>
+        )}
+
+        {expanded && (
+          <div style={{ padding: '12px 20px 80px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <span style={{ fontSize: 14, fontWeight: 700 }}>第 1 天行程</span>
+              <button onClick={() => setExpanded(false)} style={{
+                fontSize: 12, color: '#6b6860', background: 'none', border: 'none', cursor: 'pointer',
+              }}>收起 ↓</button>
+            </div>
+            {points.length === 0 && (
+              <div style={{ textAlign: 'center', color: '#c4bfb4', padding: 40 }}>还没有标点</div>
+            )}
+            {points.map((pt, i) => (
+              <div key={pt.id}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 0' }}>
+                  <div style={{
+                    width: 28, height: 28, borderRadius: '50%', flexShrink: 0,
+                    background: PIN_COLORS[i % PIN_COLORS.length],
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    color: '#fff', fontSize: 11, fontWeight: 700, marginTop: 2,
+                  }}>{i + 1}</div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 14, fontWeight: 600 }}>{pt.name}</div>
+                    <div style={{ fontSize: 11, color: '#6b6860', display: 'flex', gap: 8 }}>
+                      {pt.address && <span>{pt.address}</span>}
+                      {pt.stay_minutes && <span>停留 {pt.stay_minutes} 分钟</span>}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <button onClick={() => handleMoveUp(i)} disabled={i === 0}
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, color: i === 0 ? '#e8e4dc' : '#6b6860' }}>↑</button>
+                    <button onClick={() => handleMoveDown(i)} disabled={i === points.length - 1}
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, color: i === points.length - 1 ? '#e8e4dc' : '#6b6860' }}>↓</button>
+                    <button onClick={() => handleDeletePoint(pt.id)}
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, color: '#E86F5A' }}>×</button>
+                  </div>
+                </div>
+                {i < points.length - 1 && (
+                  <div style={{ padding: '2px 0 2px 13px', fontSize: 11, color: '#c4bfb4' }}>┊</div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {showSearch && <SearchPanel onSelect={handleSearchSelect} onClose={() => setShowSearch(false)} />}
     </div>
   )
 }

@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use domain::{
     error::DomainError,
+    map::{GeocodeResult, PlaceResult, ReverseGeocodeResult},
     pagination::{PaginatedResult, PaginationParams},
     plan_point::{CreatePointRequest, PlanPoint},
     trip_plan::{CreatePlanRequest, TripPlan, UpdatePlanRequest},
@@ -52,4 +53,11 @@ pub trait PointRepository: Send + Sync {
     async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanPoint>, DomainError>;
     async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
     async fn reorder(&self, plan_id: Uuid, ordered_ids: &[Uuid]) -> Result<(), DomainError>;
+}
+
+#[async_trait]
+pub trait MapProvider: Send + Sync {
+    async fn search_places(&self, keyword: &str, city: &str) -> Result<Vec<PlaceResult>, DomainError>;
+    async fn geocode(&self, address: &str) -> Result<Vec<GeocodeResult>, DomainError>;
+    async fn reverse_geocode(&self, longitude: f64, latitude: f64) -> Result<ReverseGeocodeResult, DomainError>;
 }

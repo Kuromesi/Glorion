@@ -4,16 +4,21 @@ pub mod middleware;
 pub mod response;
 pub mod routes;
 
-use application::{auth_service::AuthService, plan_service::PlanService};
+use application::{auth_service::AuthService, plan_service::PlanService, point_service::PointService, ports::MapProvider};
 use axum::{
-    routing::{get, post},
+    routing::{delete, get, post, put},
     Extension, Router,
 };
 use std::sync::Arc;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::trace::TraceLayer;
 
-pub fn create_router(auth_service: Arc<AuthService>, plan_service: Arc<PlanService>) -> Router {
+pub fn create_router(
+    auth_service: Arc<AuthService>,
+    plan_service: Arc<PlanService>,
+    map_provider: Arc<dyn MapProvider>,
+    point_service: Arc<PointService>,
+) -> Router {
     let auth_routes = Router::new()
         .route("/register", post(routes::auth::register))
         .route("/login", post(routes::auth::login))
@@ -36,10 +41,33 @@ pub fn create_router(auth_service: Arc<AuthService>, plan_service: Arc<PlanServi
         )
         .with_state(plan_service);
 
+    let map_routes = Router::new()
+        .route("/places/search", get(routes::map::search_places))
+        .route("/geocode", get(routes::map::geocode))
+        .route("/reverse-geocode", get(routes::map::reverse_geocode))
+        .with_state(map_provider);
+
+    let point_service_clone = point_service.clone();
+
+    let point_routes = Router::new()
+        .route(
+            "/",
+            post(routes::points::add_point).get(routes::points::list_points),
+        )
+        .route("/{point_id}", delete(routes::points::delete_point))
+        .with_state(point_service);
+
+    let point_order_route = Router::new()
+        .route("/", put(routes::points::reorder_points))
+        .with_state(point_service_clone);
+
     Router::new()
         .nest("/api/v1/auth", auth_routes)
         .nest("/api/v1/users", user_routes)
         .nest("/api/v1/plans", plan_routes)
+        .nest("/api/v1/map", map_routes)
+        .nest("/api/v1/plans/{plan_id}/points", point_routes)
+        .nest("/api/v1/plans/{plan_id}/point-order", point_order_route)
         .layer(Extension(auth_service))
         .layer(TraceLayer::new_for_http())
         .layer(

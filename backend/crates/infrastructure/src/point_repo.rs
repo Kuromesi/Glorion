@@ -1,0 +1,174 @@
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use rust_decimal::Decimal;
+use sqlx::postgres::PgRow;
+use sqlx::{PgPool, Row};
+use uuid::Uuid;
+
+use domain::error::DomainError;
+use domain::plan_point::{CreatePointRequest, PlanPoint};
+
+use application::ports::PointRepository;
+
+pub struct PgPointRepository {
+    pool: PgPool,
+}
+
+impl PgPointRepository {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+fn map_row_to_plan_point(row: &PgRow) -> Result<PlanPoint, DomainError> {
+    let tags: Vec<String> = row
+        .try_get("tags")
+        .unwrap_or_default();
+
+    Ok(PlanPoint {
+        id: row
+            .try_get("id")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        plan_id: row
+            .try_get("plan_id")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        day_index: row
+            .try_get("day_index")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        sort_order: row
+            .try_get("sort_order")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        name: row
+            .try_get("name")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        address: row
+            .try_get("address")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        amap_poi_id: row
+            .try_get("amap_poi_id")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        longitude: row
+            .try_get::<Decimal, _>("longitude")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        latitude: row
+            .try_get::<Decimal, _>("latitude")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        stay_minutes: row
+            .try_get("stay_minutes")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        tags,
+        note: row
+            .try_get("note")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        created_by: row
+            .try_get("created_by")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        created_at: row
+            .try_get::<DateTime<Utc>, _>("created_at")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        updated_at: row
+            .try_get::<DateTime<Utc>, _>("updated_at")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        deleted_at: row
+            .try_get::<Option<DateTime<Utc>>, _>("deleted_at")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+    })
+}
+
+#[async_trait]
+impl PointRepository for PgPointRepository {
+    async fn create(
+        &self,
+        plan_id: Uuid,
+        created_by: Uuid,
+        req: &CreatePointRequest,
+    ) -> Result<PlanPoint, DomainError> {
+        let tags: Vec<String> = req.tags.clone().unwrap_or_default();
+        let lng = req.longitude.to_string().parse::<f64>().unwrap_or(0.0);
+        let lat = req.latitude.to_string().parse::<f64>().unwrap_or(0.0);
+
+        let row = sqlx::query(
+            "INSERT INTO plan_points (plan_id, day_index, sort_order, name, address, amap_poi_id, \
+             longitude, latitude, stay_minutes, tags, note, created_by) \
+             VALUES ($1, $2, \
+               (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM plan_points \
+                WHERE plan_id = $1 AND day_index = $2 AND deleted_at IS NULL), \
+               $3, $4, $5, $6::DECIMAL, $7::DECIMAL, $8, $9::TEXT[], $10, $11) \
+             RETURNING id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
+                       longitude, latitude, stay_minutes, tags, note, created_by, \
+                       created_at, updated_at, deleted_at",
+        )
+        .bind(plan_id)
+        .bind(req.day_index)
+        .bind(&req.name)
+        .bind(&req.address)
+        .bind(&req.amap_poi_id)
+        .bind(lng)
+        .bind(lat)
+        .bind(req.stay_minutes)
+        .bind(&tags)
+        .bind(&req.note)
+        .bind(created_by)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| DomainError::Internal(e.to_string()))?;
+
+        map_row_to_plan_point(&row)
+    }
+
+    async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanPoint>, DomainError> {
+        let rows = sqlx::query(
+            "SELECT id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
+                    longitude, latitude, stay_minutes, tags, note, created_by, \
+                    created_at, updated_at, deleted_at \
+             FROM plan_points \
+             WHERE plan_id = $1 AND deleted_at IS NULL \
+             ORDER BY day_index, sort_order",
+        )
+        .bind(plan_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| DomainError::Internal(e.to_string()))?;
+
+        rows.iter()
+            .map(map_row_to_plan_point)
+            .collect::<Result<Vec<_>, _>>()
+    }
+
+    async fn delete(&self, id: Uuid) -> Result<(), DomainError> {
+        sqlx::query("UPDATE plan_points SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL")
+            .bind(id)
+            .execute(&self.pool)
+            .await
+            .map_err(|e| DomainError::Internal(e.to_string()))?;
+
+        Ok(())
+    }
+
+    async fn reorder(&self, plan_id: Uuid, ordered_ids: &[Uuid]) -> Result<(), DomainError> {
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| DomainError::Internal(e.to_string()))?;
+
+        for (idx, point_id) in ordered_ids.iter().enumerate() {
+            sqlx::query(
+                "UPDATE plan_points SET sort_order = $1, updated_at = NOW() \
+                 WHERE id = $2 AND plan_id = $3 AND deleted_at IS NULL",
+            )
+            .bind(idx as i32)
+            .bind(point_id)
+            .bind(plan_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| DomainError::Internal(e.to_string()))?;
+        }
+
+        tx.commit()
+            .await
+            .map_err(|e| DomainError::Internal(e.to_string()))?;
+
+        Ok(())
+    }
+}
