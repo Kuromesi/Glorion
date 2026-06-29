@@ -1,0 +1,39 @@
+use chrono::{DateTime, Utc};
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+use validator::Validate;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlanPoint {
+    pub id: Uuid,
+    pub plan_id: Uuid,
+    pub day_index: i32,
+    pub sort_order: i32,
+    pub name: String,
+    pub address: Option<String>,
+    pub amap_poi_id: Option<String>,
+    pub longitude: Decimal,
+    pub latitude: Decimal,
+    pub stay_minutes: Option<i32>,
+    pub tags: Vec<String>,
+    pub note: Option<String>,
+    pub created_by: Uuid,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub deleted_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Validate, Deserialize)]
+pub struct CreatePointRequest {
+    pub day_index: i32,
+    #[validate(length(min = 1, max = 200))]
+    pub name: String,
+    pub address: Option<String>,
+    pub amap_poi_id: Option<String>,
+    pub longitude: Decimal,
+    pub latitude: Decimal,
+    pub stay_minutes: Option<i32>,
+    pub tags: Option<Vec<String>>,
+    pub note: Option<String>,
+}
