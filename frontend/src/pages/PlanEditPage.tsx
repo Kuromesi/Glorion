@@ -2,6 +2,7 @@ import { useEffect, useState, useRef, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { plansApi } from '../api/plans'
 import { pointsApi, type PlanPoint, type CreatePointRequest } from '../api/points'
+import { routesApi, type PlanRoute } from '../api/routes'
 import { type PlaceResult } from '../api/map'
 import type { TripPlan } from '../types/api'
 import { useAMap } from '../hooks/use-amap'
@@ -16,6 +17,9 @@ export default function PlanEditPage() {
   const [points, setPoints] = useState<PlanPoint[]>([])
   const [showSearch, setShowSearch] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const [routes, setRoutes] = useState<PlanRoute[]>([])
+  const [routeMode, setRouteMode] = useState<'walking' | 'driving' | 'transit' | 'bicycling'>('walking')
+  const [calculating, setCalculating] = useState(false)
   const markersRef = useRef<any[]>([])
   const polylineRef = useRef<any>(null)
 
@@ -29,6 +33,7 @@ export default function PlanEditPage() {
     if (!id) return
     plansApi.get(id).then(({ data }) => setPlan(data.data))
     pointsApi.list(id).then(({ data }) => setPoints(data.data)).catch(() => {})
+    routesApi.get(id).then(({ data }) => setRoutes(data.data)).catch(() => {})
   }, [id])
 
   const renderMarkers = useCallback(() => {
@@ -64,7 +69,22 @@ export default function PlanEditPage() {
       path.push([Number(pt.longitude), Number(pt.latitude)])
     })
 
-    if (path.length >= 2) {
+    // Draw route polyline from API (if available), otherwise simple dashed line
+    const currentRoute = routes.find(r => r.day_index === 1)
+    if (currentRoute && currentRoute.polyline.length >= 2) {
+      const routePath = currentRoute.polyline.map(([lng, lat]) => new M.LngLat(lng, lat))
+      const polyline = new M.Polyline({
+        path: routePath,
+        strokeColor: '#1A5C4C',
+        strokeWeight: 4,
+        strokeOpacity: 0.8,
+        lineJoin: 'round',
+        lineCap: 'round',
+      })
+      map.current.add(polyline)
+      polylineRef.current = polyline
+    } else if (path.length >= 2) {
+      // Fallback: dashed line between points
       const polyline = new M.Polyline({
         path,
         strokeColor: '#1A5C4C',
@@ -79,7 +99,7 @@ export default function PlanEditPage() {
     }
 
     map.current.setFitView(markersRef.current, false, [80, 80, 200, 80])
-  }, [points, map, AMap])
+  }, [points, map, AMap, routes])
 
   useEffect(() => {
     if (ready) renderMarkers()
@@ -104,6 +124,19 @@ export default function PlanEditPage() {
     map.current.on('click', handler)
     return () => { map.current?.off('click', handler) }
   }, [ready, id])
+
+  const handleCalculateRoute = async () => {
+    if (!id || points.length < 2) return
+    setCalculating(true)
+    try {
+      const { data } = await routesApi.calculate(id, { day_index: 1, mode: routeMode })
+      setRoutes([data.data])
+    } catch (err: any) {
+      alert(err.response?.data?.error?.message || 'Route calculation failed')
+    } finally {
+      setCalculating(false)
+    }
+  }
 
   const handleSearchSelect = async (place: PlaceResult) => {
     if (!id) return
@@ -204,6 +237,12 @@ export default function PlanEditPage() {
                 </div>
                 <div style={{ fontSize: 13, fontWeight: 700 }}>{points.map((p) => p.name).join(' → ')}</div>
                 <div style={{ fontSize: 11, color: '#6b6860', marginTop: 2 }}>{points.length} 标点 · ↑ 上滑查看完整行程</div>
+                {routes.length > 0 && routes[0] && (
+                  <div style={{ fontSize: 11, color: '#1A5C4C', marginTop: 2 }}>
+                    {routes[0].mode === 'walking' ? '🚶' : routes[0].mode === 'driving' ? '🚗' : routes[0].mode === 'bicycling' ? '🚴' : '🚌'}{' '}
+                    {(routes[0].distance_meters / 1000).toFixed(1)}km · {Math.round(routes[0].duration_seconds / 60)} 分钟
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -217,6 +256,54 @@ export default function PlanEditPage() {
                 fontSize: 12, color: '#6b6860', background: 'none', border: 'none', cursor: 'pointer',
               }}>收起 ↓</button>
             </div>
+            <div style={{
+              display: 'flex', gap: 6, alignItems: 'center',
+              padding: '8px 0', marginBottom: 8, borderBottom: '1px solid #e8e4dc',
+            }}>
+              {(['walking', 'driving', 'bicycling', 'transit'] as const).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setRouteMode(m)}
+                  style={{
+                    padding: '6px 12px', borderRadius: 16, border: 'none', cursor: 'pointer',
+                    fontSize: 12, fontWeight: 600,
+                    background: routeMode === m ? '#1A5C4C' : '#f6f3ee',
+                    color: routeMode === m ? '#fff' : '#6b6860',
+                  }}
+                >
+                  {m === 'walking' ? '步行' : m === 'driving' ? '驾车' : m === 'bicycling' ? '骑行' : '公交'}
+                </button>
+              ))}
+              <button
+                onClick={handleCalculateRoute}
+                disabled={calculating || points.length < 2}
+                style={{
+                  marginLeft: 'auto', padding: '6px 14px', borderRadius: 16,
+                  border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600,
+                  background: '#E86F5A', color: '#fff',
+                  opacity: calculating || points.length < 2 ? 0.5 : 1,
+                }}
+              >
+                {calculating ? '计算中...' : '计算路线'}
+              </button>
+            </div>
+
+            {routes.length > 0 && routes[0] && (
+              <div style={{
+                padding: '10px 14px', background: 'rgba(26,92,76,0.06)',
+                borderRadius: 12, marginBottom: 12, display: 'flex', gap: 16, alignItems: 'center',
+              }}>
+                <span style={{ fontSize: 13, fontWeight: 600, color: '#1A5C4C' }}>
+                  {routes[0].mode === 'walking' ? '🚶 步行' : routes[0].mode === 'driving' ? '🚗 驾车' : routes[0].mode === 'bicycling' ? '🚴 骑行' : '🚌 公交'}
+                </span>
+                <span style={{ fontSize: 13, color: '#6b6860' }}>
+                  全程 <strong style={{ color: '#2b2d2e' }}>{(routes[0].distance_meters / 1000).toFixed(1)} km</strong>
+                </span>
+                <span style={{ fontSize: 13, color: '#6b6860' }}>
+                  约 <strong style={{ color: '#2b2d2e' }}>{Math.round(routes[0].duration_seconds / 60)} 分钟</strong>
+                </span>
+              </div>
+            )}
             {points.length === 0 && (
               <div style={{ textAlign: 'center', color: '#c4bfb4', padding: 40 }}>还没有标点</div>
             )}
