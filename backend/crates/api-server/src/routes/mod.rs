@@ -2,3 +2,4 @@ pub mod auth;
 pub mod map;
 pub mod plans;
 pub mod points;
+pub mod routes;

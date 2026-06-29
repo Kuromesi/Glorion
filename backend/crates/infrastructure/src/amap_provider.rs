@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use application::ports::MapProvider;
 use domain::error::DomainError;
 use domain::map::{PlaceResult, GeocodeResult, ReverseGeocodeResult};
+use domain::plan_route::{RouteCalculationResult, RouteMode, RouteStep};
 use serde::Deserialize;
 
 pub struct AMapProvider {
@@ -85,6 +86,48 @@ fn json_value_to_string(v: &serde_json::Value) -> String {
         serde_json::Value::String(s) => s.clone(),
         _ => String::new(),
     }
+}
+
+fn parse_polyline(encoded: &str) -> Vec<[f64; 2]> {
+    encoded
+        .split(';')
+        .filter_map(|pair| {
+            let parts: Vec<&str> = pair.split(',').collect();
+            if parts.len() == 2 {
+                let lng = parts[0].parse::<f64>().ok()?;
+                let lat = parts[1].parse::<f64>().ok()?;
+                Some([lng, lat])
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+#[derive(Deserialize)]
+struct AMapDirectionResponse {
+    status: String,
+    route: Option<AMapRoute>,
+}
+
+#[derive(Deserialize)]
+struct AMapRoute {
+    paths: Option<Vec<AMapPath>>,
+}
+
+#[derive(Deserialize)]
+struct AMapPath {
+    distance: String,
+    duration: String,
+    steps: Option<Vec<AMapStep>>,
+}
+
+#[derive(Deserialize)]
+struct AMapStep {
+    instruction: Option<String>,
+    distance: Option<String>,
+    duration: Option<String>,
+    polyline: Option<String>,
 }
 
 #[async_trait]
@@ -183,6 +226,86 @@ impl MapProvider for AMapProvider {
             city: json_value_to_string(&regeo.address_component.city),
             district: json_value_to_string(&regeo.address_component.district),
             street: json_value_to_string(&regeo.address_component.streetname),
+        })
+    }
+
+    async fn calculate_route(
+        &self,
+        origin: (f64, f64),
+        destination: (f64, f64),
+        waypoints: &[(f64, f64)],
+        mode: RouteMode,
+    ) -> Result<RouteCalculationResult, DomainError> {
+        let origin_str = format!("{},{}", origin.0, origin.1);
+        let dest_str = format!("{},{}", destination.0, destination.1);
+
+        let api_path = match mode {
+            RouteMode::Walking => "v3/direction/walking",
+            RouteMode::Driving => "v3/direction/driving",
+            RouteMode::Bicycling => "v4/direction/bicycling",
+            RouteMode::Transit => "v3/direction/transit/integrated",
+        };
+
+        let url = format!("https://restapi.amap.com/{api_path}");
+        let mut query = vec![
+            ("key", self.api_key.as_str()),
+            ("origin", origin_str.as_str()),
+            ("destination", dest_str.as_str()),
+        ];
+
+        let waypoints_str = waypoints
+            .iter()
+            .map(|(lng, lat)| format!("{lng},{lat}"))
+            .collect::<Vec<_>>()
+            .join(";");
+
+        if !waypoints_str.is_empty() && mode == RouteMode::Driving {
+            query.push(("waypoints", waypoints_str.as_str()));
+        }
+
+        let resp_text = self.client
+            .get(&url)
+            .query(&query)
+            .send()
+            .await
+            .map_err(|e| DomainError::Internal(format!("amap direction request failed: {e}")))?
+            .text()
+            .await
+            .map_err(|e| DomainError::Internal(format!("amap direction read failed: {e}")))?;
+
+        let resp: AMapDirectionResponse = serde_json::from_str(&resp_text)
+            .map_err(|e| DomainError::Internal(format!("amap direction parse failed: {e}")))?;
+
+        if resp.status != "1" {
+            return Err(DomainError::Internal(format!("amap direction failed: {resp_text}")));
+        }
+
+        let route = resp.route.ok_or_else(|| DomainError::Internal("no route in response".into()))?;
+        let path = route.paths.and_then(|p| p.into_iter().next())
+            .ok_or_else(|| DomainError::Internal("no path in route".into()))?;
+
+        let distance_meters = path.distance.parse::<f64>().unwrap_or(0.0) as i32;
+        let duration_seconds = path.duration.parse::<f64>().unwrap_or(0.0) as i32;
+
+        let mut polyline = Vec::new();
+        let mut steps = Vec::new();
+
+        for step in path.steps.unwrap_or_default() {
+            if let Some(ref pl) = step.polyline {
+                polyline.extend(parse_polyline(pl));
+            }
+            steps.push(RouteStep {
+                instruction: step.instruction.unwrap_or_default(),
+                distance_meters: step.distance.as_deref().and_then(|d| d.parse::<f64>().ok()).unwrap_or(0.0) as i32,
+                duration_seconds: step.duration.as_deref().and_then(|d| d.parse::<f64>().ok()).unwrap_or(0.0) as i32,
+            });
+        }
+
+        Ok(RouteCalculationResult {
+            distance_meters,
+            duration_seconds,
+            polyline,
+            steps,
         })
     }
 }

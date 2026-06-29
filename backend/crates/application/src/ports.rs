@@ -4,6 +4,7 @@ use domain::{
     map::{GeocodeResult, PlaceResult, ReverseGeocodeResult},
     pagination::{PaginatedResult, PaginationParams},
     plan_point::{CreatePointRequest, PlanPoint},
+    plan_route::{PlanRoute, RouteCalculationResult, RouteMode},
     trip_plan::{CreatePlanRequest, TripPlan, UpdatePlanRequest},
     user::User,
 };
@@ -60,4 +61,12 @@ pub trait MapProvider: Send + Sync {
     async fn search_places(&self, keyword: &str, city: &str) -> Result<Vec<PlaceResult>, DomainError>;
     async fn geocode(&self, address: &str) -> Result<Vec<GeocodeResult>, DomainError>;
     async fn reverse_geocode(&self, longitude: f64, latitude: f64) -> Result<ReverseGeocodeResult, DomainError>;
+    async fn calculate_route(&self, origin: (f64, f64), destination: (f64, f64), waypoints: &[(f64, f64)], mode: RouteMode) -> Result<RouteCalculationResult, DomainError>;
+}
+
+#[async_trait]
+pub trait RouteRepository: Send + Sync {
+    async fn save(&self, plan_id: Uuid, day_index: i32, mode: RouteMode, result: &RouteCalculationResult, raw: &serde_json::Value) -> Result<PlanRoute, DomainError>;
+    async fn find_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanRoute>, DomainError>;
+    async fn delete_by_plan_day(&self, plan_id: Uuid, day_index: i32) -> Result<(), DomainError>;
 }
