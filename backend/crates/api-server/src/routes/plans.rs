@@ -1,1 +1,61 @@
-// Plan routes - to be implemented
+use crate::error::ApiError;
+use crate::extractors::AuthUser;
+use crate::response::{ApiCreated, ApiPaginated, ApiResponse};
+use application::plan_service::PlanService;
+use axum::{
+    extract::{Path, Query, State},
+    Json,
+};
+use domain::pagination::PaginationParams;
+use domain::trip_plan::{CreatePlanRequest, UpdatePlanRequest};
+use std::sync::Arc;
+use uuid::Uuid;
+
+pub async fn create_plan(
+    State(svc): State<Arc<PlanService>>,
+    AuthUser(user_id): AuthUser,
+    Json(req): Json<CreatePlanRequest>,
+) -> Result<impl axum::response::IntoResponse, ApiError> {
+    let plan = svc.create_plan(user_id, req).await?;
+    Ok(ApiCreated(plan))
+}
+
+pub async fn list_plans(
+    State(svc): State<Arc<PlanService>>,
+    AuthUser(user_id): AuthUser,
+    Query(params): Query<PaginationParams>,
+) -> Result<impl axum::response::IntoResponse, ApiError> {
+    let result = svc.list_my_plans(user_id, params).await?;
+    Ok(ApiPaginated {
+        items: result.items,
+        pagination: result.pagination,
+    })
+}
+
+pub async fn get_plan(
+    State(svc): State<Arc<PlanService>>,
+    AuthUser(user_id): AuthUser,
+    Path(plan_id): Path<Uuid>,
+) -> Result<impl axum::response::IntoResponse, ApiError> {
+    let plan = svc.get_plan(plan_id, user_id).await?;
+    Ok(ApiResponse(plan))
+}
+
+pub async fn update_plan(
+    State(svc): State<Arc<PlanService>>,
+    AuthUser(user_id): AuthUser,
+    Path(plan_id): Path<Uuid>,
+    Json(req): Json<UpdatePlanRequest>,
+) -> Result<impl axum::response::IntoResponse, ApiError> {
+    let plan = svc.update_plan(plan_id, user_id, req).await?;
+    Ok(ApiResponse(plan))
+}
+
+pub async fn delete_plan(
+    State(svc): State<Arc<PlanService>>,
+    AuthUser(user_id): AuthUser,
+    Path(plan_id): Path<Uuid>,
+) -> Result<impl axum::response::IntoResponse, ApiError> {
+    svc.delete_plan(plan_id, user_id).await?;
+    Ok(ApiResponse(serde_json::json!({"deleted": true})))
+}
