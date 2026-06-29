@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>同行 - UI Mockup</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700&family=Inter:wght@400;500;600;700&display=swap');
+:root{--forest:#1A5C4C;--forest-light:#2A7A66;--coral:#E86F5A;--sky:#5BA4B5;--paper:#F6F3EE;--cream:#FFFCF5;--ink:#2B2D2E;--pencil:#6B6860;--smoke:#C4BFB4;--border:#E8E4DC;--shadow:rgba(43,45,46,0.08);--map-bg:#D4E4D0;--map-water:rgba(91,164,181,0.25);--map-road:rgba(255,255,255,0.8);--map-grid:rgba(26,92,76,0.06);--notch:#000;--font-display:'Noto Serif SC',serif;--font-body:'Inter',-apple-system,system-ui,sans-serif}
+[data-theme="dark"]{--forest:#3DAF8E;--coral:#F0927F;--sky:#7EC8D8;--paper:#1A1B1E;--cream:#222326;--ink:#E8E6E1;--pencil:#9B9890;--smoke:#55534D;--border:#3A3830;--shadow:rgba(0,0,0,0.3);--map-bg:#1E2E1C;--map-water:rgba(91,164,181,0.15);--map-road:rgba(255,255,255,0.15);--map-grid:rgba(61,175,142,0.08);--notch:#111}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:var(--font-body);background:#E8E4DC;min-height:100vh;transition:background .3s}
+[data-theme="dark"] body{background:#111113}
+.thm{position:fixed;top:20px;right:20px;z-index:1000;display:flex;gap:4px;background:rgba(255,255,255,0.9);border-radius:10px;padding:4px;box-shadow:0 2px 12px rgba(0,0,0,0.1);backdrop-filter:blur(8px)}
+[data-theme="dark"] .thm{background:rgba(34,35,38,0.9)}
+.tb2{padding:8px 16px;border:none;border-radius:8px;font-size:13px;font-weight:600;font-family:var(--font-body);cursor:pointer;background:transparent;color:var(--pencil);transition:all .2s}
+.tb2.on{background:var(--forest);color:#fff}
+.grid{display:flex;justify-content:center;flex-wrap:wrap;gap:24px;padding:24px;padding-top:70px}
+.phone{width:390px;height:844px;background:var(--paper);border-radius:40px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,0.12),0 0 0 1px rgba(0,0,0,0.04);position:relative;flex-shrink:0;transition:background .3s}
+.phone::before{content:'';position:absolute;top:0;left:50%;transform:translateX(-50%);width:126px;height:34px;background:var(--notch);border-radius:0 0 20px 20px;z-index:100}
+.scr{width:100%;height:100%;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch}
+.scr::-webkit-scrollbar{display:none}
+.lbl{position:absolute;bottom:-36px;left:0;right:0;text-align:center;font-size:13px;color:var(--pencil);font-weight:500}
+.wrap{position:relative;margin-bottom:50px}
+/* forms */
+.inp{width:100%;height:52px;border:1.5px solid var(--border);border-radius:12px;padding:0 16px;font-size:16px;font-family:var(--font-body);color:var(--ink);background:var(--cream);outline:none;transition:all .3s}
+.inp::placeholder{color:var(--smoke)}.inp:focus{border-color:var(--forest)}
+
+/* ===== LOGIN ===== */
+.lo{background:var(--cream);display:flex;flex-direction:column;min-height:100%}
+.lo-hero{position:relative;height:340px;background:var(--forest);overflow:hidden;display:flex;align-items:flex-end;padding:32px 28px}
+[data-theme="dark"] .lo-hero{background:#153D32}
+.lo-hero svg{position:absolute;inset:0;width:100%;height:100%;opacity:.12}
+.lo-br{position:relative;z-index:1}.lo-br h1{font-family:var(--font-display);font-size:42px;font-weight:700;color:#fff;line-height:1.1;margin-bottom:8px}.lo-br p{font-size:15px;color:rgba(255,255,255,.7)}
+.lo-form{flex:1;padding:32px 28px;display:flex;flex-direction:column}
+.fg{margin-bottom:20px}.fl{display:block;font-size:13px;font-weight:600;color:var(--ink);margin-bottom:8px}
+.frow{display:flex;gap:10px}.frow .inp{flex:1}
+.cbtn{height:52px;padding:0 18px;background:var(--paper);border:1.5px solid var(--border);border-radius:12px;font-size:14px;font-weight:600;color:var(--forest);cursor:pointer;white-space:nowrap;font-family:var(--font-body);transition:all .3s}
+.lbtn{width:100%;height:54px;background:var(--forest);border:none;border-radius:14px;color:#fff;font-size:16px;font-weight:600;font-family:var(--font-body);cursor:pointer;margin-top:8px}
+.lo-ft{margin-top:auto;padding-top:24px;text-align:center;font-size:13px;color:var(--smoke)}.lo-ft a{color:var(--forest);text-decoration:none;font-weight:500}
+
+/* ===== PLANS LIST ===== */
+.pl{background:var(--paper);min-height:100%}
+.pl-hd{padding:60px 24px 20px;background:var(--cream)}
+.pl-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
+.pl-gr{font-size:14px;color:var(--pencil);margin-bottom:2px}
+.pl-ti{font-family:var(--font-display);font-size:28px;font-weight:700;color:var(--ink)}
+.av{width:40px;height:40px;border-radius:50%;background:var(--forest);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:16px}
+.pl-st{display:flex;gap:24px}.sn{font-size:22px;font-weight:700;color:var(--ink)}.sl{font-size:13px;color:var(--pencil)}.si{display:flex;align-items:baseline;gap:4px}
+.pl-s{padding:24px}.sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}.st{font-size:16px;font-weight:700;color:var(--ink)}.sll{font-size:13px;color:var(--forest);font-weight:500;text-decoration:none}
+.pc{background:var(--cream);border-radius:16px;padding:18px;margin-bottom:12px;border:1px solid var(--border);position:relative;overflow:hidden;transition:all .3s}
+.pc::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px}
+.pc.c1::before{background:var(--coral)}.pc.c2::before{background:var(--sky)}.pc.c3::before{background:var(--forest)}
+.pct{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px}
+.pcn{font-weight:700;font-size:16px;color:var(--ink);margin-bottom:4px}.pcc{font-size:13px;color:var(--pencil)}
+.bd{font-size:11px;font-weight:600;padding:4px 10px;border-radius:20px}
+.bd-a{background:rgba(26,92,76,.1);color:var(--forest)}[data-theme="dark"] .bd-a{background:rgba(61,175,142,.15)}
+.bd-p{background:rgba(232,111,90,.1);color:var(--coral)}[data-theme="dark"] .bd-p{background:rgba(240,146,127,.15)}
+.bd-ai{background:rgba(126,200,216,.15);color:var(--sky)}
+.pcm{display:flex;gap:16px;align-items:center}.mi{display:flex;align-items:center;gap:5px;font-size:13px;color:var(--pencil)}
+.ca{width:24px;height:24px;border-radius:50%;border:2px solid var(--cream);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;margin-left:-6px}.ca:first-child{margin-left:0}
+.cag{display:flex;margin-left:auto}
+.fab{position:absolute;bottom:24px;right:24px;width:56px;height:56px;background:var(--coral);border-radius:16px;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(232,111,90,.35);z-index:10}
+
+/* ===== EDITOR SHARED ===== */
+.ed{background:var(--paper);min-height:100%;display:flex;flex-direction:column;position:relative;overflow:hidden}
+.ed-top{position:absolute;top:0;left:0;right:0;z-index:20;padding:48px 16px 12px;display:flex;justify-content:space-between;align-items:center;background:linear-gradient(to bottom,var(--paper) 60%,transparent)}
+.tb{width:40px;height:40px;background:var(--cream);border-radius:12px;display:flex;align-items:center;justify-content:center;border:1px solid var(--border);transition:all .3s}
+.sv{background:var(--forest)!important;border:none!important}
+.tc{text-align:center}.tn{font-size:15px;font-weight:700;color:var(--ink)}.ts{font-size:12px;color:var(--pencil)}
+.acts{display:flex;gap:8px}
+.map{background:var(--map-bg);position:relative;overflow:hidden;transition:background .3s}
+.mg{position:absolute;inset:0;background-image:linear-gradient(var(--map-grid) 1px,transparent 1px),linear-gradient(90deg,var(--map-grid) 1px,transparent 1px);background-size:40px 40px}
+.mw{position:absolute;right:-40px;top:40px;width:180px;height:260px;background:var(--map-water);border-radius:50% 40% 60% 30%;transform:rotate(-15deg)}
+.mr{position:absolute;top:45%;left:-10%;right:-10%;height:3px;background:var(--map-road);transform:rotate(-8deg)}
+.mv{position:absolute;left:42%;top:-10%;bottom:-10%;width:3px;background:var(--map-road);transform:rotate(5deg)}
+.msf{position:absolute;top:110px;left:16px;right:16px;z-index:10}
+.msi{width:100%;height:42px;background:var(--cream);border:none;border-radius:12px;padding:0 16px 0 40px;font-size:14px;color:var(--ink);font-family:var(--font-body);box-shadow:0 4px 16px var(--shadow);outline:none;transition:all .3s}
+.msi::placeholder{color:var(--smoke)}
+.msc{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--pencil)}
+.pin{position:absolute;z-index:5;display:flex;flex-direction:column;align-items:center}
+.pm{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.15)}
+.pm span{transform:rotate(45deg);font-size:12px;font-weight:700;color:#fff}
+.plb{margin-top:3px;font-size:10px;font-weight:600;color:var(--ink);background:var(--cream);padding:1px 6px;border-radius:3px;white-space:nowrap;transition:all .3s}
+.pg .pm{opacity:.45;border:2px dashed rgba(255,255,255,.6);box-shadow:none}
+.pg .plb{font-style:italic;color:var(--pencil)}
+@keyframes pulse{0%,100%{transform:rotate(-45deg) scale(1)}50%{transform:rotate(-45deg) scale(1.15)}}
+.pg .pm{animation:pulse 2s ease-in-out infinite}
+.rsvg{position:absolute;inset:0;width:100%;height:100%;z-index:2}
+
+/* bottom bar */
+.bbar{position:absolute;bottom:0;left:0;right:0;background:var(--cream);border-radius:20px 20px 0 0;z-index:15;padding:0 20px 20px;box-shadow:0 -4px 20px rgba(0,0,0,.05);transition:all .3s}
+.dh{width:36px;height:4px;background:var(--smoke);border-radius:2px;margin:10px auto 0}
+.bsum{display:flex;align-items:center;gap:12px;padding:14px 0 6px}
+.bdots{display:flex;align-items:center;gap:4px}
+.bdot{width:8px;height:8px;border-radius:50%}
+.bline{width:16px;height:2px;background:var(--border);border-radius:1px}
+.binfo{flex:1}.bday{font-size:13px;font-weight:700;color:var(--ink)}.bst{font-size:11px;color:var(--pencil)}
+.bexp{font-size:11px;color:var(--forest);font-weight:600;display:flex;align-items:center;gap:2px}
+.bhint{text-align:center;font-size:11px;color:var(--smoke);padding-top:4px}
+
+/* AI bubble */
+.ai-bub{position:absolute;bottom:120px;right:20px;width:52px;height:52px;background:var(--forest);border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(26,92,76,.35);z-index:30;cursor:pointer}
+.ai-bub svg{width:22px;height:22px}
+.ai-bub-label{position:absolute;bottom:120px;right:80px;background:var(--cream);border:1px solid var(--border);border-radius:8px;padding:5px 11px;font-size:12px;font-weight:600;color:var(--forest);white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.06);z-index:30;transition:all .3s}
+.ai-bub-label::after{content:'';position:absolute;right:-6px;top:50%;transform:translateY(-50%);border:6px solid transparent;border-left-color:var(--cream)}
+
+/* expanded timeline */
+.tl-item{display:flex;align-items:flex-start;gap:10px;padding:8px 0}
+.tl-dot{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;flex-shrink:0;margin-top:2px}
+.tl-info{flex:1}.tl-name{font-size:14px;font-weight:600;color:var(--ink)}.tl-meta{font-size:11px;color:var(--pencil);display:flex;gap:8px}
+.tl-route{padding:2px 0 2px 12px;font-size:11px;color:var(--smoke);position:relative}
+.tl-route::before{content:'';position:absolute;left:13px;top:0;bottom:0;width:2px;background:var(--border)}
+.tl-drag{color:var(--smoke);padding:2px}
+
+/* AI chat panel */
+.ai-panel{position:absolute;bottom:0;left:0;right:0;background:var(--cream);border-radius:20px 20px 0 0;z-index:25;box-shadow:0 -8px 30px rgba(0,0,0,.1);transition:all .3s;display:flex;flex-direction:column}
+.ai-hd{display:flex;align-items:center;justify-content:space-between;padding:14px 20px 10px}
+.ai-hd-title{font-size:15px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:6px}
+.ai-hd-close{width:32px;height:32px;background:var(--paper);border-radius:10px;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .3s}
+.ai-chat{flex:1;padding:8px 20px;display:flex;flex-direction:column;gap:10px;overflow-y:auto}
+.ai-m{max-width:88%;border-radius:16px;padding:11px 14px;font-size:14px;line-height:1.55}
+.ai-u{align-self:flex-end;background:var(--forest);color:#fff;border-radius:16px 16px 4px 16px}
+.ai-a{align-self:flex-start;background:var(--paper);color:var(--ink);border:1px solid var(--border);border-radius:16px 16px 16px 4px;transition:all .3s}
+.ai-lb{font-size:11px;font-weight:700;color:var(--forest);margin-bottom:5px;display:flex;align-items:center;gap:4px}
+.ai-tc{background:rgba(26,92,76,.06);border-radius:10px;padding:7px 10px;margin:5px 0;font-size:12px;color:var(--pencil);display:flex;align-items:center;gap:8px}
+[data-theme="dark"] .ai-tc{background:rgba(61,175,142,.08)}
+.ti{width:20px;height:20px;background:var(--forest);border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.ti svg{width:12px;height:12px}
+.ai-ac{background:var(--cream);border:1.5px solid var(--border);border-radius:12px;padding:10px;margin:5px 0;transition:all .3s}
+.ai-at{font-size:13px;font-weight:700;color:var(--ink);margin-bottom:3px}
+.ai-ad{font-size:12px;color:var(--pencil);margin-bottom:8px;line-height:1.4}
+.ai-abs{display:flex;gap:6px}
+.ai-cf{padding:6px 16px;background:var(--forest);color:#fff;border:none;border-radius:7px;font-size:12px;font-weight:600;font-family:var(--font-body);cursor:pointer}
+.ai-rj{padding:6px 14px;background:transparent;color:var(--pencil);border:1.5px solid var(--border);border-radius:7px;font-size:12px;font-weight:600;font-family:var(--font-body);cursor:pointer}
+.ai-ib{padding:10px 20px 28px;display:flex;gap:8px;align-items:center}
+.ai-in{flex:1;height:42px;border:1.5px solid var(--border);border-radius:21px;padding:0 16px;font-size:13px;font-family:var(--font-body);color:var(--ink);background:var(--paper);outline:none;transition:all .3s}
+.ai-in::placeholder{color:var(--smoke)}
+.ai-sd{width:42px;height:42px;background:var(--forest);border:none;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
+
+/* ===== EXPLORE ===== */
+.ex{background:var(--paper);min-height:100%}
+.ex-hd{padding:60px 24px 16px;background:var(--cream)}
+.ex-ti{font-family:var(--font-display);font-size:28px;font-weight:700;color:var(--ink);margin-bottom:16px}
+.ex-sr{position:relative;margin-bottom:16px}
+.ex-si{width:100%;height:48px;background:var(--paper);border:1.5px solid var(--border);border-radius:14px;padding:0 16px 0 44px;font-size:15px;font-family:var(--font-body);color:var(--ink);outline:none;transition:all .3s}
+.ex-si::placeholder{color:var(--smoke)}
+.ex-ic{position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--smoke)}
+.ex-fl{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}.ex-fl::-webkit-scrollbar{display:none}
+.fc{padding:8px 16px;border-radius:20px;font-size:13px;font-weight:500;white-space:nowrap;border:1.5px solid var(--border);background:var(--cream);color:var(--pencil);font-family:var(--font-body);transition:all .3s}
+.fc.on{background:var(--forest);color:#fff;border-color:var(--forest)}
+.ex-ls{padding:20px 24px}
+.ec{background:var(--cream);border-radius:16px;overflow:hidden;margin-bottom:16px;border:1px solid var(--border);transition:all .3s}
+.ecv{height:140px;position:relative;overflow:hidden}
+.ecg{position:absolute;inset:0;display:flex;align-items:flex-end;padding:12px 16px}
+.ect{font-size:12px;font-weight:600;color:#fff;background:rgba(0,0,0,.3);padding:4px 10px;border-radius:6px;backdrop-filter:blur(4px)}
+.ecb{padding:16px}
+.ecn{font-size:16px;font-weight:700;color:var(--ink);margin-bottom:4px}
+.eca{font-size:13px;color:var(--pencil);margin-bottom:12px}
+.ecf{display:flex;justify-content:space-between;align-items:center}
+.ecs{display:flex;gap:16px}
+.cs{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--pencil)}.cs svg{width:14px;height:14px}
+.cr{display:flex;align-items:center;gap:4px;font-size:14px;font-weight:700;color:var(--coral)}.cr svg{width:16px;height:16px}
+.tbar{position:absolute;bottom:0;left:0;right:0;height:80px;background:var(--cream);border-top:1px solid var(--border);display:flex;padding:8px 0 20px;transition:all .3s}
+.ti2{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--smoke);font-size:11px;font-weight:500;text-decoration:none}.ti2.on{color:var(--forest)}.ti2 svg{width:22px;height:22px}
+@media(max-width:900px){.grid{flex-direction:column;align-items:center}}
+</style>
+</head>
+<body>
+
+<div class="thm">
+  <button class="tb2 on" onclick="setTheme('light')">浅色</button>
+  <button class="tb2" onclick="setTheme('dark')">深色</button>
+</div>
+
+<div class="grid">
+
+<!-- ===== 1. LOGIN ===== -->
+<div class="wrap"><div class="phone"><div class="scr lo">
+  <div class="lo-hero">
+    <svg viewBox="0 0 390 340" fill="none"><path d="M-20 200Q80 160 160 180Q240 200 320 170Q400 140 440 160" stroke="rgba(255,255,255,.4)" stroke-width="1.5" fill="none"/><path d="M-20 230Q100 190 180 210Q260 230 340 200Q420 170 460 190" stroke="rgba(255,255,255,.25)" stroke-width="1.5" fill="none"/><path d="M-20 260Q60 230 140 250Q220 270 300 240Q380 210 440 230" stroke="rgba(255,255,255,.2)" stroke-width="1.5" fill="none"/><path d="M-20 140Q100 100 200 120Q300 140 400 110" stroke="rgba(255,255,255,.18)" stroke-width="1.2" fill="none"/><circle cx="120" cy="140" r="3" fill="rgba(232,111,90,.5)"/><circle cx="260" cy="180" r="3" fill="rgba(232,111,90,.5)"/><circle cx="300" cy="120" r="3" fill="rgba(232,111,90,.5)"/></svg>
+    <div class="lo-br"><h1>同行</h1><p>和搭子一起，规划下一段旅程</p></div>
+  </div>
+  <div class="lo-form">
+    <div class="fg"><label class="fl">邮箱</label><input class="inp" placeholder="your@email.com"></div>
+    <div class="fg"><label class="fl">验证码</label><div class="frow"><input class="inp" placeholder="6 位验证码" maxlength="6"><button class="cbtn">获取验证码</button></div></div>
+    <button class="lbtn">登录</button>
+    <div class="lo-ft">登录即表示同意 <a href="#">服务条款</a> 和 <a href="#">隐私政策</a></div>
+  </div>
+</div></div><div class="lbl">1. 登录</div></div>
+
+<!-- ===== 2. MY PLANS ===== -->
+<div class="wrap"><div class="phone"><div class="scr pl">
+  <div class="pl-hd">
+    <div class="pl-top"><div><div class="pl-gr">下午好</div><div class="pl-ti">我的规划</div></div><div class="av">K</div></div>
+    <div class="pl-st"><div class="si"><span class="sn">3</span><span class="sl">个规划</span></div><div class="si"><span class="sn">12</span><span class="sl">个标点</span></div><div class="si"><span class="sn">1</span><span class="sl">位搭子</span></div></div>
+  </div>
+  <div class="pl-s">
+    <div class="sh"><span class="st">进行中</span></div>
+    <div class="pc c1"><div class="pct"><div><div class="pcn">上海三天两晚亲子游</div><div class="pcc">上海 · 7月12日 - 14日</div></div><span class="bd bd-a">编辑中</span></div><div class="pcm"><div class="mi">5 个标点</div><div class="mi">3 天</div><div class="cag"><div class="ca" style="background:var(--coral)">L</div><div class="ca" style="background:var(--sky)">M</div></div></div></div>
+    <div class="pc c2"><div class="pct"><div><div class="pcn">杭州周末骑行</div><div class="pcc">杭州 · 7月19日 - 20日</div></div><span class="bd bd-ai">AI 生成</span></div><div class="pcm"><div class="mi">6 个标点</div><div class="mi">2 天</div></div></div>
+    <div class="sh" style="margin-top:8px"><span class="st">已公开</span><a class="sll" href="#">查看全部</a></div>
+    <div class="pc c3"><div class="pct"><div><div class="pcn">成都美食地图</div><div class="pcc">成都 · 6月1日 - 4日</div></div><span class="bd bd-p">已公开</span></div><div class="pcm"><div class="mi">8 个标点</div><div class="mi">⭐ 4.6</div></div></div>
+  </div>
+  <div class="fab"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></div>
+</div></div><div class="lbl">2. 我的规划</div></div>
+
+<!-- ===== 3. EDITOR - DEFAULT ===== -->
+<div class="wrap"><div class="phone"><div class="scr ed">
+  <div class="ed-top">
+    <div class="tb"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"><polyline points="12,4 6,10 12,16"/></svg></div>
+    <div class="tc"><div class="tn">上海三天两晚亲子游</div><div class="ts">第 1 天</div></div>
+    <div class="acts"><div class="tb"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="var(--ink)" stroke-width="1.8"><path d="M9 2v2M9 14v2M2 9h2M14 9h2"/><circle cx="9" cy="9" r="1.5"/></svg></div><div class="tb sv"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4,9 8,13 14,5"/></svg></div></div>
+  </div>
+  <div class="map" style="height:680px">
+    <div class="mg"></div><div class="mw"></div><div class="mr"></div><div class="mv"></div>
+    <div class="msf"><svg class="msc" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="7" r="4.5"/><line x1="10.5" y1="10.5" x2="14" y2="14"/></svg><input class="msi" placeholder="搜索地点或地址"></div>
+    <svg class="rsvg" viewBox="0 0 390 680"><path d="M96 230C150 250,180 320,230 350C280 380,300 300,330 270" stroke="var(--forest)" stroke-width="3" fill="none" stroke-dasharray="8,6" stroke-linecap="round"/></svg>
+    <div class="pin" style="top:200px;left:78px"><div class="pm" style="background:var(--coral)"><span>1</span></div><div class="plb">外滩</div></div>
+    <div class="pin" style="top:320px;left:210px"><div class="pm" style="background:var(--forest)"><span>2</span></div><div class="plb">豫园</div></div>
+    <div class="pin" style="top:240px;left:310px"><div class="pm" style="background:var(--sky)"><span>3</span></div><div class="plb">上海博物馆</div></div>
+    <!-- AI ghost pin -->
+    <div class="pin pg" style="top:280px;left:145px"><div class="pm" style="background:var(--coral)"><span>+</span></div><div class="plb">南翔馒头店</div></div>
+  </div>
+  <!-- Compact bottom bar -->
+  <div class="bbar">
+    <div class="dh"></div>
+    <div class="bsum">
+      <div class="bdots">
+        <div class="bdot" style="background:var(--coral)"></div><div class="bline"></div>
+        <div class="bdot" style="background:var(--forest)"></div><div class="bline"></div>
+        <div class="bdot" style="background:var(--sky)"></div>
+      </div>
+      <div class="binfo"><div class="bday">外滩 → 豫园 → 上海博物馆</div><div class="bst">3 标点 · 步行 4.2km · 约 52 分钟</div></div>
+      <div class="bexp">展开 <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2"><polyline points="2,7 5,3 8,7"/></svg></div>
+    </div>
+    <div class="bhint">↑ 上滑查看完整行程</div>
+  </div>
+  <!-- AI floating bubble -->
+  <div class="ai-bub-label">问 AI</div>
+  <div class="ai-bub"><svg viewBox="0 0 22 22" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.4 8.4 0 01-3.8-.9L1 21l1.9-7.7A8.4 8.4 0 012 9.5a8.5 8.5 0 014.7-7.6 8.4 8.4 0 013.8-.9h.5A8.48 8.48 0 0121 9.5v2z"/></svg></div>
+</div></div><div class="lbl">3. 编辑器 — 默认（地图最大化）</div></div>
+
+<!-- ===== 4. EDITOR - EXPANDED TIMELINE ===== -->
+<div class="wrap"><div class="phone"><div class="scr ed">
+  <div class="ed-top">
+    <div class="tb"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"><polyline points="12,4 6,10 12,16"/></svg></div>
+    <div class="tc"><div class="tn">上海三天两晚亲子游</div><div class="ts">第 1 天</div></div>
+    <div class="acts"><div class="tb"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="var(--ink)" stroke-width="1.8"><path d="M9 2v2M9 14v2M2 9h2M14 9h2"/><circle cx="9" cy="9" r="1.5"/></svg></div><div class="tb sv"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4,9 8,13 14,5"/></svg></div></div>
+  </div>
+  <div class="map" style="height:360px">
+    <div class="mg"></div><div class="mw" style="width:140px;height:200px"></div><div class="mr"></div><div class="mv"></div>
+    <svg class="rsvg" viewBox="0 0 390 360"><path d="M96 140C140 155,168 195,216 218C260 240,278 185,306 162" stroke="var(--forest)" stroke-width="3" fill="none" stroke-dasharray="8,6" stroke-linecap="round"/></svg>
+    <div class="pin" style="top:110px;left:78px"><div class="pm" style="background:var(--coral)"><span>1</span></div><div class="plb">外滩</div></div>
+    <div class="pin" style="top:190px;left:198px"><div class="pm" style="background:var(--forest)"><span>2</span></div><div class="plb">豫园</div></div>
+    <div class="pin" style="top:130px;left:288px"><div class="pm" style="background:var(--sky)"><span>3</span></div><div class="plb">上海博物馆</div></div>
+  </div>
+  <!-- Expanded timeline -->
+  <div style="position:absolute;bottom:0;left:0;right:0;top:360px;background:var(--cream);border-radius:20px 20px 0 0;z-index:15;box-shadow:0 -4px 20px rgba(0,0,0,.05);overflow-y:auto;transition:all .3s">
+    <div class="dh"></div>
+    <div style="padding:12px 20px 4px;display:flex;justify-content:space-between;align-items:center">
+      <span style="font-size:14px;font-weight:700;color:var(--ink)">第 1 天行程</span>
+      <span style="font-size:11px;color:var(--pencil)">总计 4.2km · 52 分钟</span>
+    </div>
+    <div style="padding:4px 20px 80px">
+      <div class="tl-item"><div class="tl-dot" style="background:var(--coral)">1</div><div class="tl-info"><div class="tl-name">外滩</div><div class="tl-meta"><span>停留 60 分钟</span><span>景点</span></div></div><div class="tl-drag"><svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><circle cx="5" cy="3" r="1.2"/><circle cx="9" cy="3" r="1.2"/><circle cx="5" cy="7" r="1.2"/><circle cx="9" cy="7" r="1.2"/><circle cx="5" cy="11" r="1.2"/><circle cx="9" cy="11" r="1.2"/></svg></div></div>
+      <div class="tl-route"><svg width="12" height="12" viewBox="0 0 12 12" fill="var(--smoke)" style="flex-shrink:0"><path d="M6 0C3.8 0 2 1.5 2 3.5 2 6.5 6 10 6 10s4-3.5 4-6.5C10 1.5 8.2 0 6 0z"/></svg> 步行 1.2km · 15 分钟</div>
+      <div class="tl-item"><div class="tl-dot" style="background:var(--forest)">2</div><div class="tl-info"><div class="tl-name">豫园</div><div class="tl-meta"><span>停留 90 分钟</span><span>园林</span></div></div><div class="tl-drag"><svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><circle cx="5" cy="3" r="1.2"/><circle cx="9" cy="3" r="1.2"/><circle cx="5" cy="7" r="1.2"/><circle cx="9" cy="7" r="1.2"/><circle cx="5" cy="11" r="1.2"/><circle cx="9" cy="11" r="1.2"/></svg></div></div>
+      <div class="tl-route"><svg width="12" height="12" viewBox="0 0 12 12" fill="var(--smoke)" style="flex-shrink:0"><path d="M6 0C3.8 0 2 1.5 2 3.5 2 6.5 6 10 6 10s4-3.5 4-6.5C10 1.5 8.2 0 6 0z"/></svg> 步行 2.1km · 25 分钟</div>
+      <div class="tl-item"><div class="tl-dot" style="background:var(--sky)">3</div><div class="tl-info"><div class="tl-name">上海博物馆</div><div class="tl-meta"><span>停留 120 分钟</span><span>博物馆</span></div></div><div class="tl-drag"><svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><circle cx="5" cy="3" r="1.2"/><circle cx="9" cy="3" r="1.2"/><circle cx="5" cy="7" r="1.2"/><circle cx="9" cy="7" r="1.2"/><circle cx="5" cy="11" r="1.2"/><circle cx="9" cy="11" r="1.2"/></svg></div></div>
+    </div>
+  </div>
+  <!-- AI bubble on top of expanded -->
+  <div class="ai-bub" style="bottom:24px"><svg viewBox="0 0 22 22" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.4 8.4 0 01-3.8-.9L1 21l1.9-7.7A8.4 8.4 0 012 9.5a8.5 8.5 0 014.7-7.6 8.4 8.4 0 013.8-.9h.5A8.48 8.48 0 0121 9.5v2z"/></svg></div>
+</div></div><div class="lbl">4. 编辑器 — 行程展开</div></div>
+
+<!-- ===== 5. EDITOR - AI CHAT ===== -->
+<div class="wrap"><div class="phone"><div class="scr ed">
+  <div class="ed-top">
+    <div class="tb"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"><polyline points="12,4 6,10 12,16"/></svg></div>
+    <div class="tc"><div class="tn">上海三天两晚亲子游</div><div class="ts">第 1 天</div></div>
+    <div class="acts"><div class="tb"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="var(--ink)" stroke-width="1.8"><path d="M9 2v2M9 14v2M2 9h2M14 9h2"/><circle cx="9" cy="9" r="1.5"/></svg></div><div class="tb sv"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4,9 8,13 14,5"/></svg></div></div>
+  </div>
+  <!-- Shrunk map -->
+  <div class="map" style="height:240px">
+    <div class="mg"></div><div class="mw" style="width:120px;height:160px;top:20px"></div><div class="mr"></div>
+    <div class="pin" style="top:60px;left:60px"><div class="pm" style="background:var(--coral);width:24px;height:24px"><span style="font-size:10px">1</span></div></div>
+    <div class="pin" style="top:110px;left:160px"><div class="pm" style="background:var(--forest);width:24px;height:24px"><span style="font-size:10px">2</span></div></div>
+    <div class="pin" style="top:70px;left:270px"><div class="pm" style="background:var(--sky);width:24px;height:24px"><span style="font-size:10px">3</span></div></div>
+    <div class="pin pg" style="top:95px;left:112px"><div class="pm" style="background:var(--coral);width:24px;height:24px"><span style="font-size:10px">+</span></div></div>
+  </div>
+  <!-- AI Chat Panel -->
+  <div class="ai-panel" style="top:240px">
+    <div class="ai-hd">
+      <div class="ai-hd-title"><svg width="16" height="16" viewBox="0 0 16 16" fill="var(--forest)"><path d="M8 1L3 4v4l5 3 5-3V4L8 1z"/></svg>AI 助手</div>
+      <div class="ai-hd-close"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"><line x1="3" y1="3" x2="11" y2="11"/><line x1="11" y1="3" x2="3" y2="11"/></svg></div>
+    </div>
+    <div class="ai-chat">
+      <div class="ai-m ai-u">豫园和外滩之间午饭吃什么好？要本帮菜</div>
+      <div class="ai-m ai-a">
+        <div class="ai-lb"><svg width="14" height="14" viewBox="0 0 14 14" fill="var(--forest)"><path d="M7 1L2 4v4l5 3 5-3V4L7 1z"/></svg>AI 助手</div>
+        根据行程，推荐步行可达的本帮菜：
+        <div class="ai-tc"><div class="ti"><svg viewBox="0 0 12 12" fill="#fff"><circle cx="6" cy="5" r="2"/><path d="M6 0C3.8 0 2 1.5 2 3.5 2 6.5 6 10 6 10s4-3.5 4-6.5C10 1.5 8.2 0 6 0z" opacity=".5"/></svg></div>搜索「本帮菜 外滩-豫园」</div>
+      </div>
+      <div class="ai-m ai-a" style="padding:8px 10px">
+        <div class="ai-ac">
+          <div class="ai-at">添加标点：南翔馒头店</div>
+          <div class="ai-ad">福佑路242号 · 本帮菜 · 距豫园步行 3 分钟</div>
+          <div class="ai-abs"><button class="ai-cf">添加到行程</button><button class="ai-rj">换一个</button></div>
+        </div>
+      </div>
+    </div>
+    <div class="ai-ib">
+      <input class="ai-in" placeholder="基于当前行程提问...">
+      <button class="ai-sd"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2L7 9M14 2l-4 12-3-5-5-3z"/></svg></button>
+    </div>
+  </div>
+</div></div><div class="lbl">5. 编辑器 — AI 对话</div></div>
+
+<!-- ===== 6. EXPLORE ===== -->
+<div class="wrap"><div class="phone"><div class="scr ex">
+  <div class="ex-hd">
+    <div class="ex-ti">发现好规划</div>
+    <div class="ex-sr"><svg class="ex-ic" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="5"/><line x1="12" y1="12" x2="16" y2="16"/></svg><input class="ex-si" placeholder="搜索目的地、关键词"></div>
+    <div class="ex-fl"><button class="fc on">全部</button><button class="fc">上海</button><button class="fc">杭州</button><button class="fc">成都</button><button class="fc">2-3 天</button><button class="fc">高评分</button></div>
+  </div>
+  <div class="ex-ls">
+    <div class="ec"><div class="ecv" style="background:linear-gradient(135deg,#2A7A66,#5BA4B5)"><svg style="position:absolute;inset:0;width:100%;height:100%;opacity:.5" viewBox="0 0 360 140"><path d="M30 100Q80 40 140 70Q200 100 260 50Q320 20 340 60" stroke="rgba(255,255,255,.3)" stroke-width="2" fill="none" stroke-dasharray="6,4"/><circle cx="30" cy="100" r="4" fill="rgba(255,255,255,.5)"/><circle cx="140" cy="70" r="4" fill="rgba(255,255,255,.5)"/><circle cx="260" cy="50" r="4" fill="rgba(255,255,255,.5)"/></svg><div class="ecg"><span class="ect">3 天 · 6 个标点</span></div></div><div class="ecb"><div class="ecn">杭州西湖深度游</div><div class="eca">by 旅行小王 · 3 天前</div><div class="ecf"><div class="ecs"><div class="cs"><svg viewBox="0 0 14 14" fill="currentColor"><path d="M7 0C3.7 0 1 2.4 1 5.5c0 4.3 6 8.5 6 8.5s6-4.2 6-8.5C13 2.4 10.3 0 7 0zm0 7.5a2 2 0 110-4 2 2 0 010 4z"/></svg>杭州</div><div class="cs">3 天</div></div><div class="cr"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1l2 4.5 5 .7-3.6 3.5.9 5L8 12.5 3.7 14.7l.9-5L1 6.2l5-.7z"/></svg>4.8</div></div></div></div>
+    <div class="ec"><div class="ecv" style="background:linear-gradient(135deg,#E86F5A,#F0C27F)"><svg style="position:absolute;inset:0;width:100%;height:100%;opacity:.5" viewBox="0 0 360 140"><path d="M40 80Q100 30 180 60Q260 90 330 40" stroke="rgba(255,255,255,.3)" stroke-width="2" fill="none" stroke-dasharray="6,4"/><circle cx="40" cy="80" r="4" fill="rgba(255,255,255,.5)"/><circle cx="180" cy="60" r="4" fill="rgba(255,255,255,.5)"/><circle cx="330" cy="40" r="4" fill="rgba(255,255,255,.5)"/></svg><div class="ecg"><span class="ect">4 天 · 10 个标点</span></div></div><div class="ecb"><div class="ecn">成都+重庆 吃货路线</div><div class="eca">by 美食探路者 · 1 周前</div><div class="ecf"><div class="ecs"><div class="cs"><svg viewBox="0 0 14 14" fill="currentColor"><path d="M7 0C3.7 0 1 2.4 1 5.5c0 4.3 6 8.5 6 8.5s6-4.2 6-8.5C13 2.4 10.3 0 7 0zm0 7.5a2 2 0 110-4 2 2 0 010 4z"/></svg>成都</div><div class="cs">4 天</div></div><div class="cr"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1l2 4.5 5 .7-3.6 3.5.9 5L8 12.5 3.7 14.7l.9-5L1 6.2l5-.7z"/></svg>4.6</div></div></div></div>
+    <div class="ec"><div class="ecv" style="background:linear-gradient(135deg,#1A5C4C,#4A7A6C)"><svg style="position:absolute;inset:0;width:100%;height:100%;opacity:.5" viewBox="0 0 360 140"><path d="M20 60Q90 100 160 50Q230 10 300 70" stroke="rgba(255,255,255,.3)" stroke-width="2" fill="none" stroke-dasharray="6,4"/><circle cx="20" cy="60" r="4" fill="rgba(255,255,255,.5)"/><circle cx="160" cy="50" r="4" fill="rgba(255,255,255,.5)"/><circle cx="300" cy="70" r="4" fill="rgba(255,255,255,.5)"/></svg><div class="ecg"><span class="ect">2 天 · 5 个标点</span></div></div><div class="ecb"><div class="ecn">上海外滩-陆家嘴暴走</div><div class="eca">by 城市漫步客 · 2 周前</div><div class="ecf"><div class="ecs"><div class="cs"><svg viewBox="0 0 14 14" fill="currentColor"><path d="M7 0C3.7 0 1 2.4 1 5.5c0 4.3 6 8.5 6 8.5s6-4.2 6-8.5C13 2.4 10.3 0 7 0zm0 7.5a2 2 0 110-4 2 2 0 010 4z"/></svg>上海</div><div class="cs">2 天</div></div><div class="cr"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1l2 4.5 5 .7-3.6 3.5.9 5L8 12.5 3.7 14.7l.9-5L1 6.2l5-.7z"/></svg>4.3</div></div></div></div>
+  </div>
+  <div class="tbar">
+    <a class="ti2" href="#"><svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9l8-6 8 6v9a1 1 0 01-1 1H4a1 1 0 01-1-1z"/></svg>首页</a>
+    <a class="ti2 on" href="#"><svg viewBox="0 0 22 22" fill="currentColor"><path d="M11 1C6.6 1 3 4.1 3 8c0 5.5 8 13 8 13s8-7.5 8-13c0-3.9-3.6-7-8-7zm0 9.5a2.5 2.5 0 110-5 2.5 2.5 0 010 5z"/></svg>发现</a>
+    <a class="ti2" href="#"><svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="16" height="14" rx="2"/><path d="M3 8h16M8 2v4M14 2v4"/></svg>规划</a>
+    <a class="ti2" href="#"><svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="8" r="4"/><path d="M4 19c0-3.3 3.1-6 7-6s7 2.7 7 6"/></svg>我的</a>
+  </div>
+</div></div><div class="lbl">6. 发现</div></div>
+
+</div>
+
+<script>
+function setTheme(t){document.documentElement.setAttribute('data-theme',t);document.querySelectorAll('.tb2').forEach(b=>b.classList.remove('on'));event.target.closest('.tb2').classList.add('on')}
+if(window.matchMedia('(prefers-color-scheme:dark)').matches){setTheme('dark');document.querySelectorAll('.tb2')[0].classList.remove('on');document.querySelectorAll('.tb2')[1].classList.add('on')}
+</script>
+</body>
+</html>

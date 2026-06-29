@@ -1,0 +1,341 @@
+<style>
+  .direction-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+  @media (max-width: 820px) {
+    .direction-grid { grid-template-columns: 1fr; }
+  }
+  .ui-card {
+    border: 1px solid #d9e0e7;
+    border-radius: 8px;
+    background: #fff;
+    overflow: hidden;
+    cursor: pointer;
+    transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+  }
+  .ui-card:hover {
+    border-color: #2f7dd1;
+    box-shadow: 0 10px 28px rgba(24, 43, 63, .12);
+    transform: translateY(-1px);
+  }
+  .ui-card.selected {
+    border-color: #1f6fba;
+    box-shadow: 0 0 0 3px rgba(31, 111, 186, .18);
+  }
+  .phone {
+    width: 236px;
+    height: 420px;
+    margin: 20px auto 14px;
+    border: 8px solid #1f2933;
+    border-radius: 30px;
+    background: #f6f8fb;
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 18px 35px rgba(25, 36, 50, .18);
+  }
+  .status {
+    height: 26px;
+    padding: 7px 12px 0;
+    display: flex;
+    justify-content: space-between;
+    font-size: 9px;
+    color: #243240;
+    box-sizing: border-box;
+  }
+  .bar {
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    border-bottom: 1px solid rgba(0,0,0,.07);
+    background: rgba(255,255,255,.92);
+    box-sizing: border-box;
+  }
+  .bar strong { font-size: 12px; color: #17212b; }
+  .icon-dot {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #eef3f8;
+  }
+  .map {
+    position: relative;
+    background:
+      linear-gradient(30deg, transparent 48%, rgba(74, 116, 150, .14) 49%, rgba(74, 116, 150, .14) 51%, transparent 52%),
+      linear-gradient(120deg, transparent 48%, rgba(74, 116, 150, .12) 49%, rgba(74, 116, 150, .12) 51%, transparent 52%),
+      #dcebdc;
+    background-size: 70px 70px, 95px 95px, auto;
+  }
+  .pin {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border-radius: 50% 50% 50% 2px;
+    transform: rotate(-45deg);
+    background: #e14d3f;
+    box-shadow: 0 2px 5px rgba(0,0,0,.22);
+  }
+  .pin::after {
+    content: "";
+    position: absolute;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: white;
+    left: 4.5px;
+    top: 4.5px;
+  }
+  .route {
+    position: absolute;
+    height: 3px;
+    border-radius: 8px;
+    background: #2376c9;
+    transform-origin: left center;
+  }
+  .sheet {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    background: rgba(255,255,255,.96);
+    border: 1px solid rgba(31, 45, 61, .08);
+    border-radius: 8px;
+    padding: 9px;
+    box-shadow: 0 10px 28px rgba(31, 45, 61, .16);
+  }
+  .grab {
+    width: 34px;
+    height: 3px;
+    border-radius: 4px;
+    background: #c7d0d9;
+    margin: 0 auto 8px;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 6px 0;
+  }
+  .num {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #eef3f8;
+    color: #2a5d87;
+    font-size: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+  }
+  .line { height: 7px; border-radius: 4px; background: #d9e2ea; }
+  .button {
+    height: 26px;
+    border-radius: 6px;
+    background: #2376c9;
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    margin-top: 8px;
+  }
+  .tabs {
+    display: flex;
+    gap: 5px;
+    padding: 8px;
+    background: #fff;
+    border-bottom: 1px solid rgba(0,0,0,.06);
+  }
+  .tab {
+    flex: 1;
+    height: 20px;
+    border-radius: 5px;
+    background: #edf2f7;
+  }
+  .tab.active { background: #1f6fba; }
+  .itinerary {
+    padding: 8px;
+  }
+  .day-label {
+    font-size: 10px;
+    color: #5f6e7b;
+    margin: 7px 0;
+  }
+  .place-card {
+    height: 46px;
+    border: 1px solid #e0e7ee;
+    border-radius: 8px;
+    background: #fff;
+    margin-bottom: 7px;
+    padding: 7px;
+    box-sizing: border-box;
+  }
+  .hero-photo {
+    height: 116px;
+    background:
+      linear-gradient(rgba(14,30,45,.1), rgba(14,30,45,.22)),
+      linear-gradient(135deg, #8bc6d8 0%, #f0d08a 52%, #d98768 100%);
+    position: relative;
+  }
+  .hero-photo::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 42px;
+    background: linear-gradient(transparent, rgba(0,0,0,.28));
+  }
+  .avatar-row {
+    display: flex;
+    gap: 5px;
+    margin-top: 7px;
+  }
+  .avatar {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #f1b56c;
+    border: 2px solid #fff;
+  }
+  .search-panel {
+    margin: 10px;
+    padding: 9px;
+    border: 1px solid #dde5ed;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 8px 20px rgba(20, 42, 65, .08);
+  }
+  .ai-pill {
+    display: inline-flex;
+    height: 20px;
+    padding: 0 8px;
+    align-items: center;
+    border-radius: 999px;
+    background: #18334a;
+    color: #fff;
+    font-size: 9px;
+  }
+  .meta {
+    padding: 0 18px 18px;
+  }
+  .meta h3 {
+    margin: 0 0 6px;
+    font-size: 17px;
+  }
+  .meta p {
+    margin: 0;
+    color: #536372;
+    line-height: 1.45;
+  }
+  .recommend {
+    display: inline-block;
+    margin-top: 9px;
+    color: #1f6fba;
+    font-weight: 700;
+    font-size: 13px;
+  }
+</style>
+
+<h2>旅游规划产品 UI 方向</h2>
+<p class="subtitle">先选产品气质和主界面结构。四个方案都以手机端为优先，后续桌面端可以自然扩展。</p>
+
+<div class="direction-grid">
+  <div class="ui-card" data-choice="a-map-first" onclick="toggleSelect(this)">
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>5G</span></div>
+      <div class="bar"><strong>上海 3 天</strong><div class="icon-dot"></div></div>
+      <div class="map" style="height:360px">
+        <div class="route" style="left:72px;top:118px;width:70px;transform:rotate(24deg)"></div>
+        <div class="route" style="left:132px;top:147px;width:58px;transform:rotate(-22deg)"></div>
+        <div class="pin" style="left:68px;top:106px"></div>
+        <div class="pin" style="left:138px;top:137px"></div>
+        <div class="pin" style="left:186px;top:115px"></div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <div class="row"><span class="num">1</span><div class="line" style="width:120px"></div></div>
+          <div class="row"><span class="num">2</span><div class="line" style="width:150px"></div></div>
+          <div class="button">生成路线</div>
+        </div>
+      </div>
+    </div>
+    <div class="meta">
+      <h3>A. 地图优先编辑器</h3>
+      <p>地图是主屏，底部抽屉承载标点、路线和保存。适合“边看地图边规划”的核心场景。</p>
+      <span class="recommend">推荐 MVP 主编辑页</span>
+    </div>
+  </div>
+
+  <div class="ui-card" data-choice="b-itinerary-first" onclick="toggleSelect(this)">
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>5G</span></div>
+      <div class="bar"><strong>今日行程</strong><div class="icon-dot"></div></div>
+      <div class="tabs"><div class="tab active"></div><div class="tab"></div><div class="tab"></div></div>
+      <div class="itinerary">
+        <div class="day-label">DAY 1 · 外滩周边</div>
+        <div class="place-card"><div class="line" style="width:96px"></div><div class="line" style="width:140px;margin-top:8px"></div></div>
+        <div class="place-card"><div class="line" style="width:122px"></div><div class="line" style="width:104px;margin-top:8px"></div></div>
+        <div class="place-card"><div class="line" style="width:88px"></div><div class="line" style="width:132px;margin-top:8px"></div></div>
+      </div>
+      <div class="map" style="height:122px;margin:0 8px;border-radius:8px">
+        <div class="pin" style="left:52px;top:42px"></div>
+        <div class="pin" style="left:140px;top:66px"></div>
+      </div>
+    </div>
+    <div class="meta">
+      <h3>B. 行程优先清单</h3>
+      <p>先组织每天的地点和时间，再用小地图辅助确认。更像“旅行日程表”，适合重计划的人。</p>
+    </div>
+  </div>
+
+  <div class="ui-card" data-choice="c-social-discovery" onclick="toggleSelect(this)">
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>5G</span></div>
+      <div class="hero-photo"></div>
+      <div style="padding:12px">
+        <div class="line" style="width:150px;height:12px;background:#22313f"></div>
+        <div class="line" style="width:190px;margin-top:9px"></div>
+        <div class="avatar-row"><div class="avatar"></div><div class="avatar" style="background:#82b3d1"></div><div class="avatar" style="background:#6aa56f"></div></div>
+      </div>
+      <div style="padding:0 12px">
+        <div class="place-card"><div class="line" style="width:88px"></div><div class="line" style="width:150px;margin-top:8px"></div></div>
+        <div class="place-card"><div class="line" style="width:126px"></div><div class="line" style="width:116px;margin-top:8px"></div></div>
+        <div class="button" style="background:#263845">收藏并复用</div>
+      </div>
+    </div>
+    <div class="meta">
+      <h3>C. 社区发现流</h3>
+      <p>公开规划像内容卡片一样可浏览、评分、复用。适合突出“看别人怎么玩”和增长传播。</p>
+    </div>
+  </div>
+
+  <div class="ui-card" data-choice="d-agent-copilot" onclick="toggleSelect(this)">
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>5G</span></div>
+      <div class="bar"><strong>AI 帮我规划</strong><span class="ai-pill">Agent</span></div>
+      <div class="search-panel">
+        <div class="line" style="width:174px;height:10px;background:#20384d"></div>
+        <div class="line" style="width:142px;margin-top:9px"></div>
+        <div class="button" style="background:#20384d">生成 3 天路线</div>
+      </div>
+      <div class="map" style="height:148px;margin:0 10px;border-radius:8px">
+        <div class="route" style="left:54px;top:64px;width:96px;transform:rotate(16deg)"></div>
+        <div class="pin" style="left:48px;top:56px"></div>
+        <div class="pin" style="left:144px;top:82px"></div>
+      </div>
+      <div class="sheet" style="left:16px;right:16px;bottom:16px">
+        <div class="row"><span class="num">✓</span><div class="line" style="width:130px"></div></div>
+        <div class="row"><span class="num">+</span><div class="line" style="width:104px"></div></div>
+        <div class="row"><span class="num">↗</span><div class="line" style="width:142px"></div></div>
+      </div>
+    </div>
+    <div class="meta">
+      <h3>D. Agent 共创工作台</h3>
+      <p>把“让 Agent 帮我加点、算路、保存”做成显性入口。适合强化 MCP/AI 差异化。</p>
+    </div>
+  </div>
+</div>

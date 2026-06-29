@@ -1,0 +1,350 @@
+<style>
+  .mode-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px;
+  }
+  @media (max-width: 920px) {
+    .mode-grid { grid-template-columns: 1fr; }
+  }
+  .mode-panel {
+    border: 1px solid #d8e0e7;
+    border-radius: 8px;
+    background: #fff;
+    overflow: hidden;
+  }
+  .mode-panel.dark-shell {
+    background: #101820;
+    border-color: #283746;
+  }
+  .mode-title {
+    padding: 14px 16px;
+    border-bottom: 1px solid #e4eaf0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .dark-shell .mode-title {
+    border-color: #273848;
+  }
+  .mode-title h3 {
+    margin: 0;
+    font-size: 16px;
+    color: #172331;
+  }
+  .dark-shell .mode-title h3 { color: #edf4fa; }
+  .mode-title span {
+    color: #667684;
+    font-size: 13px;
+  }
+  .dark-shell .mode-title span { color: #9fb0bf; }
+  .phone {
+    width: 250px;
+    height: 444px;
+    margin: 20px auto;
+    border: 8px solid #1c2732;
+    border-radius: 30px;
+    background: #f6f8fb;
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 18px 35px rgba(25, 36, 50, .18);
+  }
+  .phone.dark {
+    border-color: #05090d;
+    background: #0e151c;
+    box-shadow: 0 18px 35px rgba(0, 0, 0, .36);
+  }
+  .status {
+    height: 26px;
+    padding: 7px 12px 0;
+    display: flex;
+    justify-content: space-between;
+    font-size: 9px;
+    color: #243240;
+    box-sizing: border-box;
+  }
+  .dark .status { color: #dbe6ef; }
+  .bar {
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    background: rgba(255,255,255,.94);
+    border-bottom: 1px solid rgba(0,0,0,.07);
+    box-sizing: border-box;
+  }
+  .dark .bar {
+    background: rgba(18, 28, 37, .96);
+    border-color: rgba(255,255,255,.08);
+  }
+  .bar strong {
+    font-size: 12px;
+    color: #162331;
+  }
+  .dark .bar strong { color: #f0f6fb; }
+  .save {
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 6px;
+    background: #1d6fb8;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    font-size: 10px;
+  }
+  .dark .save { background: #4da3ff; color: #07111a; font-weight: 700; }
+  .map-light {
+    position: relative;
+    background:
+      linear-gradient(30deg, transparent 48%, rgba(55, 101, 130, .16) 49%, rgba(55, 101, 130, .16) 51%, transparent 52%),
+      linear-gradient(120deg, transparent 48%, rgba(55, 101, 130, .12) 49%, rgba(55, 101, 130, .12) 51%, transparent 52%),
+      #dcebdc;
+    background-size: 70px 70px, 95px 95px, auto;
+  }
+  .map-dark {
+    position: relative;
+    background:
+      linear-gradient(30deg, transparent 48%, rgba(117, 160, 184, .18) 49%, rgba(117, 160, 184, .18) 51%, transparent 52%),
+      linear-gradient(120deg, transparent 48%, rgba(117, 160, 184, .14) 49%, rgba(117, 160, 184, .14) 51%, transparent 52%),
+      #16242c;
+    background-size: 70px 70px, 95px 95px, auto;
+  }
+  .pin {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border-radius: 50% 50% 50% 2px;
+    transform: rotate(-45deg);
+    background: #d9483d;
+    box-shadow: 0 2px 5px rgba(0,0,0,.22);
+  }
+  .dark .pin {
+    background: #ff776b;
+    box-shadow: 0 2px 8px rgba(0,0,0,.42);
+  }
+  .pin.ai { background: #20384d; }
+  .dark .pin.ai { background: #66c4ff; }
+  .pin::after {
+    content: "";
+    position: absolute;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: white;
+    left: 4.5px;
+    top: 4.5px;
+  }
+  .dark .pin.ai::after { background: #07111a; }
+  .route {
+    position: absolute;
+    height: 3px;
+    border-radius: 8px;
+    background: #2376c9;
+    transform-origin: left center;
+  }
+  .dark .route {
+    background: #58a9ff;
+    box-shadow: 0 0 7px rgba(88,169,255,.35);
+  }
+  .ai-entry {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    top: 76px;
+    padding: 10px;
+    border-radius: 8px;
+    background: rgba(255,255,255,.96);
+    border: 1px solid rgba(28, 50, 70, .08);
+    box-shadow: 0 10px 24px rgba(20, 42, 65, .13);
+  }
+  .dark .ai-entry {
+    background: rgba(15, 24, 32, .94);
+    border-color: rgba(143, 171, 194, .18);
+    box-shadow: 0 12px 26px rgba(0, 0, 0, .35);
+  }
+  .ai-entry .label {
+    display: inline-flex;
+    height: 18px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: #20384d;
+    color: #fff;
+    align-items: center;
+    font-size: 9px;
+    margin-bottom: 7px;
+  }
+  .dark .ai-entry .label {
+    background: #66c4ff;
+    color: #07111a;
+    font-weight: 700;
+  }
+  .ai-entry .prompt {
+    height: 26px;
+    border-radius: 6px;
+    border: 1px solid #dce5ed;
+    background: #f8fafc;
+    display: flex;
+    align-items: center;
+    padding-left: 8px;
+    color: #70808e;
+    font-size: 10px;
+  }
+  .dark .ai-entry .prompt {
+    background: #121d26;
+    border-color: #2a3b4b;
+    color: #b8c7d4;
+  }
+  .sheet {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    background: rgba(255,255,255,.96);
+    border: 1px solid rgba(31, 45, 61, .08);
+    border-radius: 8px;
+    padding: 9px;
+    box-shadow: 0 10px 28px rgba(31, 45, 61, .16);
+  }
+  .dark .sheet {
+    background: rgba(15, 24, 32, .96);
+    border-color: rgba(143, 171, 194, .18);
+    box-shadow: 0 12px 30px rgba(0,0,0,.42);
+  }
+  .grab {
+    width: 34px;
+    height: 3px;
+    border-radius: 4px;
+    background: #c7d0d9;
+    margin: 0 auto 8px;
+  }
+  .dark .grab { background: #536678; }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 6px 0;
+  }
+  .num {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #eef3f8;
+    color: #2a5d87;
+    font-size: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+  }
+  .dark .num {
+    background: #203142;
+    color: #8ed0ff;
+  }
+  .line { height: 7px; border-radius: 4px; background: #d9e2ea; }
+  .dark .line { background: #334657; }
+  .button {
+    height: 26px;
+    border-radius: 6px;
+    background: #2376c9;
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    margin-top: 8px;
+  }
+  .dark .button {
+    background: #4da3ff;
+    color: #07111a;
+    font-weight: 700;
+  }
+  .notes {
+    margin-top: 18px;
+    border: 1px solid #d8e0e7;
+    border-radius: 8px;
+    background: #fff;
+    padding: 16px;
+  }
+  .notes h3 { margin: 0 0 10px; font-size: 17px; }
+  .notes ul {
+    margin: 0;
+    padding-left: 18px;
+    color: #536372;
+    line-height: 1.55;
+  }
+</style>
+
+<h2>暗色模式支持方案</h2>
+<p class="subtitle">保持你认可的地图优先 + 社区发现 + AI 明确入口结构；暗色模式重点保证地图可读、浮层层级清楚、AI 入口仍然突出。</p>
+
+<div class="mode-grid">
+  <div class="mode-panel">
+    <div class="mode-title">
+      <h3>亮色模式</h3>
+      <span>默认日间使用</span>
+    </div>
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>5G</span></div>
+      <div class="bar"><strong>上海 3 天</strong><span class="save">保存</span></div>
+      <div class="map-light" style="height:380px">
+        <div class="route" style="left:70px;top:164px;width:72px;transform:rotate(22deg)"></div>
+        <div class="route" style="left:132px;top:193px;width:58px;transform:rotate(-22deg)"></div>
+        <div class="pin" style="left:66px;top:152px"></div>
+        <div class="pin ai" style="left:137px;top:184px"></div>
+        <div class="pin" style="left:185px;top:162px"></div>
+        <div class="ai-entry">
+          <div class="label">AI 规划助手</div>
+          <div class="prompt">帮我规划上海 3 天亲子游</div>
+        </div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <div class="row"><span class="num">1</span><div class="line" style="width:112px"></div></div>
+          <div class="row"><span class="num">AI</span><div class="line" style="width:146px;background:#cddce7"></div></div>
+          <div class="row"><span class="num">3</span><div class="line" style="width:126px"></div></div>
+          <div class="button">生成路线</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mode-panel dark-shell">
+    <div class="mode-title">
+      <h3>暗色模式</h3>
+      <span>夜间与系统跟随</span>
+    </div>
+    <div class="phone dark">
+      <div class="status"><span>9:41</span><span>5G</span></div>
+      <div class="bar"><strong>上海 3 天</strong><span class="save">保存</span></div>
+      <div class="map-dark" style="height:380px">
+        <div class="route" style="left:70px;top:164px;width:72px;transform:rotate(22deg)"></div>
+        <div class="route" style="left:132px;top:193px;width:58px;transform:rotate(-22deg)"></div>
+        <div class="pin" style="left:66px;top:152px"></div>
+        <div class="pin ai" style="left:137px;top:184px"></div>
+        <div class="pin" style="left:185px;top:162px"></div>
+        <div class="ai-entry">
+          <div class="label">AI 规划助手</div>
+          <div class="prompt">帮我规划上海 3 天亲子游</div>
+        </div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <div class="row"><span class="num">1</span><div class="line" style="width:112px"></div></div>
+          <div class="row"><span class="num">AI</span><div class="line" style="width:146px"></div></div>
+          <div class="row"><span class="num">3</span><div class="line" style="width:126px"></div></div>
+          <div class="button">生成路线</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="notes">
+  <h3>暗色模式设计规则</h3>
+  <ul>
+    <li>默认跟随系统主题，并在账号设置里提供手动切换：浅色、深色、跟随系统。</li>
+    <li>地图使用高德暗色地图样式或自定义暗色底图，标点和路线使用更高亮度颜色保证可读。</li>
+    <li>AI 入口在暗色下使用高亮蓝，不使用紫色，避免和地图路线、评分色混淆。</li>
+    <li>底部抽屉、公开规划卡片、评论区使用深色表面层级：页面底色、浮层、输入框三层区分。</li>
+    <li>评分星级继续使用暖黄色，保持社区内容识别度。</li>
+  </ul>
+</div>

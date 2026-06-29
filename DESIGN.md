@@ -183,13 +183,14 @@ MVP 可以只保存当前状态和审计日志，不提供完整历史回滚 UI�
 
 搭子模式是规划级协作，而不是全站好友系统。
 
-权限模型：
+权限模型（MVP 精简为两种角色）：
 
 | 权限 | 能力 |
 | --- | --- |
 | owner | 查看、编辑、删除、共享、公开设置 |
 | editor | 查看、编辑标点和路线、保存修改 |
-| viewer | 只读查看 |
+
+只读查看通过公开链接（`visibility = shared` 时仅凭链接可查看）替代独立的 viewer 角色，降低权限模型复杂度。后续迭代可扩展 viewer 角色。
 
 邀请状态：
 
@@ -233,9 +234,112 @@ MVP 限制：
 - 后续管理员可删除违规评价。
 - 文本内容需要长度限制和基础敏感词/垃圾内容防护。
 
-### 5.7 MCP 接口
+### 5.7 AI 规划助手
 
-MCP 服务用于把旅游规划能力暴露给 Agent。MCP 服务不直接绕过业务规则，而是调用后端同一套应用服务。
+平台内置 AI 规划能力，用户无需外部 Agent 客户端即可通过对话完成旅游规划。后端集成 LLM API（推荐 Claude），AI 通过调用后端同一套 application service 完成操作。
+
+AI 能力完全融入编辑器，不设独立页面。地图交互和手动操作始终是第一公民，AI 是增强层，用户随时可以忽略 AI 建议，纯手动完成所有操作。
+
+三种使用模式可自由切换和混合：
+
+#### 5.7.1 模式一：AI 起草 + 手动调整
+
+用户在新建规划时输入一段自然语言描述，AI 自动生成完整行程草稿，然后用户在编辑器中手动调整：
+
+1. 新建规划页面提供两个入口："手动创建"和"AI 帮我规划"。
+2. 选择 AI 规划后，输入意图，例如"上海三天两晚亲子游，住在外滩附近"。
+3. 后端将用户意图发送给 LLM，LLM 通过 function calling 调用 application service（搜索地点、创建规划、添加标点、计算路线）。
+4. 生成完成后直接跳转到编辑页，用户看到的是一个已经有标点和路线的编辑器。
+5. AI 生成的标点使用虚线样式标记（区别于手动添加的实线标记），但操作方式完全一致：拖拽、编辑、删除。用户确认（点击标点或保存）后变为实线。
+6. 后续所有调整都是手动操作，与纯手动模式体验一致。
+
+#### 5.7.2 模式二：手动为主 + 对话式 AI 助手
+
+用户在编辑页手动规划过程中，随时通过底部抽屉的"AI"tab 唤起对话助手：
+
+1. 底部抽屉 tab 栏：标点 | 路线 | AI。点击"AI"切换到对话面板。
+2. 用户可以基于当前规划上下文提问，AI 能看到当前规划的所有标点、路线和设置。
+3. AI 的回答可以是纯文字建议，也可以是操作建议（添加标点、调整顺序、重新算路）。
+4. 操作建议以卡片形式展示，用户点击"采用"或"忽略"。点击"采用"后标点出现在地图上。
+5. 对话不阻塞手动操作——用户随时可以切回"标点"或"路线"tab 继续手动编辑。
+
+对话示例：
+
+- "帮我在豫园和外滩之间加一个午饭地点，要本帮菜。"
+- "把第二天的行程按距离最短重新排序。"
+- "下午三点之后有什么适合带孩子的室内活动？"
+
+#### 5.7.3 模式三：手动操作 + AI 实时智能建议
+
+用户纯手动标点和规划路线时，AI 根据上下文主动提供建议，用户可选择采用或忽略：
+
+触发时机和建议类型：
+
+| 用户操作 | AI 建议 | 展示方式 |
+| --- | --- | --- |
+| 添加一个标点后 | 推荐附近相关地点（同类景点、餐厅、酒店） | 地图上显示 2-3 个虚线推荐标记 + 底部浮层卡片 |
+| 添加多个标点后 | 推荐最优游玩顺序 | 底部提示条："AI 建议调整顺序，预计节省 40 分钟"，点击查看 |
+| 两个标点间距离过远 | 推荐中间休息点或交通方式 | 路线上标注提示："步行 3.2km 较远，建议打车或加一个中间点" |
+| 选择交通方式后 | 展示备选路线对比 | 底部弹出路线对比卡片，显示时间和距离差异 |
+| 标点集中在某个区域 | 推荐附近遗漏的热门地点 | 地图边缘显示推荐气泡："附近还有 XX，要加入吗？" |
+| 一天行程过满或过空 | 提示行程合理性 | 顶部提示条："第 2 天有 6 个标点，预计需要 10 小时，建议分散到第 3 天" |
+
+交互原则：
+
+- AI 建议显示为非侵入式浮层或虚线标记，不打断手动操作。
+- 推荐标记在地图上用半透明虚线圆点展示，点击显示详情卡片，可一键"加入行程"。
+- 底部提示条可向右滑动忽略，不再重复提示同类建议。
+- 用户在设置中可关闭智能建议（全局开关）。
+- 建议请求异步发送，不阻塞地图交互和标点操作。
+- 同一时刻最多展示一条底部提示和 3 个地图推荐标记，避免信息过载。
+
+#### 5.7.4 AI 建议的地图展示
+
+AI 推荐的标点和手动添加的标点在视觉上有明确区分：
+
+| 元素 | 手动标点 | AI 推荐标点 |
+| --- | --- | --- |
+| 地图标记 | 实线彩色圆点（coral/forest/sky） | 虚线半透明圆点，带微弱脉冲动画 |
+| 标点列表 | 正常显示，可拖拽排序 | 带"AI 推荐"小标签，操作方式一致 |
+| 确认后 | 无变化 | 虚线变实线，标签消失，融入行程 |
+| 路线标记 | 实线 | 虚线，确认后变实线 |
+
+#### 5.7.5 AI 后端架构
+
+```text
+前端 (React)
+  ↓ SSE
+后端 AI Service
+  ↓ LLM API (Claude)
+  ↓ function calling
+Application Services (同 REST API 和 MCP 共享)
+  ↓
+Domain / Infrastructure
+```
+
+AI Service 模块职责：
+
+- 管理对话上下文（conversation history）。
+- 将用户消息和当前规划状态组装为 LLM prompt。
+- 定义 function calling 工具集，映射到 application service 方法。
+- 流式返回 LLM 响应给前端（SSE）。
+- 接收前端的"上下文变更"事件（用户添加/删除标点），更新 AI 的规划感知，触发智能建议。
+- 对 AI 生成内容做安全过滤（Prompt Injection 防护同 11.6）。
+
+AI Service 的 function calling 工具集复用 MCP 工具的 application service 层，但调用方式不同：MCP 是外部协议适配，AI Service 是内部进程调用。两者共享同一套业务逻辑和权限检查。
+
+#### 5.7.6 AI 相关限制
+
+- 每个用户每天 AI 对话次数限制（MVP 建议 20 次/天）。
+- 智能建议不计入对话次数限制，但有独立限流（每分钟 5 次建议请求）。
+- 单次对话最大轮次限制（MVP 建议 20 轮）。
+- AI 生成内容同样经过安全过滤和审计记录。
+- AI 操作同样受乐观锁版本控制，与手动编辑一致。
+- AI 不可执行删除规划、修改共享权限等高风险操作，仅限标点和路线编辑。
+
+### 5.8 MCP 接口
+
+MCP 服务用于把旅游规划能力暴露给外部 Agent 客户端。MCP 服务不直接绕过业务规则，而是调用后端同一套应用服务。
 
 推荐将 MCP 能力拆成独立进程或独立模块：
 
@@ -245,49 +349,88 @@ MCP 服务用于把旅游规划能力暴露给 Agent。MCP 服务不直接绕过
 
 MCP 工具设计：
 
-| 工具名 | 用途 | 是否写操作 |
-| --- | --- | --- |
-| `search_places` | 按关键词、城市、经纬度搜索地点 | 否 |
-| `geocode_address` | 地址转经纬度 | 否 |
-| `reverse_geocode` | 经纬度转地址 | 否 |
-| `create_trip_plan` | 创建新规划 | 是 |
-| `get_trip_plan` | 获取规划详情 | 否 |
-| `list_my_trip_plans` | 获取当前用户的规划列表 | 否 |
-| `list_public_trip_plans` | 搜索公开规划 | 否 |
-| `add_plan_point` | 给规划添加标点 | 是 |
-| `reorder_plan_points` | 调整标点顺序 | 是 |
-| `remove_plan_point` | 删除标点 | 是 |
-| `calculate_route` | 根据标点和交通方式计算路线 | 是 |
-| `save_trip_plan` | 保存规划基础信息和当前版本 | 是 |
-| `share_trip_plan` | 邀请搭子共享规划 | 是 |
-| `rate_trip_plan` | 给公开规划评分 | 是 |
-| `comment_trip_plan` | 给公开规划评价 | 是 |
+| 工具名 | 用途 | 是否写操作 | 所需 scope |
+| --- | --- | --- | --- |
+| `search_places` | 按关键词、城市、经纬度搜索地点 | 否 | `map:search` |
+| `geocode_address` | 地址转经纬度 | 否 | `map:search` |
+| `reverse_geocode` | 经纬度转地址 | 否 | `map:search` |
+| `create_trip_plan` | 创建新规划 | 是 | `plans:write` |
+| `update_trip_plan` | 更新规划元数据（标题、日期、描述等） | 是 | `plans:write` |
+| `delete_trip_plan` | 删除规划 | 是 | `plans:delete` |
+| `get_trip_plan` | 获取规划详情 | 否 | `plans:read` |
+| `list_my_trip_plans` | 获取当前用户的规划列表 | 否 | `plans:read` |
+| `list_public_trip_plans` | 搜索公开规划 | 否 | `plans:read` |
+| `add_plan_point` | 给规划添加标点 | 是 | `points:write` |
+| `update_plan_point` | 更新标点信息 | 是 | `points:write` |
+| `reorder_plan_points` | 调整标点顺序 | 是 | `points:write` |
+| `remove_plan_point` | 删除标点 | 是 | `points:write` |
+| `calculate_route` | 根据标点和交通方式计算路线 | 是 | `routes:write` |
+| `share_trip_plan` | 邀请搭子共享规划 | 是 | `plans:share` |
+| `rate_trip_plan` | 给公开规划评分 | 是 | `reviews:write` |
+| `comment_trip_plan` | 给公开规划评价 | 是 | `reviews:write` |
 
 MCP 资源设计：
 
-| 资源 URI | 说明 |
+| 资源 URI 模板 | 说明 |
 | --- | --- |
 | `trip://plans/{plan_id}` | 单个规划详情 |
 | `trip://plans/{plan_id}/points` | 规划标点列表 |
 | `trip://plans/{plan_id}/route` | 规划当前路线 |
-| `trip://public-plans?city={city}` | 公开规划搜索结果 |
+| `trip://users/{user_id}/plans` | 用户的规划列表 |
+
+公开规划搜索通过 `list_public_trip_plans` 工具实现（支持城市、关键词等参数），不再作为资源暴露，因为 MCP 资源 URI 不应包含查询参数。
+
+MCP scope 定义：
+
+| Scope | 说明 |
+| --- | --- |
+| `plans:read` | 读取自己的规划和公开规划 |
+| `plans:write` | 创建和更新规划 |
+| `plans:delete` | 删除规划 |
+| `plans:share` | 邀请搭子 |
+| `points:write` | 添加、更新、排序、删除标点 |
+| `routes:write` | 计算路线 |
+| `map:search` | 搜索地点、地理编码 |
+| `reviews:write` | 评分和评论 |
 
 MCP 安全要求：
 
 - MCP 调用必须绑定真实用户身份。
 - 写操作必须要求明确用户授权。
 - 工具输入必须使用 JSON Schema 校验。
-- 所有写操作记录 `actor_type = agent`、`tool_name`、`request_id`、`user_id`。
+- 所有写操作记录 `actor_type = agent`、`tool_name`、`request_id`、`user_id`、`session_id`。
 - 不允许 MCP 工具接收任意系统命令或文件路径。
 - 对地图搜索、路线计算、规划写入分别限流，防止 Agent 循环调用导致费用失控。
+- Agent 只能操作 `agent_grants.plan_ids` 范围内的规划，`plan_ids` 为 null 时允许操作所有规划。
+
+MCP 限流策略：
+
+| 操作类别 | 限流维度 | 限制 |
+| --- | --- | --- |
+| 地图搜索（search/geocode） | user_id + mcp_client_id | 60 次/分钟 |
+| 规划读操作 | user_id | 120 次/分钟 |
+| 规划写操作 | user_id + mcp_client_id | 20 次/分钟 |
+| 路线计算 | user_id | 10 次/分钟 |
+| 评分/评论 | user_id | 10 次/分钟 |
+
+MCP 写操作确认机制：
+
+高风险写操作（`delete_trip_plan`、`share_trip_plan`、批量操作）需要服务端和客户端双重确认：
+
+1. 服务端在执行前返回操作摘要（`confirmation_required: true`，包含影响描述）。
+2. MCP Host 侧提示用户确认。
+3. Agent 需带回 `confirmation_token` 二次调用才真正执行。
+4. `confirmation_token` 有效期 5 分钟，一次性使用。
+
+这确保即使恶意 Agent 跳过客户端确认提示，服务端仍不会执行高风险操作。
 
 MCP 传输与授权：
 
 - 本地开发可支持 stdio transport，便于在本机 Agent 客户端中调试。
 - 生产环境优先支持 Streamable HTTP，便于部署、鉴权、限流和审计。
 - MCP Client 需要先完成用户授权，拿到用户绑定的短期访问令牌。
-- 令牌应包含 scope，例如 `plans:read`、`plans:write`、`map:search`、`reviews:write`。
-- 高风险写操作需要服务端返回操作摘要，MCP Host 侧提示用户确认后再执行。
+- 令牌有效期 1 小时，过期后需重新授权。授权支持撤销（立即生效）。
+- 令牌 scope 由 `agent_grants.scopes` 控制，且不超过 `mcp_clients.allowed_scopes` 范围。
 
 ### 5.8 多端复用策略
 
@@ -313,14 +456,17 @@ API 版本策略：
 ```mermaid
 flowchart LR
   Web[Web 前端<br/>React/Vite/TypeScript] --> API[Rust API Server<br/>Axum]
+  Web -->|SSE| AI[AI Service]
   Mobile[未来移动端] --> API
   Agent[MCP Host / Agent] --> MCP[MCP Server<br/>Rust RMCP]
   MCP --> App[Application Services]
   API --> App
+  AI -->|function calling| App
+  AI --> LLM[LLM API<br/>Claude]
   App --> Domain[Domain Model]
   App --> DB[(PostgreSQL)]
-  App --> Redis[(Redis Cache / Rate Limit)]
-  App --> MapProxy[Map Provider Adapter]
+  App --> Cache[In-Memory Cache<br/>moka]
+  App --> MapProxy[Map Provider Adapter<br/>tower::timeout + 熔断]
   MapProxy --> AMap[高德地图 Web 服务 API]
   Web --> AMapJS[高德地图 JS API 2.0]
 ```
@@ -349,7 +495,8 @@ flowchart LR
 - 异步运行时：Tokio。
 - 数据库：PostgreSQL。
 - 数据库访问：SQLx。
-- 缓存和限流：Redis。
+- 缓存：moka（进程内 LRU，MVP 阶段足够）。后续 DAU 超过 10k 时引入 Redis 做分布式缓存和限流。
+- 限流：MVP 使用 tower-governor 中间件（基于内存），后续可切换 Redis 后端。
 - API 文档：OpenAPI，推荐 `utoipa`。
 - 序列化与校验：Serde + validator/garde。
 - 鉴权：JWT 或服务端 Session。
@@ -407,19 +554,28 @@ backend/
 | --- | --- |
 | `domain` | 用户、规划、标点、路线、评分、共享权限等核心类型和规则 |
 | `application` | 用例服务，如创建规划、添加标点、共享规划、评分 |
-| `infrastructure` | PostgreSQL、Redis、高德 API、对象存储、邮件/短信 |
+| `infrastructure` | PostgreSQL、moka 缓存、高德 API、对象存储、邮件/短信 |
 | `api-server` | REST API 路由、鉴权中间件、OpenAPI、错误映射 |
 | `mcp-server` | MCP 工具、资源、提示词、Agent 调用鉴权 |
+| `ai-service` | LLM 对话管理、function calling 工具定义、SSE 流式响应、对话上下文存储 |
 | `migration` | 数据库迁移 |
 
 关键原则：
 
-- API 层和 MCP 层只做协议适配。
-- 所有业务判断放到 application/domain。
-- 高德 API 封装在 `MapProvider` trait 后面，避免业务层绑定供应商。
+- API 层和 MCP 层只做协议适配，通过 trait object（如 `Arc<dyn TripPlanService>`）注入 application service，避免 API 和 MCP 直接依赖具体实现，支持独立编译和部署。
+- 所有业务判断放到 application/domain。domain 和 application 必须零外部 IO 依赖（不依赖 infrastructure 类型）。CI 中通过 `cargo tree --invert domain` 检查防止泄漏。
+- 高德 API 封装在 `MapProvider` trait 后面，避免业务层绑定供应商。infrastructure 层使用 `tower::timeout` 和熔断器（如 `tower::retry` + 自定义 circuit breaker）包装高德调用，超时或连续失败时返回缓存结果或友好降级提示，防止高德不可用导致整个规划功能瘫痪。
 - 写操作统一经过权限检查和审计记录。
 
 ## 8. 数据模型
+
+### 8.0 通用设计原则
+
+软删除策略：所有业务主表（`trip_plans`、`plan_points`、`plan_routes`、`comments`）统一使用 `deleted_at` 字段实现软删除。查询时需加 `WHERE deleted_at IS NULL` 过滤。`users`、`ratings`、`audit_logs`、`plan_members` 不做软删除——用户注销走独立流程，评分可硬删+重评，审计日志永不删除，成员通过 status 管理生命周期。
+
+外键约束：所有关联字段声明外键。核心关系使用 `ON DELETE RESTRICT` 防止误删级联丢失数据。`plan_points`、`plan_routes` 对 `plan_id` 使用 `ON DELETE CASCADE`（随规划一起删除）。`ratings`、`comments` 对 `plan_id` 使用 `ON DELETE CASCADE`，对 `user_id` 使用 `ON DELETE SET NULL`（用户注销后保留评价内容，显示"已注销用户"）。
+
+认证约束：`users` 表添加 CHECK 约束 `CHECK (email IS NOT NULL OR phone IS NOT NULL)`，确保至少有一种认证方式。
 
 ### 8.1 users
 
@@ -434,32 +590,50 @@ backend/
 | created_at | timestamptz | 创建时间 |
 | updated_at | timestamptz | 更新时间 |
 
+约束：
+
+- `CHECK (email IS NOT NULL OR phone IS NOT NULL)`
+- `UNIQUE(email)` WHERE email IS NOT NULL
+- `UNIQUE(phone)` WHERE phone IS NOT NULL
+
+索引：
+
+- `idx_users_email` ON `email` WHERE email IS NOT NULL
+- `idx_users_phone` ON `phone` WHERE phone IS NOT NULL
+
 ### 8.2 trip_plans
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | id | uuid | 规划 ID |
-| owner_id | uuid | 创建者 |
+| owner_id | uuid | 创建者，FK → users(id) ON DELETE RESTRICT |
 | title | text | 标题 |
 | destination_city | text | 目的地城市 |
 | start_date | date nullable | 出发日期 |
 | end_date | date nullable | 结束日期 |
-| days | int nullable | 天数 |
 | description | text nullable | 描述 |
 | visibility | enum | private/shared/public |
 | cover_image_url | text nullable | 封面 |
-| version | int | 乐观锁版本 |
+| version | int | 乐观锁版本，默认 1 |
 | published_at | timestamptz nullable | 公开时间 |
 | created_at | timestamptz | 创建时间 |
 | updated_at | timestamptz | 更新时间 |
 | deleted_at | timestamptz nullable | 软删除时间 |
+
+移除 `days` 字段，天数由 `end_date - start_date + 1` 推导，避免双写不一致。若 `start_date` 或 `end_date` 为空，前端显示"待定"。
+
+索引：
+
+- `idx_trip_plans_owner` ON `(owner_id)` WHERE deleted_at IS NULL
+- `idx_trip_plans_city_published` ON `(destination_city, published_at DESC)` WHERE visibility = 'public' AND deleted_at IS NULL
+- `idx_trip_plans_visibility` ON `(visibility, published_at DESC)` WHERE deleted_at IS NULL
 
 ### 8.3 plan_points
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | id | uuid | 标点 ID |
-| plan_id | uuid | 规划 ID |
+| plan_id | uuid | 规划 ID，FK → trip_plans(id) ON DELETE CASCADE |
 | day_index | int | 第几天 |
 | sort_order | int | 当天顺序 |
 | name | text | 名称 |
@@ -470,16 +644,27 @@ backend/
 | stay_minutes | int nullable | 停留时长 |
 | tags | text[] | 标签 |
 | note | text nullable | 备注 |
-| created_by | uuid | 创建者 |
+| created_by | uuid | 创建者，FK → users(id) ON DELETE RESTRICT |
 | created_at | timestamptz | 创建时间 |
 | updated_at | timestamptz | 更新时间 |
+| deleted_at | timestamptz nullable | 软删除时间 |
+
+约束：
+
+- `CHECK (longitude BETWEEN -180 AND 180)`
+- `CHECK (latitude BETWEEN -90 AND 90)`
+- `CHECK (stay_minutes >= 0)`
+
+索引：
+
+- `idx_plan_points_plan_day_sort` ON `(plan_id, day_index, sort_order)` WHERE deleted_at IS NULL
 
 ### 8.4 plan_routes
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | id | uuid | 路线 ID |
-| plan_id | uuid | 规划 ID |
+| plan_id | uuid | 规划 ID，FK → trip_plans(id) ON DELETE CASCADE |
 | day_index | int | 第几天 |
 | mode | enum | walking/driving/transit/bicycling |
 | provider | text | amap |
@@ -489,44 +674,78 @@ backend/
 | steps | jsonb | 分段信息 |
 | raw_snapshot | jsonb | 高德返回摘要快照 |
 | created_at | timestamptz | 创建时间 |
+| deleted_at | timestamptz nullable | 软删除时间 |
+
+JSONB 字段说明：`polyline` 和 `steps` 仅用于前端渲染，不做服务端路径分析。若未来需要做里程统计或途经点检索，应迁移为 PostGIS geometry 类型。当前 JSONB 是 MVP 阶段的合理折中。
+
+索引：
+
+- `idx_plan_routes_plan_day` ON `(plan_id, day_index)` WHERE deleted_at IS NULL
 
 ### 8.5 plan_members
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | id | uuid | 成员记录 ID |
-| plan_id | uuid | 规划 ID |
-| user_id | uuid | 成员用户 |
-| role | enum | owner/editor/viewer |
+| plan_id | uuid | 规划 ID，FK → trip_plans(id) ON DELETE CASCADE |
+| user_id | uuid | 成员用户，FK → users(id) ON DELETE CASCADE |
+| role | enum | owner/editor |
 | status | enum | pending/accepted/declined/revoked |
-| invited_by | uuid | 邀请人 |
+| invited_by | uuid | 邀请人，FK → users(id) ON DELETE RESTRICT |
 | created_at | timestamptz | 创建时间 |
 | updated_at | timestamptz | 更新时间 |
+
+MVP 精简：角色仅保留 owner 和 editor。只读查看通过公开链接（visibility=shared 时仅凭链接可查看）替代 viewer 角色，降低权限模型复杂度。后续迭代可扩展 viewer 角色。
+
+约束：
+
+- `UNIQUE(plan_id, user_id)`
+
+索引：
+
+- `idx_plan_members_user` ON `(user_id, status)` WHERE status = 'accepted'
+- `idx_plan_members_plan` ON `(plan_id, status)`
 
 ### 8.6 ratings
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | id | uuid | 评分 ID |
-| plan_id | uuid | 规划 ID |
-| user_id | uuid | 评分用户 |
+| plan_id | uuid | 规划 ID，FK → trip_plans(id) ON DELETE CASCADE |
+| user_id | uuid nullable | 评分用户，FK → users(id) ON DELETE SET NULL |
 | score | int | 1-5 |
 | created_at | timestamptz | 创建时间 |
 | updated_at | timestamptz | 更新时间 |
 
-约束：`unique(plan_id, user_id)`。
+约束：
+
+- `UNIQUE(plan_id, user_id)` WHERE user_id IS NOT NULL
+- `CHECK (score BETWEEN 1 AND 5)`
+
+索引：
+
+- `idx_ratings_plan` ON `(plan_id)`
 
 ### 8.7 comments
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | id | uuid | 评论 ID |
-| plan_id | uuid | 规划 ID |
-| user_id | uuid | 评论用户 |
+| plan_id | uuid | 规划 ID，FK → trip_plans(id) ON DELETE CASCADE |
+| user_id | uuid nullable | 评论用户，FK → users(id) ON DELETE SET NULL |
 | content | text | 内容 |
 | status | enum | visible/hidden/deleted |
 | created_at | timestamptz | 创建时间 |
 | updated_at | timestamptz | 更新时间 |
+| deleted_at | timestamptz nullable | 软删除时间 |
+
+约束：
+
+- `CHECK (char_length(content) BETWEEN 1 AND 2000)`
+
+索引：
+
+- `idx_comments_plan` ON `(plan_id, created_at DESC)` WHERE deleted_at IS NULL
 
 ### 8.8 audit_logs
 
@@ -537,19 +756,79 @@ backend/
 | actor_type | enum | user/agent/admin/system |
 | action | text | 操作名 |
 | target_type | text | 对象类型 |
-| target_id | uuid nullable | 对象 ID |
+| target_id | text nullable | 对象 ID（text 类型兼容非 uuid 标识） |
 | request_id | text | 请求 ID |
+| session_id | text nullable | 会话 ID，用于串联同一 Agent 会话的多步操作 |
 | metadata | jsonb | 元数据 |
 | created_at | timestamptz | 创建时间 |
 
-### 8.9 mcp_clients
+审计日志永不删除，append-only。日志量大时建议按月分区。
+
+索引：
+
+- `idx_audit_logs_actor` ON `(actor_user_id, created_at DESC)` WHERE actor_user_id IS NOT NULL
+- `idx_audit_logs_target` ON `(target_type, target_id, created_at DESC)`
+- `idx_audit_logs_request` ON `(request_id)`
+- `idx_audit_logs_session` ON `(session_id)` WHERE session_id IS NOT NULL
+
+### 8.9 ai_conversations
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | uuid | 对话 ID |
+| user_id | uuid | 用户，FK → users(id) ON DELETE CASCADE |
+| plan_id | uuid nullable | 关联规划，FK → trip_plans(id) ON DELETE SET NULL |
+| type | enum | auto_plan / edit_assist |
+| title | text nullable | 对话标题（自动从首条消息生成） |
+| status | enum | active / completed / failed |
+| message_count | int | 消息数 |
+| created_at | timestamptz | 创建时间 |
+| updated_at | timestamptz | 更新时间 |
+
+索引：
+
+- `idx_ai_conversations_user` ON `(user_id, created_at DESC)`
+- `idx_ai_conversations_plan` ON `(plan_id)` WHERE plan_id IS NOT NULL
+
+### 8.10 ai_messages
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | uuid | 消息 ID |
+| conversation_id | uuid | 对话 ID，FK → ai_conversations(id) ON DELETE CASCADE |
+| role | enum | user / assistant / system |
+| content | text | 消息内容 |
+| tool_calls | jsonb nullable | AI 发起的 function calling 记录 |
+| tool_results | jsonb nullable | function calling 返回结果 |
+| proposed_actions | jsonb nullable | AI 提出的待确认操作列表 |
+| created_at | timestamptz | 创建时间 |
+
+`proposed_actions` 结构示例：
+
+```json
+[
+  {
+    "action_id": "uuid",
+    "type": "add_point",
+    "params": {"name": "南翔馒头店", "longitude": 121.49, "latitude": 31.23},
+    "description": "在豫园附近添加午饭地点",
+    "status": "pending"
+  }
+]
+```
+
+索引：
+
+- `idx_ai_messages_conversation` ON `(conversation_id, created_at)`
+
+### 8.11 mcp_clients
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | id | uuid | MCP Client ID |
 | name | text | 客户端名称 |
 | client_type | enum | local/remote |
-| owner_user_id | uuid nullable | 注册用户 |
+| owner_user_id | uuid nullable | 注册用户，FK → users(id) ON DELETE SET NULL |
 | allowed_scopes | text[] | 允许申请的权限范围 |
 | status | enum | active/revoked |
 | created_at | timestamptz | 创建时间 |
@@ -560,14 +839,24 @@ backend/
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | id | uuid | 授权 ID |
-| user_id | uuid | 授权用户 |
-| mcp_client_id | uuid | MCP Client |
+| user_id | uuid | 授权用户，FK → users(id) ON DELETE CASCADE |
+| mcp_client_id | uuid | MCP Client，FK → mcp_clients(id) ON DELETE CASCADE |
 | scopes | text[] | 已授权权限 |
+| plan_ids | uuid[] nullable | 限制授权的规划范围，null 表示全部规划 |
 | expires_at | timestamptz | 过期时间 |
 | revoked_at | timestamptz nullable | 撤销时间 |
 | created_at | timestamptz | 创建时间 |
 
+新增 `plan_ids` 字段支持 per-plan 级别的细粒度授权。Agent 只能操作授权范围内的规划，防止越权。
+
+索引：
+
+- `idx_agent_grants_user` ON `(user_id)` WHERE revoked_at IS NULL
+- `idx_agent_grants_client` ON `(mcp_client_id)` WHERE revoked_at IS NULL
+
 ## 9. REST API 设计
+
+所有 API 使用 `/api/v1` 前缀。当移动端发布后如需破坏性变更，引入 `/api/v2`，旧版本保留兼容窗口并通过 `Deprecation` 和 `Sunset` 响应头通知客户端。
 
 统一响应格式：
 
@@ -594,81 +883,198 @@ backend/
 }
 ```
 
+分页请求参数（适用于所有列表接口）：
+
+| 参数 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `page` | int | 1 | 页码，从 1 开始 |
+| `page_size` | int | 20 | 每页数量，上限 100 |
+| `sort` | string | `created_at` | 排序字段 |
+| `order` | string | `desc` | 排序方向：`asc` / `desc` |
+
+分页响应格式：
+
+```json
+{
+  "pagination": {
+    "page": 1,
+    "page_size": 20,
+    "total": 128,
+    "total_pages": 7
+  }
+}
+```
+
 ### 9.1 Auth
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/api/auth/register` | 注册 |
-| POST | `/api/auth/login` | 登录 |
-| POST | `/api/auth/logout` | 退出 |
-| POST | `/api/auth/refresh` | 刷新令牌 |
-| GET | `/api/me` | 当前用户 |
+| POST | `/api/v1/auth/register` | 注册 |
+| POST | `/api/v1/auth/login` | 登录 |
+| POST | `/api/v1/auth/logout` | 退出 |
+| POST | `/api/v1/auth/refresh` | 刷新令牌 |
+| GET | `/api/v1/users/me` | 当前用户 |
+| PATCH | `/api/v1/users/me` | 更新当前用户资料 |
+
+令牌策略：Access Token 短期有效（15 分钟），通过 `Authorization: Bearer` 头传递。Refresh Token 长期有效（7 天），存储在 HttpOnly Secure SameSite Cookie 中，防止 XSS 窃取。
 
 ### 9.2 Plans
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/api/plans` | 创建规划 |
-| GET | `/api/plans` | 我的规划列表 |
-| GET | `/api/plans/{plan_id}` | 规划详情 |
-| PATCH | `/api/plans/{plan_id}` | 更新规划基础信息 |
-| DELETE | `/api/plans/{plan_id}` | 删除规划 |
-| POST | `/api/plans/{plan_id}/publish` | 公开规划 |
-| POST | `/api/plans/{plan_id}/unpublish` | 取消公开 |
+| POST | `/api/v1/plans` | 创建规划 |
+| GET | `/api/v1/plans` | 我的规划列表 |
+| GET | `/api/v1/plans/{plan_id}` | 规划详情 |
+| PATCH | `/api/v1/plans/{plan_id}` | 更新规划基础信息（含 visibility 变更） |
+| DELETE | `/api/v1/plans/{plan_id}` | 删除规划 |
+
+公开/取消公开通过 `PATCH /api/v1/plans/{plan_id}` 修改 `visibility` 字段完成，不再设独立的 publish/unpublish 端点。当 `visibility` 变更为 `public` 时后端自动填充 `published_at`。
 
 ### 9.3 Points
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/api/plans/{plan_id}/points` | 添加标点 |
-| PATCH | `/api/plans/{plan_id}/points/{point_id}` | 更新标点 |
-| DELETE | `/api/plans/{plan_id}/points/{point_id}` | 删除标点 |
-| PUT | `/api/plans/{plan_id}/points:reorder` | 重排标点 |
+| POST | `/api/v1/plans/{plan_id}/points` | 添加标点 |
+| PATCH | `/api/v1/plans/{plan_id}/points/{point_id}` | 更新标点 |
+| DELETE | `/api/v1/plans/{plan_id}/points/{point_id}` | 删除标点 |
+| PUT | `/api/v1/plans/{plan_id}/point-order` | 重排标点顺序 |
+
+重排请求体：`{ "ordered_point_ids": ["uuid1", "uuid2", ...], "version": 3 }`。服务端校验版本号后批量更新 `sort_order`。
 
 ### 9.4 Routes
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/api/plans/{plan_id}/routes:calculate` | 计算路线 |
-| GET | `/api/plans/{plan_id}/routes` | 获取路线 |
+| POST | `/api/v1/plans/{plan_id}/routes/calculate` | 计算路线 |
+| GET | `/api/v1/plans/{plan_id}/routes` | 获取路线 |
+
+路线计算不单独放在 `/api/v1/map`，而是通过规划上下文调用，保证权限和数据一致。
 
 ### 9.5 Sharing
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/api/plans/{plan_id}/members` | 邀请搭子 |
-| GET | `/api/plans/{plan_id}/members` | 成员列表 |
-| PATCH | `/api/plans/{plan_id}/members/{member_id}` | 修改权限或状态 |
-| DELETE | `/api/plans/{plan_id}/members/{member_id}` | 移除成员 |
+| POST | `/api/v1/plans/{plan_id}/members` | 邀请搭子 |
+| GET | `/api/v1/plans/{plan_id}/members` | 成员列表 |
+| PATCH | `/api/v1/plans/{plan_id}/members/{member_id}` | 修改权限或状态 |
+| DELETE | `/api/v1/plans/{plan_id}/members/{member_id}` | 移除成员 |
 
-### 9.6 Public Plans
+### 9.6 Public Plans & Reviews
+
+公开规划的读操作在 `/api/v1/public/` 路径下，不需要登录。评分和评论的写操作在 `/api/v1/plans/` 路径下，需要登录。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/public/plans` | 公开规划列表 |
-| GET | `/api/public/plans/{plan_id}` | 公开规划详情 |
-| POST | `/api/public/plans/{plan_id}/rating` | 评分 |
-| POST | `/api/public/plans/{plan_id}/comments` | 评论 |
-| GET | `/api/public/plans/{plan_id}/comments` | 评论列表 |
+| GET | `/api/v1/public/plans` | 公开规划列表（支持 `city`、`min_days`、`max_days`、`min_score` 筛选，`keyword` 搜索） |
+| GET | `/api/v1/public/plans/{plan_id}` | 公开规划详情 |
+| GET | `/api/v1/public/plans/{plan_id}/comments` | 评论列表（不需要登录） |
+| POST | `/api/v1/plans/{plan_id}/ratings` | 评分（需要登录） |
+| PUT | `/api/v1/plans/{plan_id}/ratings` | 更新评分（需要登录） |
+| POST | `/api/v1/plans/{plan_id}/comments` | 发表评论（需要登录） |
+| DELETE | `/api/v1/plans/{plan_id}/comments/{comment_id}` | 删除自己的评论（需要登录） |
 
 ### 9.7 Map Proxy
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/map/places/search` | POI 搜索 |
-| GET | `/api/map/geocode` | 地址转经纬度 |
-| GET | `/api/map/reverse-geocode` | 经纬度转地址 |
-
-路线规划不单独放在 `/api/map`，而是通过规划上下文中的 `/routes:calculate` 调用，保证权限和数据一致。
+| GET | `/api/v1/map/places/search` | POI 搜索 |
+| GET | `/api/v1/map/geocode` | 地址转经纬度 |
+| GET | `/api/v1/map/reverse-geocode` | 经纬度转地址 |
 
 ### 9.8 MCP 授权管理
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/api/mcp/clients` | 注册或创建 MCP Client |
-| GET | `/api/mcp/grants` | 查看当前用户的 Agent 授权 |
-| POST | `/api/mcp/grants` | 创建 Agent 授权 |
-| DELETE | `/api/mcp/grants/{grant_id}` | 撤销 Agent 授权 |
+| POST | `/api/v1/mcp/clients` | 注册或创建 MCP Client |
+| GET | `/api/v1/mcp/grants` | 查看当前用户的 Agent 授权 |
+| POST | `/api/v1/mcp/grants` | 创建 Agent 授权 |
+| PATCH | `/api/v1/mcp/grants/{grant_id}` | 更新 Agent 授权（修改 scope 或 plan_ids） |
+| DELETE | `/api/v1/mcp/grants/{grant_id}` | 撤销 Agent 授权 |
+
+### 9.9 AI 规划助手
+
+#### 对话式 AI（模式一、二）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/v1/ai/conversations` | 创建新对话（AI 起草或编辑助手） |
+| GET | `/api/v1/ai/conversations` | 获取当前用户的对话列表 |
+| GET | `/api/v1/ai/conversations/{conversation_id}` | 获取对话历史 |
+| POST | `/api/v1/ai/conversations/{conversation_id}/messages` | 发送消息（SSE 流式返回 AI 响应） |
+| POST | `/api/v1/ai/conversations/{conversation_id}/actions/{action_id}/confirm` | 确认 AI 提出的操作 |
+| POST | `/api/v1/ai/conversations/{conversation_id}/actions/{action_id}/reject` | 拒绝 AI 提出的操作 |
+| DELETE | `/api/v1/ai/conversations/{conversation_id}` | 删除对话 |
+
+创建对话时需指定类型和关联规划：
+
+```json
+{
+  "type": "auto_plan",
+  "prompt": "上海三天两晚亲子游，住在外滩附近",
+  "plan_id": null
+}
+```
+
+```json
+{
+  "type": "edit_assist",
+  "prompt": "帮我在豫园和外滩之间加一个午饭地点",
+  "plan_id": "uuid-of-current-plan"
+}
+```
+
+#### 智能建议（模式三）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/v1/ai/suggestions` | 请求智能建议（前端在用户操作后自动触发） |
+| POST | `/api/v1/ai/suggestions/{suggestion_id}/accept` | 采用建议 |
+| POST | `/api/v1/ai/suggestions/{suggestion_id}/dismiss` | 忽略建议 |
+
+智能建议请求体：
+
+```json
+{
+  "plan_id": "uuid",
+  "trigger": "point_added",
+  "context": {
+    "last_point_id": "uuid",
+    "day_index": 1,
+    "current_points_count": 3
+  }
+}
+```
+
+`trigger` 类型：`point_added`、`points_reordered`、`route_calculated`、`day_overloaded`、`gap_detected`。
+
+智能建议响应非流式，直接返回建议列表：
+
+```json
+{
+  "suggestions": [
+    {
+      "id": "uuid",
+      "type": "recommend_place",
+      "title": "附近推荐：南翔馒头店",
+      "description": "距豫园步行 3 分钟 · 本帮菜 · 建议停留 60 分钟",
+      "action": { "type": "add_point", "params": { "name": "南翔馒头店", "longitude": 121.49, "latitude": 31.23 } },
+      "position": { "longitude": 121.49, "latitude": 31.23 }
+    }
+  ]
+}
+```
+
+SSE 流式响应事件类型：
+
+| 事件类型 | 说明 |
+| --- | --- |
+| `message_delta` | AI 文字响应片段（流式输出） |
+| `message_done` | 文字响应完成 |
+| `action_proposed` | AI 提出操作（添加标点、调整顺序等），等待用户确认 |
+| `action_executed` | 操作已执行（用户确认后） |
+| `action_rejected` | 操作被用户拒绝 |
+| `tool_calling` | AI 正在调用工具（搜索地点、计算路线等），用于展示进度 |
+| `error` | 错误 |
 
 ## 10. 前端设计
 
@@ -679,10 +1085,10 @@ backend/
 - React。
 - Vite。
 - TypeScript。
-- TanStack Query 管理服务端状态。
-- Zustand 或 React Context 管理轻量 UI 状态。
+- TanStack Query 管理服务端状态（规划 CRUD、评论、搜索、路线等所有 API 数据）。
+- Zustand 管理编辑器本地状态（当前选中标点、抽屉高度、地图视角、草稿暂存等非持久化状态）。
 - React Router。
-- 高德地图 JS API 2.0。
+- 高德地图 JS API 2.0，通过 `@amap/amap-jsapi-loader` 加载，自建 `useAMap` hook 处理初始化、销毁和 resize。
 
 不建议在 MVP 使用过重的 SSR 框架，除非公开规划详情有明确 SEO 目标。前后端分离优先时，SPA 更直接。
 
@@ -690,30 +1096,32 @@ backend/
 
 | 页面 | 路径 | 说明 |
 | --- | --- | --- |
-| 登录页 | `/login` | 登录/注册 |
+| 登录页 | `/login` | 登录/注册（MVP 仅邮箱验证码登录） |
 | 我的规划 | `/plans` | 我的规划列表 |
-| 规划编辑页 | `/plans/:id/edit` | 地图、标点、路线、保存 |
+| 新建规划 | `/plans/new` | 创建新规划：手动创建或 AI 帮我规划（两个入口同一页面） |
+| 规划编辑页 | `/plans/:id/edit` | 地图最大化 + 底部紧凑行程条（上滑展开完整行程时间线）。顶栏独立 AI 按钮 |
 | 规划详情页 | `/plans/:id` | 只读详情 |
-| 公开规划 | `/explore` | 公开规划列表 |
+| 公开规划 | `/explore` | 公开规划列表（支持关键词搜索） |
 | 公开规划详情 | `/explore/:id` | 查看、评分、评价 |
 | 共享邀请 | `/invites/:id` | 接受或拒绝搭子邀请 |
 | 账号设置 | `/settings` | 用户资料 |
 
 ### 10.3 移动端优先布局
 
-规划编辑页移动端布局：
+规划编辑页移动端布局（地图最大化方案）：
 
-- 顶部：标题、保存、分享。
-- 中部：地图，默认占主要区域。
-- 底部：可拖拽抽屉，展示标点列表、路线摘要、操作按钮。
+- 顶部：返回、规划标题、设置、保存。顶栏只放编辑操作，不放 AI。
+- 中部：地图几乎全屏，占约 80% 屏幕高度。搜索栏浮在地图上方。标点、路线、AI 智能推荐的虚线标记都直接展示在地图上。
+- 底部：紧凑行程摘要条，显示当天标点缩略（圆点连线）、标点数、总距离和耗时。上滑展开为完整行程时间线（标点和路线段交替展示，无 tab 切换）。
+- AI 入口：右下角悬浮 AI 气泡按钮（位于行程摘要条上方），点击后地图缩小至上半屏，下半屏滑出 AI 对话面板。关闭 AI 面板后气泡归位、地图恢复全屏。
 - 添加地点使用全屏搜索面板。
-- 评分和评论使用底部弹层。
+- AI 智能建议（模式三）以虚线脉冲标记显示在地图上，不占用底部空间。
 
 桌面端布局：
 
-- 左侧：标点、路线、详情表单。
+- 左侧：行程时间线（标点+路线一体）、AI 输入条。
 - 右侧：地图。
-- 顶部：导航和保存状态。
+- 顶部：导航、AI 按钮和保存状态。
 
 ### 10.4 状态处理
 
@@ -724,7 +1132,7 @@ backend/
 - 保存中。
 - 保存成功。
 - 保存失败。
-- 版本冲突。
+- 版本冲突（提示"已被修改请刷新"，不做自动合并）。
 - 高德服务失败。
 - 无权限。
 - 空规划。
@@ -794,8 +1202,17 @@ MCP 是给 Agent 使用的接口，需要额外防护：
 - 禁止读取本地文件。
 - 禁止让工具参数直接拼接到系统命令。
 - 对 Agent 发起的大批量操作设置配额。
-- 写操作返回清晰的待确认摘要，客户端侧应提示用户确认。
-- 审计日志必须能区分用户手动操作和 Agent 操作。
+- 高风险写操作使用 `confirmation_token` 双重确认机制（见 5.7 MCP 写操作确认机制），服务端拒绝没有合法 token 的执行请求。
+- 审计日志必须能区分用户手动操作和 Agent 操作，通过 `session_id` 串联同一 Agent 会话的多步操作。
+
+### 11.6 Prompt Injection 防护
+
+Agent 通过 MCP 传入的文本字段（规划标题、描述、标点备注、评论内容等）可能包含恶意指令注入。防护措施：
+
+- 所有 Agent 写入的文本字段在 application 层进行清洗：移除控制字符、截断超长内容、检测已知注入模式。
+- Agent 写入的内容在前端展示时标记来源（`created_by_agent = true`），避免被其他用户或 Agent 误当作可信指令。
+- 评论内容展示时使用纯文本渲染，禁止 HTML/Markdown 解析，防止 XSS。
+- 后端不将用户/Agent 提交的文本拼接到任何系统提示词、数据库查询或命令行参数中。
 
 ## 12. 错误处理
 
@@ -810,9 +1227,14 @@ MCP 是给 Agent 使用的接口，需要额外防护：
 | `POINT_NOT_FOUND` | 标点不存在 |
 | `PLAN_VERSION_CONFLICT` | 乐观锁冲突 |
 | `MAP_PROVIDER_ERROR` | 高德服务异常 |
+| `MAP_PROVIDER_TIMEOUT` | 高德服务超时 |
 | `ROUTE_LIMIT_EXCEEDED` | 标点或路线超出限制 |
 | `RATE_LIMITED` | 请求过于频繁 |
 | `MCP_AUTH_REQUIRED` | MCP 未授权 |
+| `MCP_SCOPE_INSUFFICIENT` | MCP 权限不足 |
+| `MCP_PLAN_NOT_IN_GRANT` | 规划不在 Agent 授权范围内 |
+| `CONFIRMATION_REQUIRED` | 高风险操作需要确认 |
+| `CONFIRMATION_EXPIRED` | 确认令牌已过期 |
 
 前端展示用户友好文案，后端日志保留 request_id、用户 ID、接口路径和错误上下文。
 
@@ -881,7 +1303,7 @@ E2E 测试：
 - Rust API Server 部署为容器服务。
 - Rust MCP Server 可与 API Server 同仓库、同镜像不同启动命令，也可独立部署。
 - PostgreSQL 托管数据库。
-- Redis 托管缓存。
+- MVP 使用进程内缓存（moka），后续按需引入 Redis 托管缓存。
 
 ### 14.3 配置
 
@@ -889,7 +1311,6 @@ E2E 测试：
 
 ```text
 DATABASE_URL=
-REDIS_URL=
 JWT_SECRET=
 AMAP_WEB_KEY=
 AMAP_SECURITY_JSCODE=
@@ -968,20 +1389,27 @@ RUST_LOG=
 | --- | --- | --- |
 | 高德 API 限额或费用超出 | 地图和路线不可用 | 后端缓存、限流、配额告警 |
 | 地图密钥泄露 | 成本和安全风险 | 后端代理、安全密钥不进前端、定期轮换 |
-| MCP Agent 误操作 | 用户数据被大量修改 | 用户授权、写操作限流、审计、版本控制 |
+| MCP Agent 误操作 | 用户数据被大量修改 | 用户授权、写操作限流、审计、版本控制、confirmation_token 双重确认 |
+| Prompt Injection | Agent 写入的文本被其他 Agent 误当指令 | 文本清洗、来源标记、纯文本渲染 |
 | 协作冲突 | 搭子覆盖彼此修改 | MVP 使用乐观锁，后续再做实时协同 |
 | Rust 开发成本高 | 初期迭代变慢 | 保持模块简单，先实现 MVP，使用成熟库 |
 | 移动端体验不足 | 手机用户流失 | 移动端优先设计，关键流程做 E2E |
 
 ## 17. 关键设计决策
 
-1. 后端采用 Rust + Axum，API 和 MCP 共享业务服务。
+1. 后端采用 Rust + Axum，API 和 MCP 通过 trait object 共享 application service。
 2. Web 前端采用 React + Vite + TypeScript，保持前后端分离。
-3. 高德 Web 服务调用走后端代理，降低密钥暴露风险。
-4. MCP 作为独立协议适配层，不绕过 REST 后端的权限和业务规则。
-5. MVP 搭子模式限制为一个搭子，先解决核心共享场景。
-6. MVP 使用乐观锁处理协作冲突，不做实时多人编辑。
+3. 高德 Web 服务调用走后端代理，降低密钥暴露风险。高德 Adapter 加熔断降级，防止高德不可用导致全站瘫痪。
+4. MCP 作为独立协议适配层，不绕过 REST 后端的权限和业务规则。MCP scope 细粒度划分，支持 per-plan 级别授权。
+5. MVP 搭子模式限制为一个搭子、两种角色（owner/editor），viewer 通过公开链接替代。
+6. MVP 使用乐观锁处理协作冲突，不做实时多人编辑。冲突时提示刷新，不做自动合并。
 7. 地图供应商通过 `MapProvider` 抽象隔离，后续可替换或增加供应商。
+8. MVP 不引入 Redis，使用 moka 进程内缓存 + tower-governor 内存限流，后续按 DAU 增长引入。
+9. REST API 从首版即使用 `/api/v1` 前缀，为未来版本迁移预留空间。
+10. MCP 高风险写操作使用 `confirmation_token` 双重确认机制，服务端和客户端共同保障安全。
+11. 内置 AI 规划助手，后端集成 LLM API（Claude），通过 function calling 复用 application service。AI、REST API、MCP 三个入口共享同一套业务逻辑。
+12. AI 操作需要用户确认后才生效（`proposed_actions` 机制），AI 不可直接执行删除和权限变更等高风险操作。
+13. 前端支持暗色模式，通过 CSS 变量和 `prefers-color-scheme` 媒体查询实现，用户可手动切换。
 
 ## 18. 参考资料
 
