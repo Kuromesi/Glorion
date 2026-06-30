@@ -1,5 +1,5 @@
-use application::{auth_service::AuthService, plan_service::PlanService, point_service::PointService, route_service::RouteService};
-use infrastructure::{amap_provider::AMapProvider, db, plan_repo::PgPlanRepository, point_repo::PgPointRepository, route_repo::PgRouteRepository, user_repo::PgUserRepository};
+use application::{auth_service::AuthService, member_service::MemberService, plan_service::PlanService, point_service::PointService, route_service::RouteService};
+use infrastructure::{amap_provider::AMapProvider, db, member_repo::PgMemberRepository, plan_repo::PgPlanRepository, point_repo::PgPointRepository, route_repo::PgRouteRepository, user_repo::PgUserRepository};
 use std::sync::Arc;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -33,16 +33,18 @@ async fn main() {
     let plan_repo: Arc<PgPlanRepository> = Arc::new(PgPlanRepository::new(pool.clone()));
     let point_repo: Arc<PgPointRepository> = Arc::new(PgPointRepository::new(pool.clone()));
     let route_repo = Arc::new(PgRouteRepository::new(pool.clone()));
+    let member_repo = Arc::new(PgMemberRepository::new(pool.clone()));
 
     let amap_key = std::env::var("AMAP_WEB_SERVICE_KEY").unwrap_or_default();
     let map_provider: Arc<dyn application::ports::MapProvider> = Arc::new(AMapProvider::new(amap_key));
 
-    let auth_service = Arc::new(AuthService::new(user_repo, jwt_secret));
+    let auth_service = Arc::new(AuthService::new(user_repo.clone(), jwt_secret));
     let plan_service = Arc::new(PlanService::new(plan_repo.clone()));
     let point_service = Arc::new(PointService::new(point_repo.clone(), plan_repo.clone()));
-    let route_service = Arc::new(RouteService::new(route_repo, plan_repo, point_repo, map_provider.clone()));
+    let route_service = Arc::new(RouteService::new(route_repo, plan_repo.clone(), point_repo, map_provider.clone()));
+    let member_service = Arc::new(MemberService::new(member_repo, plan_repo, user_repo));
 
-    let app = api_server::create_router(auth_service, plan_service, map_provider, point_service, route_service);
+    let app = api_server::create_router(auth_service, plan_service, map_provider, point_service, route_service, member_service);
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000")
         .await

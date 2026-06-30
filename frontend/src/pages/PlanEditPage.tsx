@@ -7,6 +7,7 @@ import { type PlaceResult } from '../api/map'
 import type { TripPlan } from '../types/api'
 import { useAMap } from '../hooks/use-amap'
 import SearchPanel from '../components/SearchPanel'
+import SharePanel from '../components/SharePanel'
 
 const PIN_COLORS = ['#E86F5A', '#1A5C4C', '#5BA4B5', '#F0C27F', '#9B59B6', '#3498DB']
 
@@ -16,6 +17,7 @@ export default function PlanEditPage() {
   const [plan, setPlan] = useState<TripPlan | null>(null)
   const [points, setPoints] = useState<PlanPoint[]>([])
   const [showSearch, setShowSearch] = useState(false)
+  const [showShare, setShowShare] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [routes, setRoutes] = useState<PlanRoute[]>([])
   const [routeMode, setRouteMode] = useState<'walking' | 'driving' | 'transit' | 'bicycling'>('walking')
@@ -194,11 +196,18 @@ export default function PlanEditPage() {
           <div style={{ fontSize: 15, fontWeight: 700 }}>{plan.title}</div>
           <div style={{ fontSize: 12, color: '#6b6860' }}>第 1 天 · {points.length} 个标点</div>
         </div>
-        <button onClick={() => setShowSearch(true)} style={{
-          width: 40, height: 40, background: '#1A5C4C', borderRadius: 12,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          border: 'none', cursor: 'pointer', color: '#fff', fontSize: 18,
-        }}>+</button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button onClick={() => setShowShare(true)} style={{
+            width: 40, height: 40, background: 'rgba(255,252,245,0.95)', borderRadius: 12,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            border: '1px solid #e8e4dc', cursor: 'pointer', fontSize: 14,
+          }}>👥</button>
+          <button onClick={() => setShowSearch(true)} style={{
+            width: 40, height: 40, background: '#1A5C4C', borderRadius: 12,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            border: 'none', cursor: 'pointer', color: '#fff', fontSize: 18,
+          }}>+</button>
+        </div>
       </div>
 
       {/* Map */}
@@ -342,6 +351,7 @@ export default function PlanEditPage() {
       </div>
 
       {showSearch && <SearchPanel onSelect={handleSearchSelect} onClose={() => setShowSearch(false)} />}
+      {showShare && id && <SharePanel planId={id} onClose={() => setShowShare(false)} />}
     </div>
   )
 }

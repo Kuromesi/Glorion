@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import LoginPage from './pages/LoginPage'
 import PlansPage from './pages/PlansPage'
 import PlanEditPage from './pages/PlanEditPage'
+import InvitePage from './pages/InvitePage'
 import ProtectedRoute from './components/ProtectedRoute'
 
 const queryClient = new QueryClient()
@@ -15,6 +16,7 @@ export default function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/plans" element={<ProtectedRoute><PlansPage /></ProtectedRoute>} />
           <Route path="/plans/:id/edit" element={<ProtectedRoute><PlanEditPage /></ProtectedRoute>} />
+          <Route path="/invites/:id" element={<ProtectedRoute><InvitePage /></ProtectedRoute>} />
           <Route path="*" element={<Navigate to="/plans" replace />} />
         </Routes>
       </BrowserRouter>

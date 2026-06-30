@@ -3,6 +3,7 @@ use domain::{
     error::DomainError,
     map::{GeocodeResult, PlaceResult, ReverseGeocodeResult},
     pagination::{PaginatedResult, PaginationParams},
+    plan_member::{MemberRole, MemberStatus, PlanMember},
     plan_point::{CreatePointRequest, PlanPoint},
     plan_route::{PlanRoute, RouteCalculationResult, RouteMode},
     trip_plan::{CreatePlanRequest, TripPlan, UpdatePlanRequest},
@@ -69,4 +70,25 @@ pub trait RouteRepository: Send + Sync {
     async fn save(&self, plan_id: Uuid, day_index: i32, mode: RouteMode, result: &RouteCalculationResult, raw: &serde_json::Value) -> Result<PlanRoute, DomainError>;
     async fn find_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanRoute>, DomainError>;
     async fn delete_by_plan_day(&self, plan_id: Uuid, day_index: i32) -> Result<(), DomainError>;
+}
+
+#[async_trait]
+pub trait MemberRepository: Send + Sync {
+    async fn invite(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+        role: MemberRole,
+        invited_by: Uuid,
+    ) -> Result<PlanMember, DomainError>;
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<PlanMember>, DomainError>;
+    async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanMember>, DomainError>;
+    async fn update_status(&self, id: Uuid, status: MemberStatus) -> Result<(), DomainError>;
+    async fn update_role(&self, id: Uuid, role: MemberRole) -> Result<(), DomainError>;
+    async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
+    async fn find_membership(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<PlanMember>, DomainError>;
 }

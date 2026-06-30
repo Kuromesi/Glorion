@@ -4,9 +4,9 @@ pub mod middleware;
 pub mod response;
 pub mod routes;
 
-use application::{auth_service::AuthService, plan_service::PlanService, point_service::PointService, ports::MapProvider, route_service::RouteService};
+use application::{auth_service::AuthService, member_service::MemberService, plan_service::PlanService, point_service::PointService, ports::MapProvider, route_service::RouteService};
 use axum::{
-    routing::{delete, get, post, put},
+    routing::{delete, get, patch, post, put},
     Extension, Router,
 };
 use std::sync::Arc;
@@ -19,6 +19,7 @@ pub fn create_router(
     map_provider: Arc<dyn MapProvider>,
     point_service: Arc<PointService>,
     route_service: Arc<RouteService>,
+    member_service: Arc<MemberService>,
 ) -> Router {
     let auth_routes = Router::new()
         .route("/register", post(routes::auth::register))
@@ -67,6 +68,13 @@ pub fn create_router(
         .route("/", get(routes::routes::get_routes))
         .with_state(route_service);
 
+    let member_routes = Router::new()
+        .route("/", post(routes::members::invite_member))
+        .route("/", get(routes::members::list_members))
+        .route("/{member_id}", patch(routes::members::update_member))
+        .route("/{member_id}", delete(routes::members::remove_member))
+        .with_state(member_service);
+
     Router::new()
         .nest("/api/v1/auth", auth_routes)
         .nest("/api/v1/users", user_routes)
@@ -75,6 +83,7 @@ pub fn create_router(
         .nest("/api/v1/plans/{plan_id}/points", point_routes)
         .nest("/api/v1/plans/{plan_id}/point-order", point_order_route)
         .nest("/api/v1/plans/{plan_id}/routes", route_routes)
+        .nest("/api/v1/plans/{plan_id}/members", member_routes)
         .layer(Extension(auth_service))
         .layer(TraceLayer::new_for_http())
         .layer(
