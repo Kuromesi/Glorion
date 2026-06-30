@@ -12,6 +12,7 @@ export default function ExploreDetailPage() {
   const [comments, setComments] = useState<Comment[]>([])
   const [newComment, setNewComment] = useState('')
   const [myRating, setMyRating] = useState(0)
+  const [ratingMsg, setRatingMsg] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
@@ -21,11 +22,21 @@ export default function ExploreDetailPage() {
   }, [id])
 
   const handleRate = async (score: number) => {
-    if (!id || !token) return
+    if (!id || !token) {
+      setRatingMsg('请先登录')
+      return
+    }
+    const prev = myRating
     setMyRating(score)
+    setRatingMsg('')
     try {
       await publicApi.ratePlan(id, score)
-    } catch {}
+      setRatingMsg(`已评 ${score} 分`)
+      setTimeout(() => setRatingMsg(''), 2000)
+    } catch (err: any) {
+      setMyRating(prev)
+      setRatingMsg(err.response?.data?.error?.message || '评分失败')
+    }
   }
 
   const handleComment = async () => {
@@ -105,6 +116,7 @@ export default function ExploreDetailPage() {
           ))}
         </div>
         {!token && <p style={{ fontSize: 12, color: 'var(--smoke)', marginTop: 8 }}>登录后可评分</p>}
+        {ratingMsg && <p style={{ fontSize: 12, color: ratingMsg.includes('已评') ? 'var(--forest)' : 'var(--coral)', marginTop: 8 }}>{ratingMsg}</p>}
       </div>
 
       {/* Comments section */}
