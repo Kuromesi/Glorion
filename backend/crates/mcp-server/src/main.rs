@@ -1,0 +1,70 @@
+use std::sync::Arc;
+
+use infrastructure::{
+    amap_provider::AMapProvider, db, plan_repo::PgPlanRepository,
+    point_repo::PgPointRepository, route_repo::PgRouteRepository,
+    user_repo::PgUserRepository,
+};
+use application::{
+    auth_service::AuthService, plan_service::PlanService,
+    point_service::PointService, route_service::RouteService,
+};
+use rmcp::ServiceExt;
+use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+
+mod tools;
+
+#[tokio::main]
+async fn main() {
+    dotenvy::dotenv().ok();
+
+    tracing_subscriber::registry()
+        .with(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "mcp_server=debug".into()),
+        )
+        .with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr))
+        .init();
+
+    let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
+    let jwt_secret = std::env::var("JWT_SECRET").expect("JWT_SECRET must be set");
+
+    let pool = db::create_pool(&database_url)
+        .await
+        .expect("Failed to connect to database");
+
+    sqlx::migrate!("../migration/migrations")
+        .run(&pool)
+        .await
+        .expect("Failed to run migrations");
+
+    let user_repo = Arc::new(PgUserRepository::new(pool.clone()));
+    let plan_repo = Arc::new(PgPlanRepository::new(pool.clone()));
+    let point_repo = Arc::new(PgPointRepository::new(pool.clone()));
+    let route_repo = Arc::new(PgRouteRepository::new(pool.clone()));
+
+    let amap_key = std::env::var("AMAP_WEB_SERVICE_KEY").unwrap_or_default();
+    let map_provider: Arc<dyn application::ports::MapProvider> =
+        Arc::new(AMapProvider::new(amap_key));
+
+    let auth_service = Arc::new(AuthService::new(user_repo, jwt_secret));
+    let plan_service = Arc::new(PlanService::new(plan_repo.clone()));
+    let point_service = Arc::new(PointService::new(point_repo.clone(), plan_repo.clone()));
+    let route_service = Arc::new(RouteService::new(
+        route_repo, plan_repo, point_repo, map_provider.clone(),
+    ));
+
+    let server = tools::TripPlanMcpServer::new(
+        auth_service,
+        plan_service,
+        point_service,
+        route_service,
+        map_provider,
+    );
+
+    tracing::info!("Starting MCP server on stdio");
+
+    let transport = rmcp::transport::io::stdio();
+    let service = server.serve(transport).await.expect("Failed to start MCP server");
+    service.waiting().await.expect("MCP server error");
+}
