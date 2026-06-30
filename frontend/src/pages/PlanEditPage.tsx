@@ -194,7 +194,24 @@ export default function PlanEditPage() {
         }}>←</button>
         <div style={{ textAlign: 'center' }}>
           <div style={{ fontSize: 15, fontWeight: 700 }}>{plan.title}</div>
-          <div style={{ fontSize: 12, color: '#6b6860' }}>第 1 天 · {points.length} 个标点</div>
+          <div style={{ fontSize: 12, color: 'var(--pencil)', display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}>
+            第 1 天 · {points.length} 个标点
+            <button onClick={async () => {
+              if (!id || !plan) return
+              const next = plan.visibility === 'public' ? 'private' : 'public'
+              try {
+                const { data } = await plansApi.update(id, { visibility: next, version: plan.version })
+                setPlan(data.data)
+              } catch {}
+            }} style={{
+              padding: '2px 8px', borderRadius: 10, border: 'none', cursor: 'pointer',
+              fontSize: 10, fontWeight: 600,
+              background: plan.visibility === 'public' ? 'rgba(232,111,90,0.1)' : 'rgba(26,92,76,0.1)',
+              color: plan.visibility === 'public' ? 'var(--coral)' : 'var(--forest)',
+            }}>
+              {plan.visibility === 'public' ? '已公开' : '未公开'}
+            </button>
+          </div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button onClick={() => setShowShare(true)} style={{
