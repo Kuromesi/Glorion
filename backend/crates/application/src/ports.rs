@@ -41,6 +41,11 @@ pub trait PlanRepository: Send + Sync {
         id: Uuid,
         req: &UpdatePlanRequest,
     ) -> Result<TripPlan, DomainError>;
+    async fn list_public(
+        &self,
+        params: &PaginationParams,
+        city: Option<&str>,
+    ) -> Result<PaginatedResult<TripPlan>, DomainError>;
     async fn soft_delete(&self, id: Uuid) -> Result<(), DomainError>;
 }
 
@@ -91,4 +96,17 @@ pub trait MemberRepository: Send + Sync {
         plan_id: Uuid,
         user_id: Uuid,
     ) -> Result<Option<PlanMember>, DomainError>;
+}
+
+#[async_trait]
+pub trait RatingRepository: Send + Sync {
+    async fn upsert(&self, plan_id: Uuid, user_id: Uuid, score: i32) -> Result<domain::rating::Rating, DomainError>;
+    async fn get_average(&self, plan_id: Uuid) -> Result<Option<f64>, DomainError>;
+}
+
+#[async_trait]
+pub trait CommentRepository: Send + Sync {
+    async fn create(&self, plan_id: Uuid, user_id: Uuid, content: &str) -> Result<domain::comment::Comment, DomainError>;
+    async fn list_by_plan(&self, plan_id: Uuid, params: &PaginationParams) -> Result<PaginatedResult<domain::comment::Comment>, DomainError>;
+    async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
 }

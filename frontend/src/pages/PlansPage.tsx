@@ -42,6 +42,9 @@ export default function PlansPage() {
           <h1 style={{ margin: 0 }}>我的规划</h1>
         </div>
         <div>
+          <button onClick={() => navigate('/explore')} style={{ marginRight: 8, padding: '8px 16px', background: '#f6f3ee', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 13 }}>
+            🧭 发现
+          </button>
           <button onClick={handleCreate} style={{ marginRight: 8, padding: '8px 16px', background: '#1A5C4C', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer' }}>
             + 新建
           </button>

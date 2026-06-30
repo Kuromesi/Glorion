@@ -247,6 +247,72 @@ impl PlanRepository for PgPlanRepository {
         map_row_to_trip_plan(&row)
     }
 
+    async fn list_public(
+        &self,
+        params: &PaginationParams,
+        city: Option<&str>,
+    ) -> Result<PaginatedResult<TripPlan>, DomainError> {
+        let (count_sql, query_sql) = if city.is_some() {
+            (
+                "SELECT COUNT(*) FROM trip_plans WHERE visibility::TEXT = 'public' AND deleted_at IS NULL AND destination_city = $1",
+                "SELECT id, owner_id, title, destination_city, start_date, end_date, description, \
+                        visibility::TEXT as visibility, cover_image_url, version, published_at, \
+                        created_at, updated_at, deleted_at \
+                 FROM trip_plans WHERE visibility::TEXT = 'public' AND deleted_at IS NULL AND destination_city = $1 \
+                 ORDER BY published_at DESC NULLS LAST LIMIT $2 OFFSET $3",
+            )
+        } else {
+            (
+                "SELECT COUNT(*) FROM trip_plans WHERE visibility::TEXT = 'public' AND deleted_at IS NULL",
+                "SELECT id, owner_id, title, destination_city, start_date, end_date, description, \
+                        visibility::TEXT as visibility, cover_image_url, version, published_at, \
+                        created_at, updated_at, deleted_at \
+                 FROM trip_plans WHERE visibility::TEXT = 'public' AND deleted_at IS NULL \
+                 ORDER BY published_at DESC NULLS LAST LIMIT $1 OFFSET $2",
+            )
+        };
+
+        let total: i64 = if let Some(city_val) = city {
+            sqlx::query_scalar(count_sql)
+                .bind(city_val)
+                .fetch_one(&self.pool)
+                .await
+                .map_err(|e| DomainError::Internal(e.to_string()))?
+        } else {
+            sqlx::query_scalar(count_sql)
+                .fetch_one(&self.pool)
+                .await
+                .map_err(|e| DomainError::Internal(e.to_string()))?
+        };
+
+        let rows = if let Some(city_val) = city {
+            sqlx::query(query_sql)
+                .bind(city_val)
+                .bind(params.limit())
+                .bind(params.offset())
+                .fetch_all(&self.pool)
+                .await
+                .map_err(|e| DomainError::Internal(e.to_string()))?
+        } else {
+            sqlx::query(query_sql)
+                .bind(params.limit())
+                .bind(params.offset())
+                .fetch_all(&self.pool)
+                .await
+                .map_err(|e| DomainError::Internal(e.to_string()))?
+        };
+
+        let items: Vec<TripPlan> = rows
+            .iter()
+            .map(map_row_to_trip_plan)
+            .collect::<Result<Vec<_>, _>>()?;
+
+        Ok(PaginatedResult {
+            items,
+            pagination: PaginationInfo::new(params.page, params.limit(), total),
+        })
+    }
+
     async fn soft_delete(&self, id: Uuid) -> Result<(), DomainError> {
         sqlx::query("UPDATE trip_plans SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL")
             .bind(id)
