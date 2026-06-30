@@ -104,30 +104,77 @@ fn parse_polyline(encoded: &str) -> Vec<[f64; 2]> {
         .collect()
 }
 
+// Walking/Driving v3 response
 #[derive(Deserialize)]
 struct AMapDirectionResponse {
-    status: String,
+    status: Option<String>,
     route: Option<AMapRoute>,
+    // v4 bicycling fields
+    errcode: Option<i32>,
+    data: Option<AMapRoute>,
 }
 
 #[derive(Deserialize)]
 struct AMapRoute {
     paths: Option<Vec<AMapPath>>,
+    transits: Option<Vec<AMapTransit>>,
 }
 
 #[derive(Deserialize)]
 struct AMapPath {
-    distance: String,
-    duration: String,
+    distance: Option<serde_json::Value>,
+    duration: Option<serde_json::Value>,
     steps: Option<Vec<AMapStep>>,
 }
 
 #[derive(Deserialize)]
 struct AMapStep {
     instruction: Option<String>,
-    distance: Option<String>,
-    duration: Option<String>,
+    distance: Option<serde_json::Value>,
+    duration: Option<serde_json::Value>,
     polyline: Option<String>,
+}
+
+// Transit-specific
+#[derive(Deserialize)]
+struct AMapTransit {
+    distance: Option<serde_json::Value>,
+    duration: Option<serde_json::Value>,
+    segments: Option<Vec<AMapTransitSegment>>,
+}
+
+#[derive(Deserialize)]
+struct AMapTransitSegment {
+    walking: Option<AMapTransitWalking>,
+    bus: Option<AMapTransitBus>,
+}
+
+#[derive(Deserialize)]
+struct AMapTransitWalking {
+    distance: Option<serde_json::Value>,
+    duration: Option<serde_json::Value>,
+    steps: Option<Vec<AMapStep>>,
+}
+
+#[derive(Deserialize)]
+struct AMapTransitBus {
+    buslines: Option<Vec<AMapBusLine>>,
+}
+
+#[derive(Deserialize)]
+struct AMapBusLine {
+    name: Option<String>,
+    distance: Option<serde_json::Value>,
+    duration: Option<serde_json::Value>,
+    polyline: Option<String>,
+}
+
+fn json_to_f64(v: &serde_json::Value) -> f64 {
+    match v {
+        serde_json::Value::String(s) => s.parse::<f64>().unwrap_or(0.0),
+        serde_json::Value::Number(n) => n.as_f64().unwrap_or(0.0),
+        _ => 0.0,
+    }
 }
 
 #[async_trait]
@@ -263,6 +310,12 @@ impl MapProvider for AMapProvider {
             query.push(("waypoints", waypoints_str.as_str()));
         }
 
+        // Transit needs city param
+        let city_str = "上海".to_string();
+        if mode == RouteMode::Transit {
+            query.push(("city", city_str.as_str()));
+        }
+
         let resp_text = self.client
             .get(&url)
             .query(&query)
@@ -276,16 +329,38 @@ impl MapProvider for AMapProvider {
         let resp: AMapDirectionResponse = serde_json::from_str(&resp_text)
             .map_err(|e| DomainError::Internal(format!("amap direction parse failed: {e}")))?;
 
-        if resp.status != "1" {
+        // v4 bicycling uses errcode instead of status
+        if mode == RouteMode::Bicycling {
+            if resp.errcode.unwrap_or(-1) != 0 {
+                return Err(DomainError::Internal(format!("amap bicycling failed: {resp_text}")));
+            }
+            let route = resp.data.ok_or_else(|| DomainError::Internal("no data in bicycling response".into()))?;
+            return self.parse_paths_response(route);
+        }
+
+        // v3 walking/driving/transit uses status
+        if resp.status.as_deref() != Some("1") {
             return Err(DomainError::Internal(format!("amap direction failed: {resp_text}")));
         }
 
         let route = resp.route.ok_or_else(|| DomainError::Internal("no route in response".into()))?;
+
+        // Transit uses transits instead of paths
+        if mode == RouteMode::Transit {
+            return self.parse_transit_response(route);
+        }
+
+        self.parse_paths_response(route)
+    }
+}
+
+impl AMapProvider {
+    fn parse_paths_response(&self, route: AMapRoute) -> Result<RouteCalculationResult, DomainError> {
         let path = route.paths.and_then(|p| p.into_iter().next())
             .ok_or_else(|| DomainError::Internal("no path in route".into()))?;
 
-        let distance_meters = path.distance.parse::<f64>().unwrap_or(0.0) as i32;
-        let duration_seconds = path.duration.parse::<f64>().unwrap_or(0.0) as i32;
+        let distance_meters = path.distance.as_ref().map(json_to_f64).unwrap_or(0.0) as i32;
+        let duration_seconds = path.duration.as_ref().map(json_to_f64).unwrap_or(0.0) as i32;
 
         let mut polyline = Vec::new();
         let mut steps = Vec::new();
@@ -296,16 +371,51 @@ impl MapProvider for AMapProvider {
             }
             steps.push(RouteStep {
                 instruction: step.instruction.unwrap_or_default(),
-                distance_meters: step.distance.as_deref().and_then(|d| d.parse::<f64>().ok()).unwrap_or(0.0) as i32,
-                duration_seconds: step.duration.as_deref().and_then(|d| d.parse::<f64>().ok()).unwrap_or(0.0) as i32,
+                distance_meters: step.distance.as_ref().map(json_to_f64).unwrap_or(0.0) as i32,
+                duration_seconds: step.duration.as_ref().map(json_to_f64).unwrap_or(0.0) as i32,
             });
         }
 
-        Ok(RouteCalculationResult {
-            distance_meters,
-            duration_seconds,
-            polyline,
-            steps,
-        })
+        Ok(RouteCalculationResult { distance_meters, duration_seconds, polyline, steps })
+    }
+
+    fn parse_transit_response(&self, route: AMapRoute) -> Result<RouteCalculationResult, DomainError> {
+        let transit = route.transits.and_then(|t| t.into_iter().next())
+            .ok_or_else(|| DomainError::Internal("no transit in route".into()))?;
+
+        let distance_meters = transit.distance.as_ref().map(json_to_f64).unwrap_or(0.0) as i32;
+        let duration_seconds = transit.duration.as_ref().map(json_to_f64).unwrap_or(0.0) as i32;
+
+        let mut polyline = Vec::new();
+        let mut steps = Vec::new();
+
+        for segment in transit.segments.unwrap_or_default() {
+            if let Some(walking) = segment.walking {
+                for step in walking.steps.unwrap_or_default() {
+                    if let Some(ref pl) = step.polyline {
+                        polyline.extend(parse_polyline(pl));
+                    }
+                    steps.push(RouteStep {
+                        instruction: step.instruction.unwrap_or_else(|| "步行".into()),
+                        distance_meters: step.distance.as_ref().map(json_to_f64).unwrap_or(0.0) as i32,
+                        duration_seconds: step.duration.as_ref().map(json_to_f64).unwrap_or(0.0) as i32,
+                    });
+                }
+            }
+            if let Some(bus) = segment.bus {
+                for line in bus.buslines.unwrap_or_default() {
+                    if let Some(ref pl) = line.polyline {
+                        polyline.extend(parse_polyline(pl));
+                    }
+                    steps.push(RouteStep {
+                        instruction: format!("乘坐 {}", line.name.unwrap_or_else(|| "公交".into())),
+                        distance_meters: line.distance.as_ref().map(json_to_f64).unwrap_or(0.0) as i32,
+                        duration_seconds: line.duration.as_ref().map(json_to_f64).unwrap_or(0.0) as i32,
+                    });
+                }
+            }
+        }
+
+        Ok(RouteCalculationResult { distance_meters, duration_seconds, polyline, steps })
     }
 }
