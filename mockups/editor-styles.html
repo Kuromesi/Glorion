@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>规划编辑器方案对比</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700&family=Inter:wght@400;500;600;700&display=swap');
+:root{--forest:#1A5C4C;--coral:#E86F5A;--sky:#5BA4B5;--paper:#F6F3EE;--cream:#FFFCF5;--ink:#2B2D2E;--pencil:#6B6860;--smoke:#C4BFB4;--border:#E8E4DC;--font-display:'Noto Serif SC',serif;--font-body:'Inter',-apple-system,system-ui,sans-serif}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:var(--font-body);background:#E8E4DC;min-height:100vh;padding:24px}
+h1{text-align:center;font-size:22px;font-weight:700;color:var(--ink);margin-bottom:8px}
+.sub{text-align:center;font-size:14px;color:var(--pencil);margin-bottom:32px}
+.grid{display:flex;justify-content:center;flex-wrap:wrap;gap:28px}
+.col{display:flex;flex-direction:column;align-items:center;gap:16px}
+.tag{font-size:14px;font-weight:700;color:var(--forest);background:rgba(26,92,76,0.08);padding:6px 16px;border-radius:20px}
+.phone{width:390px;height:844px;background:var(--paper);border-radius:40px;overflow:hidden;box-shadow:0 16px 48px rgba(0,0,0,0.12);position:relative;flex-shrink:0}
+.phone::before{content:'';position:absolute;top:0;left:50%;transform:translateX(-50%);width:126px;height:34px;background:#000;border-radius:0 0 20px 20px;z-index:100}
+.desc{max-width:390px;text-align:center;font-size:13px;color:var(--pencil);line-height:1.6;padding:0 8px}
+.desc strong{color:var(--ink);font-weight:600}
+
+/* Shared map */
+.map{background:#D4E4D0;position:relative;overflow:hidden}
+.map-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(26,92,76,0.06) 1px,transparent 1px),linear-gradient(90deg,rgba(26,92,76,0.06) 1px,transparent 1px);background-size:40px 40px}
+.map-road{position:absolute;top:45%;left:-10%;right:-10%;height:3px;background:rgba(255,255,255,0.7);transform:rotate(-8deg)}
+.map-water{position:absolute;right:-30px;top:40px;width:160px;height:220px;background:rgba(91,164,181,0.2);border-radius:50% 40% 60% 30%;transform:rotate(-15deg)}
+.pin{position:absolute;z-index:5;display:flex;flex-direction:column;align-items:center}
+.pm{width:28px;height:28px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,0.2)}
+.pm span{transform:rotate(45deg);font-size:11px;font-weight:700;color:#fff}
+
+/* Shared topbar button */
+.tb{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;border:none;cursor:pointer;font-size:14px;backdrop-filter:blur(8px)}
+.tb-glass{background:rgba(255,255,255,0.85);border:1px solid rgba(255,255,255,0.3);color:var(--ink)}
+.tb-green{background:var(--forest);color:#fff}
+
+/* ===== OPTION A: 毛玻璃顶栏 + 圆角底部抽屉 ===== */
+.a-top{position:absolute;top:0;left:0;right:0;z-index:20;padding:48px 16px 14px;display:flex;justify-content:space-between;align-items:center}
+.a-top::before{content:'';position:absolute;inset:0;background:rgba(212,228,208,0.6);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);z-index:-1}
+.a-title{text-align:center}
+.a-title h2{font-size:15px;font-weight:700;color:var(--ink);text-shadow:0 1px 2px rgba(255,255,255,0.5)}
+.a-title p{font-size:11px;color:var(--pencil)}
+.a-badge{display:inline-block;padding:2px 8px;border-radius:8px;font-size:9px;font-weight:600;margin-left:4px}
+
+.a-drawer{position:absolute;bottom:0;left:0;right:0;background:var(--cream);border-radius:24px 24px 0 0;z-index:15;box-shadow:0 -8px 30px rgba(0,0,0,0.06)}
+.a-handle{width:36px;height:4px;background:var(--smoke);border-radius:2px;margin:10px auto 0}
+.a-summary{padding:14px 20px 18px;cursor:pointer}
+.a-dots{display:flex;align-items:center;gap:5px;margin-bottom:8px}
+.a-dot{width:8px;height:8px;border-radius:50%}
+.a-line{width:20px;height:2px;background:var(--border);border-radius:1px}
+.a-route{display:flex;align-items:center;gap:8px;padding:8px 12px;background:rgba(26,92,76,0.06);border-radius:10px;margin-top:8px}
+.a-route-mode{font-size:12px;font-weight:600;color:var(--forest)}
+.a-route-stat{font-size:12px;color:var(--pencil)}
+.a-route-stat b{color:var(--ink)}
+
+.a-ai{position:absolute;bottom:100px;right:20px;width:48px;height:48px;background:var(--forest);border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 16px rgba(26,92,76,0.3);z-index:20}
+.a-ai svg{width:20px;height:20px;color:#fff}
+
+/* ===== OPTION B: 沉浸式全屏 + 浮动操作面板 ===== */
+.b-top{position:absolute;top:0;left:0;right:0;z-index:20;padding:48px 16px 14px;display:flex;justify-content:space-between;align-items:center}
+.b-chip-bar{position:absolute;top:100px;left:12px;right:12px;z-index:10;display:flex;gap:6px}
+.b-chip{padding:6px 14px;border-radius:20px;font-size:12px;font-weight:600;border:none;cursor:pointer;backdrop-filter:blur(8px)}
+.b-chip-on{background:rgba(255,255,255,0.9);color:var(--ink)}
+.b-chip-off{background:rgba(255,255,255,0.45);color:var(--pencil)}
+
+.b-panel{position:absolute;bottom:12px;left:12px;right:12px;background:var(--cream);border-radius:20px;z-index:15;box-shadow:0 4px 24px rgba(0,0,0,0.1);padding:14px 16px 16px}
+.b-panel-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.b-panel-title{font-size:14px;font-weight:700;color:var(--ink)}
+.b-panel-sub{font-size:11px;color:var(--pencil)}
+.b-point{display:flex;align-items:center;gap:10px;padding:8px 0}
+.b-point-num{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;flex-shrink:0}
+.b-point-name{font-size:13px;font-weight:600;color:var(--ink)}
+.b-point-meta{font-size:11px;color:var(--pencil)}
+.b-route-line{padding:2px 0 2px 11px;font-size:10px;color:var(--smoke)}
+.b-actions{display:flex;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)}
+.b-action{flex:1;padding:8px;border-radius:10px;border:none;font-size:12px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:4px;font-family:var(--font-body)}
+.b-action-primary{background:var(--forest);color:#fff}
+.b-action-secondary{background:var(--paper);color:var(--ink);border:1px solid var(--border)}
+
+/* ===== OPTION C: 分屏式 + 侧边操作条 ===== */
+.c-top{position:absolute;top:0;left:0;right:0;z-index:20;padding:48px 16px 14px;display:flex;justify-content:space-between;align-items:center;background:linear-gradient(to bottom,var(--cream) 60%,transparent)}
+.c-title-pill{background:rgba(255,255,255,0.9);border:1px solid var(--border);border-radius:12px;padding:6px 14px;text-align:center;backdrop-filter:blur(8px)}
+.c-title-pill h2{font-size:14px;font-weight:700;color:var(--ink)}
+.c-title-pill p{font-size:10px;color:var(--pencil)}
+
+.c-sidebar{position:absolute;right:12px;top:50%;transform:translateY(-50%);z-index:20;display:flex;flex-direction:column;gap:8px}
+.c-side-btn{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;border:none;cursor:pointer;font-size:14px;backdrop-filter:blur(8px);background:rgba(255,255,255,0.85);color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,0.06)}
+.c-side-active{background:var(--forest);color:#fff}
+
+.c-bottom{position:absolute;bottom:0;left:0;right:0;background:var(--cream);border-radius:20px 20px 0 0;z-index:15;box-shadow:0 -4px 20px rgba(0,0,0,0.06)}
+.c-handle{width:36px;height:4px;background:var(--smoke);border-radius:2px;margin:10px auto 0}
+.c-timeline{padding:12px 20px 16px}
+.c-tl-item{display:flex;align-items:flex-start;gap:10px;padding:8px 0}
+.c-tl-dot{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;flex-shrink:0;margin-top:2px}
+.c-tl-name{font-size:13px;font-weight:600;color:var(--ink)}
+.c-tl-meta{font-size:11px;color:var(--pencil)}
+.c-tl-route{padding:2px 0 2px 11px;font-size:10px;color:var(--smoke)}
+.c-tl-header{display:flex;justify-content:space-between;align-items:center;padding-bottom:8px;border-bottom:1px solid var(--border);margin-bottom:4px}
+.c-tl-title{font-size:13px;font-weight:700;color:var(--ink)}
+.c-mode-pills{display:flex;gap:4px}
+.c-mode{padding:4px 10px;border-radius:12px;font-size:10px;font-weight:600;border:none;cursor:pointer}
+.c-mode-on{background:var(--forest);color:#fff}
+.c-mode-off{background:var(--paper);color:var(--pencil)}
+</style>
+</head>
+<body>
+
+<h1>规划编辑器 — 三个方案</h1>
+<p class="sub">地图最大化 + 紧凑底部面板的不同视觉风格</p>
+
+<div class="grid">
+
+<!-- ===== A: 毛玻璃顶栏 ===== -->
+<div class="col">
+<span class="tag">A：毛玻璃 + 圆角抽屉</span>
+<div class="phone">
+  <div class="map" style="height:100%">
+    <div class="map-grid"></div><div class="map-water"></div><div class="map-road"></div>
+    <svg style="position:absolute;inset:0;width:100%;height:100%;z-index:2" viewBox="0 0 390 844"><path d="M96 280C150 300,180 370,230 400C280 430,300 350,330 320" stroke="var(--forest)" stroke-width="3" fill="none" stroke-dasharray="8,6" stroke-linecap="round" opacity="0.7"/></svg>
+    <div class="pin" style="top:250px;left:78px"><div class="pm" style="background:var(--coral)"><span>1</span></div></div>
+    <div class="pin" style="top:370px;left:210px"><div class="pm" style="background:var(--forest)"><span>2</span></div></div>
+    <div class="pin" style="top:290px;left:310px"><div class="pm" style="background:var(--sky)"><span>3</span></div></div>
+  </div>
+  <!-- Glassmorphism topbar -->
+  <div class="a-top">
+    <div class="tb tb-glass">←</div>
+    <div class="a-title">
+      <h2>上海三天两晚亲子游</h2>
+      <p>第 1 天 · 3 个标点 <span class="a-badge" style="background:rgba(26,92,76,0.1);color:var(--forest)">未公开</span></p>
+    </div>
+    <div style="display:flex;gap:6px">
+      <div class="tb tb-glass">👥</div>
+      <div class="tb tb-green">+</div>
+    </div>
+  </div>
+  <!-- Bottom drawer -->
+  <div class="a-drawer">
+    <div class="a-handle"></div>
+    <div class="a-summary">
+      <div class="a-dots">
+        <div class="a-dot" style="background:var(--coral)"></div><div class="a-line"></div>
+        <div class="a-dot" style="background:var(--forest)"></div><div class="a-line"></div>
+        <div class="a-dot" style="background:var(--sky)"></div>
+      </div>
+      <div style="font-size:13px;font-weight:700;color:var(--ink)">外滩 → 豫园 → 上海博物馆</div>
+      <div class="a-route">
+        <span class="a-route-mode">🚶 步行</span>
+        <span class="a-route-stat">全程 <b>4.2 km</b></span>
+        <span class="a-route-stat">约 <b>52 分钟</b></span>
+      </div>
+    </div>
+  </div>
+  <!-- AI bubble -->
+  <div class="a-ai"><svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.4 8.4 0 01-3.8-.9L1 21l1.9-7.7A8.4 8.4 0 012 9.5a8.5 8.5 0 014.7-7.6 8.4 8.4 0 013.8-.9h.5A8.48 8.48 0 0121 9.5v2z"/></svg></div>
+</div>
+<p class="desc"><strong>毛玻璃顶栏</strong>（透出地图色调），圆角抽屉含路线摘要卡片。AI 气泡在右下。搜索栏收在 + 按钮后。整体通透轻盈。</p>
+</div>
+
+<!-- ===== B: 沉浸式浮动面板 ===== -->
+<div class="col">
+<span class="tag">B：沉浸式 + 浮动面板</span>
+<div class="phone">
+  <div class="map" style="height:100%">
+    <div class="map-grid"></div><div class="map-water"></div><div class="map-road"></div>
+    <svg style="position:absolute;inset:0;width:100%;height:100%;z-index:2" viewBox="0 0 390 844"><path d="M96 280C150 300,180 370,230 400C280 430,300 350,330 320" stroke="var(--forest)" stroke-width="3" fill="none" stroke-dasharray="8,6" stroke-linecap="round" opacity="0.7"/></svg>
+    <div class="pin" style="top:250px;left:78px"><div class="pm" style="background:var(--coral)"><span>1</span></div></div>
+    <div class="pin" style="top:370px;left:210px"><div class="pm" style="background:var(--forest)"><span>2</span></div></div>
+    <div class="pin" style="top:290px;left:310px"><div class="pm" style="background:var(--sky)"><span>3</span></div></div>
+  </div>
+  <!-- Minimal topbar -->
+  <div class="b-top">
+    <div class="tb tb-glass">←</div>
+    <div style="display:flex;gap:6px">
+      <div class="tb tb-glass">👥</div>
+      <div class="tb tb-glass">💾</div>
+      <div class="tb tb-green">+</div>
+    </div>
+  </div>
+  <!-- Floating chips -->
+  <div class="b-chip-bar">
+    <button class="b-chip b-chip-on">第 1 天</button>
+    <button class="b-chip b-chip-off">第 2 天</button>
+    <button class="b-chip b-chip-off">第 3 天</button>
+  </div>
+  <!-- Floating panel -->
+  <div class="b-panel">
+    <div class="b-panel-header">
+      <div>
+        <div class="b-panel-title">上海三天两晚亲子游</div>
+        <div class="b-panel-sub">3 标点 · 步行 4.2km · 52 分钟</div>
+      </div>
+      <span style="font-size:10px;font-weight:600;padding:3px 8px;border-radius:8px;background:rgba(26,92,76,0.1);color:var(--forest)">未公开</span>
+    </div>
+    <div class="b-point">
+      <div class="b-point-num" style="background:var(--coral)">1</div>
+      <div><div class="b-point-name">外滩</div><div class="b-point-meta">停留 60 分钟</div></div>
+    </div>
+    <div class="b-route-line">┊ 步行 1.2km · 15 分钟</div>
+    <div class="b-point">
+      <div class="b-point-num" style="background:var(--forest)">2</div>
+      <div><div class="b-point-name">豫园</div><div class="b-point-meta">停留 90 分钟</div></div>
+    </div>
+    <div class="b-route-line">┊ 步行 2.1km · 25 分钟</div>
+    <div class="b-point">
+      <div class="b-point-num" style="background:var(--sky)">3</div>
+      <div><div class="b-point-name">上海博物馆</div><div class="b-point-meta">停留 120 分钟</div></div>
+    </div>
+    <div class="b-actions">
+      <button class="b-action b-action-secondary">🚶 步行</button>
+      <button class="b-action b-action-secondary">🚗 驾车</button>
+      <button class="b-action b-action-primary">🤖 问 AI</button>
+    </div>
+  </div>
+</div>
+<p class="desc"><strong>地图完全沉浸</strong>，无固定底栏。标题去掉，操作面板浮在底部（圆角胶囊），直接展示行程时间线。天数切换用浮动 chip。底部操作栏含交通方式和 AI 入口。</p>
+</div>
+
+<!-- ===== C: 分屏 + 侧边工具条 ===== -->
+<div class="col">
+<span class="tag">C：侧边工具条 + 紧凑时间线</span>
+<div class="phone">
+  <div class="map" style="height:530px">
+    <div class="map-grid"></div><div class="map-water"></div><div class="map-road"></div>
+    <svg style="position:absolute;inset:0;width:100%;height:100%;z-index:2" viewBox="0 0 390 530"><path d="M86 200C130 220,160 280,210 310C260 340,280 270,310 240" stroke="var(--forest)" stroke-width="3" fill="none" stroke-dasharray="8,6" stroke-linecap="round" opacity="0.7"/></svg>
+    <div class="pin" style="top:170px;left:68px"><div class="pm" style="background:var(--coral)"><span>1</span></div></div>
+    <div class="pin" style="top:280px;left:190px"><div class="pm" style="background:var(--forest)"><span>2</span></div></div>
+    <div class="pin" style="top:210px;left:290px"><div class="pm" style="background:var(--sky)"><span>3</span></div></div>
+  </div>
+  <!-- Top bar -->
+  <div class="c-top">
+    <div class="tb tb-glass">←</div>
+    <div class="c-title-pill">
+      <h2>上海三天两晚亲子游</h2>
+      <p>第 1 天 · 3 个标点 · <span style="color:var(--forest);font-weight:600">未公开</span></p>
+    </div>
+    <div class="tb tb-green">+</div>
+  </div>
+  <!-- Side toolbar -->
+  <div class="c-sidebar">
+    <div class="c-side-btn">👥</div>
+    <div class="c-side-btn">💾</div>
+    <div class="c-side-btn c-side-active">
+      <svg width="18" height="18" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.4 8.4 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.4 8.4 0 01-3.8-.9L1 21l1.9-7.7A8.4 8.4 0 012 9.5a8.5 8.5 0 014.7-7.6 8.4 8.4 0 013.8-.9h.5A8.48 8.48 0 0121 9.5v2z"/></svg>
+    </div>
+  </div>
+  <!-- Bottom timeline -->
+  <div class="c-bottom">
+    <div class="c-handle"></div>
+    <div class="c-timeline">
+      <div class="c-tl-header">
+        <div class="c-tl-title">行程 · 4.2km · 52min</div>
+        <div class="c-mode-pills">
+          <button class="c-mode c-mode-on">步行</button>
+          <button class="c-mode c-mode-off">驾车</button>
+          <button class="c-mode c-mode-off">骑行</button>
+        </div>
+      </div>
+      <div class="c-tl-item">
+        <div class="c-tl-dot" style="background:var(--coral)">1</div>
+        <div><div class="c-tl-name">外滩</div><div class="c-tl-meta">60 min · 景点</div></div>
+      </div>
+      <div class="c-tl-route">┊ 1.2km · 15 min</div>
+      <div class="c-tl-item">
+        <div class="c-tl-dot" style="background:var(--forest)">2</div>
+        <div><div class="c-tl-name">豫园</div><div class="c-tl-meta">90 min · 园林</div></div>
+      </div>
+      <div class="c-tl-route">┊ 2.1km · 25 min</div>
+      <div class="c-tl-item">
+        <div class="c-tl-dot" style="background:var(--sky)">3</div>
+        <div><div class="c-tl-name">上海博物馆</div><div class="c-tl-meta">120 min · 博物馆</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="desc"><strong>右侧垂直工具条</strong>（分享/保存/AI），标题用药丸胶囊。底部时间线直接展开，内嵌交通方式切换。地图与时间线约 6:4 分屏。</p>
+</div>
+
+</div>
+</body>
+</html>

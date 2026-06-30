@@ -181,64 +181,78 @@ export default function PlanEditPage() {
 
   return (
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', position: 'relative', background: '#f6f3ee' }}>
-      {/* Top bar */}
+      {/* Top bar - capsule */}
       <div style={{
-        position: 'absolute', top: 0, left: 0, right: 0, zIndex: 20,
-        padding: '48px 16px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-        background: 'linear-gradient(to bottom, #f6f3ee 60%, transparent)',
+        position: 'absolute', top: 0, left: 12, right: 12, zIndex: 20,
+        paddingTop: 48,
       }}>
-        <button onClick={() => navigate('/plans')} style={{
-          width: 40, height: 40, background: 'rgba(255,252,245,0.95)', borderRadius: 12,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          border: '1px solid #e8e4dc', cursor: 'pointer', fontSize: 18,
-        }}>←</button>
-        <div style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: 15, fontWeight: 700 }}>{plan.title}</div>
-          <div style={{ fontSize: 12, color: 'var(--pencil)', display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}>
-            第 1 天 · {points.length} 个标点
+        <div style={{
+          display: 'flex', alignItems: 'center',
+          background: 'rgba(255,255,255,0.88)', backdropFilter: 'blur(12px)',
+          WebkitBackdropFilter: 'blur(12px)',
+          borderRadius: 22, padding: '6px 6px 6px 8px', gap: 8,
+          boxShadow: '0 2px 12px rgba(0,0,0,0.06)',
+        }}>
+          <button onClick={() => navigate('/plans')} style={{
+            width: 32, height: 32, borderRadius: '50%', background: 'var(--paper)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            flexShrink: 0, fontSize: 14, border: 'none', cursor: 'pointer', color: 'var(--ink)',
+          }}>←</button>
+          <div style={{ flex: 1, minWidth: 0, padding: '0 4px' }}>
+            <div style={{
+              fontSize: 13, fontWeight: 700, color: 'var(--ink)',
+              whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+            }}>{plan.title}</div>
+            <div style={{ fontSize: 10, color: 'var(--pencil)', display: 'flex', alignItems: 'center', gap: 4 }}>
+              第 1 天 · {points.length} 标点
+              <button onClick={async (e) => {
+                e.stopPropagation()
+                if (!id || !plan) return
+                const next = plan.visibility === 'public' ? 'private' : 'public'
+                try {
+                  const { data } = await plansApi.update(id, { visibility: next, version: plan.version })
+                  setPlan(data.data)
+                } catch {}
+              }} style={{
+                padding: '1px 6px', borderRadius: 6, border: 'none', cursor: 'pointer',
+                fontSize: 9, fontWeight: 700,
+                background: plan.visibility === 'public' ? 'rgba(232,111,90,0.1)' : 'rgba(26,92,76,0.1)',
+                color: plan.visibility === 'public' ? 'var(--coral)' : 'var(--forest)',
+              }}>
+                {plan.visibility === 'public' ? '已公开' : '未公开'}
+              </button>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+            <button onClick={() => setShowShare(true)} style={{
+              width: 32, height: 32, borderRadius: '50%', background: 'var(--paper)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              border: 'none', cursor: 'pointer',
+            }}>
+              <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="var(--pencil)" strokeWidth="1.6"><path d="M16 11c0 3-2.7 5.5-6 5.5a6.6 6.6 0 01-2.3-.4L4 17.5l1.2-3A5.1 5.1 0 014 11c0-3 2.7-5.5 6-5.5s6 2.5 6 5.5z"/></svg>
+            </button>
             <button onClick={async () => {
               if (!id || !plan) return
-              const next = plan.visibility === 'public' ? 'private' : 'public'
               try {
-                const { data } = await plansApi.update(id, { visibility: next, version: plan.version })
-                setPlan(data.data)
+                await plansApi.update(id, { version: plan.version })
+                setPlan({ ...plan, version: plan.version + 1 })
+                setSaved(true)
+                setTimeout(() => setSaved(false), 2000)
               } catch {}
             }} style={{
-              padding: '2px 8px', borderRadius: 10, border: 'none', cursor: 'pointer',
-              fontSize: 10, fontWeight: 600,
-              background: plan.visibility === 'public' ? 'rgba(232,111,90,0.1)' : 'rgba(26,92,76,0.1)',
-              color: plan.visibility === 'public' ? 'var(--coral)' : 'var(--forest)',
-            }}>
-              {plan.visibility === 'public' ? '已公开' : '未公开'}
-            </button>
+              width: 32, height: 32, borderRadius: '50%',
+              background: saved ? 'var(--forest)' : 'var(--paper)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              border: 'none', cursor: 'pointer',
+              fontSize: 14, color: saved ? '#fff' : 'var(--pencil)',
+              transition: 'all 0.3s',
+            }}>{saved ? '✓' : '💾'}</button>
+            <button onClick={() => setShowSearch(true)} style={{
+              width: 32, height: 32, borderRadius: '50%', background: 'var(--forest)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              border: 'none', cursor: 'pointer', color: '#fff', fontSize: 16,
+            }}>+</button>
           </div>
-        </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button onClick={() => setShowShare(true)} style={{
-            width: 40, height: 40, background: 'rgba(255,252,245,0.95)', borderRadius: 12,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            border: '1px solid var(--border)', cursor: 'pointer', fontSize: 14,
-          }}>👥</button>
-          <button onClick={async () => {
-            if (!id || !plan) return
-            try {
-              await plansApi.update(id, { version: plan.version })
-              setPlan({ ...plan, version: plan.version + 1 })
-              setSaved(true)
-              setTimeout(() => setSaved(false), 2000)
-            } catch {}
-          }} style={{
-            width: 40, height: 40, background: saved ? 'var(--forest)' : 'rgba(255,252,245,0.95)', borderRadius: 12,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            border: saved ? 'none' : '1px solid var(--border)', cursor: 'pointer',
-            fontSize: 16, color: saved ? '#fff' : 'var(--ink)',
-            transition: 'all 0.3s',
-          }}>{saved ? '✓' : '💾'}</button>
-          <button onClick={() => setShowSearch(true)} style={{
-            width: 40, height: 40, background: 'var(--forest)', borderRadius: 12,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            border: 'none', cursor: 'pointer', color: '#fff', fontSize: 18,
-          }}>+</button>
         </div>
       </div>
 
@@ -249,11 +263,11 @@ export default function PlanEditPage() {
         transition: 'flex 0.3s ease',
       }} />
 
-      {/* Bottom bar / timeline */}
+      {/* Bottom drawer */}
       <div style={{
-        background: '#fffcf5', borderRadius: '20px 20px 0 0',
+        background: 'var(--cream)', borderRadius: '24px 24px 0 0',
         marginTop: -16, position: 'relative', zIndex: 15,
-        boxShadow: '0 -4px 20px rgba(0,0,0,0.05)',
+        boxShadow: '0 -8px 30px rgba(0,0,0,0.06)',
         flex: expanded ? '1' : '0 0 auto',
         overflow: expanded ? 'auto' : 'hidden',
         transition: 'flex 0.3s ease',
@@ -261,28 +275,36 @@ export default function PlanEditPage() {
         <div style={{ width: 36, height: 4, background: '#c4bfb4', borderRadius: 2, margin: '10px auto 0' }} />
 
         {!expanded && (
-          <div onClick={() => setExpanded(true)} style={{ padding: '14px 20px 16px', cursor: 'pointer' }}>
+          <div onClick={() => setExpanded(true)} style={{ padding: '14px 20px 18px', cursor: 'pointer' }}>
             {points.length === 0 ? (
-              <div style={{ textAlign: 'center', color: '#c4bfb4', padding: '8px 0' }}>
+              <div style={{ textAlign: 'center', color: 'var(--smoke)', padding: '8px 0' }}>
                 点击右上角 + 搜索地点，或直接点击地图添加标点
               </div>
             ) : (
               <>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 8 }}>
                   {points.map((_, i) => (
                     <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                       <div style={{ width: 8, height: 8, borderRadius: '50%', background: PIN_COLORS[i % PIN_COLORS.length] }} />
-                      {i < points.length - 1 && <div style={{ width: 16, height: 2, background: '#e8e4dc', borderRadius: 1 }} />}
+                      {i < points.length - 1 && <div style={{ width: 20, height: 2, background: 'var(--border)', borderRadius: 1 }} />}
                     </div>
                   ))}
                 </div>
-                <div style={{ fontSize: 13, fontWeight: 700 }}>{points.map((p) => p.name).join(' → ')}</div>
-                <div style={{ fontSize: 11, color: '#6b6860', marginTop: 2 }}>{points.length} 标点 · ↑ 上滑查看完整行程</div>
-                {routes.length > 0 && routes[0] && (
-                  <div style={{ fontSize: 11, color: '#1A5C4C', marginTop: 2 }}>
-                    {routes[0].mode === 'walking' ? '🚶' : routes[0].mode === 'driving' ? '🚗' : routes[0].mode === 'bicycling' ? '🚴' : '🚌'}{' '}
-                    {(routes[0].distance_meters / 1000).toFixed(1)}km · {Math.round(routes[0].duration_seconds / 60)} 分钟
+                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>{points.map((p) => p.name).join(' → ')}</div>
+                {routes.length > 0 && routes[0] ? (
+                  <div style={{
+                    display: 'flex', alignItems: 'center', gap: 8,
+                    padding: '8px 12px', background: 'rgba(26,92,76,0.06)',
+                    borderRadius: 10, marginTop: 8,
+                  }}>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--forest)' }}>
+                      {routes[0].mode === 'walking' ? '🚶 步行' : routes[0].mode === 'driving' ? '🚗 驾车' : routes[0].mode === 'bicycling' ? '🚴 骑行' : '🚌 公交'}
+                    </span>
+                    <span style={{ fontSize: 12, color: 'var(--pencil)' }}>全程 <strong style={{ color: 'var(--ink)' }}>{(routes[0].distance_meters / 1000).toFixed(1)} km</strong></span>
+                    <span style={{ fontSize: 12, color: 'var(--pencil)' }}>约 <strong style={{ color: 'var(--ink)' }}>{Math.round(routes[0].duration_seconds / 60)} 分钟</strong></span>
                   </div>
+                ) : (
+                  <div style={{ fontSize: 11, color: 'var(--smoke)', marginTop: 4 }}>{points.length} 标点 · ↑ 上滑查看行程</div>
                 )}
               </>
             )}
