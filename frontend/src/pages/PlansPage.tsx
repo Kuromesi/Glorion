@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { plansApi } from '../api/plans'
 import type { TripPlan } from '../types/api'
 import { useAuthStore } from '../stores/auth-store'
+import TabBar from '../components/TabBar'
 
 const BORDER_COLORS = ['var(--coral)', 'var(--sky)', 'var(--forest)']
 
@@ -177,7 +178,7 @@ export default function PlansPage() {
         onClick={handleCreate}
         style={{
           position: 'fixed',
-          bottom: 32,
+          bottom: 90,
           right: 32,
           width: 56,
           height: 56,
@@ -204,6 +205,8 @@ export default function PlansPage() {
       >
         +
       </button>
+
+      <TabBar />
     </div>
   )
 }
