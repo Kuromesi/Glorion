@@ -4,7 +4,7 @@ pub mod middleware;
 pub mod response;
 pub mod routes;
 
-use application::{auth_service::AuthService, member_service::MemberService, plan_service::PlanService, point_service::PointService, ports::MapProvider, route_service::RouteService};
+use application::{auth_service::AuthService, member_service::MemberService, plan_service::PlanService, point_service::PointService, ports::MapProvider, public_service::PublicService, route_service::RouteService};
 use axum::{
     routing::{delete, get, patch, post, put},
     Extension, Router,
@@ -20,6 +20,7 @@ pub fn create_router(
     point_service: Arc<PointService>,
     route_service: Arc<RouteService>,
     member_service: Arc<MemberService>,
+    public_service: Arc<PublicService>,
 ) -> Router {
     let auth_routes = Router::new()
         .route("/register", post(routes::auth::register))
@@ -75,6 +76,20 @@ pub fn create_router(
         .route("/{member_id}", delete(routes::members::remove_member))
         .with_state(member_service);
 
+    let public_service_clone = public_service.clone();
+
+    let public_routes = Router::new()
+        .route("/plans", get(routes::public::list_public_plans))
+        .route("/plans/{plan_id}", get(routes::public::get_public_plan))
+        .route("/plans/{plan_id}/comments", get(routes::public::list_comments))
+        .with_state(public_service);
+
+    let review_routes = Router::new()
+        .route("/{plan_id}/ratings", post(routes::public::rate_plan))
+        .route("/{plan_id}/comments", post(routes::public::add_comment))
+        .route("/{plan_id}/comments/{comment_id}", delete(routes::public::delete_comment))
+        .with_state(public_service_clone);
+
     Router::new()
         .nest("/api/v1/auth", auth_routes)
         .nest("/api/v1/users", user_routes)
@@ -84,6 +99,8 @@ pub fn create_router(
         .nest("/api/v1/plans/{plan_id}/point-order", point_order_route)
         .nest("/api/v1/plans/{plan_id}/routes", route_routes)
         .nest("/api/v1/plans/{plan_id}/members", member_routes)
+        .nest("/api/v1/public", public_routes)
+        .nest("/api/v1/plans", review_routes)
         .layer(Extension(auth_service))
         .layer(TraceLayer::new_for_http())
         .layer(
