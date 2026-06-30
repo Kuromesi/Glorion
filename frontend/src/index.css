@@ -119,3 +119,8 @@ a { color: var(--forest); text-decoration: none; }
   color: #fff;
   border-color: var(--forest);
 }
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
