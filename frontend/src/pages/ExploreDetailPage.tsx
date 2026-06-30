@@ -45,65 +45,105 @@ export default function ExploreDetailPage() {
     setComments((prev) => prev.filter((c) => c.id !== commentId))
   }
 
-  if (!plan) return <div style={{ padding: 40, textAlign: 'center' }}>加载中...</div>
+  if (!plan) return <div style={{ padding: 40, textAlign: 'center', color: 'var(--smoke)' }}>加载中...</div>
 
   return (
     <div style={{ maxWidth: 600, margin: '0 auto', padding: '40px 20px' }}>
-      <button onClick={() => navigate('/explore')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#1A5C4C', marginBottom: 16 }}>
+      {/* Back button */}
+      <button
+        onClick={() => navigate('/explore')}
+        style={{
+          background: 'none',
+          border: 'none',
+          cursor: 'pointer',
+          color: 'var(--forest)',
+          fontSize: 14,
+          fontWeight: 500,
+          marginBottom: 20,
+          padding: 0,
+          fontFamily: 'var(--font-body)',
+        }}
+      >
         ← 返回发现
       </button>
 
-      <h1 style={{ fontSize: 24, fontWeight: 700, marginBottom: 8 }}>{plan.title}</h1>
-      <p style={{ color: '#6b6860', marginBottom: 4 }}>
+      {/* Plan info */}
+      <h1 style={{ fontSize: 24, fontWeight: 700, color: 'var(--ink)', marginBottom: 8, fontFamily: 'var(--font-display)' }}>
+        {plan.title}
+      </h1>
+      <p style={{ color: 'var(--pencil)', fontSize: 14, marginBottom: 4 }}>
         {plan.destination_city} · {plan.start_date || '日期待定'}{plan.end_date ? ` - ${plan.end_date}` : ''}
       </p>
-      {plan.description && <p style={{ color: '#6b6860', marginBottom: 16 }}>{plan.description}</p>}
+      {plan.description && (
+        <p style={{ color: 'var(--pencil)', fontSize: 14, marginBottom: 24, lineHeight: 1.6 }}>
+          {plan.description}
+        </p>
+      )}
 
-      {/* Rating */}
-      <div style={{ marginBottom: 24 }}>
-        <h3 style={{ fontSize: 16, fontWeight: 700, marginBottom: 8 }}>评分</h3>
+      {/* Rating section */}
+      <div style={{ marginBottom: 32 }}>
+        <h3 style={{ fontSize: 16, fontWeight: 700, color: 'var(--ink)', marginBottom: 12 }}>评分</h3>
         <div style={{ display: 'flex', gap: 8 }}>
           {[1, 2, 3, 4, 5].map((s) => (
             <button
               key={s}
               onClick={() => handleRate(s)}
               style={{
-                width: 36, height: 36, borderRadius: '50%', border: 'none', cursor: 'pointer',
+                width: 40,
+                height: 40,
+                borderRadius: '50%',
+                border: 'none',
+                cursor: 'pointer',
                 fontSize: 18,
-                background: s <= myRating ? '#E86F5A' : '#f6f3ee',
-                color: s <= myRating ? '#fff' : '#c4bfb4',
+                background: s <= myRating ? 'var(--coral)' : 'var(--paper)',
+                color: s <= myRating ? '#fff' : 'var(--smoke)',
+                transition: 'background 0.2s, color 0.2s',
               }}
             >
               ★
             </button>
           ))}
         </div>
-        {!token && <p style={{ fontSize: 12, color: '#c4bfb4', marginTop: 4 }}>登录后可评分</p>}
+        {!token && <p style={{ fontSize: 12, color: 'var(--smoke)', marginTop: 8 }}>登录后可评分</p>}
       </div>
 
-      {/* Comments */}
+      {/* Comments section */}
       <div>
-        <h3 style={{ fontSize: 16, fontWeight: 700, marginBottom: 12 }}>评论 ({comments.length})</h3>
+        <h3 style={{ fontSize: 16, fontWeight: 700, color: 'var(--ink)', marginBottom: 16 }}>
+          评论 ({comments.length})
+        </h3>
 
         {token && (
-          <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+          <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
             <input
               value={newComment}
               onChange={(e) => setNewComment(e.target.value)}
               placeholder="写点什么..."
               onKeyDown={(e) => e.key === 'Enter' && handleComment()}
+              className="input-field"
               style={{
-                flex: 1, height: 42, border: '1.5px solid #e8e4dc', borderRadius: 10,
-                padding: '0 14px', fontSize: 14, outline: 'none',
+                flex: 1,
+                height: 42,
+                borderRadius: 21,
+                paddingLeft: 16,
+                paddingRight: 16,
+                fontSize: 14,
               }}
             />
             <button
               onClick={handleComment}
               disabled={submitting || !newComment.trim()}
               style={{
-                padding: '0 18px', background: '#1A5C4C', color: '#fff',
-                border: 'none', borderRadius: 10, fontWeight: 600, cursor: 'pointer',
+                padding: '0 20px',
+                background: 'var(--forest)',
+                color: '#fff',
+                border: 'none',
+                borderRadius: 10,
+                fontWeight: 600,
+                cursor: 'pointer',
+                fontSize: 14,
                 opacity: submitting || !newComment.trim() ? 0.5 : 1,
+                fontFamily: 'var(--font-body)',
               }}
             >
               发送
@@ -112,20 +152,55 @@ export default function ExploreDetailPage() {
         )}
 
         {comments.length === 0 ? (
-          <p style={{ textAlign: 'center', color: '#c4bfb4', padding: 20 }}>暂无评论</p>
+          <p style={{ textAlign: 'center', color: 'var(--smoke)', padding: 20, fontSize: 14 }}>暂无评论</p>
         ) : (
           comments.map((c) => (
-            <div key={c.id} style={{ padding: '12px 0', borderBottom: '1px solid #f0ece6' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                <span style={{ fontSize: 13, fontWeight: 600 }}>{c.user_display_name || '用户'}</span>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <span style={{ fontSize: 11, color: '#c4bfb4' }}>{new Date(c.created_at).toLocaleDateString()}</span>
-                  {token && (
-                    <button onClick={() => handleDeleteComment(c.id)} style={{ background: 'none', border: 'none', color: '#c4bfb4', cursor: 'pointer', fontSize: 14 }}>×</button>
-                  )}
-                </div>
+            <div key={c.id} style={{ display: 'flex', gap: 12, padding: '14px 0', borderBottom: '1px solid var(--border)' }}>
+              {/* Avatar initial */}
+              <div style={{
+                width: 36,
+                height: 36,
+                borderRadius: '50%',
+                background: 'var(--sky)',
+                color: '#fff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 14,
+                fontWeight: 600,
+                flexShrink: 0,
+              }}>
+                {(c.user_display_name || '用')[0]}
               </div>
-              <p style={{ fontSize: 14, color: '#2b2d2e', margin: 0 }}>{c.content}</p>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>
+                    {c.user_display_name || '用户'}
+                  </span>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <span style={{ fontSize: 11, color: 'var(--smoke)' }}>
+                      {new Date(c.created_at).toLocaleDateString()}
+                    </span>
+                    {token && (
+                      <button
+                        onClick={() => handleDeleteComment(c.id)}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: 'var(--smoke)',
+                          cursor: 'pointer',
+                          fontSize: 16,
+                          lineHeight: 1,
+                          padding: 0,
+                        }}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <p style={{ fontSize: 14, color: 'var(--ink)', margin: 0, lineHeight: 1.5 }}>{c.content}</p>
+              </div>
             </div>
           ))
         )}

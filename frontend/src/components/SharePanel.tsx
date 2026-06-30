@@ -40,10 +40,10 @@ export default function SharePanel({ planId, onClose }: Props) {
   const statusLabel = (s: string) => {
     switch (s) {
       case 'pending': return { text: '待接受', bg: '#FFF3CD', color: '#856404' }
-      case 'accepted': return { text: '已加入', bg: 'rgba(26,92,76,0.1)', color: '#1A5C4C' }
-      case 'declined': return { text: '已拒绝', bg: '#f0ece6', color: '#6b6860' }
-      case 'revoked': return { text: '已撤销', bg: '#f0ece6', color: '#6b6860' }
-      default: return { text: s, bg: '#eee', color: '#666' }
+      case 'accepted': return { text: '已加入', bg: 'rgba(26,92,76,0.1)', color: 'var(--forest)' }
+      case 'declined': return { text: '已拒绝', bg: 'var(--paper)', color: 'var(--pencil)' }
+      case 'revoked': return { text: '已撤销', bg: 'var(--paper)', color: 'var(--pencil)' }
+      default: return { text: s, bg: 'var(--paper)', color: 'var(--pencil)' }
     }
   }
 
@@ -53,13 +53,21 @@ export default function SharePanel({ planId, onClose }: Props) {
       display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
     }}>
       <div style={{
-        background: '#fffcf5', borderRadius: '20px 20px 0 0', width: '100%', maxWidth: 500,
+        background: 'var(--cream)', borderRadius: '20px 20px 0 0', width: '100%', maxWidth: 500,
         maxHeight: '70vh', display: 'flex', flexDirection: 'column',
       }}>
         {/* Header */}
         <div style={{ padding: '20px 20px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h3 style={{ margin: 0, fontSize: 18 }}>搭子共享</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer', color: '#6b6860' }}>×</button>
+          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--ink)' }}>搭子共享</h3>
+          <button
+            onClick={onClose}
+            style={{
+              background: 'none', border: 'none', fontSize: 20,
+              cursor: 'pointer', color: 'var(--pencil)',
+            }}
+          >
+            ×
+          </button>
         </div>
 
         {/* Invite form */}
@@ -69,55 +77,75 @@ export default function SharePanel({ planId, onClose }: Props) {
             onChange={(e) => setEmail(e.target.value)}
             placeholder="输入搭子的邮箱"
             onKeyDown={(e) => e.key === 'Enter' && handleInvite()}
+            className="input-field"
             style={{
-              flex: 1, height: 42, border: '1.5px solid #e8e4dc', borderRadius: 10,
-              padding: '0 14px', fontSize: 14, outline: 'none',
+              flex: 1, height: 42, borderRadius: 10,
             }}
           />
           <button
             onClick={handleInvite}
             disabled={loading}
             style={{
-              padding: '0 18px', background: '#1A5C4C', color: '#fff',
+              padding: '0 18px', background: 'var(--forest)', color: '#fff',
               border: 'none', borderRadius: 10, fontWeight: 600, fontSize: 14, cursor: 'pointer',
             }}
           >
             {loading ? '...' : '邀请'}
           </button>
         </div>
-        {error && <p style={{ padding: '0 20px', color: '#E86F5A', fontSize: 13, margin: 0 }}>{error}</p>}
+        {error && (
+          <p style={{ padding: '0 20px', color: 'var(--coral)', fontSize: 13, margin: 0 }}>
+            {error}
+          </p>
+        )}
 
         {/* Member list */}
         <div style={{ flex: 1, overflow: 'auto', padding: '0 20px 20px' }}>
           {members.length === 0 ? (
-            <p style={{ textAlign: 'center', color: '#c4bfb4', padding: 20 }}>还没有邀请搭子</p>
+            <p style={{ textAlign: 'center', color: 'var(--smoke)', padding: 20 }}>还没有邀请搭子</p>
           ) : (
             members.map((m) => {
               const badge = statusLabel(m.status)
               return (
                 <div key={m.id} style={{
                   display: 'flex', alignItems: 'center', gap: 12,
-                  padding: '12px 0', borderBottom: '1px solid #f0ece6',
+                  padding: '12px 0', borderBottom: '1px solid var(--border)',
                 }}>
+                  {/* Avatar */}
                   <div style={{
-                    width: 36, height: 36, borderRadius: '50%', background: '#5BA4B5',
+                    width: 36, height: 36, borderRadius: '50%', background: 'var(--sky)',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    color: '#fff', fontWeight: 700, fontSize: 14,
+                    color: '#fff', fontWeight: 700, fontSize: 14, flexShrink: 0,
                   }}>
                     {(m.user_display_name || m.user_email || '?')[0].toUpperCase()}
                   </div>
+                  {/* Info */}
                   <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 14, fontWeight: 600 }}>{m.user_display_name || m.user_email}</div>
-                    <div style={{ fontSize: 12, color: '#6b6860' }}>{m.user_email} · {m.role === 'editor' ? '可编辑' : '拥有者'}</div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--ink)' }}>
+                      {m.user_display_name || m.user_email}
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--pencil)' }}>
+                      {m.user_email} · {m.role === 'editor' ? '可编辑' : '拥有者'}
+                    </div>
                   </div>
+                  {/* Status badge */}
                   <span style={{
                     fontSize: 11, fontWeight: 600, padding: '3px 8px', borderRadius: 12,
-                    background: badge.bg, color: badge.color,
-                  }}>{badge.text}</span>
+                    background: badge.bg, color: badge.color, whiteSpace: 'nowrap',
+                  }}>
+                    {badge.text}
+                  </span>
+                  {/* Remove button */}
                   {m.role !== 'owner' && (
-                    <button onClick={() => handleRemove(m.id)} style={{
-                      background: 'none', border: 'none', color: '#c4bfb4', fontSize: 16, cursor: 'pointer',
-                    }}>×</button>
+                    <button
+                      onClick={() => handleRemove(m.id)}
+                      style={{
+                        background: 'none', border: 'none', color: 'var(--smoke)',
+                        fontSize: 16, cursor: 'pointer',
+                      }}
+                    >
+                      ×
+                    </button>
                   )}
                 </div>
               )

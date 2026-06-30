@@ -26,44 +26,68 @@ export default function SearchPanel({ onSelect, onClose }: Props) {
 
   return (
     <div style={{
-      position: 'fixed', inset: 0, background: '#fff', zIndex: 1000,
+      position: 'fixed', inset: 0, background: 'var(--cream)', zIndex: 1000,
       display: 'flex', flexDirection: 'column',
     }}>
+      {/* Top bar */}
       <div style={{ padding: '48px 16px 12px', display: 'flex', gap: 8, alignItems: 'center' }}>
-        <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer' }}>←</button>
+        <button
+          onClick={onClose}
+          style={{
+            background: 'none', border: 'none', fontSize: 20,
+            cursor: 'pointer', color: 'var(--ink)',
+          }}
+        >
+          ←
+        </button>
         <input
           autoFocus
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
           placeholder="搜索地点名称或地址"
+          className="input-field"
           style={{
-            flex: 1, height: 42, border: '1.5px solid #e8e4dc', borderRadius: 12,
-            padding: '0 16px', fontSize: 15, outline: 'none',
+            flex: 1, height: 42, borderRadius: 12,
           }}
         />
-        <button onClick={handleSearch} style={{
-          padding: '10px 18px', background: '#1A5C4C', color: '#fff',
-          border: 'none', borderRadius: 10, fontWeight: 600, cursor: 'pointer',
-        }}>
+        <button
+          onClick={handleSearch}
+          style={{
+            padding: '10px 18px', background: 'var(--forest)', color: '#fff',
+            border: 'none', borderRadius: 10, fontWeight: 600, cursor: 'pointer',
+          }}
+        >
           搜索
         </button>
       </div>
+
+      {/* Results list */}
       <div style={{ flex: 1, overflow: 'auto', padding: '0 16px' }}>
-        {loading && <p style={{ textAlign: 'center', color: '#999', padding: 20 }}>搜索中...</p>}
+        {loading && (
+          <p style={{ textAlign: 'center', color: 'var(--pencil)', padding: 20 }}>
+            搜索中...
+          </p>
+        )}
         {!loading && results.length === 0 && keyword && (
-          <p style={{ textAlign: 'center', color: '#999', padding: 20 }}>未找到相关地点</p>
+          <p style={{ textAlign: 'center', color: 'var(--pencil)', padding: 20 }}>
+            未找到相关地点
+          </p>
         )}
         {results.map((r) => (
           <div
             key={r.poi_id}
             onClick={() => onSelect(r)}
             style={{
-              padding: '14px 0', borderBottom: '1px solid #f0ece6', cursor: 'pointer',
+              padding: '14px 0', borderBottom: '1px solid var(--border)', cursor: 'pointer',
             }}
           >
-            <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 4 }}>{r.name}</div>
-            <div style={{ fontSize: 13, color: '#6b6860' }}>{r.address} · {r.type_name}</div>
+            <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--ink)', marginBottom: 4 }}>
+              {r.name}
+            </div>
+            <div style={{ fontSize: 13, color: 'var(--pencil)' }}>
+              {r.address} · {r.type_name}
+            </div>
           </div>
         ))}
       </div>
