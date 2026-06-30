@@ -21,6 +21,7 @@ export default function PlanEditPage() {
   const [expanded, setExpanded] = useState(false)
   const [routes, setRoutes] = useState<PlanRoute[]>([])
   const [routeMode, setRouteMode] = useState<'walking' | 'driving' | 'transit' | 'bicycling'>('walking')
+  const [saved, setSaved] = useState(false)
   const [calculating, setCalculating] = useState(false)
   const markersRef = useRef<any[]>([])
   const polylineRef = useRef<any>(null)
@@ -200,10 +201,25 @@ export default function PlanEditPage() {
           <button onClick={() => setShowShare(true)} style={{
             width: 40, height: 40, background: 'rgba(255,252,245,0.95)', borderRadius: 12,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            border: '1px solid #e8e4dc', cursor: 'pointer', fontSize: 14,
+            border: '1px solid var(--border)', cursor: 'pointer', fontSize: 14,
           }}>👥</button>
+          <button onClick={async () => {
+            if (!id || !plan) return
+            try {
+              await plansApi.update(id, { version: plan.version })
+              setPlan({ ...plan, version: plan.version + 1 })
+              setSaved(true)
+              setTimeout(() => setSaved(false), 2000)
+            } catch {}
+          }} style={{
+            width: 40, height: 40, background: saved ? 'var(--forest)' : 'rgba(255,252,245,0.95)', borderRadius: 12,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            border: saved ? 'none' : '1px solid var(--border)', cursor: 'pointer',
+            fontSize: 16, color: saved ? '#fff' : 'var(--ink)',
+            transition: 'all 0.3s',
+          }}>{saved ? '✓' : '💾'}</button>
           <button onClick={() => setShowSearch(true)} style={{
-            width: 40, height: 40, background: '#1A5C4C', borderRadius: 12,
+            width: 40, height: 40, background: 'var(--forest)', borderRadius: 12,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             border: 'none', cursor: 'pointer', color: '#fff', fontSize: 18,
           }}>+</button>

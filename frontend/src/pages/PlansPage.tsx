@@ -87,35 +87,21 @@ export default function PlansPage() {
 
       {/* Plans List */}
       <div style={{ maxWidth: 600, margin: '0 auto', padding: '24px 24px 100px' }}>
-        {/* Navigation buttons row */}
-        <div style={{ display: 'flex', gap: 8, marginBottom: 24 }}>
-          <button
-            onClick={() => navigate('/explore')}
-            style={{
-              padding: '8px 16px',
-              background: 'var(--cream)',
-              border: '1.5px solid var(--border)',
-              borderRadius: 'var(--radius-sm)',
-              cursor: 'pointer',
-              fontSize: 13,
-              color: 'var(--ink)',
-            }}
-          >
-            🧭 发现
-          </button>
+        {/* Logout */}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16 }}>
           <button
             onClick={() => { logout(); navigate('/login') }}
             style={{
-              padding: '8px 16px',
+              padding: '6px 14px',
               background: 'var(--paper)',
               border: '1.5px solid var(--border)',
               borderRadius: 'var(--radius-sm)',
               cursor: 'pointer',
-              fontSize: 13,
+              fontSize: 12,
               color: 'var(--pencil)',
             }}
           >
-            退出
+            退出登录
           </button>
         </div>
 
