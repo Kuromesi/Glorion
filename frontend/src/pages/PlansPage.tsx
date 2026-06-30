@@ -11,7 +11,7 @@ export default function PlansPage() {
   const [plans, setPlans] = useState<TripPlan[]>([])
   const [loading, setLoading] = useState(true)
   const navigate = useNavigate()
-  const { user, logout } = useAuthStore()
+  const { user } = useAuthStore()
 
   useEffect(() => {
     plansApi.list().then(({ data }) => {
@@ -87,23 +87,7 @@ export default function PlansPage() {
 
       {/* Plans List */}
       <div style={{ maxWidth: 600, margin: '0 auto', padding: '24px 24px 100px' }}>
-        {/* Logout */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16 }}>
-          <button
-            onClick={() => { logout(); navigate('/login') }}
-            style={{
-              padding: '6px 14px',
-              background: 'var(--paper)',
-              border: '1.5px solid var(--border)',
-              borderRadius: 'var(--radius-sm)',
-              cursor: 'pointer',
-              fontSize: 12,
-              color: 'var(--pencil)',
-            }}
-          >
-            退出登录
-          </button>
-        </div>
+        {/* Section title */}
 
         {/* Section title */}
         <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--ink)', marginBottom: 16 }}>进行中</h2>
@@ -131,7 +115,9 @@ export default function PlansPage() {
                 <div style={{ flex: 1 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                     <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--ink)' }}>{p.title}</h3>
-                    <span className="badge badge-active">编辑中</span>
+                    <span className={`badge ${p.visibility === 'public' ? 'badge-public' : p.visibility === 'shared' ? 'badge-ai' : 'badge-active'}`}>
+                      {p.visibility === 'public' ? '已公开' : p.visibility === 'shared' ? '已共享' : '编辑中'}
+                    </span>
                   </div>
                   <p style={{ color: 'var(--pencil)', margin: 0, fontSize: 13 }}>
                     {p.destination_city} · {p.start_date || '日期待定'}
