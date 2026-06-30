@@ -49,26 +49,6 @@ export default function SettingsPage() {
         {/* Actions */}
         <div className="card" style={{ overflow: 'hidden' }}>
           <button
-            onClick={() => navigate('/plans')}
-            style={{
-              width: '100%', padding: '16px 20px', background: 'none', border: 'none',
-              borderBottom: '1px solid var(--border)', textAlign: 'left', cursor: 'pointer',
-              fontSize: 15, color: 'var(--ink)', display: 'flex', justifyContent: 'space-between',
-            }}
-          >
-            我的规划 <span style={{ color: 'var(--smoke)' }}>→</span>
-          </button>
-          <button
-            onClick={() => navigate('/explore')}
-            style={{
-              width: '100%', padding: '16px 20px', background: 'none', border: 'none',
-              borderBottom: '1px solid var(--border)', textAlign: 'left', cursor: 'pointer',
-              fontSize: 15, color: 'var(--ink)', display: 'flex', justifyContent: 'space-between',
-            }}
-          >
-            发现规划 <span style={{ color: 'var(--smoke)' }}>→</span>
-          </button>
-          <button
             onClick={() => { logout(); navigate('/login') }}
             style={{
               width: '100%', padding: '16px 20px', background: 'none', border: 'none',

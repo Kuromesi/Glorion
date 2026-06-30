@@ -150,7 +150,7 @@ export default function PlansPage() {
         onClick={handleCreate}
         style={{
           position: 'fixed',
-          bottom: 90,
+          bottom: 88,
           right: 32,
           width: 56,
           height: 56,
