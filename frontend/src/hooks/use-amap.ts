@@ -1,21 +1,27 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useCallback } from 'react'
 import AMapLoader from '@amap/amap-jsapi-loader'
 
 interface UseAMapOptions {
-  containerId: string
   center?: [number, number]
   zoom?: number
 }
 
-export function useAMap({ containerId, center = [121.4737, 31.2304], zoom = 13 }: UseAMapOptions) {
+export function useAMap({ center = [121.4737, 31.2304], zoom = 13 }: UseAMapOptions = {}) {
   const mapRef = useRef<any>(null)
   const AMapRef = useRef<any>(null)
+  const containerRef = useRef<HTMLDivElement | null>(null)
   const [ready, setReady] = useState(false)
 
-  useEffect(() => {
-    let destroyed = false
+  const setContainerRef = useCallback((node: HTMLDivElement | null) => {
+    containerRef.current = node
+  }, [])
 
-    // 高德 JS API 2.0 安全密钥配置
+  useEffect(() => {
+    if (!containerRef.current) return
+
+    let destroyed = false
+    const container = containerRef.current
+
     ;(window as any)._AMapSecurityConfig = {
       securityJsCode: import.meta.env.VITE_AMAP_SECURITY_JSCODE || '',
     }
@@ -25,10 +31,10 @@ export function useAMap({ containerId, center = [121.4737, 31.2304], zoom = 13 }
       version: '2.0',
       plugins: ['AMap.Scale', 'AMap.ToolBar'],
     }).then((AMap: any) => {
-      if (destroyed) return
+      if (destroyed || !container) return
       AMapRef.current = AMap
 
-      const map = new AMap.Map(containerId, {
+      const map = new AMap.Map(container, {
         viewMode: '2D',
         zoom,
         center,
@@ -43,12 +49,13 @@ export function useAMap({ containerId, center = [121.4737, 31.2304], zoom = 13 }
 
     return () => {
       destroyed = true
+      setReady(false)
       if (mapRef.current) {
         mapRef.current.destroy()
         mapRef.current = null
       }
     }
-  }, [containerId])
+  }, [containerRef.current])
 
-  return { map: mapRef, AMap: AMapRef, ready }
+  return { map: mapRef, AMap: AMapRef, ready, containerRef: setContainerRef }
 }

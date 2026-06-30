@@ -26,8 +26,7 @@ export default function PlanEditPage() {
   const markersRef = useRef<any[]>([])
   const polylineRef = useRef<any>(null)
 
-  const { map, AMap, ready } = useAMap({
-    containerId: 'map-container',
+  const { map, AMap, ready, containerRef } = useAMap({
     center: [121.4737, 31.2304],
     zoom: 13,
   })
@@ -227,7 +226,7 @@ export default function PlanEditPage() {
       </div>
 
       {/* Map */}
-      <div id="map-container" style={{
+      <div ref={containerRef} style={{
         flex: expanded ? '0 0 40%' : '1',
         minHeight: 200,
         transition: 'flex 0.3s ease',
