@@ -15,6 +15,11 @@ export function useAMap({ containerId, center = [121.4737, 31.2304], zoom = 13 }
   useEffect(() => {
     let destroyed = false
 
+    // 高德 JS API 2.0 安全密钥配置
+    ;(window as any)._AMapSecurityConfig = {
+      securityJsCode: import.meta.env.VITE_AMAP_SECURITY_JSCODE || '',
+    }
+
     AMapLoader.load({
       key: import.meta.env.VITE_AMAP_JS_KEY || '',
       version: '2.0',
