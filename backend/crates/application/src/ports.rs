@@ -1,8 +1,10 @@
 use async_trait::async_trait;
 use domain::{
+    ai_conversation::{AiConversation, AiMessage},
     error::DomainError,
     map::{GeocodeResult, PlaceResult, ReverseGeocodeResult},
     pagination::{PaginatedResult, PaginationParams},
+    plan_connection::{CreateConnectionRequest, PlanConnection},
     plan_member::{MemberRole, MemberStatus, PlanMember},
     plan_point::{CreatePointRequest, PlanPoint},
     plan_route::{PlanRoute, RouteCalculationResult, RouteMode},
@@ -100,6 +102,19 @@ pub trait MemberRepository: Send + Sync {
 }
 
 #[async_trait]
+pub trait ConnectionRepository: Send + Sync {
+    async fn create(
+        &self,
+        plan_id: Uuid,
+        created_by: Uuid,
+        req: &CreateConnectionRequest,
+    ) -> Result<PlanConnection, DomainError>;
+    async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanConnection>, DomainError>;
+    async fn update_mode(&self, id: Uuid, mode: &str) -> Result<PlanConnection, DomainError>;
+    async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
+}
+
+#[async_trait]
 pub trait RatingRepository: Send + Sync {
     async fn upsert(&self, plan_id: Uuid, user_id: Uuid, score: i32) -> Result<domain::rating::Rating, DomainError>;
     async fn get_average(&self, plan_id: Uuid) -> Result<Option<f64>, DomainError>;
@@ -116,4 +131,32 @@ pub trait CommentRepository: Send + Sync {
 pub trait SettingsRepository: Send + Sync {
     async fn get(&self, user_id: Uuid) -> Result<Option<UserSettings>, DomainError>;
     async fn upsert(&self, user_id: Uuid, default_model: &str) -> Result<UserSettings, DomainError>;
+}
+
+#[async_trait]
+pub trait ConversationRepository: Send + Sync {
+    async fn create(
+        &self,
+        user_id: Uuid,
+        plan_id: Option<Uuid>,
+        conv_type: &str,
+        model: &str,
+    ) -> Result<AiConversation, DomainError>;
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<AiConversation>, DomainError>;
+    async fn list_by_user(&self, user_id: Uuid, limit: i64) -> Result<Vec<AiConversation>, DomainError>;
+    async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
+    async fn increment_message_count(&self, id: Uuid) -> Result<(), DomainError>;
+}
+
+#[async_trait]
+pub trait MessageRepository: Send + Sync {
+    async fn create(
+        &self,
+        conversation_id: Uuid,
+        role: &str,
+        content: &str,
+        tool_calls: Option<&serde_json::Value>,
+        tool_results: Option<&serde_json::Value>,
+    ) -> Result<AiMessage, DomainError>;
+    async fn list_by_conversation(&self, conversation_id: Uuid) -> Result<Vec<AiMessage>, DomainError>;
 }
