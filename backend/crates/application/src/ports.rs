@@ -8,6 +8,7 @@ use domain::{
     plan_route::{PlanRoute, RouteCalculationResult, RouteMode},
     trip_plan::{CreatePlanRequest, TripPlan, UpdatePlanRequest},
     user::User,
+    user_settings::UserSettings,
 };
 use uuid::Uuid;
 
@@ -109,4 +110,10 @@ pub trait CommentRepository: Send + Sync {
     async fn create(&self, plan_id: Uuid, user_id: Uuid, content: &str) -> Result<domain::comment::Comment, DomainError>;
     async fn list_by_plan(&self, plan_id: Uuid, params: &PaginationParams) -> Result<PaginatedResult<domain::comment::Comment>, DomainError>;
     async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
+}
+
+#[async_trait]
+pub trait SettingsRepository: Send + Sync {
+    async fn get(&self, user_id: Uuid) -> Result<Option<UserSettings>, DomainError>;
+    async fn upsert(&self, user_id: Uuid, default_model: &str) -> Result<UserSettings, DomainError>;
 }
