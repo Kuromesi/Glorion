@@ -1,28 +1,32 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
+import gsap from 'gsap'
+import { useGSAP } from '@gsap/react'
 import type { PlanPoint } from '../api/points'
-import type { PlanRoute } from '../api/routes'
-import { PIN_COLORS, MODE_OPTIONS, type RouteMode, type MapConnection, getModeLabelWithIcon, getPointTypeLabel } from '../utils/constants'
-import { formatDistance } from '../utils/geo-utils'
+import { PIN_COLORS, type MapConnection, getPointTypeLabel } from '../utils/constants'
+
+gsap.registerPlugin(useGSAP)
 
 interface Props {
   points: PlanPoint[]
-  routes: PlanRoute[]
-  routeMode: RouteMode
   connections: MapConnection[]
   pointTypes: Record<string, string>
-  calculating: boolean
-  onSetRouteMode: (mode: RouteMode) => void
-  onCalculateRoute: () => void
   onDeletePoint: (pointId: string) => void
   onMoveUp: (index: number) => void
   onMoveDown: (index: number) => void
 }
 
 export default function PlanDrawer({
-  points, routes, routeMode, connections, pointTypes, calculating,
-  onSetRouteMode, onCalculateRoute, onDeletePoint, onMoveUp, onMoveDown,
+  points, connections, pointTypes,
+  onDeletePoint, onMoveUp, onMoveDown,
 }: Props) {
   const [expanded, setExpanded] = useState(false)
+  const listRef = useRef<HTMLDivElement>(null)
+
+  useGSAP(() => {
+    if (expanded && listRef.current && points.length > 0) {
+      gsap.from(listRef.current.children, { y: 16, autoAlpha: 0, stagger: 0.05, duration: 0.25, ease: 'power2.out' })
+    }
+  }, { dependencies: [expanded], scope: listRef })
 
   return (
     <div style={{
@@ -52,21 +56,9 @@ export default function PlanDrawer({
                 ))}
               </div>
               <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>{points.map(p => p.name).join(' → ')}</div>
-              {routes.length > 0 && routes[0] ? (
-                <div style={{
-                  display: 'flex', alignItems: 'center', gap: 8,
-                  padding: '8px 12px', background: 'rgba(26,92,76,0.06)',
-                  borderRadius: 10, marginTop: 8,
-                }}>
-                  <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--forest)' }}>{getModeLabelWithIcon(routes[0].mode)}</span>
-                  <span style={{ fontSize: 12, color: 'var(--pencil)' }}>全程 <strong style={{ color: 'var(--ink)' }}>{formatDistance(routes[0].distance_meters)}</strong></span>
-                  <span style={{ fontSize: 12, color: 'var(--pencil)' }}>约 <strong style={{ color: 'var(--ink)' }}>{Math.round(routes[0].duration_seconds / 60)} 分钟</strong></span>
-                </div>
-              ) : (
-                <div style={{ fontSize: 11, color: 'var(--smoke)', marginTop: 4 }}>
-                  {points.length} 标点{connections.length > 0 ? ` · ${connections.length} 连线` : ''} · ↑ 上滑查看行程
-                </div>
-              )}
+              <div style={{ fontSize: 11, color: 'var(--smoke)', marginTop: 4 }}>
+                {points.length} 标点{connections.length > 0 ? ` · ${connections.length} 连线` : ''} · ↑ 上滑查看行程
+              </div>
             </>
           )}
         </div>
@@ -75,58 +67,17 @@ export default function PlanDrawer({
       {expanded && (
         <div style={{ padding: '12px 20px 80px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-            <span style={{ fontSize: 14, fontWeight: 700 }}>第 1 天行程</span>
+            <span style={{ fontSize: 14, fontWeight: 700 }}>行程</span>
             <button onClick={() => setExpanded(false)} style={{
               fontSize: 12, color: '#6b6860', background: 'none', border: 'none', cursor: 'pointer',
             }}>收起 ↓</button>
           </div>
-          <div style={{
-            display: 'flex', gap: 6, alignItems: 'center',
-            padding: '8px 0', marginBottom: 8, borderBottom: '1px solid #e8e4dc',
-          }}>
-            {MODE_OPTIONS.map(m => (
-              <button
-                key={m.key}
-                onClick={() => onSetRouteMode(m.key)}
-                style={{
-                  padding: '6px 12px', borderRadius: 16, border: 'none', cursor: 'pointer',
-                  fontSize: 12, fontWeight: 600,
-                  background: routeMode === m.key ? 'var(--forest)' : 'var(--cream)',
-                  color: routeMode === m.key ? '#fff' : 'var(--pencil)',
-                }}
-              >
-                {m.label}
-              </button>
-            ))}
-            <button
-              onClick={onCalculateRoute}
-              disabled={calculating || points.length < 2}
-              style={{
-                marginLeft: 'auto', padding: '6px 14px', borderRadius: 16,
-                border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600,
-                background: '#E86F5A', color: '#fff',
-                opacity: calculating || points.length < 2 ? 0.5 : 1,
-              }}
-            >
-              {calculating ? '计算中...' : '计算路线'}
-            </button>
-          </div>
-
-          {routes.length > 0 && routes[0] && (
-            <div style={{
-              padding: '10px 14px', background: 'rgba(26,92,76,0.06)',
-              borderRadius: 12, marginBottom: 12, display: 'flex', gap: 16, alignItems: 'center',
-            }}>
-              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--forest)' }}>{getModeLabelWithIcon(routes[0].mode)}</span>
-              <span style={{ fontSize: 13, color: 'var(--pencil)' }}>全程 <strong style={{ color: 'var(--ink)' }}>{formatDistance(routes[0].distance_meters)}</strong></span>
-              <span style={{ fontSize: 13, color: 'var(--pencil)' }}>约 <strong style={{ color: 'var(--ink)' }}>{Math.round(routes[0].duration_seconds / 60)} 分钟</strong></span>
-            </div>
-          )}
 
           {points.length === 0 && (
             <div style={{ textAlign: 'center', color: '#c4bfb4', padding: 40 }}>还没有标点</div>
           )}
 
+          <div ref={listRef}>
           {points.map((pt, i) => (
             <div key={pt.id}>
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 0' }}>
@@ -163,6 +114,7 @@ export default function PlanDrawer({
               )}
             </div>
           ))}
+          </div>
         </div>
       )}
     </div>

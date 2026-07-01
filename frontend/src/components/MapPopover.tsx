@@ -1,8 +1,12 @@
 import { useRef, useEffect, useState, type CSSProperties } from 'react'
+import gsap from 'gsap'
+import { useGSAP } from '@gsap/react'
 import type { PlanPoint } from '../api/points'
 import { haversineDistance, formatDistance } from '../utils/geo-utils'
 import { PIN_COLORS, POINT_TYPES, MODE_OPTIONS, type MapConnection, type RouteMode } from '../utils/constants'
 import Dropdown from './Dropdown'
+
+gsap.registerPlugin(useGSAP)
 
 export type PopoverContent =
   | { type: 'point'; point: PlanPoint; pointIndex: number; pointType: string | null }
@@ -46,6 +50,12 @@ export default function MapPopover({
   const [above, setAbove] = useState(true)
 
   useEffect(() => { setAbove(y > 140) }, [y])
+
+  useGSAP(() => {
+    if (ref.current) {
+      gsap.from(ref.current, { scale: 0.85, autoAlpha: 0, duration: 0.2, ease: 'back.out(1.7)' })
+    }
+  }, { scope: ref })
 
   useEffect(() => {
     const skipRef = { current: true }

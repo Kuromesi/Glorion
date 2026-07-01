@@ -1,5 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import gsap from 'gsap'
+import { useGSAP } from '@gsap/react'
 import { membersApi, type PlanMember } from '../api/members'
+
+gsap.registerPlugin(useGSAP)
 
 interface Props {
   planId: string
@@ -7,10 +11,17 @@ interface Props {
 }
 
 export default function SharePanel({ planId, onClose }: Props) {
+  const overlayRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
   const [members, setMembers] = useState<PlanMember[]>([])
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+
+  useGSAP(() => {
+    if (overlayRef.current) gsap.from(overlayRef.current, { autoAlpha: 0, duration: 0.25 })
+    if (panelRef.current) gsap.from(panelRef.current, { y: 60, autoAlpha: 0, duration: 0.3, ease: 'power2.out' })
+  }, { scope: overlayRef })
 
   useEffect(() => {
     membersApi.list(planId).then(({ data }) => setMembers(data.data)).catch(() => {})
@@ -48,11 +59,11 @@ export default function SharePanel({ planId, onClose }: Props) {
   }
 
   return (
-    <div style={{
+    <div ref={overlayRef} style={{
       position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 1000,
       display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
     }}>
-      <div style={{
+      <div ref={panelRef} style={{
         background: 'var(--cream)', borderRadius: '20px 20px 0 0', width: '100%', maxWidth: 500,
         maxHeight: '70vh', display: 'flex', flexDirection: 'column',
       }}>

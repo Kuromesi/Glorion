@@ -35,8 +35,10 @@ export default function PlanEditPage() {
   const [popover, setPopover] = useState<(PopoverContent & { x: number; y: number }) | null>(null)
   const popoverRef = useRef(popover)
   popoverRef.current = popover
+  const overlayClickedAt = useRef(0)
 
   const openPopover = useCallback((p: (PopoverContent & { x: number; y: number }) | null) => {
+    if (!p && popoverRef.current) overlayClickedAt.current = Date.now()
     popoverRef.current = p
     setPopover(p)
   }, [])
@@ -47,6 +49,7 @@ export default function PlanEditPage() {
   })
 
   const handlePinClick = useCallback((pointId: string, cx: number, cy: number) => {
+    overlayClickedAt.current = Date.now()
     if (connectingFrom) {
       if (pointId !== connectingFrom && id) {
         const exists = connections.some(c =>
@@ -77,6 +80,7 @@ export default function PlanEditPage() {
   }, [connectingFrom, points, pointTypes, openPopover])
 
   const handleConnClick = useCallback((connId: string, cx: number, cy: number) => {
+    overlayClickedAt.current = Date.now()
     const conn = connections.find(c => c.id === connId)
     if (!conn) return
     const from = points.find(p => p.id === conn.fromId)
@@ -91,6 +95,7 @@ export default function PlanEditPage() {
   }, [connections, points, openPopover])
 
   const handleSegmentClick = useCallback((fromId: string, toId: string, cx: number, cy: number) => {
+    overlayClickedAt.current = Date.now()
     if (!id) return
     const from = points.find(p => p.id === fromId)
     const to = points.find(p => p.id === toId)
@@ -137,8 +142,10 @@ export default function PlanEditPage() {
   }, [id])
 
   useEffect(() => {
-    if (!map.current || !AMap.current || !ready) return
+    const m = map.current
+    if (!m || !AMap.current || !ready) return
     const handler = (e: any) => {
+      if (Date.now() - overlayClickedAt.current < 300) return
       if (popoverRef.current) {
         openPopover(null)
         return
@@ -161,18 +168,19 @@ export default function PlanEditPage() {
         flashSaving()
       })
     }
-    map.current.on('click', handler)
-    return () => { map.current?.off('click', handler) }
+    m.on('click', handler)
+    return () => { m.off('click', handler) }
   }, [ready, id, connectingFrom])
 
   useEffect(() => {
-    if (!map.current || !ready) return
+    const m = map.current
+    if (!m || !ready) return
     const dismiss = () => { if (popoverRef.current) openPopover(null) }
-    map.current.on('mapmove', dismiss)
-    map.current.on('zoomchange', dismiss)
+    m.on('mapmove', dismiss)
+    m.on('zoomchange', dismiss)
     return () => {
-      map.current?.off('mapmove', dismiss)
-      map.current?.off('zoomchange', dismiss)
+      m.off('mapmove', dismiss)
+      m.off('zoomchange', dismiss)
     }
   }, [ready])
 

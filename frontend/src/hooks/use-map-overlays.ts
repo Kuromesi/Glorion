@@ -64,7 +64,7 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
 
       let html: string
       if (isSource) {
-        html = `<div style="position:relative;display:inline-flex;align-items:center;justify-content:center;">
+        html = `<div style="position:relative;display:inline-flex;align-items:center;justify-content:center;user-select:none;-webkit-user-drag:none;">
           <style>@keyframes cpulse{0%,100%{transform:scale(1);opacity:.35}50%{transform:scale(1.6);opacity:0}}</style>
           <div style="position:absolute;width:40px;height:40px;border-radius:50%;background:#E86F5A;animation:cpulse 1.2s ease-out infinite;top:-5px;left:-5px;"></div>
           <div style="width:30px;height:30px;border-radius:50% 50% 50% 0;background:${color};transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,.2);position:relative;z-index:1;">
@@ -75,7 +75,7 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
         const opacity = connectingFrom ? 0.7 : 1
         const display = typeIcon || String(i + 1)
         const fontSize = typeIcon ? 14 : 12
-        html = `<div style="width:30px;height:30px;border-radius:50% 50% 50% 0;background:${color};transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,.2);opacity:${opacity};cursor:pointer;transition:opacity .2s;">
+        html = `<div style="width:30px;height:30px;border-radius:50% 50% 50% 0;background:${color};transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,.2);opacity:${opacity};cursor:pointer;user-select:none;-webkit-user-drag:none;transition:opacity .2s;">
           <span style="transform:rotate(45deg);color:#fff;font-weight:700;font-size:${fontSize}px">${display}</span>
         </div>`
       }
@@ -86,12 +86,14 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
         offset: new M.Pixel(-15, -30),
         anchor: 'bottom-center',
         zIndex: 20,
+        draggable: false,
       })
 
-      M.Event.addListener(marker, 'click', (e: any) => {
+      const ptId = pt.id, ptLng = Number(pt.longitude), ptLat = Number(pt.latitude)
+      marker.on('click', (e: any) => {
         e?.originEvent?.stopPropagation?.()
-        const pos = m.lngLatToContainer(new M.LngLat(Number(pt.longitude), Number(pt.latitude)))
-        cbRef.current.onPointClick(pt.id, pos.x, pos.y)
+        const pos = m.lngLatToContainer(new M.LngLat(ptLng, ptLat))
+        cbRef.current.onPointClick(ptId, pos.x, pos.y)
       })
 
       m.add(marker)
@@ -126,11 +128,11 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
         zIndex: 5,
       })
       const cid = conn.id
-      M.Event.addListener(hitLine, 'click', (e: any) => {
+      const hitMidLng = (Number(from.longitude) + Number(to.longitude)) / 2
+      const hitMidLat = (Number(from.latitude) + Number(to.latitude)) / 2
+      hitLine.on('click', (e: any) => {
         e?.originEvent?.stopPropagation?.()
-        const midLng = (Number(from.longitude) + Number(to.longitude)) / 2
-        const midLat = (Number(from.latitude) + Number(to.latitude)) / 2
-        const pos = m.lngLatToContainer(new M.LngLat(midLng, midLat))
+        const pos = m.lngLatToContainer(new M.LngLat(hitMidLng, hitMidLat))
         cbRef.current.onConnectionClick(cid, pos.x, pos.y)
       })
       m.add(hitLine)
@@ -182,14 +184,16 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
         const icon = MODE_ICONS[mode] || ''
 
         const content = screenDist > 80
-          ? `<div style="background:rgba(255,255,255,.92);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:10px;padding:3px 8px;display:flex;align-items:center;gap:4px;box-shadow:0 2px 8px rgba(0,0,0,.06);white-space:nowrap;cursor:pointer;"><span style="font-size:10px;">${icon}</span><span style="font-size:10px;color:#6b6860;">~${formatDistance(dist)}</span></div>`
-          : `<div style="background:rgba(255,255,255,.9);border-radius:6px;padding:1px 5px;box-shadow:0 1px 4px rgba(0,0,0,.04);cursor:pointer;"><span style="font-size:9px;color:#6b6860;">~${formatDistance(dist)}</span></div>`
+          ? `<div style="background:rgba(255,255,255,.92);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:10px;padding:3px 8px;display:flex;align-items:center;gap:4px;box-shadow:0 2px 8px rgba(0,0,0,.06);white-space:nowrap;cursor:pointer;user-select:none;-webkit-user-drag:none;"><span style="font-size:10px;">${icon}</span><span style="font-size:10px;color:#6b6860;">~${formatDistance(dist)}</span></div>`
+          : `<div style="background:rgba(255,255,255,.9);border-radius:6px;padding:1px 5px;box-shadow:0 1px 4px rgba(0,0,0,.04);cursor:pointer;user-select:none;-webkit-user-drag:none;"><span style="font-size:9px;color:#6b6860;">~${formatDistance(dist)}</span></div>`
 
-        const label = new M.Marker({ position: [midLng, midLat], content, offset: new M.Pixel(0, 0), anchor: 'center', zIndex: 10 })
-        M.Event.addListener(label, 'click', (e: any) => {
+        const label = new M.Marker({ position: [midLng, midLat], content, offset: new M.Pixel(0, 0), anchor: 'center', zIndex: 10, draggable: false })
+        const labelCid = cid
+        const labelMidLng = midLng, labelMidLat = midLat
+        label.on('click', (e: any) => {
           e?.originEvent?.stopPropagation?.()
-          const pos = m.lngLatToContainer(new M.LngLat(midLng, midLat))
-          cbRef.current.onConnectionClick(cid, pos.x, pos.y)
+          const pos = m.lngLatToContainer(new M.LngLat(labelMidLng, labelMidLat))
+          cbRef.current.onConnectionClick(labelCid, pos.x, pos.y)
         })
         m.add(label)
         labelsRef.current.push(label)
@@ -207,13 +211,14 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
           const midLng = (Number(ptA.longitude) + Number(ptB.longitude)) / 2
           const midLat = (Number(ptA.latitude) + Number(ptB.latitude)) / 2
 
-          const content = `<div style="background:rgba(255,255,255,.85);border-radius:6px;padding:2px 6px;box-shadow:0 1px 4px rgba(0,0,0,.04);cursor:pointer;"><span style="font-size:9px;color:#6b6860;">~${formatDistance(dist)}</span></div>`
-          const label = new M.Marker({ position: [midLng, midLat], content, offset: new M.Pixel(0, 0), anchor: 'center' })
-          const fromId = ptA.id, toId = ptB.id
-          M.Event.addListener(label, 'click', (e: any) => {
+          const content = `<div style="background:rgba(255,255,255,.85);border-radius:6px;padding:2px 6px;box-shadow:0 1px 4px rgba(0,0,0,.04);cursor:pointer;user-select:none;-webkit-user-drag:none;"><span style="font-size:9px;color:#6b6860;">~${formatDistance(dist)}</span></div>`
+          const label = new M.Marker({ position: [midLng, midLat], content, offset: new M.Pixel(0, 0), anchor: 'center', draggable: false })
+          const segFromId = ptA.id, segToId = ptB.id
+          const segMidLng = midLng, segMidLat = midLat
+          label.on('click', (e: any) => {
             e?.originEvent?.stopPropagation?.()
-            const pos = m.lngLatToContainer(new M.LngLat(midLng, midLat))
-            cbRef.current.onSegmentClick?.(fromId, toId, pos.x, pos.y)
+            const pos = m.lngLatToContainer(new M.LngLat(segMidLng, segMidLat))
+            cbRef.current.onSegmentClick?.(segFromId, segToId, pos.x, pos.y)
           })
           m.add(label)
           labelsRef.current.push(label)

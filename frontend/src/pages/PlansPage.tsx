@@ -1,9 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
+import gsap from 'gsap'
+import { useGSAP } from '@gsap/react'
 import { plansApi } from '../api/plans'
 import type { TripPlan } from '../types/api'
 import { useAuthStore } from '../stores/auth-store'
 import TabBar from '../components/TabBar'
+
+gsap.registerPlugin(useGSAP)
 
 const MAP_COLORS = [
   { bg: '#D4E4D0', pins: ['var(--coral)', 'var(--forest)', 'var(--sky)'], route: 'var(--forest)' },
@@ -60,12 +64,20 @@ export default function PlansPage() {
   const navigate = useNavigate()
   const { user } = useAuthStore()
 
+  const cardsRef = useRef<HTMLDivElement>(null)
+
   useEffect(() => {
     plansApi.list().then(({ data }) => {
       setPlans(data.data)
       setLoading(false)
     }).catch(() => setLoading(false))
   }, [])
+
+  useGSAP(() => {
+    if (!loading && cardsRef.current && plans.length > 0) {
+      gsap.from(cardsRef.current.children, { y: 24, autoAlpha: 0, stagger: 0.06, duration: 0.35, ease: 'power2.out' })
+    }
+  }, { dependencies: [loading], scope: cardsRef })
 
   const handleCreate = async () => {
     const title = prompt('规划标题')
@@ -129,7 +141,8 @@ export default function PlansPage() {
             <p style={{ color: 'var(--smoke)' }}>还没有规划，点击右下角创建第一个</p>
           </div>
         ) : (
-          plans.map((p, idx) => {
+          <div ref={cardsRef}>
+          {plans.map((p, idx) => {
             const days = getDays(p)
             const badgeClass = p.visibility === 'public' ? 'badge-public' : p.visibility === 'shared' ? 'badge-ai' : 'badge-active'
             const badgeText = p.visibility === 'public' ? '已公开' : p.visibility === 'shared' ? '已共享' : '编辑中'
@@ -178,7 +191,8 @@ export default function PlansPage() {
                 </div>
               </div>
             )
-          })
+          })}
+          </div>
         )}
       </div>
 
