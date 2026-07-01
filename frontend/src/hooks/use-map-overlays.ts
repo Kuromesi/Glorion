@@ -1,0 +1,249 @@
+import { useEffect, useRef } from 'react'
+import type { PlanPoint } from '../api/points'
+import type { PlanRoute } from '../api/routes'
+import { haversineDistance, formatDistance } from '../utils/geo-utils'
+import { PIN_COLORS, MODE_OPTIONS, POINT_TYPES, type MapConnection } from '../utils/constants'
+
+const MODE_ICONS = Object.fromEntries(MODE_OPTIONS.map(m => [m.key, m.icon]))
+const TYPE_ICONS = Object.fromEntries(POINT_TYPES.map(t => [t.key, t.icon]))
+
+interface UseMapOverlaysOptions {
+  map: React.MutableRefObject<any>
+  AMap: React.MutableRefObject<any>
+  ready: boolean
+  points: PlanPoint[]
+  connections: MapConnection[]
+  hasEditedConnections: boolean
+  routes: PlanRoute[]
+  connectingFrom: string | null
+  pointTypes: Record<string, string>
+  onPointClick: (pointId: string, containerX: number, containerY: number) => void
+  onConnectionClick: (connId: string, containerX: number, containerY: number) => void
+  onSegmentClick?: (fromId: string, toId: string, containerX: number, containerY: number) => void
+}
+
+export function useMapOverlays(opts: UseMapOverlaysOptions) {
+  const cbRef = useRef({ onPointClick: opts.onPointClick, onConnectionClick: opts.onConnectionClick, onSegmentClick: opts.onSegmentClick })
+  cbRef.current = { onPointClick: opts.onPointClick, onConnectionClick: opts.onConnectionClick, onSegmentClick: opts.onSegmentClick }
+
+  const overlaysRef = useRef<any[]>([])
+  const labelsRef = useRef<any[]>([])
+  const zoomRef = useRef<any>(null)
+  const prevPointsLenRef = useRef(0)
+  const hasFittedRef = useRef(false)
+
+  const { map, AMap, ready, points, connections, hasEditedConnections, routes, connectingFrom, pointTypes } = opts
+
+  useEffect(() => {
+    if (!ready || !map.current || !AMap.current) return
+    const M = AMap.current
+    const m = map.current
+
+    overlaysRef.current.forEach(o => { M.Event?.clearListeners?.(o); m.remove(o) })
+    overlaysRef.current = []
+    labelsRef.current.forEach(l => { M.Event?.clearListeners?.(l); m.remove(l) })
+    labelsRef.current = []
+    if (zoomRef.current) {
+      M.Event?.removeListener?.(zoomRef.current)
+      zoomRef.current = null
+    }
+
+    if (points.length === 0) {
+      prevPointsLenRef.current = 0
+      return
+    }
+
+    const pinMarkers: any[] = []
+
+    // --- pin markers ---
+    points.forEach((pt, i) => {
+      const color = PIN_COLORS[i % PIN_COLORS.length]
+      const isSource = connectingFrom === pt.id
+      const typeKey = pointTypes[pt.id]
+      const typeIcon = typeKey ? TYPE_ICONS[typeKey] : null
+
+      let html: string
+      if (isSource) {
+        html = `<div style="position:relative;display:inline-flex;align-items:center;justify-content:center;">
+          <style>@keyframes cpulse{0%,100%{transform:scale(1);opacity:.35}50%{transform:scale(1.6);opacity:0}}</style>
+          <div style="position:absolute;width:40px;height:40px;border-radius:50%;background:#E86F5A;animation:cpulse 1.2s ease-out infinite;top:-5px;left:-5px;"></div>
+          <div style="width:30px;height:30px;border-radius:50% 50% 50% 0;background:${color};transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,.2);position:relative;z-index:1;">
+            <span style="transform:rotate(45deg);color:#fff;font-weight:700;font-size:12px">${i + 1}</span>
+          </div>
+        </div>`
+      } else {
+        const opacity = connectingFrom ? 0.7 : 1
+        const display = typeIcon || String(i + 1)
+        const fontSize = typeIcon ? 14 : 12
+        html = `<div style="width:30px;height:30px;border-radius:50% 50% 50% 0;background:${color};transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,.2);opacity:${opacity};cursor:pointer;transition:opacity .2s;">
+          <span style="transform:rotate(45deg);color:#fff;font-weight:700;font-size:${fontSize}px">${display}</span>
+        </div>`
+      }
+
+      const marker = new M.Marker({
+        position: [Number(pt.longitude), Number(pt.latitude)],
+        content: html,
+        offset: new M.Pixel(-15, -30),
+        anchor: 'bottom-center',
+        zIndex: 20,
+      })
+
+      M.Event.addListener(marker, 'click', (e: any) => {
+        e?.originEvent?.stopPropagation?.()
+        const pos = m.lngLatToContainer(new M.LngLat(Number(pt.longitude), Number(pt.latitude)))
+        cbRef.current.onPointClick(pt.id, pos.x, pos.y)
+      })
+
+      m.add(marker)
+      pinMarkers.push(marker)
+      overlaysRef.current.push(marker)
+    })
+
+    // --- connection polylines ---
+    interface ConnLabel { from: PlanPoint; to: PlanPoint; midLng: number; midLat: number; mode: string; connId: string }
+    const connLabels: ConnLabel[] = []
+
+    connections.forEach((conn) => {
+      const from = points.find(p => p.id === conn.fromId)
+      const to = points.find(p => p.id === conn.toId)
+      if (!from || !to) return
+
+      const fromLL = new M.LngLat(Number(from.longitude), Number(from.latitude))
+      const toLL = new M.LngLat(Number(to.longitude), Number(to.latitude))
+
+      const line = new M.Polyline({
+        path: [fromLL, toLL],
+        strokeColor: '#1A5C4C', strokeWeight: 2.5, strokeOpacity: 0.5,
+        strokeStyle: 'dashed', strokeDasharray: [6, 4],
+        lineJoin: 'round', lineCap: 'round',
+      })
+      m.add(line)
+      overlaysRef.current.push(line)
+
+      const hitLine = new M.Polyline({
+        path: [fromLL, toLL],
+        strokeWeight: 20, strokeOpacity: 0, cursor: 'pointer',
+        zIndex: 5,
+      })
+      const cid = conn.id
+      M.Event.addListener(hitLine, 'click', (e: any) => {
+        e?.originEvent?.stopPropagation?.()
+        const midLng = (Number(from.longitude) + Number(to.longitude)) / 2
+        const midLat = (Number(from.latitude) + Number(to.latitude)) / 2
+        const pos = m.lngLatToContainer(new M.LngLat(midLng, midLat))
+        cbRef.current.onConnectionClick(cid, pos.x, pos.y)
+      })
+      m.add(hitLine)
+      overlaysRef.current.push(hitLine)
+
+      connLabels.push({
+        from, to, mode: conn.mode, connId: conn.id,
+        midLng: (Number(from.longitude) + Number(to.longitude)) / 2,
+        midLat: (Number(from.latitude) + Number(to.latitude)) / 2,
+      })
+    })
+
+    // --- default polyline (no connections, not connecting) ---
+    if (connections.length === 0 && !hasEditedConnections && !connectingFrom && points.length >= 2) {
+      const sorted = [...points].sort((a, b) => a.sort_order - b.sort_order)
+      const route = routes.find(r => r.day_index === 1)
+      if (route && route.polyline.length >= 2) {
+        const path = route.polyline.map(([lng, lat]) => new M.LngLat(lng, lat))
+        const pl = new M.Polyline({
+          path, strokeColor: '#1A5C4C', strokeWeight: 4, strokeOpacity: 0.8,
+          lineJoin: 'round', lineCap: 'round',
+        })
+        m.add(pl)
+        overlaysRef.current.push(pl)
+      } else {
+        const path = sorted.map(p => new M.LngLat(Number(p.longitude), Number(p.latitude)))
+        const pl = new M.Polyline({
+          path, strokeColor: '#1A5C4C', strokeWeight: 2,
+          strokeStyle: 'dashed', strokeDasharray: [8, 6],
+          strokeOpacity: 0.3, lineJoin: 'round', lineCap: 'round',
+        })
+        m.add(pl)
+        overlaysRef.current.push(pl)
+      }
+    }
+
+    // --- segment labels ---
+    const renderLabels = () => {
+      labelsRef.current.forEach(l => { M.Event.clearListeners(l); m.remove(l) })
+      labelsRef.current = []
+
+      connLabels.forEach(({ from, to, midLng, midLat, mode, connId: cid }) => {
+        const pxA = m.lngLatToContainer(new M.LngLat(Number(from.longitude), Number(from.latitude)))
+        const pxB = m.lngLatToContainer(new M.LngLat(Number(to.longitude), Number(to.latitude)))
+        const screenDist = Math.hypot(pxA.x - pxB.x, pxA.y - pxB.y)
+        if (screenDist < 40) return
+
+        const dist = haversineDistance(Number(from.latitude), Number(from.longitude), Number(to.latitude), Number(to.longitude))
+        const icon = MODE_ICONS[mode] || ''
+
+        const content = screenDist > 80
+          ? `<div style="background:rgba(255,255,255,.92);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:10px;padding:3px 8px;display:flex;align-items:center;gap:4px;box-shadow:0 2px 8px rgba(0,0,0,.06);white-space:nowrap;cursor:pointer;"><span style="font-size:10px;">${icon}</span><span style="font-size:10px;color:#6b6860;">~${formatDistance(dist)}</span></div>`
+          : `<div style="background:rgba(255,255,255,.9);border-radius:6px;padding:1px 5px;box-shadow:0 1px 4px rgba(0,0,0,.04);cursor:pointer;"><span style="font-size:9px;color:#6b6860;">~${formatDistance(dist)}</span></div>`
+
+        const label = new M.Marker({ position: [midLng, midLat], content, offset: new M.Pixel(0, 0), anchor: 'center', zIndex: 10 })
+        M.Event.addListener(label, 'click', (e: any) => {
+          e?.originEvent?.stopPropagation?.()
+          const pos = m.lngLatToContainer(new M.LngLat(midLng, midLat))
+          cbRef.current.onConnectionClick(cid, pos.x, pos.y)
+        })
+        m.add(label)
+        labelsRef.current.push(label)
+      })
+
+      if (connections.length === 0 && !hasEditedConnections && !connectingFrom && points.length >= 2) {
+        const sorted = [...points].sort((a, b) => a.sort_order - b.sort_order)
+        for (let i = 0; i < sorted.length - 1; i++) {
+          const ptA = sorted[i], ptB = sorted[i + 1]
+          const pxA = m.lngLatToContainer(new M.LngLat(Number(ptA.longitude), Number(ptA.latitude)))
+          const pxB = m.lngLatToContainer(new M.LngLat(Number(ptB.longitude), Number(ptB.latitude)))
+          if (Math.hypot(pxA.x - pxB.x, pxA.y - pxB.y) < 50) continue
+
+          const dist = haversineDistance(Number(ptA.latitude), Number(ptA.longitude), Number(ptB.latitude), Number(ptB.longitude))
+          const midLng = (Number(ptA.longitude) + Number(ptB.longitude)) / 2
+          const midLat = (Number(ptA.latitude) + Number(ptB.latitude)) / 2
+
+          const content = `<div style="background:rgba(255,255,255,.85);border-radius:6px;padding:2px 6px;box-shadow:0 1px 4px rgba(0,0,0,.04);cursor:pointer;"><span style="font-size:9px;color:#6b6860;">~${formatDistance(dist)}</span></div>`
+          const label = new M.Marker({ position: [midLng, midLat], content, offset: new M.Pixel(0, 0), anchor: 'center' })
+          const fromId = ptA.id, toId = ptB.id
+          M.Event.addListener(label, 'click', (e: any) => {
+            e?.originEvent?.stopPropagation?.()
+            const pos = m.lngLatToContainer(new M.LngLat(midLng, midLat))
+            cbRef.current.onSegmentClick?.(fromId, toId, pos.x, pos.y)
+          })
+          m.add(label)
+          labelsRef.current.push(label)
+        }
+      }
+    }
+
+    renderLabels()
+    zoomRef.current = M.Event.addListener(m, 'zoomchange', renderLabels)
+
+    const pointsChanged = points.length !== prevPointsLenRef.current
+    prevPointsLenRef.current = points.length
+    if (pinMarkers.length > 0 && (pointsChanged || !hasFittedRef.current)) {
+      hasFittedRef.current = true
+      m.setFitView(pinMarkers, false, [80, 80, 200, 80])
+    }
+
+    return () => {
+      const curMap = map.current
+      const curAMap = AMap.current
+      if (curMap) {
+        overlaysRef.current.forEach(o => { curAMap?.Event?.clearListeners(o); curMap.remove(o) })
+        labelsRef.current.forEach(l => { curAMap?.Event?.clearListeners(l); curMap.remove(l) })
+      }
+      overlaysRef.current = []
+      labelsRef.current = []
+      if (zoomRef.current && curAMap) {
+        curAMap.Event.removeListener(zoomRef.current)
+        zoomRef.current = null
+      }
+    }
+  }, [ready, points, connections, hasEditedConnections, routes, connectingFrom, pointTypes, map, AMap])
+}
