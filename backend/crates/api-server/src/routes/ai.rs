@@ -47,7 +47,7 @@ pub async fn get_conversation(
     AuthUser(user_id): AuthUser,
     Path(conversation_id): Path<Uuid>,
 ) -> Result<ApiResponse<serde_json::Value>, ApiError> {
-    let (conv, messages) = service.get_conversation(user_id, conversation_id).await?;
+    let (conv, messages) = service.get_conversation(conversation_id, user_id).await?;
     Ok(ApiResponse(serde_json::json!({
         "conversation": conv,
         "messages": messages
@@ -61,7 +61,7 @@ pub async fn send_message(
     Path(conversation_id): Path<Uuid>,
     Json(req): Json<SendMessageRequest>,
 ) -> Result<ApiResponse<serde_json::Value>, ApiError> {
-    let response = service.send_message(user_id, conversation_id, req).await?;
+    let response = service.send_message(conversation_id, user_id, req).await?;
     Ok(ApiResponse(serde_json::json!({
         "role": "assistant",
         "content": response
@@ -74,6 +74,6 @@ pub async fn delete_conversation(
     AuthUser(user_id): AuthUser,
     Path(conversation_id): Path<Uuid>,
 ) -> Result<ApiResponse<serde_json::Value>, ApiError> {
-    service.delete_conversation(user_id, conversation_id).await?;
+    service.delete_conversation(conversation_id, user_id).await?;
     Ok(ApiResponse(serde_json::json!({"deleted": true})))
 }
