@@ -1,7 +1,10 @@
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../stores/auth-store'
 import { authApi } from '../api/auth'
-import { useEffect } from 'react'
+import { aiApi } from '../api/ai'
+import ModelSelector from '../components/ModelSelector'
+import type { AvailableModel } from '../types/settings'
 import TabBar from '../components/TabBar'
 
 export default function SettingsPage() {
@@ -13,6 +16,27 @@ export default function SettingsPage() {
       authApi.me().then(({ data }) => setAuth(data.data, token))
     }
   }, [token, user])
+
+  const [models, setModels] = useState<AvailableModel[]>([])
+  const [selectedModel, setSelectedModel] = useState<string>('')
+  const [modelLoading, setModelLoading] = useState(false)
+
+  useEffect(() => {
+    aiApi.getModels().then(({ data }) => setModels(data.data.models))
+    if (token) {
+      aiApi.getSettings().then(({ data }) => setSelectedModel(data.data.default_model))
+    }
+  }, [token])
+
+  const handleModelSelect = async (modelId: string) => {
+    setModelLoading(true)
+    try {
+      await aiApi.updateSettings({ default_model: modelId })
+      setSelectedModel(modelId)
+    } finally {
+      setModelLoading(false)
+    }
+  }
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--paper)' }}>
@@ -45,6 +69,17 @@ export default function SettingsPage() {
             注册时间：{user?.created_at ? new Date(user.created_at).toLocaleDateString() : '-'}
           </div>
         </div>
+
+        {models.length > 0 && (
+          <div style={{ marginBottom: 16 }}>
+            <ModelSelector
+              models={models}
+              selected={selectedModel}
+              onSelect={handleModelSelect}
+              loading={modelLoading}
+            />
+          </div>
+        )}
 
         {/* Actions */}
         <div className="card" style={{ overflow: 'hidden' }}>
