@@ -1,4 +1,6 @@
+pub mod ai;
 pub mod auth;
+pub mod connections;
 pub mod map;
 pub mod members;
 pub mod plans;

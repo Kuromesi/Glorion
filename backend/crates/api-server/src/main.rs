@@ -1,7 +1,23 @@
-use application::{auth_service::AuthService, member_service::MemberService, plan_service::PlanService, point_service::PointService, public_service::PublicService, route_service::RouteService, settings_service::SettingsService};
-use infrastructure::{amap_provider::AMapProvider, comment_repo::PgCommentRepository, db, member_repo::PgMemberRepository, plan_repo::PgPlanRepository, point_repo::PgPointRepository, rating_repo::PgRatingRepository, route_repo::PgRouteRepository, settings_repo::PgSettingsRepository, user_repo::PgUserRepository};
+use application::{auth_service::AuthService, connection_service::ConnectionService, member_service::MemberService, plan_service::PlanService, point_service::PointService, public_service::PublicService, route_service::RouteService, settings_service::SettingsService};
+use domain::user_settings::AvailableModel;
+use infrastructure::{amap_provider::AMapProvider, comment_repo::PgCommentRepository, connection_repo::PgConnectionRepository, db, member_repo::PgMemberRepository, plan_repo::PgPlanRepository, point_repo::PgPointRepository, rating_repo::PgRatingRepository, route_repo::PgRouteRepository, settings_repo::PgSettingsRepository, user_repo::PgUserRepository};
+use serde::Deserialize;
 use std::sync::Arc;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+
+#[derive(Deserialize)]
+struct ModelsConfig {
+    default_model: String,
+    models: Vec<AvailableModel>,
+}
+
+fn load_models_config() -> ModelsConfig {
+    let path = std::env::var("MODELS_CONFIG").unwrap_or_else(|_| "models.toml".into());
+    let content = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("Failed to read {path}: {e}"));
+    toml::from_str(&content)
+        .unwrap_or_else(|e| panic!("Failed to parse {path}: {e}"))
+}
 
 #[tokio::main]
 async fn main() {
@@ -40,7 +56,9 @@ async fn main() {
 
     let auth_service = Arc::new(AuthService::new(user_repo.clone(), jwt_secret));
     let plan_service = Arc::new(PlanService::new(plan_repo.clone()));
+    let connection_repo = Arc::new(PgConnectionRepository::new(pool.clone()));
     let point_service = Arc::new(PointService::new(point_repo.clone(), plan_repo.clone()));
+    let connection_service = Arc::new(ConnectionService::new(connection_repo, plan_repo.clone()));
     let route_service = Arc::new(RouteService::new(route_repo, plan_repo.clone(), point_repo.clone(), map_provider.clone()));
     let rating_repo = Arc::new(PgRatingRepository::new(pool.clone()));
     let comment_repo = Arc::new(PgCommentRepository::new(pool.clone()));
@@ -49,10 +67,31 @@ async fn main() {
     let public_service = Arc::new(PublicService::new(plan_repo, point_repo.clone(), rating_repo, comment_repo));
 
     let settings_repo = Arc::new(PgSettingsRepository::new(pool.clone()));
-    let llm_model = std::env::var("LLM_MODEL").unwrap_or_else(|_| "claude-sonnet-4".into());
-    let settings_service = Arc::new(SettingsService::new(settings_repo, llm_model));
+    let models_config = load_models_config();
+    let settings_service = Arc::new(SettingsService::new(
+        settings_repo,
+        models_config.models,
+        models_config.default_model,
+    ));
 
-    let app = api_server::create_router(auth_service, plan_service, map_provider, point_service, route_service, member_service, public_service, settings_service);
+    let conversation_repo = Arc::new(infrastructure::conversation_repo::PgConversationRepository::new(pool.clone()));
+    let message_repo = Arc::new(infrastructure::message_repo::PgMessageRepository::new(pool.clone()));
+
+    let llm_api_key = std::env::var("LLM_API_KEY").unwrap_or_default();
+    let llm_base_url = std::env::var("LLM_BASE_URL").ok().filter(|s| !s.is_empty());
+
+    let ai_service = Arc::new(application::ai_service::AiService::new(
+        conversation_repo,
+        message_repo,
+        point_service.clone(),
+        map_provider.clone(),
+        settings_service.clone(),
+        plan_service.clone(),
+        llm_api_key,
+        llm_base_url,
+    ));
+
+    let app = api_server::create_router(auth_service, plan_service, map_provider, point_service, connection_service, route_service, member_service, public_service, settings_service, ai_service);
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000")
         .await

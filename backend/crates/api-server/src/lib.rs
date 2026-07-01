@@ -4,7 +4,7 @@ pub mod middleware;
 pub mod response;
 pub mod routes;
 
-use application::{auth_service::AuthService, member_service::MemberService, plan_service::PlanService, point_service::PointService, ports::MapProvider, public_service::PublicService, route_service::RouteService, settings_service::SettingsService};
+use application::{ai_service::AiService, auth_service::AuthService, connection_service::ConnectionService, member_service::MemberService, plan_service::PlanService, point_service::PointService, ports::MapProvider, public_service::PublicService, route_service::RouteService, settings_service::SettingsService};
 use axum::{
     routing::{delete, get, patch, post, put},
     Extension, Router,
@@ -18,10 +18,12 @@ pub fn create_router(
     plan_service: Arc<PlanService>,
     map_provider: Arc<dyn MapProvider>,
     point_service: Arc<PointService>,
+    connection_service: Arc<ConnectionService>,
     route_service: Arc<RouteService>,
     member_service: Arc<MemberService>,
     public_service: Arc<PublicService>,
     settings_service: Arc<SettingsService>,
+    ai_service: Arc<AiService>,
 ) -> Router {
     let auth_routes = Router::new()
         .route("/register", post(routes::auth::register))
@@ -65,6 +67,18 @@ pub fn create_router(
         .route("/", put(routes::points::reorder_points))
         .with_state(point_service_clone);
 
+    let connection_routes = Router::new()
+        .route(
+            "/",
+            post(routes::connections::add_connection).get(routes::connections::list_connections),
+        )
+        .route(
+            "/{connection_id}",
+            patch(routes::connections::update_connection)
+                .delete(routes::connections::delete_connection),
+        )
+        .with_state(connection_service);
+
     let route_routes = Router::new()
         .route("/calculate", post(routes::routes::calculate_route))
         .route("/", get(routes::routes::get_routes))
@@ -97,6 +111,12 @@ pub fn create_router(
         .route("/models", get(routes::settings::list_models))
         .with_state(settings_service);
 
+    let ai_chat_routes = Router::new()
+        .route("/conversations", post(routes::ai::create_conversation).get(routes::ai::list_conversations))
+        .route("/conversations/{conversation_id}", get(routes::ai::get_conversation).delete(routes::ai::delete_conversation))
+        .route("/conversations/{conversation_id}/messages", post(routes::ai::send_message))
+        .with_state(ai_service);
+
     let user_settings_routes = Router::new()
         .route(
             "/me/settings",
@@ -111,11 +131,12 @@ pub fn create_router(
         .nest("/api/v1/map", map_routes)
         .nest("/api/v1/plans/{plan_id}/points", point_routes)
         .nest("/api/v1/plans/{plan_id}/point-order", point_order_route)
+        .nest("/api/v1/plans/{plan_id}/connections", connection_routes)
         .nest("/api/v1/plans/{plan_id}/routes", route_routes)
         .nest("/api/v1/plans/{plan_id}/members", member_routes)
         .nest("/api/v1/public", public_routes)
         .nest("/api/v1/plans", review_routes)
-        .nest("/api/v1/ai", ai_model_routes)
+        .nest("/api/v1/ai", ai_model_routes.merge(ai_chat_routes))
         .nest("/api/v1/users", user_settings_routes)
         .layer(Extension(auth_service))
         .layer(TraceLayer::new_for_http())
