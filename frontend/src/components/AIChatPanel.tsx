@@ -1,6 +1,9 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import type { TripPlan } from '../types/api'
 import type { PlanPoint } from '../api/points'
+import type { AvailableModel } from '../types/settings'
+import { aiApi } from '../api/ai'
+import ModelChip from './ModelChip'
 
 interface Props {
   plan: TripPlan
@@ -14,6 +17,20 @@ export default function AIChatPanel({ plan, points, onClose }: Props) {
   ])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
+
+  const [models, setModels] = useState<AvailableModel[]>([])
+  const [defaultModel, setDefaultModel] = useState('claude-sonnet-4')
+  const [currentModel, setCurrentModel] = useState('claude-sonnet-4')
+
+  useEffect(() => {
+    aiApi.getModels().then(({ data }) => setModels(data.data.models))
+    aiApi.getSettings()
+      .then(({ data }) => {
+        setDefaultModel(data.data.default_model)
+        setCurrentModel(data.data.default_model)
+      })
+      .catch(() => {})
+  }, [])
 
   const handleSend = () => {
     if (!input.trim()) return
@@ -49,8 +66,16 @@ export default function AIChatPanel({ plan, points, onClose }: Props) {
           <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--forest)' }}>AI 旅行助手</div>
           <div style={{ fontSize: 9, color: 'var(--pencil)' }}>基于当前规划上下文</div>
         </div>
+        {models.length > 0 && (
+          <ModelChip
+            models={models}
+            currentModel={currentModel}
+            defaultModel={defaultModel}
+            onChange={setCurrentModel}
+          />
+        )}
         <button onClick={onClose} style={{
-          marginLeft: 'auto', background: 'none', border: 'none', cursor: 'pointer',
+          background: 'none', border: 'none', cursor: 'pointer',
           fontSize: 13, color: 'var(--pencil)', padding: '2px 6px',
         }}>收起 ↓</button>
       </div>
