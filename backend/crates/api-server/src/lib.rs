@@ -4,7 +4,7 @@ pub mod middleware;
 pub mod response;
 pub mod routes;
 
-use application::{auth_service::AuthService, member_service::MemberService, plan_service::PlanService, point_service::PointService, ports::MapProvider, public_service::PublicService, route_service::RouteService};
+use application::{auth_service::AuthService, member_service::MemberService, plan_service::PlanService, point_service::PointService, ports::MapProvider, public_service::PublicService, route_service::RouteService, settings_service::SettingsService};
 use axum::{
     routing::{delete, get, patch, post, put},
     Extension, Router,
@@ -21,6 +21,7 @@ pub fn create_router(
     route_service: Arc<RouteService>,
     member_service: Arc<MemberService>,
     public_service: Arc<PublicService>,
+    settings_service: Arc<SettingsService>,
 ) -> Router {
     let auth_routes = Router::new()
         .route("/register", post(routes::auth::register))
@@ -90,6 +91,19 @@ pub fn create_router(
         .route("/{plan_id}/comments/{comment_id}", delete(routes::public::delete_comment))
         .with_state(public_service_clone);
 
+    let settings_service_clone = settings_service.clone();
+
+    let ai_model_routes = Router::new()
+        .route("/models", get(routes::settings::list_models))
+        .with_state(settings_service);
+
+    let user_settings_routes = Router::new()
+        .route(
+            "/me/settings",
+            get(routes::settings::get_settings).patch(routes::settings::update_settings),
+        )
+        .with_state(settings_service_clone);
+
     Router::new()
         .nest("/api/v1/auth", auth_routes)
         .nest("/api/v1/users", user_routes)
@@ -101,6 +115,8 @@ pub fn create_router(
         .nest("/api/v1/plans/{plan_id}/members", member_routes)
         .nest("/api/v1/public", public_routes)
         .nest("/api/v1/plans", review_routes)
+        .nest("/api/v1/ai", ai_model_routes)
+        .nest("/api/v1/users", user_settings_routes)
         .layer(Extension(auth_service))
         .layer(TraceLayer::new_for_http())
         .layer(

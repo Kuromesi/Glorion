@@ -1,5 +1,5 @@
-use application::{auth_service::AuthService, member_service::MemberService, plan_service::PlanService, point_service::PointService, public_service::PublicService, route_service::RouteService};
-use infrastructure::{amap_provider::AMapProvider, comment_repo::PgCommentRepository, db, member_repo::PgMemberRepository, plan_repo::PgPlanRepository, point_repo::PgPointRepository, rating_repo::PgRatingRepository, route_repo::PgRouteRepository, user_repo::PgUserRepository};
+use application::{auth_service::AuthService, member_service::MemberService, plan_service::PlanService, point_service::PointService, public_service::PublicService, route_service::RouteService, settings_service::SettingsService};
+use infrastructure::{amap_provider::AMapProvider, comment_repo::PgCommentRepository, db, member_repo::PgMemberRepository, plan_repo::PgPlanRepository, point_repo::PgPointRepository, rating_repo::PgRatingRepository, route_repo::PgRouteRepository, settings_repo::PgSettingsRepository, user_repo::PgUserRepository};
 use std::sync::Arc;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -48,7 +48,11 @@ async fn main() {
     let member_service = Arc::new(MemberService::new(member_repo, plan_repo.clone(), user_repo));
     let public_service = Arc::new(PublicService::new(plan_repo, point_repo.clone(), rating_repo, comment_repo));
 
-    let app = api_server::create_router(auth_service, plan_service, map_provider, point_service, route_service, member_service, public_service);
+    let settings_repo = Arc::new(PgSettingsRepository::new(pool.clone()));
+    let llm_model = std::env::var("LLM_MODEL").unwrap_or_else(|_| "claude-sonnet-4".into());
+    let settings_service = Arc::new(SettingsService::new(settings_repo, llm_model));
+
+    let app = api_server::create_router(auth_service, plan_service, map_provider, point_service, route_service, member_service, public_service, settings_service);
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000")
         .await
