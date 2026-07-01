@@ -1,0 +1,28 @@
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+use validator::Validate;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UserSettings {
+    pub user_id: Uuid,
+    pub default_model: String,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Deserialize, Validate)]
+pub struct UpdateSettingsRequest {
+    #[validate(length(min = 1, max = 100))]
+    pub default_model: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AvailableModel {
+    pub id: String,
+    pub name: String,
+    pub provider: String,
+    pub icon: String,
+    pub description: String,
+    pub tags: Vec<String>,
+    pub is_default: bool,
+}
