@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { plansApi } from '../api/plans'
 import { pointsApi, type PlanPoint, type CreatePointRequest } from '../api/points'
 import { routesApi, type PlanRoute } from '../api/routes'
+import { connectionsApi } from '../api/connections'
 import { type PlaceResult } from '../api/map'
 import type { TripPlan } from '../types/api'
 import { useAMap } from '../hooks/use-amap'
@@ -36,6 +37,7 @@ export default function PlanEditPage() {
   popoverRef.current = popover
 
   const openPopover = useCallback((p: (PopoverContent & { x: number; y: number }) | null) => {
+    popoverRef.current = p
     setPopover(p)
   }, [])
 
@@ -44,20 +46,22 @@ export default function PlanEditPage() {
     zoom: 13,
   })
 
-  const nextConnId = () => crypto.randomUUID()
-
   const handlePinClick = useCallback((pointId: string, cx: number, cy: number) => {
     if (connectingFrom) {
-      if (pointId !== connectingFrom) {
-        setConnections(prev => {
-          const exists = prev.some(c =>
-            (c.fromId === connectingFrom && c.toId === pointId) ||
-            (c.fromId === pointId && c.toId === connectingFrom),
-          )
-          if (exists) return prev
-          setHasEditedConnections(true)
-          return [...prev, { id: nextConnId(), fromId: connectingFrom, toId: pointId, mode: 'walking' as const }]
-        })
+      if (pointId !== connectingFrom && id) {
+        const exists = connections.some(c =>
+          (c.fromId === connectingFrom && c.toId === pointId) ||
+          (c.fromId === pointId && c.toId === connectingFrom),
+        )
+        if (!exists) {
+          connectionsApi.create(id, {
+            from_point_id: connectingFrom, to_point_id: pointId, mode: 'walking',
+          }).then(({ data }) => {
+            const c = data.data
+            setConnections(prev => [...prev, { id: c.id, fromId: c.from_point_id, toId: c.to_point_id, mode: c.mode }])
+            setHasEditedConnections(true)
+          })
+        }
       }
       setConnectingFrom(null)
       return
@@ -87,21 +91,26 @@ export default function PlanEditPage() {
   }, [connections, points, openPopover])
 
   const handleSegmentClick = useCallback((fromId: string, toId: string, cx: number, cy: number) => {
-    const id = nextConnId()
-    const newConn: MapConnection = { id, fromId, toId, mode: 'walking' }
-    setHasEditedConnections(true)
-    setConnections(prev => [...prev, newConn])
+    if (!id) return
     const from = points.find(p => p.id === fromId)
     const to = points.find(p => p.id === toId)
     if (!from || !to) return
-    openPopover({
-      type: 'connection', connId: id,
-      connection: newConn,
-      fromPoint: from, fromIndex: points.indexOf(from),
-      toPoint: to, toIndex: points.indexOf(to),
-      x: cx, y: cy,
+    connectionsApi.create(id, {
+      from_point_id: fromId, to_point_id: toId, mode: 'walking',
+    }).then(({ data }) => {
+      const c = data.data
+      const newConn: MapConnection = { id: c.id, fromId: c.from_point_id, toId: c.to_point_id, mode: c.mode }
+      setHasEditedConnections(true)
+      setConnections(prev => [...prev, newConn])
+      openPopover({
+        type: 'connection', connId: c.id,
+        connection: newConn,
+        fromPoint: from, fromIndex: points.indexOf(from),
+        toPoint: to, toIndex: points.indexOf(to),
+        x: cx, y: cy,
+      })
     })
-  }, [points, openPopover])
+  }, [id, points, openPopover])
 
   useMapOverlays({
     map, AMap, ready, points, connections, hasEditedConnections, routes,
@@ -116,6 +125,15 @@ export default function PlanEditPage() {
     plansApi.get(id).then(({ data }) => setPlan(data.data))
     pointsApi.list(id).then(({ data }) => setPoints(data.data)).catch(() => {})
     routesApi.get(id).then(({ data }) => setRoutes(data.data)).catch(() => {})
+    connectionsApi.list(id).then(({ data }) => {
+      const loaded: MapConnection[] = data.data.map(c => ({
+        id: c.id, fromId: c.from_point_id, toId: c.to_point_id, mode: c.mode,
+      }))
+      if (loaded.length > 0) {
+        setConnections(loaded)
+        setHasEditedConnections(true)
+      }
+    }).catch(() => {})
   }, [id])
 
   useEffect(() => {
@@ -236,14 +254,16 @@ export default function PlanEditPage() {
   }, [openPopover])
 
   const handleSetConnectionMode = useCallback((connId: string, mode: RouteMode) => {
+    if (id) connectionsApi.update(id, connId, { mode }).catch(() => {})
     setConnections(prev => prev.map(c => c.id === connId ? { ...c, mode } : c))
     setPopover(prev => {
       if (!prev || prev.type !== 'connection' || prev.connId !== connId) return prev
       return { ...prev, connection: { ...prev.connection, mode } }
     })
-  }, [])
+  }, [id])
 
   const handleDeleteConnection = useCallback((connId: string) => {
+    if (id) connectionsApi.delete(id, connId).catch(() => {})
     setHasEditedConnections(true)
     setConnections(prev => prev.filter(c => c.id !== connId))
     openPopover(null)
@@ -277,7 +297,7 @@ export default function PlanEditPage() {
             }}>{plan.title}</div>
             <div style={{ fontSize: 10, color: 'var(--pencil)', display: 'flex', alignItems: 'center', gap: 4 }}>
               <span style={{ display: 'inline-block', width: 6, height: 6, borderRadius: '50%', background: saving ? '#f4a825' : '#4caf50', flexShrink: 0 }} />
-              {saving ? '保存中…' : '已保存'} · 第 1 天 · {points.length} 标点 ·
+              {saving ? '保存中…' : '已保存'} · {points.length} 标点 ·
               <span style={{ color: plan.visibility === 'public' ? 'var(--coral)' : 'var(--forest)', fontWeight: 600 }}>
                 {plan.visibility === 'public' ? '公开' : '私密'}
               </span>
@@ -397,13 +417,8 @@ export default function PlanEditPage() {
       {!showAI && (
         <PlanDrawer
           points={points}
-          routes={routes}
-          routeMode={routeMode}
           connections={connections}
           pointTypes={pointTypes}
-          calculating={calculating}
-          onSetRouteMode={setRouteMode}
-          onCalculateRoute={handleCalculateRoute}
           onDeletePoint={handleDeletePoint}
           onMoveUp={handleMoveUp}
           onMoveDown={handleMoveDown}
@@ -411,7 +426,14 @@ export default function PlanEditPage() {
       )}
 
       {showAI && plan && (
-        <AIChatPanel plan={plan} points={points} onClose={() => setShowAI(false)} />
+        <AIChatPanel
+          plan={plan}
+          points={points}
+          onClose={() => setShowAI(false)}
+          onRefreshPoints={() => {
+            if (id) pointsApi.list(id).then(({ data }) => setPoints(data.data)).catch(() => {})
+          }}
+        />
       )}
 
       {showSearch && <SearchPanel onSelect={handleSearchSelect} onClose={() => setShowSearch(false)} />}

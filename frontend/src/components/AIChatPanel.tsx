@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import type { TripPlan } from '../types/api'
 import type { PlanPoint } from '../api/points'
 import type { AvailableModel } from '../types/settings'
@@ -9,18 +9,21 @@ interface Props {
   plan: TripPlan
   points: PlanPoint[]
   onClose: () => void
+  onRefreshPoints?: () => void
 }
 
-export default function AIChatPanel({ plan, points, onClose }: Props) {
+export default function AIChatPanel({ plan, points, onClose, onRefreshPoints }: Props) {
   const [messages, setMessages] = useState<Array<{ role: 'ai' | 'user'; text: string }>>([
     { role: 'ai', text: '你好！我是你的 AI 旅行助手。有什么可以帮你的吗？' },
   ])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
+  const [conversationId, setConversationId] = useState<string | null>(null)
+  const messagesEndRef = useRef<HTMLDivElement>(null)
 
   const [models, setModels] = useState<AvailableModel[]>([])
-  const [defaultModel, setDefaultModel] = useState('claude-sonnet-4')
-  const [currentModel, setCurrentModel] = useState('claude-sonnet-4')
+  const [defaultModel, setDefaultModel] = useState('claude-opus-4-6')
+  const [currentModel, setCurrentModel] = useState('claude-opus-4-6')
 
   useEffect(() => {
     aiApi.getModels().then(({ data }) => setModels(data.data.models))
@@ -32,19 +35,46 @@ export default function AIChatPanel({ plan, points, onClose }: Props) {
       .catch(() => {})
   }, [])
 
-  const handleSend = () => {
-    if (!input.trim()) return
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages, loading])
+
+  const ensureConversation = async (model: string): Promise<string> => {
+    if (conversationId) return conversationId
+    const { data } = await aiApi.createConversation({
+      conv_type: 'edit_assist',
+      plan_id: plan.id,
+      model,
+    })
+    const id = data.data.id
+    setConversationId(id)
+    return id
+  }
+
+  const handleSend = async () => {
+    if (!input.trim() || loading) return
     const userMsg = input.trim()
     setMessages(prev => [...prev, { role: 'user', text: userMsg }])
     setInput('')
     setLoading(true)
-    setTimeout(() => {
-      const reply = points.length === 0
-        ? '还没有添加任何地点。点击右上角「添加地点」搜索目的地，或者告诉我你想去哪里，我来帮你推荐！'
-        : `看到你规划了「${plan.title}」，目前有 ${points.length} 个地点：${points.map(p => p.name).join('、')}。有什么想调整的吗？`
-      setMessages(prev => [...prev, { role: 'ai', text: reply }])
+
+    try {
+      const convId = await ensureConversation(currentModel)
+      const { data } = await aiApi.sendMessage(convId, userMsg)
+      setMessages(prev => [...prev, { role: 'ai', text: data.data.content }])
+      onRefreshPoints?.()
+    } catch (err: any) {
+      const errMsg = err.response?.data?.error?.message || err.message || '请求失败，请重试'
+      setMessages(prev => [...prev, { role: 'ai', text: `⚠️ ${errMsg}` }])
+    } finally {
       setLoading(false)
-    }, 800)
+    }
+  }
+
+  const handleModelChange = (modelId: string) => {
+    setCurrentModel(modelId)
+    setConversationId(null)
+    setMessages([{ role: 'ai', text: `已切换到 ${models.find(m => m.id === modelId)?.name ?? modelId}，开始新对话。` }])
   }
 
   return (
@@ -71,7 +101,7 @@ export default function AIChatPanel({ plan, points, onClose }: Props) {
             models={models}
             currentModel={currentModel}
             defaultModel={defaultModel}
-            onChange={setCurrentModel}
+            onChange={handleModelChange}
           />
         )}
         <button onClick={onClose} style={{
@@ -88,7 +118,7 @@ export default function AIChatPanel({ plan, points, onClose }: Props) {
           }}>
             <div style={{
               maxWidth: '82%', padding: '8px 12px',
-              fontSize: 12, lineHeight: 1.6,
+              fontSize: 12, lineHeight: 1.6, whiteSpace: 'pre-wrap',
               borderRadius: msg.role === 'user' ? '12px 12px 2px 12px' : '12px 12px 12px 2px',
               background: msg.role === 'user' ? '#fff' : 'rgba(26,92,76,0.07)',
               border: msg.role === 'user' ? '1px solid #e8e4dc' : 'none',
@@ -110,13 +140,14 @@ export default function AIChatPanel({ plan, points, onClose }: Props) {
             </div>
           </div>
         )}
+        <div ref={messagesEndRef} />
       </div>
 
       <div style={{ padding: '8px 12px 12px', borderTop: '1px solid #e8e4dc', display: 'flex', gap: 8, alignItems: 'center' }}>
         <input
           value={input}
           onChange={e => setInput(e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && handleSend()}
+          onKeyDown={e => e.key === 'Enter' && !e.nativeEvent.isComposing && handleSend()}
           placeholder="问 AI 任何问题…"
           style={{
             flex: 1, background: '#fff', border: '1px solid #e8e4dc',

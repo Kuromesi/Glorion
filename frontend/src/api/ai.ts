@@ -2,6 +2,29 @@ import client from './client'
 import type { ApiResponse } from '../types/api'
 import type { AvailableModel, UserSettings } from '../types/settings'
 
+export interface Conversation {
+  id: string
+  user_id: string
+  plan_id: string | null
+  conv_type: string
+  title: string | null
+  status: string
+  model: string
+  message_count: number
+  created_at: string
+  updated_at: string
+}
+
+export interface ChatMessage {
+  id: string
+  conversation_id: string
+  role: 'user' | 'assistant' | 'system'
+  content: string
+  tool_calls?: unknown
+  tool_results?: unknown
+  created_at: string
+}
+
 export const aiApi = {
   getModels: () =>
     client.get<ApiResponse<{ models: AvailableModel[] }>>('/ai/models'),
@@ -11,4 +34,19 @@ export const aiApi = {
 
   updateSettings: (data: { default_model: string }) =>
     client.patch<ApiResponse<UserSettings>>('/users/me/settings', data),
+
+  createConversation: (data: { conv_type: string; plan_id?: string; model: string }) =>
+    client.post<ApiResponse<Conversation>>('/ai/conversations', data),
+
+  listConversations: () =>
+    client.get<ApiResponse<Conversation[]>>('/ai/conversations'),
+
+  getConversation: (id: string) =>
+    client.get<ApiResponse<{ conversation: Conversation; messages: ChatMessage[] }>>(`/ai/conversations/${id}`),
+
+  deleteConversation: (id: string) =>
+    client.delete(`/ai/conversations/${id}`),
+
+  sendMessage: (conversationId: string, content: string) =>
+    client.post<ApiResponse<{ role: string; content: string }>>(`/ai/conversations/${conversationId}/messages`, { content }),
 }
