@@ -7,6 +7,41 @@ import { PIN_COLORS, MODE_OPTIONS, POINT_TYPES, type MapConnection } from '../ut
 const MODE_ICONS = Object.fromEntries(MODE_OPTIONS.map(m => [m.key, m.icon]))
 const TYPE_ICONS = Object.fromEntries(POINT_TYPES.map(t => [t.key, t.icon]))
 
+const consumeOverlayEvent = (e: any) => {
+  const originEvent = e?.originEvent ?? e
+  originEvent?.stopPropagation?.()
+}
+
+const bindOverlayEventGuards = (overlay: any) => {
+  ;['mousedown', 'touchstart', 'pointerdown'].forEach(eventName => {
+    overlay.on?.(eventName, consumeOverlayEvent)
+  })
+}
+
+const createGuardedClickHandler = (handler: () => void) => {
+  let lastHandledAt = 0
+  return (e: any) => {
+    consumeOverlayEvent(e)
+    const now = Date.now()
+    if (now - lastHandledAt < 100) return
+    lastHandledAt = now
+    handler()
+  }
+}
+
+const bindOverlayDomEventGuards = (overlay: any, onClick?: (e: Event) => void) => {
+  const contentDom = overlay.getContentDom?.()
+  const dom = overlay.dom ?? contentDom?.parentElement
+  ;[dom, contentDom].filter(Boolean).forEach((node: HTMLElement) => {
+    ;['mousedown', 'touchstart', 'pointerdown', 'dragstart'].forEach(eventName => {
+      node.addEventListener(eventName, consumeOverlayEvent, { capture: true })
+    })
+    if (onClick) {
+      node.addEventListener('click', onClick, { capture: true })
+    }
+  })
+}
+
 interface UseMapOverlaysOptions {
   map: React.MutableRefObject<any>
   AMap: React.MutableRefObject<any>
@@ -38,10 +73,18 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
     if (!ready || !map.current || !AMap.current) return
     const M = AMap.current
     const m = map.current
+    const removeOverlay = (overlay: any) => {
+      M.Event?.clearListeners?.(overlay)
+      if (map.current !== m || !overlay) return
+      m.remove(overlay)
+    }
+    const clearOverlayList = (overlays: any[]) => {
+      overlays.forEach(removeOverlay)
+    }
 
-    overlaysRef.current.forEach(o => { M.Event?.clearListeners?.(o); m.remove(o) })
+    clearOverlayList(overlaysRef.current)
     overlaysRef.current = []
-    labelsRef.current.forEach(l => { M.Event?.clearListeners?.(l); m.remove(l) })
+    clearOverlayList(labelsRef.current)
     labelsRef.current = []
     if (zoomRef.current) {
       M.Event?.removeListener?.(zoomRef.current)
@@ -87,16 +130,20 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
         anchor: 'bottom-center',
         zIndex: 20,
         draggable: false,
+        cursor: 'pointer',
+        bubble: false,
       })
 
       const ptId = pt.id, ptLng = Number(pt.longitude), ptLat = Number(pt.latitude)
-      marker.on('click', (e: any) => {
-        e?.originEvent?.stopPropagation?.()
+      bindOverlayEventGuards(marker)
+      const handleClick = createGuardedClickHandler(() => {
         const pos = m.lngLatToContainer(new M.LngLat(ptLng, ptLat))
         cbRef.current.onPointClick(ptId, pos.x, pos.y)
       })
+      marker.on('click', handleClick)
 
       m.add(marker)
+      bindOverlayDomEventGuards(marker, handleClick)
       pinMarkers.push(marker)
       overlaysRef.current.push(marker)
     })
@@ -126,15 +173,17 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
         path: [fromLL, toLL],
         strokeWeight: 20, strokeOpacity: 0, cursor: 'pointer',
         zIndex: 5,
+        bubble: false,
       })
       const cid = conn.id
       const hitMidLng = (Number(from.longitude) + Number(to.longitude)) / 2
       const hitMidLat = (Number(from.latitude) + Number(to.latitude)) / 2
-      hitLine.on('click', (e: any) => {
-        e?.originEvent?.stopPropagation?.()
+      bindOverlayEventGuards(hitLine)
+      const handleClick = createGuardedClickHandler(() => {
         const pos = m.lngLatToContainer(new M.LngLat(hitMidLng, hitMidLat))
         cbRef.current.onConnectionClick(cid, pos.x, pos.y)
       })
+      hitLine.on('click', handleClick)
       m.add(hitLine)
       overlaysRef.current.push(hitLine)
 
@@ -171,7 +220,8 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
 
     // --- segment labels ---
     const renderLabels = () => {
-      labelsRef.current.forEach(l => { M.Event.clearListeners(l); m.remove(l) })
+      if (map.current !== m) return
+      clearOverlayList(labelsRef.current)
       labelsRef.current = []
 
       connLabels.forEach(({ from, to, midLng, midLat, mode, connId: cid }) => {
@@ -187,15 +237,18 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
           ? `<div style="background:rgba(255,255,255,.92);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:10px;padding:3px 8px;display:flex;align-items:center;gap:4px;box-shadow:0 2px 8px rgba(0,0,0,.06);white-space:nowrap;cursor:pointer;user-select:none;-webkit-user-drag:none;"><span style="font-size:10px;">${icon}</span><span style="font-size:10px;color:#6b6860;">~${formatDistance(dist)}</span></div>`
           : `<div style="background:rgba(255,255,255,.9);border-radius:6px;padding:1px 5px;box-shadow:0 1px 4px rgba(0,0,0,.04);cursor:pointer;user-select:none;-webkit-user-drag:none;"><span style="font-size:9px;color:#6b6860;">~${formatDistance(dist)}</span></div>`
 
-        const label = new M.Marker({ position: [midLng, midLat], content, offset: new M.Pixel(0, 0), anchor: 'center', zIndex: 10, draggable: false })
+        const label = new M.Marker({ position: [midLng, midLat], content, offset: new M.Pixel(0, 0), anchor: 'center', zIndex: 10, draggable: false, cursor: 'pointer', bubble: false })
+        label.setDraggable(false)
         const labelCid = cid
         const labelMidLng = midLng, labelMidLat = midLat
-        label.on('click', (e: any) => {
-          e?.originEvent?.stopPropagation?.()
+        bindOverlayEventGuards(label)
+        const handleClick = createGuardedClickHandler(() => {
           const pos = m.lngLatToContainer(new M.LngLat(labelMidLng, labelMidLat))
           cbRef.current.onConnectionClick(labelCid, pos.x, pos.y)
         })
+        label.on('click', handleClick)
         m.add(label)
+        bindOverlayDomEventGuards(label, handleClick)
         labelsRef.current.push(label)
       })
 
@@ -212,15 +265,18 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
           const midLat = (Number(ptA.latitude) + Number(ptB.latitude)) / 2
 
           const content = `<div style="background:rgba(255,255,255,.85);border-radius:6px;padding:2px 6px;box-shadow:0 1px 4px rgba(0,0,0,.04);cursor:pointer;user-select:none;-webkit-user-drag:none;"><span style="font-size:9px;color:#6b6860;">~${formatDistance(dist)}</span></div>`
-          const label = new M.Marker({ position: [midLng, midLat], content, offset: new M.Pixel(0, 0), anchor: 'center', draggable: false })
+          const label = new M.Marker({ position: [midLng, midLat], content, offset: new M.Pixel(0, 0), anchor: 'center', draggable: false, cursor: 'pointer', bubble: false })
+          label.setDraggable(false)
           const segFromId = ptA.id, segToId = ptB.id
           const segMidLng = midLng, segMidLat = midLat
-          label.on('click', (e: any) => {
-            e?.originEvent?.stopPropagation?.()
+          bindOverlayEventGuards(label)
+          const handleClick = createGuardedClickHandler(() => {
             const pos = m.lngLatToContainer(new M.LngLat(segMidLng, segMidLat))
             cbRef.current.onSegmentClick?.(segFromId, segToId, pos.x, pos.y)
           })
+          label.on('click', handleClick)
           m.add(label)
+          bindOverlayDomEventGuards(label, handleClick)
           labelsRef.current.push(label)
         }
       }
@@ -233,20 +289,16 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
     prevPointsLenRef.current = points.length
     if (pinMarkers.length > 0 && (pointsChanged || !hasFittedRef.current)) {
       hasFittedRef.current = true
-      m.setFitView(pinMarkers, false, [80, 80, 200, 80])
+      m.setFitView(pinMarkers, false, [140, 80, 200, 80])
     }
 
     return () => {
-      const curMap = map.current
-      const curAMap = AMap.current
-      if (curMap) {
-        overlaysRef.current.forEach(o => { curAMap?.Event?.clearListeners(o); curMap.remove(o) })
-        labelsRef.current.forEach(l => { curAMap?.Event?.clearListeners(l); curMap.remove(l) })
-      }
+      clearOverlayList(overlaysRef.current)
+      clearOverlayList(labelsRef.current)
       overlaysRef.current = []
       labelsRef.current = []
-      if (zoomRef.current && curAMap) {
-        curAMap.Event.removeListener(zoomRef.current)
+      if (zoomRef.current) {
+        M.Event.removeListener(zoomRef.current)
         zoomRef.current = null
       }
     }

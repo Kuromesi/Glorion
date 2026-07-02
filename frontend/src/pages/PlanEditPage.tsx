@@ -14,6 +14,7 @@ import SearchPanel from '../components/SearchPanel'
 import SharePanel from '../components/SharePanel'
 import AIChatPanel from '../components/AIChatPanel'
 import PlanDrawer from '../components/PlanDrawer'
+import LocateButton from '../components/LocateButton'
 
 export default function PlanEditPage() {
   const { id } = useParams<{ id: string }>()
@@ -24,9 +25,7 @@ export default function PlanEditPage() {
   const [showShare, setShowShare] = useState(false)
   const [showAI, setShowAI] = useState(false)
   const [routes, setRoutes] = useState<PlanRoute[]>([])
-  const [routeMode, setRouteMode] = useState<RouteMode>('walking')
   const [saving, setSaving] = useState(false)
-  const [calculating, setCalculating] = useState(false)
   const flashSaving = () => { setSaving(true); setTimeout(() => setSaving(false), 500) }
   const [connections, setConnections] = useState<MapConnection[]>([])
   const [hasEditedConnections, setHasEditedConnections] = useState(false)
@@ -77,7 +76,7 @@ export default function PlanEditPage() {
       pointType: pointTypes[pointId] || null,
       x: cx, y: cy,
     })
-  }, [connectingFrom, points, pointTypes, openPopover])
+  }, [connectingFrom, connections, id, points, pointTypes, openPopover])
 
   const handleConnClick = useCallback((connId: string, cx: number, cy: number) => {
     overlayClickedAt.current = Date.now()
@@ -170,7 +169,7 @@ export default function PlanEditPage() {
     }
     m.on('click', handler)
     return () => { m.off('click', handler) }
-  }, [ready, id, connectingFrom])
+  }, [AMap, map, ready, id, connectingFrom, openPopover])
 
   useEffect(() => {
     const m = map.current
@@ -182,20 +181,7 @@ export default function PlanEditPage() {
       m.off('mapmove', dismiss)
       m.off('zoomchange', dismiss)
     }
-  }, [ready])
-
-  const handleCalculateRoute = async () => {
-    if (!id || points.length < 2) return
-    setCalculating(true)
-    try {
-      const { data } = await routesApi.calculate(id, { day_index: 1, mode: routeMode })
-      setRoutes([data.data])
-    } catch (err: any) {
-      alert(err.response?.data?.error?.message || 'Route calculation failed')
-    } finally {
-      setCalculating(false)
-    }
-  }
+  }, [map, ready, openPopover])
 
   const handleSearchSelect = async (place: PlaceResult) => {
     if (!id) return
@@ -275,7 +261,7 @@ export default function PlanEditPage() {
     setHasEditedConnections(true)
     setConnections(prev => prev.filter(c => c.id !== connId))
     openPopover(null)
-  }, [openPopover])
+  }, [id, openPopover])
 
   if (!plan) return <div style={{ padding: 40, textAlign: 'center' }}>加载中...</div>
 
@@ -284,10 +270,10 @@ export default function PlanEditPage() {
       {/* Top bar */}
       <div style={{
         position: 'absolute', top: 0, left: 12, right: 12, zIndex: 20,
-        paddingTop: 48,
+        paddingTop: 48, pointerEvents: 'none',
       }}>
         <div style={{
-          display: 'flex', alignItems: 'center',
+          display: 'flex', alignItems: 'center', pointerEvents: 'auto',
           background: 'rgba(255,255,255,0.88)', backdropFilter: 'blur(12px)',
           WebkitBackdropFilter: 'blur(12px)',
           borderRadius: 22, padding: '6px 6px 6px 8px', gap: 8,
@@ -380,6 +366,11 @@ export default function PlanEditPage() {
           />
         )}
 
+        {/* Locate button */}
+        {!showAI && !connectingFrom && (
+          <LocateButton map={map} AMap={AMap} ready={ready} />
+        )}
+
         {/* AI floating bubble */}
         {!showAI && !connectingFrom && (
           <button onClick={() => setShowAI(true)} style={{
@@ -425,6 +416,7 @@ export default function PlanEditPage() {
       {!showAI && (
         <PlanDrawer
           points={points}
+          routes={routes}
           connections={connections}
           pointTypes={pointTypes}
           onDeletePoint={handleDeletePoint}
