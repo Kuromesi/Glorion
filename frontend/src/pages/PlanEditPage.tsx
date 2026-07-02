@@ -4,7 +4,7 @@ import { plansApi } from '../api/plans'
 import { pointsApi, type PlanPoint, type CreatePointRequest } from '../api/points'
 import { routesApi, type PlanRoute } from '../api/routes'
 import { connectionsApi } from '../api/connections'
-import { type PlaceResult } from '../api/map'
+import { mapApi, type PlaceResult } from '../api/map'
 import type { TripPlan } from '../types/api'
 import { useAMap } from '../hooks/use-amap'
 import { useMapOverlays } from '../hooks/use-map-overlays'
@@ -31,7 +31,7 @@ export default function PlanEditPage() {
   const [saving, setSaving] = useState(false)
   const flashSaving = () => { setSaving(true); setTimeout(() => setSaving(false), 500) }
   const [connections, setConnections] = useState<MapConnection[]>([])
-  const [hasEditedConnections, setHasEditedConnections] = useState(false)
+  const [, setHasEditedConnections] = useState(false)
   const [connectingFrom, setConnectingFrom] = useState<string | null>(null)
   const [pointTypes, setPointTypes] = useState<Record<string, string>>({})
   const [popover, setPopover] = useState<(PopoverContent & { x: number; y: number }) | null>(null)
@@ -120,6 +120,7 @@ export default function PlanEditPage() {
 
   useWeatherOverlays({
     map, AMap, ready, points,
+    fallbackCity: plan?.destination_city ?? '',
     onBadgeClick: handleWeatherBadgeClick,
   })
 
@@ -142,7 +143,7 @@ export default function PlanEditPage() {
   useEffect(() => {
     const m = map.current
     if (!m || !AMap.current || !ready) return
-    const handler = (e: any) => {
+    const handler = async (e: any) => {
       if (Date.now() - overlayClickedAt.current < 300) return
       if (weatherPopoverRef.current) {
         closeWeatherPopover()
@@ -159,11 +160,20 @@ export default function PlanEditPage() {
       if (!id) return
       const name = prompt('标点名称')
       if (!name) return
+      const lng = e.lnglat.getLng()
+      const lat = e.lnglat.getLat()
+      // 逆地理编码补 city，用于缩小时的城市聚合；失败静默兜底（渲染时回退到 destination_city）
+      let city: string | undefined
+      try {
+        const { data } = await mapApi.reverseGeocode(lng, lat)
+        city = data.data.city || undefined
+      } catch { /* 静默：city 保持空 */ }
       const req: CreatePointRequest = {
         day_index: 1,
         name,
-        longitude: e.lnglat.getLng(),
-        latitude: e.lnglat.getLat(),
+        longitude: lng,
+        latitude: lat,
+        city,
       }
       pointsApi.create(id, req).then(({ data }) => {
         setPoints((prev) => [...prev, data.data])
@@ -196,6 +206,7 @@ export default function PlanEditPage() {
       name: place.name,
       address: place.address,
       amap_poi_id: place.poi_id,
+      city: place.city || undefined,
       longitude: place.longitude,
       latitude: place.latitude,
     }

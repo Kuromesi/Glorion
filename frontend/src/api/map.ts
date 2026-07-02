@@ -19,6 +19,13 @@ export interface GeocodeResult {
   district: string
 }
 
+export interface ReverseGeocodeResult {
+  formatted_address: string
+  city: string
+  district: string
+  street: string
+}
+
 export const mapApi = {
   searchPlaces: (keyword: string, city = '') =>
     client.get<ApiResponse<PlaceResult[]>>('/map/places/search', {
@@ -27,5 +34,9 @@ export const mapApi = {
   geocode: (address: string) =>
     client.get<ApiResponse<GeocodeResult[]>>('/map/geocode', {
       params: { address },
+    }),
+  reverseGeocode: (longitude: number, latitude: number) =>
+    client.get<ApiResponse<ReverseGeocodeResult>>('/map/reverse-geocode', {
+      params: { longitude, latitude },
     }),
 }

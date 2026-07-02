@@ -161,6 +161,7 @@ impl Tool for AddPointTool {
             name: args.name,
             address: args.address,
             amap_poi_id: args.amap_poi_id,
+            city: None,
             longitude: lng,
             latitude: lat,
             stay_minutes: args.stay_minutes,

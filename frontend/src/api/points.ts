@@ -9,6 +9,7 @@ export interface PlanPoint {
   name: string
   address: string | null
   amap_poi_id: string | null
+  city: string | null
   longitude: number
   latitude: number
   stay_minutes: number | null
@@ -24,6 +25,7 @@ export interface CreatePointRequest {
   name: string
   address?: string
   amap_poi_id?: string
+  city?: string
   longitude: number
   latitude: number
   stay_minutes?: number

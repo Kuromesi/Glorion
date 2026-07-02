@@ -47,6 +47,9 @@ fn map_row_to_plan_point(row: &PgRow) -> Result<PlanPoint, DomainError> {
         amap_poi_id: row
             .try_get("amap_poi_id")
             .map_err(|e| DomainError::Internal(e.to_string()))?,
+        city: row
+            .try_get("city")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
         longitude: row
             .try_get::<Decimal, _>("longitude")
             .map_err(|e| DomainError::Internal(e.to_string()))?,
@@ -89,13 +92,13 @@ impl PointRepository for PgPointRepository {
 
         let row = sqlx::query(
             "INSERT INTO plan_points (plan_id, day_index, sort_order, name, address, amap_poi_id, \
-             longitude, latitude, stay_minutes, tags, note, created_by) \
+             city, longitude, latitude, stay_minutes, tags, note, created_by) \
              VALUES ($1, $2, \
                (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM plan_points \
                 WHERE plan_id = $1 AND day_index = $2 AND deleted_at IS NULL), \
-               $3, $4, $5, $6::DECIMAL, $7::DECIMAL, $8, $9::TEXT[], $10, $11) \
+               $3, $4, $5, $6, $7::DECIMAL, $8::DECIMAL, $9, $10::TEXT[], $11, $12) \
              RETURNING id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
-                       longitude, latitude, stay_minutes, tags, note, created_by, \
+                       city, longitude, latitude, stay_minutes, tags, note, created_by, \
                        created_at, updated_at, deleted_at",
         )
         .bind(plan_id)
@@ -103,6 +106,7 @@ impl PointRepository for PgPointRepository {
         .bind(&req.name)
         .bind(&req.address)
         .bind(&req.amap_poi_id)
+        .bind(&req.city)
         .bind(lng)
         .bind(lat)
         .bind(req.stay_minutes)
@@ -119,7 +123,7 @@ impl PointRepository for PgPointRepository {
     async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanPoint>, DomainError> {
         let rows = sqlx::query(
             "SELECT id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
-                    longitude, latitude, stay_minutes, tags, note, created_by, \
+                    city, longitude, latitude, stay_minutes, tags, note, created_by, \
                     created_at, updated_at, deleted_at \
              FROM plan_points \
              WHERE plan_id = $1 AND deleted_at IS NULL \
