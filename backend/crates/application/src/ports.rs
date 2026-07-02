@@ -3,6 +3,7 @@ use domain::{
     ai_conversation::{AiConversation, AiMessage},
     error::DomainError,
     map::{GeocodeResult, PlaceResult, ReverseGeocodeResult},
+    weather::WeatherData,
     pagination::{PaginatedResult, PaginationParams},
     plan_connection::{CreateConnectionRequest, PlanConnection},
     plan_member::{MemberRole, MemberStatus, PlanMember},
@@ -63,6 +64,11 @@ pub trait PointRepository: Send + Sync {
     async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanPoint>, DomainError>;
     async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
     async fn reorder(&self, plan_id: Uuid, ordered_ids: &[Uuid]) -> Result<(), DomainError>;
+}
+
+#[async_trait]
+pub trait WeatherProvider: Send + Sync {
+    async fn get_weather(&self, lat: f64, lng: f64) -> Result<WeatherData, DomainError>;
 }
 
 #[async_trait]

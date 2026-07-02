@@ -4,7 +4,7 @@ pub mod middleware;
 pub mod response;
 pub mod routes;
 
-use application::{ai_service::AiService, auth_service::AuthService, connection_service::ConnectionService, member_service::MemberService, plan_service::PlanService, point_service::PointService, ports::MapProvider, public_service::PublicService, route_service::RouteService, settings_service::SettingsService};
+use application::{ai_service::AiService, auth_service::AuthService, connection_service::ConnectionService, member_service::MemberService, plan_service::PlanService, point_service::PointService, ports::{MapProvider, WeatherProvider}, public_service::PublicService, route_service::RouteService, settings_service::SettingsService};
 use axum::{
     routing::{delete, get, patch, post, put},
     Extension, Router,
@@ -24,6 +24,7 @@ pub fn create_router(
     public_service: Arc<PublicService>,
     settings_service: Arc<SettingsService>,
     ai_service: Arc<AiService>,
+    weather_provider: Arc<dyn WeatherProvider>,
 ) -> Router {
     let auth_routes = Router::new()
         .route("/register", post(routes::auth::register))
@@ -124,6 +125,10 @@ pub fn create_router(
         )
         .with_state(settings_service_clone);
 
+    let weather_routes = Router::new()
+        .route("/", get(routes::weather::get_weather))
+        .with_state(weather_provider);
+
     Router::new()
         .nest("/api/v1/auth", auth_routes)
         .nest("/api/v1/users", user_routes)
@@ -137,6 +142,7 @@ pub fn create_router(
         .nest("/api/v1/public", public_routes)
         .nest("/api/v1/plans", review_routes)
         .nest("/api/v1/ai", ai_model_routes.merge(ai_chat_routes))
+        .nest("/api/v1/weather", weather_routes)
         .nest("/api/v1/users", user_settings_routes)
         .layer(Extension(auth_service))
         .layer(TraceLayer::new_for_http())

@@ -11,3 +11,4 @@ pub mod rating;
 pub mod trip_plan;
 pub mod user;
 pub mod user_settings;
+pub mod weather;

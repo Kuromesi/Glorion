@@ -8,7 +8,10 @@ import { type PlaceResult } from '../api/map'
 import type { TripPlan } from '../types/api'
 import { useAMap } from '../hooks/use-amap'
 import { useMapOverlays } from '../hooks/use-map-overlays'
+import { useWeatherOverlays } from '../hooks/use-weather-overlays'
 import MapPopover, { type PopoverContent } from '../components/MapPopover'
+import WeatherPopover from '../components/WeatherPopover'
+import type { WeatherData } from '../api/weather'
 import { type MapConnection, type RouteMode } from '../utils/constants'
 import SearchPanel from '../components/SearchPanel'
 import SharePanel from '../components/SharePanel'
@@ -32,6 +35,7 @@ export default function PlanEditPage() {
   const [connectingFrom, setConnectingFrom] = useState<string | null>(null)
   const [pointTypes, setPointTypes] = useState<Record<string, string>>({})
   const [popover, setPopover] = useState<(PopoverContent & { x: number; y: number }) | null>(null)
+  const [weatherPopover, setWeatherPopover] = useState<{ point: PlanPoint; data: WeatherData; x: number; y: number } | null>(null)
   const popoverRef = useRef(popover)
   popoverRef.current = popover
   const overlayClickedAt = useRef(0)
@@ -93,35 +97,22 @@ export default function PlanEditPage() {
     })
   }, [connections, points, openPopover])
 
-  const handleSegmentClick = useCallback((fromId: string, toId: string, cx: number, cy: number) => {
-    overlayClickedAt.current = Date.now()
-    if (!id) return
-    const from = points.find(p => p.id === fromId)
-    const to = points.find(p => p.id === toId)
-    if (!from || !to) return
-    connectionsApi.create(id, {
-      from_point_id: fromId, to_point_id: toId, mode: 'walking',
-    }).then(({ data }) => {
-      const c = data.data
-      const newConn: MapConnection = { id: c.id, fromId: c.from_point_id, toId: c.to_point_id, mode: c.mode }
-      setHasEditedConnections(true)
-      setConnections(prev => [...prev, newConn])
-      openPopover({
-        type: 'connection', connId: c.id,
-        connection: newConn,
-        fromPoint: from, fromIndex: points.indexOf(from),
-        toPoint: to, toIndex: points.indexOf(to),
-        x: cx, y: cy,
-      })
-    })
-  }, [id, points, openPopover])
-
   useMapOverlays({
-    map, AMap, ready, points, connections, hasEditedConnections, routes,
+    map, AMap, ready, points, connections,
     connectingFrom, pointTypes,
     onPointClick: handlePinClick,
     onConnectionClick: handleConnClick,
-    onSegmentClick: handleSegmentClick,
+  })
+
+  const handleWeatherBadgeClick = useCallback((pointId: string, data: WeatherData, cx: number, cy: number) => {
+    openPopover(null)
+    const point = points.find(p => p.id === pointId)
+    if (point) setWeatherPopover({ point, data, x: cx, y: cy })
+  }, [points, openPopover])
+
+  useWeatherOverlays({
+    map, AMap, ready, points,
+    onBadgeClick: handleWeatherBadgeClick,
   })
 
   useEffect(() => {
@@ -174,7 +165,10 @@ export default function PlanEditPage() {
   useEffect(() => {
     const m = map.current
     if (!m || !ready) return
-    const dismiss = () => { if (popoverRef.current) openPopover(null) }
+    const dismiss = () => {
+      if (popoverRef.current) openPopover(null)
+      setWeatherPopover(null)
+    }
     m.on('mapmove', dismiss)
     m.on('zoomchange', dismiss)
     return () => {
@@ -363,6 +357,17 @@ export default function PlanEditPage() {
             onSetConnectionMode={handleSetConnectionMode}
             onDeleteConnection={handleDeleteConnection}
             onClose={() => openPopover(null)}
+          />
+        )}
+
+        {/* Weather popover */}
+        {weatherPopover && (
+          <WeatherPopover
+            data={weatherPopover.data}
+            pointName={weatherPopover.point.name}
+            x={weatherPopover.x}
+            y={weatherPopover.y}
+            onClose={() => setWeatherPopover(null)}
           />
         )}
 

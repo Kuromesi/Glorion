@@ -1,6 +1,6 @@
 use application::{auth_service::AuthService, connection_service::ConnectionService, member_service::MemberService, plan_service::PlanService, point_service::PointService, public_service::PublicService, route_service::RouteService, settings_service::SettingsService};
 use domain::user_settings::AvailableModel;
-use infrastructure::{amap_provider::AMapProvider, comment_repo::PgCommentRepository, connection_repo::PgConnectionRepository, db, member_repo::PgMemberRepository, plan_repo::PgPlanRepository, point_repo::PgPointRepository, rating_repo::PgRatingRepository, route_repo::PgRouteRepository, settings_repo::PgSettingsRepository, user_repo::PgUserRepository};
+use infrastructure::{amap_provider::AMapProvider, comment_repo::PgCommentRepository, connection_repo::PgConnectionRepository, db, member_repo::PgMemberRepository, open_meteo_provider::OpenMeteoProvider, openweathermap_provider::OpenWeatherMapProvider, plan_repo::PgPlanRepository, point_repo::PgPointRepository, rating_repo::PgRatingRepository, route_repo::PgRouteRepository, settings_repo::PgSettingsRepository, user_repo::PgUserRepository};
 use serde::Deserialize;
 use std::sync::Arc;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
@@ -60,6 +60,14 @@ async fn main() {
     let amap_key = std::env::var("AMAP_WEB_SERVICE_KEY").unwrap_or_default();
     let map_provider: Arc<dyn application::ports::MapProvider> = Arc::new(AMapProvider::new(amap_key));
 
+    let weather_provider: Arc<dyn application::ports::WeatherProvider> = match std::env::var("WEATHER_PROVIDER").as_deref() {
+        Ok("openweathermap") => {
+            let key = std::env::var("WEATHER_API_KEY").unwrap_or_default();
+            Arc::new(OpenWeatherMapProvider::new(key))
+        }
+        _ => Arc::new(OpenMeteoProvider::new()),
+    };
+
     let auth_service = Arc::new(AuthService::new(user_repo.clone(), jwt_secret));
     let plan_service = Arc::new(PlanService::new(plan_repo.clone()));
     let connection_repo = Arc::new(PgConnectionRepository::new(pool.clone()));
@@ -98,7 +106,7 @@ async fn main() {
         models_config.api_format,
     ));
 
-    let app = api_server::create_router(auth_service, plan_service, map_provider, point_service, connection_service, route_service, member_service, public_service, settings_service, ai_service);
+    let app = api_server::create_router(auth_service, plan_service, map_provider, point_service, connection_service, route_service, member_service, public_service, settings_service, ai_service, weather_provider);
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000")
         .await

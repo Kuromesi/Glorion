@@ -8,3 +8,4 @@ pub mod points;
 pub mod public;
 pub mod routes;
 pub mod settings;
+pub mod weather;

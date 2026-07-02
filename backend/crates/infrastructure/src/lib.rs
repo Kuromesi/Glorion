@@ -1,4 +1,6 @@
 pub mod amap_provider;
+pub mod open_meteo_provider;
+pub mod openweathermap_provider;
 pub mod comment_repo;
 pub mod connection_repo;
 pub mod conversation_repo;
