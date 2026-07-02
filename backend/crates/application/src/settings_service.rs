@@ -17,38 +17,9 @@ pub struct SettingsService {
 impl SettingsService {
     pub fn new(
         settings_repo: Arc<dyn SettingsRepository>,
+        available_models: Vec<AvailableModel>,
         platform_default_model: String,
     ) -> Self {
-        let available_models = vec![
-            AvailableModel {
-                id: "claude-sonnet-4".into(),
-                name: "Claude Sonnet".into(),
-                provider: "Anthropic".into(),
-                icon: "\u{1f9ed}".into(),
-                description: "细致周全的规划者。擅长理解复杂意图，生成结构清晰的行程。".into(),
-                tags: vec!["推荐".into(), "深度规划".into(), "多日行程".into()],
-                is_default: false,
-            },
-            AvailableModel {
-                id: "gpt-4o".into(),
-                name: "GPT-4o".into(),
-                provider: "OpenAI".into(),
-                icon: "\u{26a1}".into(),
-                description: "反应敏捷的快手。响应快，适合简短问答和快速调整。".into(),
-                tags: vec!["快速响应".into(), "轻量调整".into()],
-                is_default: false,
-            },
-            AvailableModel {
-                id: "deepseek-v3".into(),
-                name: "DeepSeek V3".into(),
-                provider: "DeepSeek".into(),
-                icon: "\u{1f50d}".into(),
-                description: "性价比之选。中文理解力强，适合国内目的地规划。".into(),
-                tags: vec!["中文优化".into(), "国内游".into()],
-                is_default: false,
-            },
-        ];
-
         Self {
             settings_repo,
             available_models,

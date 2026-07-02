@@ -8,7 +8,13 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 #[derive(Deserialize)]
 struct ModelsConfig {
     default_model: String,
+    #[serde(default = "default_api_format")]
+    api_format: String,
     models: Vec<AvailableModel>,
+}
+
+fn default_api_format() -> String {
+    "openai".into()
 }
 
 fn load_models_config() -> ModelsConfig {
@@ -89,6 +95,7 @@ async fn main() {
         plan_service.clone(),
         llm_api_key,
         llm_base_url,
+        models_config.api_format,
     ));
 
     let app = api_server::create_router(auth_service, plan_service, map_provider, point_service, connection_service, route_service, member_service, public_service, settings_service, ai_service);

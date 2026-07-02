@@ -16,13 +16,13 @@ pub struct UpdateSettingsRequest {
     pub default_model: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AvailableModel {
     pub id: String,
     pub name: String,
     pub provider: String,
-    pub icon: String,
     pub description: String,
     pub tags: Vec<String>,
+    #[serde(default)]
     pub is_default: bool,
 }

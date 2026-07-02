@@ -7,13 +7,18 @@ use domain::error::DomainError;
 
 use rig_core::client::CompletionClient;
 use rig_core::completion::{Chat, Message};
-use rig_core::providers::anthropic;
+use rig_core::providers::{anthropic, openai};
 
 use crate::ai_tools::{AddPointTool, ListPointsTool, SearchPlacesTool};
 use crate::plan_service::PlanService;
 use crate::point_service::PointService;
 use crate::ports::{ConversationRepository, MapProvider, MessageRepository};
 use crate::settings_service::SettingsService;
+
+pub enum LlmApiFormat {
+    Anthropic,
+    OpenAI,
+}
 
 pub struct AiService {
     conversation_repo: Arc<dyn ConversationRepository>,
@@ -24,6 +29,7 @@ pub struct AiService {
     plan_service: Arc<PlanService>,
     llm_api_key: String,
     llm_base_url: Option<String>,
+    api_format: LlmApiFormat,
 }
 
 impl AiService {
@@ -36,7 +42,12 @@ impl AiService {
         plan_service: Arc<PlanService>,
         llm_api_key: String,
         llm_base_url: Option<String>,
+        api_format: String,
     ) -> Self {
+        let api_format = match api_format.as_str() {
+            "openai" => LlmApiFormat::OpenAI,
+            _ => LlmApiFormat::Anthropic,
+        };
         Self {
             conversation_repo,
             message_repo,
@@ -46,10 +57,9 @@ impl AiService {
             plan_service,
             llm_api_key,
             llm_base_url,
+            api_format,
         }
     }
-
-    // ── create conversation ────────────────────────────────────────────
 
     pub async fn create_conversation(
         &self,
@@ -68,15 +78,12 @@ impl AiService {
             .await
     }
 
-    // ── send message (non-streaming) ───────────────────────────────────
-
     pub async fn send_message(
         &self,
         conversation_id: Uuid,
         user_id: Uuid,
         req: SendMessageRequest,
     ) -> Result<String, DomainError> {
-        // 1. Load conversation & verify ownership
         let conv = self
             .conversation_repo
             .find_by_id(conversation_id)
@@ -87,50 +94,13 @@ impl AiService {
             return Err(DomainError::Forbidden("not conversation owner".into()));
         }
 
-        // 2. Load message history from DB
         let db_messages = self
             .message_repo
             .list_by_conversation(conversation_id)
             .await?;
 
-        // 3. Build system preamble with optional plan context
         let preamble = self.build_preamble(&conv).await?;
 
-        // 4. Build Rig Anthropic client
-        let client = self.build_anthropic_client()?;
-
-        // 5. Build agent with tools
-        let agent = {
-            let builder = client.agent(&conv.model).preamble(&preamble);
-
-            // Attach tools if conversation is bound to a plan
-            if let Some(plan_id) = conv.plan_id {
-                builder
-                    .tool(SearchPlacesTool {
-                        map_provider: self.map_provider.clone(),
-                    })
-                    .tool(AddPointTool {
-                        point_service: self.point_service.clone(),
-                        user_id,
-                        plan_id,
-                    })
-                    .tool(ListPointsTool {
-                        point_service: self.point_service.clone(),
-                        user_id,
-                        plan_id,
-                    })
-                    .build()
-            } else {
-                // No plan attached -- search-only tools
-                builder
-                    .tool(SearchPlacesTool {
-                        map_provider: self.map_provider.clone(),
-                    })
-                    .build()
-            }
-        };
-
-        // 6. Convert DB messages to rig Message format
         let mut chat_history: Vec<Message> = db_messages
             .iter()
             .filter_map(|m| match m.role.as_str() {
@@ -140,13 +110,25 @@ impl AiService {
             })
             .collect();
 
-        // 7. Call the agent with chat history
-        let response = agent
-            .chat(&req.content, &mut chat_history)
-            .await
-            .map_err(|e| DomainError::Internal(format!("LLM error: {e}")))?;
+        let response = match &self.api_format {
+            LlmApiFormat::Anthropic => {
+                let client = self.build_anthropic_client()?;
+                let agent = self.build_agent_anthropic(&client, &conv, &preamble, user_id);
+                agent
+                    .chat(&req.content, &mut chat_history)
+                    .await
+                    .map_err(|e| DomainError::Internal(format!("LLM error: {e}")))?
+            }
+            LlmApiFormat::OpenAI => {
+                let client = self.build_openai_client()?;
+                let agent = self.build_agent_openai(&client, &conv, &preamble, user_id);
+                agent
+                    .chat(&req.content, &mut chat_history)
+                    .await
+                    .map_err(|e| DomainError::Internal(format!("LLM error: {e}")))?
+            }
+        };
 
-        // 8. Save user message and assistant response to DB
         self.message_repo
             .create(conversation_id, "user", &req.content, None, None)
             .await?;
@@ -155,7 +137,6 @@ impl AiService {
             .create(conversation_id, "assistant", &response, None, None)
             .await?;
 
-        // Increment message count (twice: user + assistant)
         self.conversation_repo
             .increment_message_count(conversation_id)
             .await?;
@@ -166,8 +147,6 @@ impl AiService {
         Ok(response)
     }
 
-    // ── list conversations ─────────────────────────────────────────────
-
     pub async fn list_conversations(
         &self,
         user_id: Uuid,
@@ -175,8 +154,6 @@ impl AiService {
     ) -> Result<Vec<AiConversation>, DomainError> {
         self.conversation_repo.list_by_user(user_id, limit).await
     }
-
-    // ── get conversation with messages ─────────────────────────────────
 
     pub async fn get_conversation(
         &self,
@@ -201,8 +178,6 @@ impl AiService {
         Ok((conv, messages))
     }
 
-    // ── delete conversation ────────────────────────────────────────────
-
     pub async fn delete_conversation(
         &self,
         conversation_id: Uuid,
@@ -221,7 +196,73 @@ impl AiService {
         self.conversation_repo.delete(conversation_id).await
     }
 
-    // ── private helpers ────────────────────────────────────────────────
+    // ── agent builders ────────────────────────────────────────────────
+
+    fn build_agent_anthropic(
+        &self,
+        client: &anthropic::Client,
+        conv: &AiConversation,
+        preamble: &str,
+        user_id: Uuid,
+    ) -> impl Chat + '_ {
+        let builder = client.agent(&conv.model).preamble(preamble).max_tokens(4096);
+        if let Some(plan_id) = conv.plan_id {
+            builder
+                .tool(SearchPlacesTool { map_provider: self.map_provider.clone() })
+                .tool(AddPointTool { point_service: self.point_service.clone(), user_id, plan_id })
+                .tool(ListPointsTool { point_service: self.point_service.clone(), user_id, plan_id })
+                .build()
+        } else {
+            builder
+                .tool(SearchPlacesTool { map_provider: self.map_provider.clone() })
+                .build()
+        }
+    }
+
+    fn build_agent_openai(
+        &self,
+        client: &openai::Client,
+        conv: &AiConversation,
+        preamble: &str,
+        user_id: Uuid,
+    ) -> impl Chat + '_ {
+        let builder = client.agent(&conv.model).preamble(preamble).max_tokens(4096);
+        if let Some(plan_id) = conv.plan_id {
+            builder
+                .tool(SearchPlacesTool { map_provider: self.map_provider.clone() })
+                .tool(AddPointTool { point_service: self.point_service.clone(), user_id, plan_id })
+                .tool(ListPointsTool { point_service: self.point_service.clone(), user_id, plan_id })
+                .build()
+        } else {
+            builder
+                .tool(SearchPlacesTool { map_provider: self.map_provider.clone() })
+                .build()
+        }
+    }
+
+    // ── client builders ───────────────────────────────────────────────
+
+    fn build_anthropic_client(&self) -> Result<anthropic::Client, DomainError> {
+        let mut builder = anthropic::Client::builder().api_key(&self.llm_api_key);
+        if let Some(base_url) = &self.llm_base_url {
+            builder = builder.base_url(base_url);
+        }
+        builder
+            .build()
+            .map_err(|e| DomainError::Internal(format!("failed to build Anthropic client: {e}")))
+    }
+
+    fn build_openai_client(&self) -> Result<openai::Client, DomainError> {
+        let mut builder = openai::Client::builder().api_key(&self.llm_api_key);
+        if let Some(base_url) = &self.llm_base_url {
+            builder = builder.base_url(base_url);
+        }
+        builder
+            .build()
+            .map_err(|e| DomainError::Internal(format!("failed to build OpenAI client: {e}")))
+    }
+
+    // ── preamble ──────────────────────────────────────────────────────
 
     async fn build_preamble(&self, conv: &AiConversation) -> Result<String, DomainError> {
         let mut preamble = String::from(
@@ -230,17 +271,11 @@ impl AiService {
         );
 
         if let Some(plan_id) = conv.plan_id {
-            // Load plan details for context
-            let plan = self
-                .plan_service
-                .get_plan(plan_id, conv.user_id)
-                .await;
+            let plan = self.plan_service.get_plan(plan_id, conv.user_id).await;
 
             if let Ok(plan) = plan {
                 preamble.push_str(&format!(
-                    "当前旅行计划信息：\n\
-                     - 标题: {}\n\
-                     - 目的地: {}\n",
+                    "当前旅行计划信息：\n- 标题: {}\n- 目的地: {}\n",
                     plan.title, plan.destination_city
                 ));
 
@@ -254,12 +289,7 @@ impl AiService {
                     preamble.push_str(&format!("- 描述: {}\n", desc));
                 }
 
-                // Load existing points
-                let points = self
-                    .point_service
-                    .list_points(plan_id, conv.user_id)
-                    .await;
-
+                let points = self.point_service.list_points(plan_id, conv.user_id).await;
                 if let Ok(points) = points {
                     if !points.is_empty() {
                         preamble.push_str("\n当前行程中的景点:\n");
@@ -286,17 +316,5 @@ impl AiService {
         );
 
         Ok(preamble)
-    }
-
-    fn build_anthropic_client(&self) -> Result<anthropic::Client, DomainError> {
-        let mut builder = anthropic::Client::builder().api_key(&self.llm_api_key);
-
-        if let Some(base_url) = &self.llm_base_url {
-            builder = builder.base_url(base_url);
-        }
-
-        builder
-            .build()
-            .map_err(|e| DomainError::Internal(format!("failed to build LLM client: {e}")))
     }
 }
