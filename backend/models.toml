@@ -1,9 +1,9 @@
-default_model = "Qwen3.7-Max-DogFooding"
+default_model = "qwen3.7-plus"
 api_format = "openai"
 
 [[models]]
-id = "Qwen3.7-Max-DogFooding"
-name = "Qwen Max"
-provider = "Alibaba"
-description = "通义千问旗舰模型。擅长复杂推理和多步规划。"
+id = "qwen3.7-plus"
+name = "Qwen 3.7 Plus"
+provider = "Local OpenAI"
+description = "本地 OpenAI-compatible 服务，适合中文行程规划和编辑辅助。"
 tags = ["推荐", "深度规划", "中文优化"]

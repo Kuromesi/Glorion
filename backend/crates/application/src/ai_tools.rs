@@ -1,13 +1,12 @@
 use std::sync::Arc;
+use std::sync::Mutex;
 
 use rig_core::completion::ToolDefinition;
 use rig_core::tool::Tool;
 use serde::Deserialize;
 use uuid::Uuid;
 
-use domain::plan_point::CreatePointRequest;
-use rust_decimal::Decimal;
-
+use domain::ai_conversation::PendingAiPoint;
 use crate::point_service::PointService;
 use crate::ports::MapProvider;
 
@@ -72,10 +71,10 @@ impl Tool for SearchPlacesTool {
 
 // ── AddPointTool ───────────────────────────────────────────────────────
 
+pub type PendingAiPoints = Arc<Mutex<Vec<PendingAiPoint>>>;
+
 pub struct AddPointTool {
-    pub point_service: Arc<PointService>,
-    pub user_id: Uuid,
-    pub plan_id: Uuid,
+    pub pending_points: PendingAiPoints,
 }
 
 #[derive(Debug, Deserialize)]
@@ -92,6 +91,8 @@ pub struct AddPointArgs {
     pub address: Option<String>,
     /// AMap POI ID (optional, from search_places results)
     pub amap_poi_id: Option<String>,
+    /// City name (optional)
+    pub city: Option<String>,
     /// Estimated minutes to stay (optional)
     pub stay_minutes: Option<i32>,
     /// Additional notes (optional)
@@ -108,7 +109,7 @@ impl Tool for AddPointTool {
     async fn definition(&self, _prompt: String) -> ToolDefinition {
         ToolDefinition {
             name: Self::NAME.to_string(),
-            description: "Add a point/place to the user's travel plan. Use this after searching for places to add a selected place to the itinerary.".to_string(),
+            description: "Prepare a point/place as a pending candidate for the user's confirmation. This does not save the point to the itinerary; the app will show an accept/reject marker on the map.".to_string(),
             parameters: serde_json::json!({
                 "type": "object",
                 "required": ["name", "longitude", "latitude"],
@@ -127,7 +128,7 @@ impl Tool for AddPointTool {
                     },
                     "day_index": {
                         "type": "integer",
-                        "description": "Which day to add this point to (0-indexed). Defaults to 0."
+                        "description": "Which itinerary day this candidate belongs to (1-indexed). Defaults to 1."
                     },
                     "address": {
                         "type": "string",
@@ -136,6 +137,10 @@ impl Tool for AddPointTool {
                     "amap_poi_id": {
                         "type": "string",
                         "description": "AMap POI ID from search results"
+                    },
+                    "city": {
+                        "type": "string",
+                        "description": "City name for this place"
                     },
                     "stay_minutes": {
                         "type": "integer",
@@ -151,32 +156,35 @@ impl Tool for AddPointTool {
     }
 
     async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
-        let lng = Decimal::try_from(args.longitude)
-            .map_err(|e| AiToolError(format!("invalid longitude: {e}")))?;
-        let lat = Decimal::try_from(args.latitude)
-            .map_err(|e| AiToolError(format!("invalid latitude: {e}")))?;
+        if !args.longitude.is_finite() {
+            return Err(AiToolError("invalid longitude".to_string()));
+        }
+        if !args.latitude.is_finite() {
+            return Err(AiToolError("invalid latitude".to_string()));
+        }
 
-        let req = CreatePointRequest {
-            day_index: args.day_index.unwrap_or(0),
+        let point = PendingAiPoint {
+            day_index: args.day_index.unwrap_or(1),
             name: args.name,
             address: args.address,
             amap_poi_id: args.amap_poi_id,
-            city: None,
-            point_type: None,
-            longitude: lng,
-            latitude: lat,
+            city: args.city,
+            longitude: args.longitude,
+            latitude: args.latitude,
             stay_minutes: args.stay_minutes,
-            tags: None,
             note: args.note,
         };
 
-        let point = self
-            .point_service
-            .add_point(self.plan_id, self.user_id, req)
-            .await
-            .map_err(|e| AiToolError(e.to_string()))?;
+        self.pending_points
+            .lock()
+            .map_err(|_| AiToolError("pending point collector is unavailable".to_string()))?
+            .push(point.clone());
 
-        serde_json::to_string(&point).map_err(|e| AiToolError(e.to_string()))
+        serde_json::to_string(&serde_json::json!({
+            "status": "pending_confirmation",
+            "message": "候选地点已准备，请让用户在地图上确认后再加入行程。",
+            "point": point,
+        })).map_err(|e| AiToolError(e.to_string()))
     }
 }
 
@@ -217,5 +225,40 @@ impl Tool for ListPointsTool {
             .map_err(|e| AiToolError(e.to_string()))?;
 
         serde_json::to_string(&points).map_err(|e| AiToolError(e.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    #[tokio::test]
+    async fn add_point_collects_pending_point_without_persisting() {
+        let pending_points = Arc::new(Mutex::new(Vec::new()));
+        let tool = AddPointTool {
+            pending_points: pending_points.clone(),
+        };
+
+        let output = tool
+            .call(AddPointArgs {
+                name: "杭州西湖风景名胜区".to_string(),
+                longitude: 120.14138,
+                latitude: 30.259244,
+                day_index: Some(1),
+                address: Some("杭州市西湖区龙井路1号".to_string()),
+                amap_poi_id: Some("B023B187XT".to_string()),
+                city: Some("杭州".to_string()),
+                stay_minutes: Some(120),
+                note: Some("适合半天游览".to_string()),
+            })
+            .await
+            .expect("pending point should be accepted");
+
+        assert!(output.contains("\"status\":\"pending_confirmation\""));
+        let points = pending_points.lock().expect("pending points lock");
+        assert_eq!(points.len(), 1);
+        assert_eq!(points[0].name, "杭州西湖风景名胜区");
+        assert_eq!(points[0].amap_poi_id.as_deref(), Some("B023B187XT"));
     }
 }

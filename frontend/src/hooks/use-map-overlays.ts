@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { PlanPoint } from '../api/points'
+import type { PendingAiPoint } from '../api/ai'
 import { haversineDistance, formatDistance } from '../utils/geo-utils'
 import { PIN_COLORS, MODE_OPTIONS, POINT_TYPES, type MapConnection } from '../utils/constants'
 
@@ -41,6 +42,17 @@ const bindOverlayDomEventGuards = (overlay: any, onClick?: (e: Event) => void) =
   })
 }
 
+interface PendingAiMapPoint extends PendingAiPoint {
+  clientId: string
+}
+
+const escapeHtml = (value: string) => value
+  .replaceAll('&', '&amp;')
+  .replaceAll('<', '&lt;')
+  .replaceAll('>', '&gt;')
+  .replaceAll('"', '&quot;')
+  .replaceAll("'", '&#39;')
+
 interface UseMapOverlaysOptions {
   map: React.MutableRefObject<any>
   AMap: React.MutableRefObject<any>
@@ -49,13 +61,26 @@ interface UseMapOverlaysOptions {
   connections: MapConnection[]
   connectingFrom: string | null
   pointTypes: Record<string, string>
+  pendingAiPoints?: PendingAiMapPoint[]
   onPointClick: (pointId: string, containerX: number, containerY: number) => void
   onConnectionClick: (connId: string, containerX: number, containerY: number) => void
+  onPendingAiPointAccept?: (clientId: string) => void
+  onPendingAiPointReject?: (clientId: string) => void
 }
 
 export function useMapOverlays(opts: UseMapOverlaysOptions) {
-  const cbRef = useRef({ onPointClick: opts.onPointClick, onConnectionClick: opts.onConnectionClick })
-  cbRef.current = { onPointClick: opts.onPointClick, onConnectionClick: opts.onConnectionClick }
+  const cbRef = useRef({
+    onPointClick: opts.onPointClick,
+    onConnectionClick: opts.onConnectionClick,
+    onPendingAiPointAccept: opts.onPendingAiPointAccept,
+    onPendingAiPointReject: opts.onPendingAiPointReject,
+  })
+  cbRef.current = {
+    onPointClick: opts.onPointClick,
+    onConnectionClick: opts.onConnectionClick,
+    onPendingAiPointAccept: opts.onPendingAiPointAccept,
+    onPendingAiPointReject: opts.onPendingAiPointReject,
+  }
 
   const overlaysRef = useRef<any[]>([])
   const labelsRef = useRef<any[]>([])
@@ -63,7 +88,7 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
   const prevPointsLenRef = useRef(0)
   const hasFittedRef = useRef(false)
 
-  const { map, AMap, ready, points, connections, connectingFrom, pointTypes } = opts
+  const { map, AMap, ready, points, connections, connectingFrom, pointTypes, pendingAiPoints = [] } = opts
 
   useEffect(() => {
     if (!ready || !map.current || !AMap.current) return
@@ -87,12 +112,60 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
       zoomRef.current = null
     }
 
-    if (points.length === 0) {
+    if (points.length === 0 && pendingAiPoints.length === 0) {
       prevPointsLenRef.current = 0
       return
     }
 
     const pinMarkers: any[] = []
+    const pendingMarkers: any[] = []
+
+    pendingAiPoints.forEach((pt) => {
+      const title = escapeHtml(pt.name)
+      const subtitle = escapeHtml(pt.address || pt.city || 'AI 推荐地点')
+      const html = `<div style="position:relative;width:190px;height:112px;pointer-events:auto;user-select:none;-webkit-user-drag:none;">
+        <style>
+          @keyframes aiCandidatePulse{0%{transform:scale(.9);opacity:.85}70%{transform:scale(1.75);opacity:0}100%{transform:scale(1.75);opacity:0}}
+          @keyframes aiCandidateBlink{0%,100%{box-shadow:0 0 0 0 rgba(244,168,37,.45),0 8px 18px rgba(43,45,46,.18)}50%{box-shadow:0 0 0 8px rgba(244,168,37,0),0 8px 18px rgba(43,45,46,.18)}}
+        </style>
+        <div style="position:absolute;left:77px;top:0;width:36px;height:36px;border-radius:50%;background:rgba(244,168,37,.26);animation:aiCandidatePulse 1.35s ease-out infinite;"></div>
+        <div style="position:absolute;left:80px;top:2px;width:30px;height:30px;border-radius:50% 50% 50% 0;background:#F4A825;transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;border:2px solid #FFFCF5;animation:aiCandidateBlink 1.2s ease-in-out infinite;">
+          <span style="transform:rotate(45deg);color:#2B2D2E;font-weight:800;font-size:9px;letter-spacing:0;">AI</span>
+        </div>
+        <div style="position:absolute;left:0;top:42px;width:190px;background:rgba(255,252,245,.96);border:1px solid rgba(244,168,37,.55);border-radius:12px;box-shadow:0 10px 24px rgba(43,45,46,.16);padding:8px 8px 8px 10px;display:grid;grid-template-columns:1fr 34px 34px;gap:6px;align-items:center;">
+          <div style="min-width:0;">
+            <div style="font-size:10px;color:#8A6A16;font-weight:800;line-height:1.2;">AI 推荐地点</div>
+            <div style="font-size:12px;color:#2B2D2E;font-weight:800;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${title}</div>
+            <div style="font-size:10px;color:#6B6860;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${subtitle}</div>
+          </div>
+          <button data-action="accept" aria-label="接受 AI 推荐地点" style="width:34px;height:34px;border-radius:50%;border:none;background:#1A5C4C;color:#fff;font-size:18px;font-weight:800;line-height:34px;cursor:pointer;">✓</button>
+          <button data-action="reject" aria-label="拒绝 AI 推荐地点" style="width:34px;height:34px;border-radius:50%;border:none;background:#E86F5A;color:#fff;font-size:18px;font-weight:800;line-height:34px;cursor:pointer;">×</button>
+        </div>
+      </div>`
+
+      const marker = new M.Marker({
+        position: [Number(pt.longitude), Number(pt.latitude)],
+        content: html,
+        offset: new M.Pixel(-95, -32),
+        zIndex: 500,
+        draggable: false,
+        cursor: 'default',
+        bubble: false,
+      })
+      const clientId = pt.clientId
+      bindOverlayEventGuards(marker)
+      m.add(marker)
+      bindOverlayDomEventGuards(marker, (event) => {
+        consumeOverlayEvent(event)
+        const target = event.target as HTMLElement | null
+        const actionNode = target?.closest?.('[data-action]') as HTMLElement | null
+        const action = actionNode?.dataset.action
+        if (action === 'accept') cbRef.current.onPendingAiPointAccept?.(clientId)
+        if (action === 'reject') cbRef.current.onPendingAiPointReject?.(clientId)
+      })
+      pendingMarkers.push(marker)
+      overlaysRef.current.push(marker)
+    })
 
     // --- pin markers ---
     points.forEach((pt, i) => {
@@ -231,9 +304,10 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
 
     const pointsChanged = points.length !== prevPointsLenRef.current
     prevPointsLenRef.current = points.length
-    if (pinMarkers.length > 0 && (pointsChanged || !hasFittedRef.current)) {
+    const fitMarkers = [...pinMarkers, ...pendingMarkers]
+    if (fitMarkers.length > 0 && (pointsChanged || pendingMarkers.length > 0 || !hasFittedRef.current)) {
       hasFittedRef.current = true
-      m.setFitView(pinMarkers, false, [140, 80, 200, 80])
+      m.setFitView(fitMarkers, false, [140, 80, 200, 80])
     }
 
     return () => {
@@ -246,5 +320,5 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
         zoomRef.current = null
       }
     }
-  }, [ready, points, connections, connectingFrom, pointTypes, map, AMap])
+  }, [ready, points, connections, connectingFrom, pointTypes, pendingAiPoints, map, AMap])
 }

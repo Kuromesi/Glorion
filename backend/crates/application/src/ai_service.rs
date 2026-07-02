@@ -1,15 +1,16 @@
 use std::sync::Arc;
+use std::sync::Mutex;
 
 use uuid::Uuid;
 
-use domain::ai_conversation::{AiConversation, AiMessage, CreateConversationRequest, SendMessageRequest};
+use domain::ai_conversation::{AiAssistantResponse, AiConversation, AiMessage, CreateConversationRequest, PendingAiPoint, SendMessageRequest};
 use domain::error::DomainError;
 
 use rig_core::client::CompletionClient;
 use rig_core::completion::{Chat, Message};
 use rig_core::providers::{anthropic, openai};
 
-use crate::ai_tools::{AddPointTool, ListPointsTool, SearchPlacesTool};
+use crate::ai_tools::{AddPointTool, ListPointsTool, PendingAiPoints, SearchPlacesTool};
 use crate::plan_service::PlanService;
 use crate::point_service::PointService;
 use crate::ports::{ConversationRepository, MapProvider, MessageRepository};
@@ -31,6 +32,8 @@ pub struct AiService {
     llm_base_url: Option<String>,
     api_format: LlmApiFormat,
 }
+
+const LLM_TOOL_MAX_TURNS: usize = 4;
 
 impl AiService {
     pub fn new(
@@ -83,7 +86,7 @@ impl AiService {
         conversation_id: Uuid,
         user_id: Uuid,
         req: SendMessageRequest,
-    ) -> Result<String, DomainError> {
+    ) -> Result<AiAssistantResponse, DomainError> {
         let conv = self
             .conversation_repo
             .find_by_id(conversation_id)
@@ -111,6 +114,7 @@ impl AiService {
             .await?;
 
         let preamble = self.build_preamble(&conv).await?;
+        let pending_points: PendingAiPoints = Arc::new(Mutex::new(Vec::new()));
 
         let mut chat_history: Vec<Message> = db_messages
             .iter()
@@ -124,7 +128,14 @@ impl AiService {
         let response = match &self.api_format {
             LlmApiFormat::Anthropic => {
                 let client = self.build_anthropic_client()?;
-                let agent = self.build_agent_anthropic(&client, model, &conv, &preamble, user_id);
+                let agent = self.build_agent_anthropic(
+                    &client,
+                    model,
+                    &conv,
+                    &preamble,
+                    user_id,
+                    pending_points.clone(),
+                );
                 agent
                     .chat(&req.content, &mut chat_history)
                     .await
@@ -132,7 +143,14 @@ impl AiService {
             }
             LlmApiFormat::OpenAI => {
                 let client = self.build_openai_client()?;
-                let agent = self.build_agent_openai(&client, model, &conv, &preamble, user_id);
+                let agent = self.build_agent_openai(
+                    &client,
+                    model,
+                    &conv,
+                    &preamble,
+                    user_id,
+                    pending_points.clone(),
+                );
                 agent
                     .chat(&req.content, &mut chat_history)
                     .await
@@ -155,7 +173,12 @@ impl AiService {
             .increment_message_count(conversation_id)
             .await?;
 
-        Ok(response)
+        let pending_points = take_pending_points(&pending_points)?;
+
+        Ok(AiAssistantResponse {
+            content: response,
+            pending_points,
+        })
     }
 
     pub async fn list_conversations(
@@ -216,12 +239,17 @@ impl AiService {
         conv: &AiConversation,
         preamble: &str,
         user_id: Uuid,
+        pending_points: PendingAiPoints,
     ) -> impl Chat + '_ {
-        let builder = client.agent(model).preamble(preamble).max_tokens(4096);
+        let builder = client
+            .agent(model)
+            .preamble(preamble)
+            .max_tokens(4096)
+            .default_max_turns(LLM_TOOL_MAX_TURNS);
         if let Some(plan_id) = conv.plan_id {
             builder
                 .tool(SearchPlacesTool { map_provider: self.map_provider.clone() })
-                .tool(AddPointTool { point_service: self.point_service.clone(), user_id, plan_id })
+                .tool(AddPointTool { pending_points })
                 .tool(ListPointsTool { point_service: self.point_service.clone(), user_id, plan_id })
                 .build()
         } else {
@@ -238,12 +266,17 @@ impl AiService {
         conv: &AiConversation,
         preamble: &str,
         user_id: Uuid,
+        pending_points: PendingAiPoints,
     ) -> impl Chat + '_ {
-        let builder = client.agent(model).preamble(preamble).max_tokens(4096);
+        let builder = client
+            .agent(model)
+            .preamble(preamble)
+            .max_tokens(4096)
+            .default_max_turns(LLM_TOOL_MAX_TURNS);
         if let Some(plan_id) = conv.plan_id {
             builder
                 .tool(SearchPlacesTool { map_provider: self.map_provider.clone() })
-                .tool(AddPointTool { point_service: self.point_service.clone(), user_id, plan_id })
+                .tool(AddPointTool { pending_points })
                 .tool(ListPointsTool { point_service: self.point_service.clone(), user_id, plan_id })
                 .build()
         } else {
@@ -324,10 +357,18 @@ impl AiService {
         preamble.push_str(
             "使用工具时请注意：\n\
              - 使用 search_places 搜索地点时，请提供具体的关键词和城市\n\
-             - 搜索到结果后，向用户展示并确认后再使用 add_point 添加\n\
+             - 使用 add_point 只会生成地图上的待确认候选标点，不会保存到行程；调用后请提示用户点击地图上的对号或叉号确认，不要说已经添加成功\n\
              - 使用 list_points 查看当前行程安排\n"
         );
 
         Ok(preamble)
     }
+}
+
+fn take_pending_points(pending_points: &PendingAiPoints) -> Result<Vec<PendingAiPoint>, DomainError> {
+    let points = pending_points
+        .lock()
+        .map_err(|_| DomainError::Internal("pending point collector is unavailable".to_string()))?
+        .clone();
+    Ok(points)
 }

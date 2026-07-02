@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import type { TripPlan } from '../types/api'
 import type { PlanPoint } from '../api/points'
+import type { PendingAiPoint } from '../api/ai'
 import type { AvailableModel } from '../types/settings'
 import { aiApi } from '../api/ai'
 import ModelChip from './ModelChip'
@@ -11,9 +12,10 @@ interface Props {
   points: PlanPoint[]
   onClose: () => void
   onRefreshPoints?: () => void
+  onPendingPoints?: (points: PendingAiPoint[]) => void
 }
 
-export default function AIChatPanel({ plan, points, onClose, onRefreshPoints }: Props) {
+export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, onPendingPoints }: Props) {
   const [messages, setMessages] = useState<Array<{ role: 'ai' | 'user'; text: string }>>([
     { role: 'ai', text: '你好！我是你的 AI 旅行助手。有什么可以帮你的吗？' },
   ])
@@ -69,7 +71,11 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints }: 
       const convId = await ensureConversation(currentModel)
       const { data } = await aiApi.sendMessage(convId, userMsg, currentModel)
       setMessages(prev => [...prev, { role: 'ai', text: data.data.content }])
-      onRefreshPoints?.()
+      if (data.data.pending_points.length > 0) {
+        onPendingPoints?.(data.data.pending_points)
+      } else {
+        onRefreshPoints?.()
+      }
     } catch (err: any) {
       const errMsg = err.response?.data?.error?.message || err.message || '请求失败，请重试'
       setMessages(prev => [...prev, { role: 'ai', text: `⚠️ ${errMsg}` }])

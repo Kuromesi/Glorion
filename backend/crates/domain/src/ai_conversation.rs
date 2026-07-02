@@ -27,6 +27,25 @@ pub struct AiMessage {
     pub created_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PendingAiPoint {
+    pub day_index: i32,
+    pub name: String,
+    pub address: Option<String>,
+    pub amap_poi_id: Option<String>,
+    pub city: Option<String>,
+    pub longitude: f64,
+    pub latitude: f64,
+    pub stay_minutes: Option<i32>,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AiAssistantResponse {
+    pub content: String,
+    pub pending_points: Vec<PendingAiPoint>,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct CreateConversationRequest {
     pub conv_type: String,

@@ -4,6 +4,7 @@ import { plansApi } from '../api/plans'
 import { pointsApi, type PlanPoint, type CreatePointRequest } from '../api/points'
 import { routesApi, type PlanRoute } from '../api/routes'
 import { connectionsApi } from '../api/connections'
+import type { PendingAiPoint } from '../api/ai'
 import type { PlaceResult } from '../api/map'
 import type { TripPlan } from '../types/api'
 import { useAMap } from '../hooks/use-amap'
@@ -11,6 +12,7 @@ import { useMapOverlays } from '../hooks/use-map-overlays'
 import { useWeatherOverlays } from '../hooks/use-weather-overlays'
 import MapPopover, { type PopoverContent } from '../components/MapPopover'
 import WeatherPopover from '../components/WeatherPopover'
+import CityWeatherCard from '../components/CityWeatherCard'
 import type { WeatherData } from '../api/weather'
 import { type MapConnection, type RouteMode } from '../utils/constants'
 import SearchPanel from '../components/SearchPanel'
@@ -27,6 +29,21 @@ interface PendingMapPoint {
   city?: string
 }
 
+interface PendingAiMapPoint extends PendingAiPoint {
+  clientId: string
+}
+
+const optionalText = (value: string | null | undefined) => value || undefined
+const optionalNumber = (value: number | null | undefined) => value ?? undefined
+const normalizePointName = (value: string) => value.replace(/\s+/g, '').toLowerCase()
+
+const isDuplicateSavedPoint = (candidate: PendingAiPoint, savedPoint: PlanPoint) => {
+  const candidatePoiId = candidate.amap_poi_id?.trim()
+  const savedPoiId = savedPoint.amap_poi_id?.trim()
+  if (candidatePoiId && savedPoiId && candidatePoiId === savedPoiId) return true
+  return normalizePointName(candidate.name) === normalizePointName(savedPoint.name)
+}
+
 export default function PlanEditPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -37,6 +54,7 @@ export default function PlanEditPage() {
   const [showAI, setShowAI] = useState(false)
   const [showGuide, setShowGuide] = useState(() => localStorage.getItem('plan_edit_guide_seen') !== '1')
   const [pendingMapPoint, setPendingMapPoint] = useState<PendingMapPoint | null>(null)
+  const [pendingAiPoints, setPendingAiPoints] = useState<PendingAiMapPoint[]>([])
   const [newPointName, setNewPointName] = useState('')
   const [deletePointTarget, setDeletePointTarget] = useState<PlanPoint | null>(null)
   const [deleteConnectionTarget, setDeleteConnectionTarget] = useState<string | null>(null)
@@ -49,6 +67,7 @@ export default function PlanEditPage() {
   const [pointTypes, setPointTypes] = useState<Record<string, string>>({})
   const [popover, setPopover] = useState<(PopoverContent & { x: number; y: number }) | null>(null)
   const [weatherPopover, setWeatherPopover] = useState<{ point: PlanPoint; data: WeatherData; x: number; y: number } | null>(null)
+  const [cityCard, setCityCard] = useState<{ city: string; weather: WeatherData } | null>(null)
   const popoverRef = useRef(popover)
   popoverRef.current = popover
   const weatherPopoverRef = useRef(weatherPopover)
@@ -137,9 +156,43 @@ export default function PlanEditPage() {
 
   useMapOverlays({
     map, AMap, ready, points, connections,
-    connectingFrom, pointTypes,
+    connectingFrom, pointTypes, pendingAiPoints,
     onPointClick: handlePinClick,
     onConnectionClick: handleConnClick,
+    onPendingAiPointAccept: (clientId) => {
+      const point = pendingAiPoints.find(item => item.clientId === clientId)
+      if (!point || !id) return
+      if (points.some(savedPoint => isDuplicateSavedPoint(point, savedPoint))) {
+        setPendingAiPoints(prev => prev.filter(item => item.clientId !== clientId))
+        showToast('该地点已在行程中', 'error')
+        return
+      }
+      const req: CreatePointRequest = {
+        day_index: point.day_index || 1,
+        name: point.name,
+        address: optionalText(point.address),
+        amap_poi_id: optionalText(point.amap_poi_id),
+        city: optionalText(point.city ?? plan?.destination_city),
+        longitude: point.longitude,
+        latitude: point.latitude,
+        stay_minutes: optionalNumber(point.stay_minutes),
+        note: optionalText(point.note),
+      }
+      setSaving(true)
+      pointsApi.create(id, req).then(({ data }) => {
+        setPoints(prev => [...prev, data.data])
+        setPendingAiPoints(prev => prev.filter(item => item.clientId !== clientId))
+        showToast('已加入行程', 'success')
+        flashSaving()
+      }).catch((err) => {
+        const message = err.response?.data?.error?.message || '添加 AI 推荐地点失败'
+        showToast(message.includes('already exists') ? '该地点已在行程中' : message, 'error')
+        setSaving(false)
+      })
+    },
+    onPendingAiPointReject: (clientId) => {
+      setPendingAiPoints(prev => prev.filter(item => item.clientId !== clientId))
+    },
   })
 
   const handleWeatherBadgeClick = useCallback((pointId: string, data: WeatherData, cx: number, cy: number) => {
@@ -152,6 +205,7 @@ export default function PlanEditPage() {
     map, AMap, ready, points,
     fallbackCity: plan?.destination_city ?? '',
     onBadgeClick: handleWeatherBadgeClick,
+    onCityCard: setCityCard,
     onError: (message) => showToast(message, 'error'),
   })
 
@@ -243,6 +297,31 @@ export default function PlanEditPage() {
       setSaving(false)
     }
   }
+
+  const handleAiPendingPoints = useCallback((incomingPoints: PendingAiPoint[]) => {
+    if (incomingPoints.length === 0) return
+    openPopover(null)
+    closeWeatherPopover()
+    setPendingAiPoints(prev => {
+      const existingKeys = new Set(prev.map(point =>
+        point.amap_poi_id || `${point.name}:${point.longitude.toFixed(5)}:${point.latitude.toFixed(5)}`,
+      ))
+      const nextPoints = incomingPoints
+        .filter(point => Number.isFinite(point.longitude) && Number.isFinite(point.latitude))
+        .filter(point => {
+          const key = point.amap_poi_id || `${point.name}:${point.longitude.toFixed(5)}:${point.latitude.toFixed(5)}`
+          if (existingKeys.has(key)) return false
+          existingKeys.add(key)
+          return true
+        })
+        .map((point, index) => ({
+          ...point,
+          clientId: crypto.randomUUID?.() ?? `ai-point-${Date.now()}-${index}`,
+        }))
+      return [...prev, ...nextPoints]
+    })
+    showToast('AI 已在地图上标出候选地点', 'success')
+  }, [closeWeatherPopover, openPopover, showToast])
 
   const handleCreateMapPoint = async () => {
     if (!id || !pendingMapPoint) return
@@ -493,6 +572,9 @@ export default function PlanEditPage() {
           />
         )}
 
+        {/* City weather card (zoom >= 14) */}
+        {cityCard && <CityWeatherCard city={cityCard.city} weather={cityCard.weather} />}
+
         {/* Locate button */}
         {!showAI && !connectingFrom && (
           <LocateButton map={map} AMap={AMap} ready={ready} />
@@ -588,17 +670,20 @@ export default function PlanEditPage() {
         />
       )}
 
-      {showAI && plan && (
-        <AIChatPanel
-          plan={plan}
-          points={points}
-          onClose={() => setShowAI(false)}
-          onRefreshPoints={() => {
-            if (id) pointsApi.list(id).then(({ data }) => applyLoadedPoints(data.data)).catch(() => {
-              showToast('刷新标点失败', 'error')
-            })
-          }}
-        />
+      {plan && (
+        <div style={{ display: showAI ? 'contents' : 'none' }}>
+          <AIChatPanel
+            plan={plan}
+            points={points}
+            onClose={() => setShowAI(false)}
+            onPendingPoints={handleAiPendingPoints}
+            onRefreshPoints={() => {
+              if (id) pointsApi.list(id).then(({ data }) => applyLoadedPoints(data.data)).catch(() => {
+                showToast('刷新标点失败', 'error')
+              })
+            }}
+          />
+        </div>
       )}
 
       {showSearch && <SearchPanel onSelect={handleSearchSelect} onClose={() => setShowSearch(false)} />}

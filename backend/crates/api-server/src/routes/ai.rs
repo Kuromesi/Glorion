@@ -64,7 +64,8 @@ pub async fn send_message(
     let response = service.send_message(conversation_id, user_id, req).await?;
     Ok(ApiResponse(serde_json::json!({
         "role": "assistant",
-        "content": response
+        "content": response.content,
+        "pending_points": response.pending_points
     })))
 }
 

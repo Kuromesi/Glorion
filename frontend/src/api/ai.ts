@@ -25,6 +25,18 @@ export interface ChatMessage {
   created_at: string
 }
 
+export interface PendingAiPoint {
+  day_index: number
+  name: string
+  address: string | null
+  amap_poi_id: string | null
+  city: string | null
+  longitude: number
+  latitude: number
+  stay_minutes: number | null
+  note: string | null
+}
+
 export const aiApi = {
   getModels: () =>
     client.get<ApiResponse<{ models: AvailableModel[] }>>('/ai/models'),
@@ -48,7 +60,7 @@ export const aiApi = {
     client.delete(`/ai/conversations/${id}`),
 
   sendMessage: (conversationId: string, content: string, modelOverride?: string) =>
-    client.post<ApiResponse<{ role: string; content: string }>>(`/ai/conversations/${conversationId}/messages`, {
+    client.post<ApiResponse<{ role: string; content: string; pending_points: PendingAiPoint[] }>>(`/ai/conversations/${conversationId}/messages`, {
       content,
       model_override: modelOverride,
     }),
