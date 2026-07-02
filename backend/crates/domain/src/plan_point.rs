@@ -14,6 +14,7 @@ pub struct PlanPoint {
     pub address: Option<String>,
     pub amap_poi_id: Option<String>,
     pub city: Option<String>,
+    pub point_type: Option<String>,
     pub longitude: Decimal,
     pub latitude: Decimal,
     pub stay_minutes: Option<i32>,
@@ -33,9 +34,15 @@ pub struct CreatePointRequest {
     pub address: Option<String>,
     pub amap_poi_id: Option<String>,
     pub city: Option<String>,
+    pub point_type: Option<String>,
     pub longitude: Decimal,
     pub latitude: Decimal,
     pub stay_minutes: Option<i32>,
     pub tags: Option<Vec<String>>,
     pub note: Option<String>,
+}
+
+#[derive(Debug, Validate, Deserialize)]
+pub struct UpdatePointRequest {
+    pub point_type: Option<String>,
 }

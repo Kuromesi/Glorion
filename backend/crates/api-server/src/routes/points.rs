@@ -6,7 +6,7 @@ use axum::{
     extract::{Path, State},
     Json,
 };
-use domain::plan_point::CreatePointRequest;
+use domain::plan_point::{CreatePointRequest, UpdatePointRequest};
 use serde::Deserialize;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -37,6 +37,16 @@ pub async fn delete_point(
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
     svc.delete_point(plan_id, point_id, user_id).await?;
     Ok(ApiResponse(serde_json::json!({"deleted": true})))
+}
+
+pub async fn update_point(
+    State(svc): State<Arc<PointService>>,
+    AuthUser(user_id): AuthUser,
+    Path((plan_id, point_id)): Path<(Uuid, Uuid)>,
+    Json(req): Json<UpdatePointRequest>,
+) -> Result<impl axum::response::IntoResponse, ApiError> {
+    let point = svc.update_point(plan_id, point_id, user_id, req).await?;
+    Ok(ApiResponse(point))
 }
 
 #[derive(Deserialize)]

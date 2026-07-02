@@ -47,6 +47,9 @@ export const aiApi = {
   deleteConversation: (id: string) =>
     client.delete(`/ai/conversations/${id}`),
 
-  sendMessage: (conversationId: string, content: string) =>
-    client.post<ApiResponse<{ role: string; content: string }>>(`/ai/conversations/${conversationId}/messages`, { content }),
+  sendMessage: (conversationId: string, content: string, modelOverride?: string) =>
+    client.post<ApiResponse<{ role: string; content: string }>>(`/ai/conversations/${conversationId}/messages`, {
+      content,
+      model_override: modelOverride,
+    }),
 }

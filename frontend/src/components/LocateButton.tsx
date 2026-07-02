@@ -132,7 +132,7 @@ export default function LocateButton({ map, AMap, ready }: Props) {
   return (
     <>
       {error && <div style={toastStyle}>{error}</div>}
-      <button ref={btnRef} onClick={handleClick} style={style}>
+      <button ref={btnRef} aria-label="定位到当前位置" onClick={handleClick} style={style}>
         <svg ref={arrowRef} width="20" height="20" viewBox="0 0 24 24" fill="none">
           <path
             d="M12 3L4.5 20.5L12 17L19.5 20.5L12 3Z"

@@ -90,8 +90,8 @@ export default function WeatherPopover({ data, pointName, x, y, onClose }: Weath
             fontSize: 9, fontWeight: 600, color: 'var(--forest)',
             background: 'rgba(26,92,76,0.08)', padding: '2px 6px', borderRadius: 4, letterSpacing: 0.3,
           }}>现在</span>
-          <button onClick={onClose} style={{
-            marginLeft: 'auto', width: 22, height: 22, borderRadius: 6,
+          <button aria-label="关闭天气详情" onClick={onClose} style={{
+            marginLeft: 'auto', width: 44, height: 44, borderRadius: 8,
             border: 'none', background: 'rgba(0,0,0,0.04)', color: 'var(--smoke)',
             fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>&times;</button>
@@ -101,7 +101,7 @@ export default function WeatherPopover({ data, pointName, x, y, onClose }: Weath
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 14 }}>
           <WeatherIcon icon={cur.icon} size={48} />
           <div>
-            <div style={{ fontSize: 36, fontWeight: 700, color: 'var(--ink)', lineHeight: 1, letterSpacing: -1.5 }}>
+            <div style={{ fontSize: 36, fontWeight: 700, color: 'var(--ink)', lineHeight: 1, letterSpacing: 0 }}>
               {Math.round(cur.temp)}<span style={{ fontSize: 16, fontWeight: 500, color: 'var(--pencil)', letterSpacing: 0 }}>°C</span>
             </div>
             <div style={{ fontSize: 12, color: 'var(--pencil)', marginTop: 3 }}>
@@ -152,9 +152,9 @@ export default function WeatherPopover({ data, pointName, x, y, onClose }: Weath
 
         {/* Expand button */}
         {forecast.length > 5 && (
-          <button onClick={toggleExpand} style={{
+          <button aria-label={expanded ? '收起天气详情' : '展开天气详情'} onClick={toggleExpand} style={{
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4,
-            width: '100%', padding: 8, border: 'none',
+            width: '100%', minHeight: 44, padding: 8, border: 'none',
             background: 'rgba(26,92,76,0.05)', color: 'var(--forest)',
             fontSize: 11, fontWeight: 600, fontFamily: 'var(--font-body)',
             borderRadius: 8, cursor: 'pointer', marginTop: 6,

@@ -33,7 +33,7 @@ interface Props {
 }
 
 const closeBtn: CSSProperties = {
-  width: 22, height: 22, borderRadius: '50%', border: 'none', cursor: 'pointer',
+  width: 44, height: 44, borderRadius: '50%', border: 'none', cursor: 'pointer',
   background: 'rgba(0,0,0,0.05)', color: '#c4bfb4',
   display: 'flex', alignItems: 'center', justifyContent: 'center',
   fontSize: 13, fontWeight: 400, flexShrink: 0, lineHeight: 1,
@@ -115,7 +115,7 @@ export default function MapPopover({
             fontSize: 13, fontWeight: 600, color: '#2b2d2e',
             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1,
           }}>{point.name}</div>
-          <button onClick={onClose} style={closeBtn}>×</button>
+          <button aria-label="关闭标点菜单" onClick={onClose} style={closeBtn}>×</button>
         </div>
 
         <div style={{ marginBottom: 10 }}>
@@ -127,13 +127,13 @@ export default function MapPopover({
         </div>
 
         <div style={{ display: 'flex', gap: 6 }}>
-          <button onClick={() => { onStartConnect(point.id); onClose() }} style={{
-            flex: 1, padding: '6px 0', borderRadius: 10, border: 'none', cursor: 'pointer',
+          <button aria-label={`连接 ${point.name}`} onClick={() => { onStartConnect(point.id); onClose() }} style={{
+            flex: 1, minHeight: 44, padding: '0 12px', borderRadius: 10, border: 'none', cursor: 'pointer',
             background: '#1A5C4C', color: '#fff', fontSize: 11, fontWeight: 600,
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4,
           }}>🔗 连接</button>
-          <button onClick={() => { onDeletePoint(point.id); onClose() }} style={{
-            padding: '6px 12px', borderRadius: 10, border: 'none', cursor: 'pointer',
+          <button aria-label={`删除 ${point.name}`} onClick={() => { onDeletePoint(point.id); onClose() }} style={{
+            minHeight: 44, padding: '0 12px', borderRadius: 10, border: 'none', cursor: 'pointer',
             background: 'rgba(232,111,90,0.08)', color: '#E86F5A', fontSize: 11, fontWeight: 600,
           }}>删除</button>
         </div>
@@ -165,7 +165,7 @@ export default function MapPopover({
           color: '#fff', fontSize: 9, fontWeight: 700,
         }}>{toIndex + 1}</div>
         <span style={{ fontSize: 11, color: '#6b6860', marginLeft: 'auto' }}>~{formatDistance(dist)}</span>
-        <button onClick={onClose} style={closeBtn}>×</button>
+        <button aria-label="关闭连线菜单" onClick={onClose} style={closeBtn}>×</button>
       </div>
 
       <div style={{ marginBottom: 10 }}>
@@ -176,8 +176,8 @@ export default function MapPopover({
         />
       </div>
 
-      <button onClick={() => { onDeleteConnection(connId); onClose() }} style={{
-        width: '100%', padding: '6px 0', borderRadius: 10, border: 'none', cursor: 'pointer',
+      <button aria-label="删除连线" onClick={() => { onDeleteConnection(connId); onClose() }} style={{
+        width: '100%', minHeight: 44, padding: '0 12px', borderRadius: 10, border: 'none', cursor: 'pointer',
         background: 'rgba(232,111,90,0.08)', color: '#E86F5A', fontSize: 11, fontWeight: 600,
       }}>删除连线</button>
     </div>

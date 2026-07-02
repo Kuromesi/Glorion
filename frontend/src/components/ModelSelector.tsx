@@ -20,10 +20,20 @@ export default function ModelSelector({ models, selected, onSelect, loading }: P
   return (
     <>
       {/* Compact entry row */}
-      <div
+      <button
+        type="button"
+        aria-label="选择默认 AI 模型"
         onClick={() => setOpen(true)}
         className="card"
-        style={{ padding: '14px 16px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 12 }}
+        style={{
+          width: '100%',
+          padding: '14px 16px',
+          cursor: 'pointer',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 12,
+          textAlign: 'left',
+        }}
       >
         <div style={{
           width: 36, height: 36, borderRadius: 10,
@@ -40,7 +50,7 @@ export default function ModelSelector({ models, selected, onSelect, loading }: P
           </div>
         </div>
         <span style={{ fontSize: 16, color: 'var(--smoke)' }}>›</span>
-      </div>
+      </button>
 
       {/* Full-screen selection panel */}
       {open && (
@@ -51,9 +61,10 @@ export default function ModelSelector({ models, selected, onSelect, loading }: P
           {/* Header */}
           <div style={{ padding: '48px 16px 12px', display: 'flex', alignItems: 'center', gap: 8 }}>
             <button
+              aria-label="关闭模型选择"
               onClick={() => setOpen(false)}
               style={{
-                background: 'none', border: 'none', fontSize: 20,
+                minWidth: 44, minHeight: 44, background: 'none', border: 'none', fontSize: 20,
                 cursor: 'pointer', color: 'var(--ink)',
               }}
             >
@@ -76,16 +87,20 @@ export default function ModelSelector({ models, selected, onSelect, loading }: P
             {models.map((model) => {
               const isActive = model.id === selected
               return (
-                <div
+                <button
+                  type="button"
                   key={model.id}
                   onClick={() => !loading && handlePick(model.id)}
+                  aria-pressed={isActive}
                   style={{
+                    width: '100%',
                     padding: 14, borderRadius: 12,
                     border: `1.5px solid ${isActive ? 'var(--forest)' : 'var(--border)'}`,
                     background: isActive ? 'rgba(26,92,76,0.04)' : 'var(--cream)',
                     marginBottom: 10, cursor: loading ? 'default' : 'pointer',
                     transition: 'all 0.2s',
                     opacity: loading ? 0.6 : 1,
+                    textAlign: 'left',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
@@ -129,7 +144,7 @@ export default function ModelSelector({ models, selected, onSelect, loading }: P
                       </span>
                     ))}
                   </div>
-                </div>
+                </button>
               )
             })}
           </div>

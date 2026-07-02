@@ -3,7 +3,7 @@ use uuid::Uuid;
 use validator::Validate;
 
 use domain::error::DomainError;
-use domain::plan_point::{CreatePointRequest, PlanPoint};
+use domain::plan_point::{CreatePointRequest, PlanPoint, UpdatePointRequest};
 
 use crate::ports::{PlanRepository, PointRepository};
 
@@ -71,6 +71,34 @@ impl PointService {
             return Err(DomainError::Forbidden("not plan owner".into()));
         }
         self.point_repo.delete(point_id).await
+    }
+
+    pub async fn update_point(
+        &self,
+        plan_id: Uuid,
+        point_id: Uuid,
+        user_id: Uuid,
+        req: UpdatePointRequest,
+    ) -> Result<PlanPoint, DomainError> {
+        req.validate()
+            .map_err(|e| DomainError::Validation(e.to_string()))?;
+
+        let allowed_types = ["scenic", "food", "hotel", "transit"];
+        if let Some(point_type) = req.point_type.as_deref() {
+            if !allowed_types.contains(&point_type) {
+                return Err(DomainError::Validation("invalid point_type".into()));
+            }
+        }
+
+        let plan = self
+            .plan_repo
+            .find_by_id(plan_id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound("plan not found".into()))?;
+        if plan.owner_id != user_id {
+            return Err(DomainError::Forbidden("not plan owner".into()));
+        }
+        self.point_repo.update(plan_id, point_id, &req).await
     }
 
     pub async fn reorder_points(

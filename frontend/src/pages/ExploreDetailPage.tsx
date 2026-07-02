@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { publicApi, type Comment } from '../api/public'
 import type { TripPlan } from '../types/api'
 import { useAuthStore } from '../stores/auth-store'
+import { useToast } from '../components/toast-context'
 
 export default function ExploreDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -14,12 +15,18 @@ export default function ExploreDetailPage() {
   const [myRating, setMyRating] = useState(0)
   const [ratingMsg, setRatingMsg] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const { showToast } = useToast()
 
   useEffect(() => {
     if (!id) return
-    publicApi.getPlan(id).then(({ data }) => setPlan(data.data)).catch(() => navigate('/explore'))
-    publicApi.listComments(id).then(({ data }) => setComments(data.data)).catch(() => {})
-  }, [id, navigate])
+    publicApi.getPlan(id).then(({ data }) => setPlan(data.data)).catch(() => {
+      showToast('公开规划加载失败', 'error')
+      navigate('/explore')
+    })
+    publicApi.listComments(id).then(({ data }) => setComments(data.data)).catch(() => {
+      showToast('评论加载失败', 'error')
+    })
+  }, [id, navigate, showToast])
 
   const handleRate = async (score: number) => {
     if (!id || !token) {
@@ -46,14 +53,21 @@ export default function ExploreDetailPage() {
       const { data } = await publicApi.addComment(id, newComment)
       setComments((prev) => [...prev, data.data])
       setNewComment('')
-    } catch {}
-    setSubmitting(false)
+    } catch {
+      showToast('评论发送失败', 'error')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const handleDeleteComment = async (commentId: string) => {
     if (!id) return
-    await publicApi.deleteComment(id, commentId)
-    setComments((prev) => prev.filter((c) => c.id !== commentId))
+    try {
+      await publicApi.deleteComment(id, commentId)
+      setComments((prev) => prev.filter((c) => c.id !== commentId))
+    } catch {
+      showToast('删除评论失败', 'error')
+    }
   }
 
   if (!plan) return <div style={{ padding: 40, textAlign: 'center', color: 'var(--smoke)' }}>加载中...</div>
@@ -62,6 +76,7 @@ export default function ExploreDetailPage() {
     <div style={{ maxWidth: 600, margin: '0 auto', padding: '40px 20px' }}>
       {/* Back button */}
       <button
+        aria-label="返回发现页"
         onClick={() => navigate('/explore')}
         style={{
           background: 'none',
@@ -71,7 +86,8 @@ export default function ExploreDetailPage() {
           fontSize: 14,
           fontWeight: 500,
           marginBottom: 20,
-          padding: 0,
+          minHeight: 44,
+          padding: '0 4px',
           fontFamily: 'var(--font-body)',
         }}
       >
@@ -98,10 +114,11 @@ export default function ExploreDetailPage() {
           {[1, 2, 3, 4, 5].map((s) => (
             <button
               key={s}
+              aria-label={`评分 ${s} 分`}
               onClick={() => handleRate(s)}
               style={{
-                width: 40,
-                height: 40,
+                width: 44,
+                height: 44,
                 borderRadius: '50%',
                 border: 'none',
                 cursor: 'pointer',
@@ -131,6 +148,7 @@ export default function ExploreDetailPage() {
               value={newComment}
               onChange={(e) => setNewComment(e.target.value)}
               placeholder="写点什么..."
+              aria-label="评论内容"
               onKeyDown={(e) => e.key === 'Enter' && handleComment()}
               className="input-field"
               style={{
@@ -143,9 +161,11 @@ export default function ExploreDetailPage() {
               }}
             />
             <button
+              aria-label="发送评论"
               onClick={handleComment}
               disabled={submitting || !newComment.trim()}
               style={{
+                minHeight: 44,
                 padding: '0 20px',
                 background: 'var(--forest)',
                 color: '#fff',
@@ -195,6 +215,7 @@ export default function ExploreDetailPage() {
                     </span>
                     {token && (
                       <button
+                        aria-label="删除评论"
                         onClick={() => handleDeleteComment(c.id)}
                         style={{
                           background: 'none',
@@ -203,6 +224,8 @@ export default function ExploreDetailPage() {
                           cursor: 'pointer',
                           fontSize: 16,
                           lineHeight: 1,
+                          minWidth: 44,
+                          minHeight: 44,
                           padding: 0,
                         }}
                       >

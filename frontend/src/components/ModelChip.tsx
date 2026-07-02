@@ -39,12 +39,15 @@ export default function ModelChip({ models, currentModel, defaultModel, onChange
 
   return (
     <div ref={ref} style={{ position: 'relative', marginLeft: 'auto' }}>
-      <div
+      <button
+        type="button"
+        aria-label="切换本次对话模型"
         onClick={() => setOpen(!open)}
         style={{
           display: 'flex', alignItems: 'center', gap: 5,
-          padding: '5px 10px', borderRadius: 8,
+          minHeight: 44, padding: '0 10px', borderRadius: 8,
           background: 'rgba(26,92,76,0.06)', cursor: 'pointer',
+          border: 'none',
         }}
       >
         <span style={{ fontSize: 10, fontWeight: 500, color: 'var(--forest)' }}>{currentName}</span>
@@ -56,7 +59,7 @@ export default function ModelChip({ models, currentModel, defaultModel, onChange
           }}>已覆盖</span>
         )}
         <span style={{ fontSize: 7, color: 'var(--forest)' }}>▼</span>
-      </div>
+      </button>
 
       {open && (
         <div style={{
@@ -78,14 +81,19 @@ export default function ModelChip({ models, currentModel, defaultModel, onChange
             const isActive = model.id === currentModel
             const isDefault = model.id === defaultModel
             return (
-              <div
+              <button
+                type="button"
                 key={model.id}
                 onClick={() => { onChange(model.id); setOpen(false) }}
+                aria-pressed={isActive}
                 style={{
+                  width: '100%',
                   display: 'flex', alignItems: 'center', gap: 8,
-                  padding: '9px 10px', borderRadius: 8, cursor: 'pointer',
+                  minHeight: 44, padding: '0 10px', borderRadius: 8, cursor: 'pointer',
                   background: isActive ? 'rgba(26,92,76,0.08)' : 'transparent',
                   transition: 'background 0.15s',
+                  border: 'none',
+                  textAlign: 'left',
                 }}
               >
                 <div style={{
@@ -104,7 +112,7 @@ export default function ModelChip({ models, currentModel, defaultModel, onChange
                 {isActive && (
                   <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--forest)', fontWeight: 700 }}>✓</span>
                 )}
-              </div>
+              </button>
             )
           })}
 

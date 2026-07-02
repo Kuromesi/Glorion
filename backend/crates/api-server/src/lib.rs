@@ -61,7 +61,7 @@ pub fn create_router(
             "/",
             post(routes::points::add_point).get(routes::points::list_points),
         )
-        .route("/{point_id}", delete(routes::points::delete_point))
+        .route("/{point_id}", patch(routes::points::update_point).delete(routes::points::delete_point))
         .with_state(point_service);
 
     let point_order_route = Router::new()

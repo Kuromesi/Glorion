@@ -46,11 +46,13 @@ export default function TabBar() {
           return (
             <button
               key={tab.path}
+              aria-label={tab.label}
+              aria-current={isActive ? 'page' : undefined}
               onClick={() => navigate(tab.path)}
               style={{
                 flex: 1, display: 'flex', flexDirection: 'column',
                 alignItems: 'center', gap: 3, cursor: 'pointer',
-                padding: '6px 0', borderRadius: 20, border: 'none',
+                minHeight: 44, padding: '6px 0', borderRadius: 20, border: 'none',
                 background: 'transparent',
                 fontFamily: 'var(--font-body)',
                 transition: 'all 0.3s',

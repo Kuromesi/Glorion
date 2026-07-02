@@ -6,6 +6,8 @@ import { plansApi } from '../api/plans'
 import type { TripPlan } from '../types/api'
 import { useAuthStore } from '../stores/auth-store'
 import TabBar from '../components/TabBar'
+import Modal from '../components/Modal'
+import { useToast } from '../components/toast-context'
 
 gsap.registerPlugin(useGSAP)
 
@@ -61,8 +63,13 @@ function MiniMap({ index }: { index: number }) {
 export default function PlansPage() {
   const [plans, setPlans] = useState<TripPlan[]>([])
   const [loading, setLoading] = useState(true)
+  const [showCreateModal, setShowCreateModal] = useState(false)
+  const [createTitle, setCreateTitle] = useState('')
+  const [createCity, setCreateCity] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState<TripPlan | null>(null)
   const navigate = useNavigate()
   const { user } = useAuthStore()
+  const { showToast } = useToast()
 
   const cardsRef = useRef<HTMLDivElement>(null)
 
@@ -70,8 +77,11 @@ export default function PlansPage() {
     plansApi.list().then(({ data }) => {
       setPlans(data.data)
       setLoading(false)
-    }).catch(() => setLoading(false))
-  }, [])
+    }).catch(() => {
+      setLoading(false)
+      showToast('规划列表加载失败', 'error')
+    })
+  }, [showToast])
 
   useGSAP(() => {
     if (!loading && cardsRef.current && plans.length > 0) {
@@ -80,19 +90,37 @@ export default function PlansPage() {
   }, { dependencies: [loading], scope: cardsRef })
 
   const handleCreate = async () => {
-    const title = prompt('规划标题')
-    const city = prompt('目的地城市')
+    const title = createTitle.trim()
+    const city = createCity.trim()
     if (title && city) {
-      const { data } = await plansApi.create({ title, destination_city: city })
-      setPlans((prev) => [data.data, ...prev])
+      try {
+        const { data } = await plansApi.create({ title, destination_city: city })
+        setPlans((prev) => [data.data, ...prev])
+        setCreateTitle('')
+        setCreateCity('')
+        setShowCreateModal(false)
+        showToast('规划已创建', 'success')
+      } catch {
+        showToast('创建规划失败', 'error')
+      }
     }
   }
 
   const handleDelete = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation()
-    if (confirm('确定删除这个规划吗？')) {
-      await plansApi.delete(id)
-      setPlans((prev) => prev.filter((p) => p.id !== id))
+    const plan = plans.find((p) => p.id === id)
+    if (plan) setDeleteTarget(plan)
+  }
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return
+    try {
+      await plansApi.delete(deleteTarget.id)
+      setPlans((prev) => prev.filter((p) => p.id !== deleteTarget.id))
+      setDeleteTarget(null)
+      showToast('规划已删除', 'success')
+    } catch {
+      showToast('删除规划失败', 'error')
     }
   }
 
@@ -170,9 +198,10 @@ export default function PlansPage() {
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                       <span className={`badge ${badgeClass}`}>{badgeText}</span>
-                      <button onClick={(e) => handleDelete(p.id, e)} style={{
+                      <button aria-label={`删除规划 ${p.title}`} onClick={(e) => handleDelete(p.id, e)} style={{
                         background: 'none', border: 'none', color: 'var(--smoke)',
                         cursor: 'pointer', fontSize: 16, lineHeight: 1,
+                        minWidth: 44, minHeight: 44,
                       }}>×</button>
                     </div>
                   </div>
@@ -198,7 +227,8 @@ export default function PlansPage() {
 
       {/* FAB */}
       <button
-        onClick={handleCreate}
+        aria-label="创建规划"
+        onClick={() => setShowCreateModal(true)}
         style={{
           position: 'fixed', bottom: 88, right: 24,
           width: 52, height: 52, borderRadius: 16,
@@ -208,6 +238,52 @@ export default function PlansPage() {
           boxShadow: '0 6px 20px rgba(232,111,90,0.35)',
         }}
       >+</button>
+
+      {showCreateModal && (
+        <Modal
+          title="创建规划"
+          confirmText="创建"
+          confirmDisabled={!createTitle.trim() || !createCity.trim()}
+          onConfirm={handleCreate}
+          onCancel={() => setShowCreateModal(false)}
+        >
+          <div style={{ display: 'grid', gap: 12 }}>
+            <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>
+              规划标题
+              <input
+                className="input-field"
+                value={createTitle}
+                onChange={e => setCreateTitle(e.target.value)}
+                placeholder="例如：上海周末散步"
+                autoFocus
+              />
+            </label>
+            <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>
+              目的地城市
+              <input
+                className="input-field"
+                value={createCity}
+                onChange={e => setCreateCity(e.target.value)}
+                placeholder="例如：上海"
+              />
+            </label>
+          </div>
+        </Modal>
+      )}
+
+      {deleteTarget && (
+        <Modal
+          title="删除规划"
+          confirmText="删除"
+          destructive
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleteTarget(null)}
+        >
+          <p style={{ color: 'var(--pencil)', fontSize: 14, lineHeight: 1.7 }}>
+            删除后无法恢复：{deleteTarget.title}
+          </p>
+        </Modal>
+      )}
 
       <TabBar />
     </div>

@@ -30,8 +30,9 @@ export default function InvitePage() {
       <p style={{ color: status === 'error' ? '#E86F5A' : '#1A5C4C', marginTop: 12 }}>{message}</p>
       {status !== 'loading' && (
         <button
+          aria-label="前往我的规划"
           onClick={() => navigate('/plans')}
-          style={{ marginTop: 24, padding: '10px 24px', background: '#1A5C4C', color: '#fff', border: 'none', borderRadius: 10, cursor: 'pointer' }}
+          style={{ marginTop: 24, minHeight: 44, padding: '0 24px', background: '#1A5C4C', color: '#fff', border: 'none', borderRadius: 10, cursor: 'pointer' }}
         >
           前往我的规划
         </button>

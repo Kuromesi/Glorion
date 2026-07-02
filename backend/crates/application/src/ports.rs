@@ -7,7 +7,7 @@ use domain::{
     pagination::{PaginatedResult, PaginationParams},
     plan_connection::{CreateConnectionRequest, PlanConnection},
     plan_member::{MemberRole, MemberStatus, PlanMember},
-    plan_point::{CreatePointRequest, PlanPoint},
+    plan_point::{CreatePointRequest, PlanPoint, UpdatePointRequest},
     plan_route::{PlanRoute, RouteCalculationResult, RouteMode},
     trip_plan::{CreatePlanRequest, TripPlan, UpdatePlanRequest},
     user::User,
@@ -62,6 +62,12 @@ pub trait PointRepository: Send + Sync {
         req: &CreatePointRequest,
     ) -> Result<PlanPoint, DomainError>;
     async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanPoint>, DomainError>;
+    async fn update(
+        &self,
+        plan_id: Uuid,
+        point_id: Uuid,
+        req: &UpdatePointRequest,
+    ) -> Result<PlanPoint, DomainError>;
     async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
     async fn reorder(&self, plan_id: Uuid, ordered_ids: &[Uuid]) -> Result<(), DomainError>;
 }

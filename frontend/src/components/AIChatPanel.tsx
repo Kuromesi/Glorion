@@ -4,6 +4,7 @@ import type { PlanPoint } from '../api/points'
 import type { AvailableModel } from '../types/settings'
 import { aiApi } from '../api/ai'
 import ModelChip from './ModelChip'
+import { useToast } from './toast-context'
 
 interface Props {
   plan: TripPlan
@@ -20,6 +21,7 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints }: 
   const [loading, setLoading] = useState(false)
   const [conversationId, setConversationId] = useState<string | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const { showToast } = useToast()
 
   const [models, setModels] = useState<AvailableModel[]>([])
   const [defaultModel, setDefaultModel] = useState('claude-opus-4-6')
@@ -35,8 +37,10 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints }: 
         setDefaultModel(data.data.default_model)
         setCurrentModel(data.data.default_model)
       })
-      .catch(() => {})
-  }, [])
+      .catch(() => {
+        showToast('AI 设置加载失败，已使用默认模型', 'error')
+      })
+  }, [showToast])
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -63,7 +67,7 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints }: 
 
     try {
       const convId = await ensureConversation(currentModel)
-      const { data } = await aiApi.sendMessage(convId, userMsg)
+      const { data } = await aiApi.sendMessage(convId, userMsg, currentModel)
       setMessages(prev => [...prev, { role: 'ai', text: data.data.content }])
       onRefreshPoints?.()
     } catch (err: any) {
@@ -107,9 +111,10 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints }: 
             onChange={handleModelChange}
           />
         )}
-        <button onClick={onClose} style={{
+        <button aria-label="收起 AI 助手" onClick={onClose} style={{
           background: 'none', border: 'none', cursor: 'pointer',
-          fontSize: 13, color: 'var(--pencil)', padding: '2px 6px',
+          fontSize: 13, color: 'var(--pencil)', padding: '0 10px',
+          minHeight: 44,
         }}>收起 ↓</button>
       </div>
 
@@ -159,12 +164,12 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints }: 
           }}
         />
         <button onClick={handleSend} disabled={loading || !input.trim()} style={{
-          width: 32, height: 32, borderRadius: '50%',
+          width: 44, height: 44, borderRadius: '50%',
           background: input.trim() && !loading ? 'var(--forest)' : '#e8e4dc',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           border: 'none', cursor: input.trim() && !loading ? 'pointer' : 'default',
           flexShrink: 0, transition: 'background 0.2s',
-        }}>
+        }} aria-label="发送消息">
           <div style={{ width: 0, height: 0, borderLeft: '7px solid #fff', borderTop: '5px solid transparent', borderBottom: '5px solid transparent', marginLeft: 2 }} />
         </button>
       </div>

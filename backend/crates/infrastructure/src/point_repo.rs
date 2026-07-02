@@ -6,7 +6,7 @@ use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use domain::error::DomainError;
-use domain::plan_point::{CreatePointRequest, PlanPoint};
+use domain::plan_point::{CreatePointRequest, PlanPoint, UpdatePointRequest};
 
 use application::ports::PointRepository;
 
@@ -50,6 +50,9 @@ fn map_row_to_plan_point(row: &PgRow) -> Result<PlanPoint, DomainError> {
         city: row
             .try_get("city")
             .map_err(|e| DomainError::Internal(e.to_string()))?,
+        point_type: row
+            .try_get("point_type")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
         longitude: row
             .try_get::<Decimal, _>("longitude")
             .map_err(|e| DomainError::Internal(e.to_string()))?,
@@ -92,13 +95,13 @@ impl PointRepository for PgPointRepository {
 
         let row = sqlx::query(
             "INSERT INTO plan_points (plan_id, day_index, sort_order, name, address, amap_poi_id, \
-             city, longitude, latitude, stay_minutes, tags, note, created_by) \
+             city, point_type, longitude, latitude, stay_minutes, tags, note, created_by) \
              VALUES ($1, $2, \
                (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM plan_points \
                 WHERE plan_id = $1 AND day_index = $2 AND deleted_at IS NULL), \
-               $3, $4, $5, $6, $7::DECIMAL, $8::DECIMAL, $9, $10::TEXT[], $11, $12) \
+               $3, $4, $5, $6, $7, $8::DECIMAL, $9::DECIMAL, $10, $11::TEXT[], $12, $13) \
              RETURNING id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
-                       city, longitude, latitude, stay_minutes, tags, note, created_by, \
+                       city, point_type, longitude, latitude, stay_minutes, tags, note, created_by, \
                        created_at, updated_at, deleted_at",
         )
         .bind(plan_id)
@@ -107,6 +110,7 @@ impl PointRepository for PgPointRepository {
         .bind(&req.address)
         .bind(&req.amap_poi_id)
         .bind(&req.city)
+        .bind(&req.point_type)
         .bind(lng)
         .bind(lat)
         .bind(req.stay_minutes)
@@ -123,7 +127,7 @@ impl PointRepository for PgPointRepository {
     async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanPoint>, DomainError> {
         let rows = sqlx::query(
             "SELECT id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
-                    city, longitude, latitude, stay_minutes, tags, note, created_by, \
+                    city, point_type, longitude, latitude, stay_minutes, tags, note, created_by, \
                     created_at, updated_at, deleted_at \
              FROM plan_points \
              WHERE plan_id = $1 AND deleted_at IS NULL \
@@ -137,6 +141,30 @@ impl PointRepository for PgPointRepository {
         rows.iter()
             .map(map_row_to_plan_point)
             .collect::<Result<Vec<_>, _>>()
+    }
+
+    async fn update(
+        &self,
+        plan_id: Uuid,
+        point_id: Uuid,
+        req: &UpdatePointRequest,
+    ) -> Result<PlanPoint, DomainError> {
+        let row = sqlx::query(
+            "UPDATE plan_points \
+             SET point_type = $1, updated_at = NOW() \
+             WHERE id = $2 AND plan_id = $3 AND deleted_at IS NULL \
+             RETURNING id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
+                       city, point_type, longitude, latitude, stay_minutes, tags, note, created_by, \
+                       created_at, updated_at, deleted_at",
+        )
+        .bind(&req.point_type)
+        .bind(point_id)
+        .bind(plan_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| DomainError::Internal(e.to_string()))?;
+
+        map_row_to_plan_point(&row)
     }
 
     async fn delete(&self, id: Uuid) -> Result<(), DomainError> {

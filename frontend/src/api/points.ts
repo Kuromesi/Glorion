@@ -10,6 +10,7 @@ export interface PlanPoint {
   address: string | null
   amap_poi_id: string | null
   city: string | null
+  point_type: string | null
   longitude: number
   latitude: number
   stay_minutes: number | null
@@ -26,6 +27,7 @@ export interface CreatePointRequest {
   address?: string
   amap_poi_id?: string
   city?: string
+  point_type?: string | null
   longitude: number
   latitude: number
   stay_minutes?: number
@@ -33,11 +35,17 @@ export interface CreatePointRequest {
   note?: string
 }
 
+export interface UpdatePointRequest {
+  point_type?: string | null
+}
+
 export const pointsApi = {
   list: (planId: string) =>
     client.get<ApiResponse<PlanPoint[]>>(`/plans/${planId}/points`),
   create: (planId: string, data: CreatePointRequest) =>
     client.post<ApiResponse<PlanPoint>>(`/plans/${planId}/points`, data),
+  update: (planId: string, pointId: string, data: UpdatePointRequest) =>
+    client.patch<ApiResponse<PlanPoint>>(`/plans/${planId}/points/${pointId}`, data),
   delete: (planId: string, pointId: string) =>
     client.delete<ApiResponse<{ deleted: boolean }>>(`/plans/${planId}/points/${pointId}`),
   reorder: (planId: string, orderedPointIds: string[]) =>

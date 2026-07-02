@@ -37,4 +37,5 @@ pub struct CreateConversationRequest {
 #[derive(Debug, Deserialize)]
 pub struct SendMessageRequest {
     pub content: String,
+    pub model_override: Option<String>,
 }

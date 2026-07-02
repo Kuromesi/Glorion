@@ -52,6 +52,14 @@ input, button, textarea, select {
   font-family: var(--font-body);
 }
 
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+.input-field:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+}
+
 a { color: var(--forest); text-decoration: none; }
 
 /* Shared components */
@@ -97,10 +105,10 @@ a { color: var(--forest); text-decoration: none; }
   padding: 4px 10px;
   border-radius: 20px;
 }
-.badge-active { background: rgba(26,92,76,0.1); color: var(--forest); }
+.badge-active { background: #DCEBE6; color: #174D40; }
 .badge-draft { background: rgba(196,191,180,0.3); color: var(--pencil); }
-.badge-public { background: rgba(232,111,90,0.1); color: var(--coral); }
-.badge-ai { background: rgba(126,200,216,0.15); color: var(--sky); }
+.badge-public { background: #F8D8D1; color: #9E2F1E; }
+.badge-ai { background: #D8EEF3; color: #245F6A; }
 
 .chip {
   padding: 8px 16px;

@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
 import { membersApi, type PlanMember } from '../api/members'
+import Modal from './Modal'
+import { useToast } from './toast-context'
 
 gsap.registerPlugin(useGSAP)
 
@@ -17,6 +19,8 @@ export default function SharePanel({ planId, onClose }: Props) {
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [removeTarget, setRemoveTarget] = useState<PlanMember | null>(null)
+  const { showToast } = useToast()
 
   useGSAP(() => {
     if (overlayRef.current) gsap.from(overlayRef.current, { autoAlpha: 0, duration: 0.25 })
@@ -24,8 +28,10 @@ export default function SharePanel({ planId, onClose }: Props) {
   }, { scope: overlayRef })
 
   useEffect(() => {
-    membersApi.list(planId).then(({ data }) => setMembers(data.data)).catch(() => {})
-  }, [planId])
+    membersApi.list(planId).then(({ data }) => setMembers(data.data)).catch(() => {
+      showToast('共享成员加载失败', 'error')
+    })
+  }, [planId, showToast])
 
   const handleInvite = async () => {
     if (!email.trim()) return
@@ -42,10 +48,16 @@ export default function SharePanel({ planId, onClose }: Props) {
     }
   }
 
-  const handleRemove = async (memberId: string) => {
-    if (!confirm('确定移除这位搭子吗？')) return
-    await membersApi.remove(planId, memberId)
-    setMembers((prev) => prev.filter((m) => m.id !== memberId))
+  const handleRemove = async () => {
+    if (!removeTarget) return
+    try {
+      await membersApi.remove(planId, removeTarget.id)
+      setMembers((prev) => prev.filter((m) => m.id !== removeTarget.id))
+      setRemoveTarget(null)
+      showToast('已移除成员', 'success')
+    } catch {
+      showToast('移除成员失败', 'error')
+    }
   }
 
   const statusLabel = (s: string) => {
@@ -71,9 +83,10 @@ export default function SharePanel({ planId, onClose }: Props) {
         <div style={{ padding: '20px 20px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--ink)' }}>搭子共享</h3>
           <button
+            aria-label="关闭共享面板"
             onClick={onClose}
             style={{
-              background: 'none', border: 'none', fontSize: 20,
+              minWidth: 44, minHeight: 44, background: 'none', border: 'none', fontSize: 20,
               cursor: 'pointer', color: 'var(--pencil)',
             }}
           >
@@ -149,10 +162,11 @@ export default function SharePanel({ planId, onClose }: Props) {
                   {/* Remove button */}
                   {m.role !== 'owner' && (
                     <button
-                      onClick={() => handleRemove(m.id)}
+                      onClick={() => setRemoveTarget(m)}
+                      aria-label={`移除 ${m.user_display_name || m.user_email}`}
                       style={{
                         background: 'none', border: 'none', color: 'var(--smoke)',
-                        fontSize: 16, cursor: 'pointer',
+                        fontSize: 16, cursor: 'pointer', minWidth: 44, minHeight: 44,
                       }}
                     >
                       ×
@@ -164,6 +178,19 @@ export default function SharePanel({ planId, onClose }: Props) {
           )}
         </div>
       </div>
+      {removeTarget && (
+        <Modal
+          title="移除搭子"
+          confirmText="移除"
+          destructive
+          onConfirm={handleRemove}
+          onCancel={() => setRemoveTarget(null)}
+        >
+          <p style={{ color: 'var(--pencil)', fontSize: 14, lineHeight: 1.7 }}>
+            将移除 {removeTarget.user_display_name || removeTarget.user_email} 的共享权限。
+          </p>
+        </Modal>
+      )}
     </div>
   )
 }

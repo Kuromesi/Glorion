@@ -2,6 +2,7 @@ import { useState, useRef } from 'react'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
 import { mapApi, type PlaceResult } from '../api/map'
+import { useToast } from './toast-context'
 
 gsap.registerPlugin(useGSAP)
 
@@ -16,6 +17,7 @@ export default function SearchPanel({ onSelect, onClose }: Props) {
   const [keyword, setKeyword] = useState('')
   const [results, setResults] = useState<PlaceResult[]>([])
   const [loading, setLoading] = useState(false)
+  const { showToast } = useToast()
 
   useGSAP(() => {
     if (containerRef.current) {
@@ -37,6 +39,7 @@ export default function SearchPanel({ onSelect, onClose }: Props) {
       setResults(data.data)
     } catch {
       setResults([])
+      showToast('地点搜索失败', 'error')
     } finally {
       setLoading(false)
     }
@@ -50,9 +53,10 @@ export default function SearchPanel({ onSelect, onClose }: Props) {
       {/* Top bar */}
       <div style={{ padding: '48px 16px 12px', display: 'flex', gap: 8, alignItems: 'center' }}>
         <button
+          aria-label="关闭搜索"
           onClick={onClose}
           style={{
-            background: 'none', border: 'none', fontSize: 20,
+            minWidth: 44, minHeight: 44, background: 'none', border: 'none', fontSize: 20,
             cursor: 'pointer', color: 'var(--ink)',
           }}
         >
@@ -64,15 +68,17 @@ export default function SearchPanel({ onSelect, onClose }: Props) {
           onChange={(e) => setKeyword(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
           placeholder="搜索地点名称或地址"
+          aria-label="搜索地点名称或地址"
           className="input-field"
           style={{
             flex: 1, height: 42, borderRadius: 12,
           }}
         />
         <button
+          aria-label="搜索地点"
           onClick={handleSearch}
           style={{
-            padding: '10px 18px', background: 'var(--forest)', color: '#fff',
+            minHeight: 44, padding: '0 18px', background: 'var(--forest)', color: '#fff',
             border: 'none', borderRadius: 10, fontWeight: 600, cursor: 'pointer',
           }}
         >
@@ -93,11 +99,18 @@ export default function SearchPanel({ onSelect, onClose }: Props) {
           </p>
         )}
         {results.map((r) => (
-          <div
+          <button
+            type="button"
             key={r.poi_id}
             onClick={() => onSelect(r)}
             style={{
-              padding: '14px 0', borderBottom: '1px solid var(--border)', cursor: 'pointer',
+              width: '100%',
+              padding: '14px 0',
+              border: 'none',
+              borderBottom: '1px solid var(--border)',
+              background: 'transparent',
+              cursor: 'pointer',
+              textAlign: 'left',
             }}
           >
             <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--ink)', marginBottom: 4 }}>
@@ -106,7 +119,7 @@ export default function SearchPanel({ onSelect, onClose }: Props) {
             <div style={{ fontSize: 13, color: 'var(--pencil)' }}>
               {r.address} · {r.type_name}
             </div>
-          </div>
+          </button>
         ))}
       </div>
     </div>

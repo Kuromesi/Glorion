@@ -4,7 +4,7 @@ import { plansApi } from '../api/plans'
 import { pointsApi, type PlanPoint, type CreatePointRequest } from '../api/points'
 import { routesApi, type PlanRoute } from '../api/routes'
 import { connectionsApi } from '../api/connections'
-import { mapApi, type PlaceResult } from '../api/map'
+import type { PlaceResult } from '../api/map'
 import type { TripPlan } from '../types/api'
 import { useAMap } from '../hooks/use-amap'
 import { useMapOverlays } from '../hooks/use-map-overlays'
@@ -18,6 +18,14 @@ import SharePanel from '../components/SharePanel'
 import AIChatPanel from '../components/AIChatPanel'
 import PlanDrawer from '../components/PlanDrawer'
 import LocateButton from '../components/LocateButton'
+import Modal from '../components/Modal'
+import { useToast } from '../components/toast-context'
+
+interface PendingMapPoint {
+  longitude: number
+  latitude: number
+  city?: string
+}
 
 export default function PlanEditPage() {
   const { id } = useParams<{ id: string }>()
@@ -27,6 +35,11 @@ export default function PlanEditPage() {
   const [showSearch, setShowSearch] = useState(false)
   const [showShare, setShowShare] = useState(false)
   const [showAI, setShowAI] = useState(false)
+  const [showGuide, setShowGuide] = useState(() => localStorage.getItem('plan_edit_guide_seen') !== '1')
+  const [pendingMapPoint, setPendingMapPoint] = useState<PendingMapPoint | null>(null)
+  const [newPointName, setNewPointName] = useState('')
+  const [deletePointTarget, setDeletePointTarget] = useState<PlanPoint | null>(null)
+  const [deleteConnectionTarget, setDeleteConnectionTarget] = useState<string | null>(null)
   const [routes, setRoutes] = useState<PlanRoute[]>([])
   const [saving, setSaving] = useState(false)
   const flashSaving = () => { setSaving(true); setTimeout(() => setSaving(false), 500) }
@@ -41,11 +54,26 @@ export default function PlanEditPage() {
   const weatherPopoverRef = useRef(weatherPopover)
   weatherPopoverRef.current = weatherPopover
   const overlayClickedAt = useRef(0)
+  const { showToast } = useToast()
 
   const openPopover = useCallback((p: (PopoverContent & { x: number; y: number }) | null) => {
     if (!p && popoverRef.current) overlayClickedAt.current = Date.now()
     popoverRef.current = p
     setPopover(p)
+  }, [])
+
+  const applyLoadedPoints = useCallback((loadedPoints: PlanPoint[]) => {
+    setPoints(loadedPoints)
+    setPointTypes(Object.fromEntries(
+      loadedPoints
+        .filter(point => point.point_type)
+        .map(point => [point.id, point.point_type as string]),
+    ))
+  }, [])
+
+  const dismissGuide = useCallback(() => {
+    localStorage.setItem('plan_edit_guide_seen', '1')
+    setShowGuide(false)
   }, [])
 
   const closeWeatherPopover = useCallback(() => {
@@ -74,6 +102,8 @@ export default function PlanEditPage() {
             const c = data.data
             setConnections(prev => [...prev, { id: c.id, fromId: c.from_point_id, toId: c.to_point_id, mode: c.mode }])
             setHasEditedConnections(true)
+          }).catch(() => {
+            showToast('创建连线失败', 'error')
           })
         }
       }
@@ -88,7 +118,7 @@ export default function PlanEditPage() {
       pointType: pointTypes[pointId] || null,
       x: cx, y: cy,
     })
-  }, [connectingFrom, connections, id, points, pointTypes, openPopover])
+  }, [connectingFrom, connections, id, points, pointTypes, openPopover, showToast])
 
   const handleConnClick = useCallback((connId: string, cx: number, cy: number) => {
     overlayClickedAt.current = Date.now()
@@ -122,13 +152,21 @@ export default function PlanEditPage() {
     map, AMap, ready, points,
     fallbackCity: plan?.destination_city ?? '',
     onBadgeClick: handleWeatherBadgeClick,
+    onError: (message) => showToast(message, 'error'),
   })
 
   useEffect(() => {
     if (!id) return
-    plansApi.get(id).then(({ data }) => setPlan(data.data))
-    pointsApi.list(id).then(({ data }) => setPoints(data.data)).catch(() => {})
-    routesApi.get(id).then(({ data }) => setRoutes(data.data)).catch(() => {})
+    plansApi.get(id).then(({ data }) => setPlan(data.data)).catch(() => {
+      showToast('规划加载失败', 'error')
+      navigate('/plans')
+    })
+    pointsApi.list(id).then(({ data }) => applyLoadedPoints(data.data)).catch(() => {
+      showToast('标点加载失败', 'error')
+    })
+    routesApi.get(id).then(({ data }) => setRoutes(data.data)).catch(() => {
+      showToast('路线数据加载失败', 'error')
+    })
     connectionsApi.list(id).then(({ data }) => {
       const loaded: MapConnection[] = data.data.map(c => ({
         id: c.id, fromId: c.from_point_id, toId: c.to_point_id, mode: c.mode,
@@ -137,8 +175,10 @@ export default function PlanEditPage() {
         setConnections(loaded)
         setHasEditedConnections(true)
       }
-    }).catch(() => {})
-  }, [id])
+    }).catch(() => {
+      showToast('连线加载失败', 'error')
+    })
+  }, [id, applyLoadedPoints, navigate, showToast])
 
   useEffect(() => {
     const m = map.current
@@ -158,31 +198,13 @@ export default function PlanEditPage() {
         return
       }
       if (!id) return
-      const name = prompt('标点名称')
-      if (!name) return
       const lng = e.lnglat.getLng()
       const lat = e.lnglat.getLat()
-      // 逆地理编码补 city，用于缩小时的城市聚合；失败静默兜底（渲染时回退到 destination_city）
-      let city: string | undefined
-      try {
-        const { data } = await mapApi.reverseGeocode(lng, lat)
-        city = data.data.city || undefined
-      } catch { /* 静默：city 保持空 */ }
-      const req: CreatePointRequest = {
-        day_index: 1,
-        name,
-        longitude: lng,
-        latitude: lat,
-        city,
-      }
-      pointsApi.create(id, req).then(({ data }) => {
-        setPoints((prev) => [...prev, data.data])
-        flashSaving()
-      })
+      setPendingMapPoint({ longitude: lng, latitude: lat, city: plan?.destination_city })
     }
     m.on('click', handler)
     return () => { m.off('click', handler) }
-  }, [AMap, map, ready, id, connectingFrom, openPopover, closeWeatherPopover])
+  }, [AMap, map, ready, id, connectingFrom, openPopover, closeWeatherPopover, plan?.destination_city])
 
   useEffect(() => {
     const m = map.current
@@ -210,22 +232,64 @@ export default function PlanEditPage() {
       longitude: place.longitude,
       latitude: place.latitude,
     }
-    setSaving(true)
-    const { data } = await pointsApi.create(id, req)
-    setPoints((prev) => [...prev, data.data])
-    setShowSearch(false)
-    flashSaving()
+    try {
+      setSaving(true)
+      const { data } = await pointsApi.create(id, req)
+      setPoints((prev) => [...prev, data.data])
+      setShowSearch(false)
+      flashSaving()
+    } catch {
+      showToast('添加地点失败', 'error')
+      setSaving(false)
+    }
   }
 
-  const handleDeletePoint = async (pointId: string) => {
-    if (!id) return
-    setSaving(true)
-    await pointsApi.delete(id, pointId)
-    setPoints((prev) => prev.filter((p) => p.id !== pointId))
-    setConnections(prev => prev.filter(c => c.fromId !== pointId && c.toId !== pointId))
-    setPointTypes(prev => { const next = { ...prev }; delete next[pointId]; return next })
+  const handleCreateMapPoint = async () => {
+    if (!id || !pendingMapPoint) return
+    const name = newPointName.trim()
+    if (!name) return
+    const req: CreatePointRequest = {
+      day_index: 1,
+      name,
+      longitude: pendingMapPoint.longitude,
+      latitude: pendingMapPoint.latitude,
+      city: pendingMapPoint.city,
+    }
+    try {
+      setSaving(true)
+      const { data } = await pointsApi.create(id, req)
+      setPoints(prev => [...prev, data.data])
+      setPendingMapPoint(null)
+      setNewPointName('')
+      flashSaving()
+    } catch {
+      showToast('添加标点失败', 'error')
+      setSaving(false)
+    }
+  }
+
+  const requestDeletePoint = (pointId: string) => {
+    const point = points.find(p => p.id === pointId)
+    if (point) setDeletePointTarget(point)
     openPopover(null)
-    flashSaving()
+  }
+
+  const handleDeletePoint = async () => {
+    if (!deletePointTarget) return
+    const pointId = deletePointTarget.id
+    if (!id) return
+    try {
+      setSaving(true)
+      await pointsApi.delete(id, pointId)
+      setPoints((prev) => prev.filter((p) => p.id !== pointId))
+      setConnections(prev => prev.filter(c => c.fromId !== pointId && c.toId !== pointId))
+      setPointTypes(prev => { const next = { ...prev }; delete next[pointId]; return next })
+      setDeletePointTarget(null)
+      flashSaving()
+    } catch {
+      showToast('删除标点失败', 'error')
+      setSaving(false)
+    }
   }
 
   const handleMoveUp = async (index: number) => {
@@ -234,8 +298,14 @@ export default function PlanEditPage() {
     ;[newPoints[index - 1], newPoints[index]] = [newPoints[index], newPoints[index - 1]]
     setPoints(newPoints)
     setSaving(true)
-    await pointsApi.reorder(id, newPoints.map((p) => p.id))
-    flashSaving()
+    try {
+      await pointsApi.reorder(id, newPoints.map((p) => p.id))
+      flashSaving()
+    } catch {
+      setPoints(points)
+      setSaving(false)
+      showToast('调整顺序失败', 'error')
+    }
   }
 
   const handleMoveDown = async (index: number) => {
@@ -244,20 +314,34 @@ export default function PlanEditPage() {
     ;[newPoints[index], newPoints[index + 1]] = [newPoints[index + 1], newPoints[index]]
     setPoints(newPoints)
     setSaving(true)
-    await pointsApi.reorder(id, newPoints.map((p) => p.id))
-    flashSaving()
+    try {
+      await pointsApi.reorder(id, newPoints.map((p) => p.id))
+      flashSaving()
+    } catch {
+      setPoints(points)
+      setSaving(false)
+      showToast('调整顺序失败', 'error')
+    }
   }
 
   const handleSetPointType = useCallback((pointId: string, typeKey: string | null) => {
+    if (!id) return
     setPointTypes(prev => {
       if (!typeKey) { const next = { ...prev }; delete next[pointId]; return next }
       return { ...prev, [pointId]: typeKey }
     })
+    setPoints(prev => prev.map(point => point.id === pointId ? { ...point, point_type: typeKey } : point))
     setPopover(prev => {
       if (!prev || prev.type !== 'point' || prev.point.id !== pointId) return prev
       return { ...prev, pointType: typeKey }
     })
-  }, [])
+    pointsApi.update(id, pointId, { point_type: typeKey }).then(({ data }) => {
+      setPoints(prev => prev.map(point => point.id === pointId ? data.data : point))
+      flashSaving()
+    }).catch(() => {
+      showToast('保存标点类型失败', 'error')
+    })
+  }, [id, showToast])
 
   const handleStartConnect = useCallback((pointId: string) => {
     setConnectingFrom(pointId)
@@ -265,20 +349,33 @@ export default function PlanEditPage() {
   }, [openPopover])
 
   const handleSetConnectionMode = useCallback((connId: string, mode: RouteMode) => {
-    if (id) connectionsApi.update(id, connId, { mode }).catch(() => {})
+    if (id) connectionsApi.update(id, connId, { mode }).catch(() => {
+      showToast('保存连线方式失败', 'error')
+    })
     setConnections(prev => prev.map(c => c.id === connId ? { ...c, mode } : c))
     setPopover(prev => {
       if (!prev || prev.type !== 'connection' || prev.connId !== connId) return prev
       return { ...prev, connection: { ...prev.connection, mode } }
     })
-  }, [id])
+  }, [id, showToast])
 
-  const handleDeleteConnection = useCallback((connId: string) => {
-    if (id) connectionsApi.delete(id, connId).catch(() => {})
-    setHasEditedConnections(true)
-    setConnections(prev => prev.filter(c => c.id !== connId))
+  const requestDeleteConnection = useCallback((connId: string) => {
+    setDeleteConnectionTarget(connId)
     openPopover(null)
-  }, [id, openPopover])
+  }, [openPopover])
+
+  const handleDeleteConnection = useCallback(() => {
+    if (!id || !deleteConnectionTarget) return
+    const connId = deleteConnectionTarget
+    setHasEditedConnections(true)
+    connectionsApi.delete(id, connId).then(() => {
+      setConnections(prev => prev.filter(c => c.id !== connId))
+      setDeleteConnectionTarget(null)
+      flashSaving()
+    }).catch(() => {
+      showToast('删除连线失败', 'error')
+    })
+  }, [deleteConnectionTarget, id, showToast])
 
   if (!plan) return <div style={{ padding: 40, textAlign: 'center' }}>加载中...</div>
 
@@ -296,8 +393,8 @@ export default function PlanEditPage() {
           borderRadius: 22, padding: '6px 6px 6px 8px', gap: 8,
           boxShadow: '0 2px 12px rgba(0,0,0,0.06)',
         }}>
-          <button onClick={() => navigate('/plans')} style={{
-            width: 32, height: 32, borderRadius: '50%', background: 'var(--paper)',
+          <button aria-label="返回规划列表" onClick={() => navigate('/plans')} style={{
+            width: 44, height: 44, borderRadius: '50%', background: 'var(--paper)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             flexShrink: 0, fontSize: 14, border: 'none', cursor: 'pointer', color: 'var(--ink)',
           }}>←</button>
@@ -315,18 +412,20 @@ export default function PlanEditPage() {
             </div>
           </div>
           <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}>
-            <button onClick={async () => {
+            <button aria-label={plan.visibility === 'public' ? '切换为私密' : '切换为公开'} onClick={async () => {
               if (!id || !plan) return
               const next = plan.visibility === 'public' ? 'private' : 'public'
               try {
                 setSaving(true)
                 const { data } = await plansApi.update(id, { visibility: next, version: plan.version })
                 setPlan(data.data)
-              } catch {} finally {
+              } catch {
+                showToast('公开状态保存失败', 'error')
+              } finally {
                 flashSaving()
               }
             }} style={{
-              width: 28, height: 28, borderRadius: '50%',
+              width: 44, height: 44, borderRadius: '50%',
               background: plan.visibility === 'public' ? 'rgba(232,111,90,0.1)' : 'rgba(136,136,136,0.1)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               border: 'none', cursor: 'pointer',
@@ -341,15 +440,15 @@ export default function PlanEditPage() {
                 </svg>
               )}
             </button>
-            <button onClick={() => setShowShare(true)} style={{
-              width: 28, height: 28, borderRadius: '50%', background: 'transparent',
+            <button aria-label="打开共享面板" onClick={() => setShowShare(true)} style={{
+              width: 44, height: 44, borderRadius: '50%', background: 'transparent',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               border: 'none', cursor: 'pointer',
             }}>
               <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="var(--pencil)" strokeWidth="1.6"><path d="M16 11c0 3-2.7 5.5-6 5.5a6.6 6.6 0 01-2.3-.4L4 17.5l1.2-3A5.1 5.1 0 014 11c0-3 2.7-5.5 6-5.5s6 2.5 6 5.5z"/></svg>
             </button>
-            <button onClick={() => setShowSearch(true)} style={{
-              height: 32, padding: '0 14px', borderRadius: 16, background: 'var(--forest)',
+            <button aria-label="添加地点" onClick={() => setShowSearch(true)} style={{
+              minHeight: 44, padding: '0 14px', borderRadius: 16, background: 'var(--forest)',
               display: 'flex', alignItems: 'center', gap: 5,
               border: 'none', cursor: 'pointer',
               boxShadow: '0 2px 8px rgba(26,92,76,0.25)',
@@ -375,10 +474,10 @@ export default function PlanEditPage() {
             x={popover.x}
             y={popover.y}
             onSetPointType={handleSetPointType}
-            onDeletePoint={handleDeletePoint}
+            onDeletePoint={requestDeletePoint}
             onStartConnect={handleStartConnect}
             onSetConnectionMode={handleSetConnectionMode}
-            onDeleteConnection={handleDeleteConnection}
+            onDeleteConnection={requestDeleteConnection}
             onClose={() => openPopover(null)}
           />
         )}
@@ -401,7 +500,7 @@ export default function PlanEditPage() {
 
         {/* AI floating bubble */}
         {!showAI && !connectingFrom && (
-          <button onClick={() => setShowAI(true)} style={{
+          <button aria-label="打开 AI 旅行助手" onClick={() => setShowAI(true)} style={{
             position: 'absolute', bottom: 80, right: 14, zIndex: 8,
             width: 44, height: 44, borderRadius: '50%',
             background: 'var(--forest)',
@@ -433,10 +532,46 @@ export default function PlanEditPage() {
             <div style={{ flex: 1, fontSize: 11, color: '#2b2d2e' }}>
               点击另一个标点完成连线
             </div>
-            <button onClick={() => setConnectingFrom(null)} style={{
-              padding: '5px 14px', borderRadius: 10, background: '#f0ebe3',
+            <button aria-label="取消连线" onClick={() => setConnectingFrom(null)} style={{
+              minHeight: 44, padding: '0 14px', borderRadius: 10, background: '#f0ebe3',
               fontSize: 11, color: '#888', fontWeight: 600, border: 'none', cursor: 'pointer',
             }}>取消</button>
+          </div>
+        )}
+
+        {showGuide && !showAI && !connectingFrom && (
+          <div style={{
+            position: 'absolute',
+            left: 12,
+            right: 12,
+            bottom: 142,
+            zIndex: 8,
+            background: 'rgba(255,255,255,0.96)',
+            border: '1px solid var(--border)',
+            borderRadius: 14,
+            boxShadow: '0 8px 24px rgba(43,45,46,0.12)',
+            padding: '12px 14px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+          }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)', marginBottom: 4 }}>开始编辑行程</div>
+              <div style={{ fontSize: 11, color: 'var(--pencil)', lineHeight: 1.5 }}>
+                点击地图添加标点，点标点可分类或连线，右下角可打开 AI 助手。
+              </div>
+            </div>
+            <button aria-label="关闭编辑引导" onClick={dismissGuide} style={{
+              minWidth: 58,
+              minHeight: 44,
+              borderRadius: 12,
+              border: 'none',
+              background: 'var(--forest)',
+              color: '#fff',
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}>知道了</button>
           </div>
         )}
       </div>
@@ -447,7 +582,7 @@ export default function PlanEditPage() {
           routes={routes}
           connections={connections}
           pointTypes={pointTypes}
-          onDeletePoint={handleDeletePoint}
+          onDeletePoint={requestDeletePoint}
           onMoveUp={handleMoveUp}
           onMoveDown={handleMoveDown}
         />
@@ -459,13 +594,67 @@ export default function PlanEditPage() {
           points={points}
           onClose={() => setShowAI(false)}
           onRefreshPoints={() => {
-            if (id) pointsApi.list(id).then(({ data }) => setPoints(data.data)).catch(() => {})
+            if (id) pointsApi.list(id).then(({ data }) => applyLoadedPoints(data.data)).catch(() => {
+              showToast('刷新标点失败', 'error')
+            })
           }}
         />
       )}
 
       {showSearch && <SearchPanel onSelect={handleSearchSelect} onClose={() => setShowSearch(false)} />}
       {showShare && id && <SharePanel planId={id} onClose={() => setShowShare(false)} />}
+
+      {pendingMapPoint && (
+        <Modal
+          title="添加标点"
+          confirmText="添加"
+          confirmDisabled={!newPointName.trim()}
+          onConfirm={handleCreateMapPoint}
+          onCancel={() => {
+            setPendingMapPoint(null)
+            setNewPointName('')
+          }}
+        >
+          <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>
+            标点名称
+            <input
+              className="input-field"
+              value={newPointName}
+              onChange={e => setNewPointName(e.target.value)}
+              placeholder="例如：外滩"
+              autoFocus
+            />
+          </label>
+        </Modal>
+      )}
+
+      {deletePointTarget && (
+        <Modal
+          title="删除标点"
+          confirmText="删除"
+          destructive
+          onConfirm={handleDeletePoint}
+          onCancel={() => setDeletePointTarget(null)}
+        >
+          <p style={{ color: 'var(--pencil)', fontSize: 14, lineHeight: 1.7 }}>
+            将删除「{deletePointTarget.name}」以及相关连线。
+          </p>
+        </Modal>
+      )}
+
+      {deleteConnectionTarget && (
+        <Modal
+          title="删除连线"
+          confirmText="删除"
+          destructive
+          onConfirm={handleDeleteConnection}
+          onCancel={() => setDeleteConnectionTarget(null)}
+        >
+          <p style={{ color: 'var(--pencil)', fontSize: 14, lineHeight: 1.7 }}>
+            删除后可以重新选择两个标点建立连线。
+          </p>
+        </Modal>
+      )}
     </div>
   )
 }

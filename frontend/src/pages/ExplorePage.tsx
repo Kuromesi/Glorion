@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { publicApi } from '../api/public'
 import type { TripPlan } from '../types/api'
 import TabBar from '../components/TabBar'
+import { useToast } from '../components/toast-context'
 
 const CITIES = ['全部', '上海', '杭州', '成都', '北京', '广州']
 
@@ -71,14 +72,27 @@ export default function ExplorePage() {
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const navigate = useNavigate()
+  const { showToast } = useToast()
 
   useEffect(() => {
     setLoading(true)
     publicApi.listPlans({ city: city || undefined })
       .then(({ data }) => setPlans(data.data))
-      .catch(() => setPlans([]))
+      .catch(() => {
+        setPlans([])
+        showToast('公开规划加载失败', 'error')
+      })
       .finally(() => setLoading(false))
-  }, [city])
+  }, [city, showToast])
+
+  const keyword = search.trim().toLowerCase()
+  const filteredPlans = keyword
+    ? plans.filter((p) => [
+      p.title,
+      p.destination_city,
+      p.description || '',
+    ].some(value => value.toLowerCase().includes(keyword)))
+    : plans
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--paper)' }}>
@@ -102,6 +116,7 @@ export default function ExplorePage() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              aria-label="搜索公开规划"
               placeholder="搜索目的地、关键词"
               className="input-field"
               style={{ height: 48, borderRadius: 14, paddingLeft: 44 }}
@@ -113,7 +128,7 @@ export default function ExplorePage() {
             {CITIES.map((c) => {
               const isActive = (c === '全部' && !city) || c === city
               return (
-                <button key={c} onClick={() => setCity(c === '全部' ? '' : c)} className={`chip${isActive ? ' active' : ''}`}>
+                <button key={c} aria-pressed={isActive} onClick={() => setCity(c === '全部' ? '' : c)} className={`chip${isActive ? ' active' : ''}`}>
                   {c}
                 </button>
               )
@@ -126,13 +141,13 @@ export default function ExplorePage() {
       <div style={{ maxWidth: 600, margin: '0 auto', padding: '20px 24px 100px' }}>
         {loading ? (
           <p style={{ textAlign: 'center', color: 'var(--smoke)', padding: 40 }}>加载中...</p>
-        ) : plans.length === 0 ? (
+        ) : filteredPlans.length === 0 ? (
           <div style={{ textAlign: 'center', marginTop: 60 }}>
             <p style={{ fontSize: 40, marginBottom: 12 }}>🧭</p>
-            <p style={{ color: 'var(--smoke)' }}>暂无公开规划</p>
+            <p style={{ color: 'var(--smoke)' }}>{keyword ? '没有匹配的公开规划' : '暂无公开规划'}</p>
           </div>
         ) : (
-          plans.map((p, idx) => {
+          filteredPlans.map((p, idx) => {
             const days = getDays(p)
             return (
               <div

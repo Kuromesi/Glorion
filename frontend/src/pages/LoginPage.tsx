@@ -84,7 +84,7 @@ export default function LoginPage() {
             style={{ marginBottom: 20 }}
           />
 
-          <label style={{ display: 'block', fontSize: 14, fontWeight: 500, color: 'var(--ink)', marginBottom: 8 }}>验证码/密码</label>
+          <label style={{ display: 'block', fontSize: 14, fontWeight: 500, color: 'var(--ink)', marginBottom: 8 }}>密码</label>
           <input
             className="input-field"
             type="password"

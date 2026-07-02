@@ -237,6 +237,7 @@ impl TripPlanMcpServer {
             address: params.0.address.clone(),
             amap_poi_id: None,
             city: None,
+            point_type: None,
             longitude: Decimal::try_from(params.0.longitude).unwrap_or_default(),
             latitude: Decimal::try_from(params.0.latitude).unwrap_or_default(),
             stay_minutes: params.0.stay_minutes,

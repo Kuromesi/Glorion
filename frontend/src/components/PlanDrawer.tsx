@@ -43,7 +43,19 @@ export default function PlanDrawer({
       <div style={{ width: 36, height: 4, background: '#c4bfb4', borderRadius: 2, margin: '10px auto 0' }} />
 
       {!expanded && (
-        <div onClick={() => setExpanded(true)} style={{ padding: '14px 20px 18px', cursor: 'pointer' }}>
+        <button
+          type="button"
+          aria-label="展开行程"
+          onClick={() => setExpanded(true)}
+          style={{
+            width: '100%',
+            padding: '14px 20px 18px',
+            cursor: 'pointer',
+            border: 'none',
+            background: 'transparent',
+            textAlign: 'left',
+          }}
+        >
           {points.length === 0 ? (
             <div style={{ textAlign: 'center', color: 'var(--smoke)', padding: '8px 0' }}>
               点击地图添加标点，或搜索地点
@@ -76,14 +88,15 @@ export default function PlanDrawer({
               )}
             </>
           )}
-        </div>
+        </button>
       )}
 
       {expanded && (
         <div style={{ padding: '12px 20px 80px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <span style={{ fontSize: 14, fontWeight: 700 }}>行程</span>
-            <button onClick={() => setExpanded(false)} style={{
+            <button aria-label="收起行程" onClick={() => setExpanded(false)} style={{
+              minHeight: 44, padding: '0 10px',
               fontSize: 12, color: '#6b6860', background: 'none', border: 'none', cursor: 'pointer',
             }}>收起 ↓</button>
           </div>
@@ -127,12 +140,12 @@ export default function PlanDrawer({
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 4 }}>
-                  <button onClick={() => onMoveUp(i)} disabled={i === 0}
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, color: i === 0 ? '#e8e4dc' : '#6b6860' }}>↑</button>
-                  <button onClick={() => onMoveDown(i)} disabled={i === points.length - 1}
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, color: i === points.length - 1 ? '#e8e4dc' : '#6b6860' }}>↓</button>
-                  <button onClick={() => onDeletePoint(pt.id)}
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, color: '#E86F5A' }}>×</button>
+                  <button aria-label={`上移 ${pt.name}`} onClick={() => onMoveUp(i)} disabled={i === 0}
+                    style={{ minWidth: 44, minHeight: 44, background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, color: i === 0 ? '#e8e4dc' : '#6b6860' }}>↑</button>
+                  <button aria-label={`下移 ${pt.name}`} onClick={() => onMoveDown(i)} disabled={i === points.length - 1}
+                    style={{ minWidth: 44, minHeight: 44, background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, color: i === points.length - 1 ? '#e8e4dc' : '#6b6860' }}>↓</button>
+                  <button aria-label={`删除 ${pt.name}`} onClick={() => onDeletePoint(pt.id)}
+                    style={{ minWidth: 44, minHeight: 44, background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, color: '#E86F5A' }}>×</button>
                 </div>
               </div>
               {i < points.length - 1 && (

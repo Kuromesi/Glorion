@@ -94,6 +94,17 @@ impl AiService {
             return Err(DomainError::Forbidden("not conversation owner".into()));
         }
 
+        let model = req
+            .model_override
+            .as_deref()
+            .unwrap_or(conv.model.as_str());
+        if !self.settings_service.is_valid_model(model) {
+            return Err(DomainError::Validation(format!(
+                "unknown model: {}",
+                model
+            )));
+        }
+
         let db_messages = self
             .message_repo
             .list_by_conversation(conversation_id)
@@ -113,7 +124,7 @@ impl AiService {
         let response = match &self.api_format {
             LlmApiFormat::Anthropic => {
                 let client = self.build_anthropic_client()?;
-                let agent = self.build_agent_anthropic(&client, &conv, &preamble, user_id);
+                let agent = self.build_agent_anthropic(&client, model, &conv, &preamble, user_id);
                 agent
                     .chat(&req.content, &mut chat_history)
                     .await
@@ -121,7 +132,7 @@ impl AiService {
             }
             LlmApiFormat::OpenAI => {
                 let client = self.build_openai_client()?;
-                let agent = self.build_agent_openai(&client, &conv, &preamble, user_id);
+                let agent = self.build_agent_openai(&client, model, &conv, &preamble, user_id);
                 agent
                     .chat(&req.content, &mut chat_history)
                     .await
@@ -201,11 +212,12 @@ impl AiService {
     fn build_agent_anthropic(
         &self,
         client: &anthropic::Client,
+        model: &str,
         conv: &AiConversation,
         preamble: &str,
         user_id: Uuid,
     ) -> impl Chat + '_ {
-        let builder = client.agent(&conv.model).preamble(preamble).max_tokens(4096);
+        let builder = client.agent(model).preamble(preamble).max_tokens(4096);
         if let Some(plan_id) = conv.plan_id {
             builder
                 .tool(SearchPlacesTool { map_provider: self.map_provider.clone() })
@@ -222,11 +234,12 @@ impl AiService {
     fn build_agent_openai(
         &self,
         client: &openai::Client,
+        model: &str,
         conv: &AiConversation,
         preamble: &str,
         user_id: Uuid,
     ) -> impl Chat + '_ {
-        let builder = client.agent(&conv.model).preamble(preamble).max_tokens(4096);
+        let builder = client.agent(model).preamble(preamble).max_tokens(4096);
         if let Some(plan_id) = conv.plan_id {
             builder
                 .tool(SearchPlacesTool { map_provider: self.map_provider.clone() })

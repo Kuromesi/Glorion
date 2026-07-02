@@ -12,6 +12,7 @@ interface UseWeatherOverlaysOptions {
   /** point.city 缺失时的兜底分组键，通常是 plan.destination_city */
   fallbackCity: string
   onBadgeClick: (pointId: string, data: WeatherData, cx: number, cy: number) => void
+  onError?: (message: string) => void
 }
 
 // 分档自适应阈值（沿用 weather-strategy-viz.html 方案 02）
@@ -95,7 +96,7 @@ function clusterHtml(group: CityGroup, weather?: WeatherData): string {
   </div>`
 }
 
-export function useWeatherOverlays({ map, AMap, ready, points, fallbackCity, onBadgeClick }: UseWeatherOverlaysOptions) {
+export function useWeatherOverlays({ map, AMap, ready, points, fallbackCity, onBadgeClick, onError }: UseWeatherOverlaysOptions) {
   const badgesRef = useRef<any[]>([])
   const clustersRef = useRef<any[]>([])
   const tierRef = useRef<Tier | null>(null)
@@ -104,6 +105,8 @@ export function useWeatherOverlays({ map, AMap, ready, points, fallbackCity, onB
   const dataRef = useRef(new Map<string, WeatherData>())
   const onBadgeClickRef = useRef(onBadgeClick)
   onBadgeClickRef.current = onBadgeClick
+  const onErrorRef = useRef(onError)
+  onErrorRef.current = onError
 
   const clearBadges = useCallback(() => {
     const m = map.current
@@ -135,7 +138,9 @@ export function useWeatherOverlays({ map, AMap, ready, points, fallbackCity, onB
         dataRef.current.set(pt.id, weather)
         onData(weather)
       })
-      .catch(() => {})
+      .catch(() => {
+        onErrorRef.current?.('天气信息加载失败')
+      })
       .finally(() => { pendingRef.current.delete(pt.id) })
   }, [])
 
