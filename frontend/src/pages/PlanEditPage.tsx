@@ -38,12 +38,20 @@ export default function PlanEditPage() {
   const [weatherPopover, setWeatherPopover] = useState<{ point: PlanPoint; data: WeatherData; x: number; y: number } | null>(null)
   const popoverRef = useRef(popover)
   popoverRef.current = popover
+  const weatherPopoverRef = useRef(weatherPopover)
+  weatherPopoverRef.current = weatherPopover
   const overlayClickedAt = useRef(0)
 
   const openPopover = useCallback((p: (PopoverContent & { x: number; y: number }) | null) => {
     if (!p && popoverRef.current) overlayClickedAt.current = Date.now()
     popoverRef.current = p
     setPopover(p)
+  }, [])
+
+  const closeWeatherPopover = useCallback(() => {
+    if (weatherPopoverRef.current) overlayClickedAt.current = Date.now()
+    weatherPopoverRef.current = null
+    setWeatherPopover(null)
   }, [])
 
   const { map, AMap, ready, containerRef } = useAMap({
@@ -136,6 +144,10 @@ export default function PlanEditPage() {
     if (!m || !AMap.current || !ready) return
     const handler = (e: any) => {
       if (Date.now() - overlayClickedAt.current < 300) return
+      if (weatherPopoverRef.current) {
+        closeWeatherPopover()
+        return
+      }
       if (popoverRef.current) {
         openPopover(null)
         return
@@ -160,7 +172,7 @@ export default function PlanEditPage() {
     }
     m.on('click', handler)
     return () => { m.off('click', handler) }
-  }, [AMap, map, ready, id, connectingFrom, openPopover])
+  }, [AMap, map, ready, id, connectingFrom, openPopover, closeWeatherPopover])
 
   useEffect(() => {
     const m = map.current
@@ -367,7 +379,7 @@ export default function PlanEditPage() {
             pointName={weatherPopover.point.name}
             x={weatherPopover.x}
             y={weatherPopover.y}
-            onClose={() => setWeatherPopover(null)}
+            onClose={closeWeatherPopover}
           />
         )}
 

@@ -27,18 +27,24 @@ export default function WeatherPopover({ data, pointName, x, y, onClose }: Weath
     })
   }, [])
 
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const skipRef = { current: true }
+    requestAnimationFrame(() => { skipRef.current = false })
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onCloseRef.current() }
     const onClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose()
+      if (skipRef.current) return
+      if (ref.current && !ref.current.contains(e.target as Node)) onCloseRef.current()
     }
     document.addEventListener('keydown', onKey)
-    document.addEventListener('mousedown', onClick, { capture: true })
+    document.addEventListener('mousedown', onClick)
     return () => {
       document.removeEventListener('keydown', onKey)
-      document.removeEventListener('mousedown', onClick, { capture: true })
+      document.removeEventListener('mousedown', onClick)
     }
-  }, [onClose])
+  }, [])
 
   const toggleExpand = useCallback(() => setExpanded(prev => !prev), [])
   const { current: cur } = { current: data.current }
