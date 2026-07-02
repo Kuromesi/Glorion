@@ -2,12 +2,15 @@ import { useState, useRef } from 'react'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
 import type { PlanPoint } from '../api/points'
-import { PIN_COLORS, type MapConnection, getPointTypeLabel } from '../utils/constants'
+import type { PlanRoute } from '../api/routes'
+import { PIN_COLORS, type MapConnection, getModeLabelWithIcon, getPointTypeLabel } from '../utils/constants'
+import { formatDistance } from '../utils/geo-utils'
 
 gsap.registerPlugin(useGSAP)
 
 interface Props {
   points: PlanPoint[]
+  routes: PlanRoute[]
   connections: MapConnection[]
   pointTypes: Record<string, string>
   onDeletePoint: (pointId: string) => void
@@ -16,7 +19,7 @@ interface Props {
 }
 
 export default function PlanDrawer({
-  points, connections, pointTypes,
+  points, routes, connections, pointTypes,
   onDeletePoint, onMoveUp, onMoveDown,
 }: Props) {
   const [expanded, setExpanded] = useState(false)
@@ -56,9 +59,21 @@ export default function PlanDrawer({
                 ))}
               </div>
               <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>{points.map(p => p.name).join(' → ')}</div>
-              <div style={{ fontSize: 11, color: 'var(--smoke)', marginTop: 4 }}>
-                {points.length} 标点{connections.length > 0 ? ` · ${connections.length} 连线` : ''} · ↑ 上滑查看行程
-              </div>
+              {routes.length > 0 && routes[0] ? (
+                <div style={{
+                  display: 'flex', alignItems: 'center', gap: 8,
+                  padding: '8px 12px', background: 'rgba(26,92,76,0.06)',
+                  borderRadius: 10, marginTop: 8,
+                }}>
+                  <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--forest)' }}>{getModeLabelWithIcon(routes[0].mode)}</span>
+                  <span style={{ fontSize: 12, color: 'var(--pencil)' }}>全程 <strong style={{ color: 'var(--ink)' }}>{formatDistance(routes[0].distance_meters)}</strong></span>
+                  <span style={{ fontSize: 12, color: 'var(--pencil)' }}>约 <strong style={{ color: 'var(--ink)' }}>{Math.round(routes[0].duration_seconds / 60)} 分钟</strong></span>
+                </div>
+              ) : (
+                <div style={{ fontSize: 11, color: 'var(--smoke)', marginTop: 4 }}>
+                  {points.length} 标点{connections.length > 0 ? ` · ${connections.length} 连线` : ''} · ↑ 上滑查看行程
+                </div>
+              )}
             </>
           )}
         </div>
@@ -72,6 +87,17 @@ export default function PlanDrawer({
               fontSize: 12, color: '#6b6860', background: 'none', border: 'none', cursor: 'pointer',
             }}>收起 ↓</button>
           </div>
+
+          {routes.length > 0 && routes[0] && (
+            <div style={{
+              padding: '10px 14px', background: 'rgba(26,92,76,0.06)',
+              borderRadius: 12, marginBottom: 12, display: 'flex', gap: 16, alignItems: 'center',
+            }}>
+              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--forest)' }}>{getModeLabelWithIcon(routes[0].mode)}</span>
+              <span style={{ fontSize: 13, color: 'var(--pencil)' }}>全程 <strong style={{ color: 'var(--ink)' }}>{formatDistance(routes[0].distance_meters)}</strong></span>
+              <span style={{ fontSize: 13, color: 'var(--pencil)' }}>约 <strong style={{ color: 'var(--ink)' }}>{Math.round(routes[0].duration_seconds / 60)} 分钟</strong></span>
+            </div>
+          )}
 
           {points.length === 0 && (
             <div style={{ textAlign: 'center', color: '#c4bfb4', padding: 40 }}>还没有标点</div>

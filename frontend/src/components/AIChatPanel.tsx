@@ -24,6 +24,9 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints }: 
   const [models, setModels] = useState<AvailableModel[]>([])
   const [defaultModel, setDefaultModel] = useState('claude-opus-4-6')
   const [currentModel, setCurrentModel] = useState('claude-opus-4-6')
+  const contextLabel = points.length > 0
+    ? `${points.length} 个地点：${points.map(p => p.name).join('、')}`
+    : '还没有地点'
 
   useEffect(() => {
     aiApi.getModels().then(({ data }) => setModels(data.data.models))
@@ -94,7 +97,7 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints }: 
         </div>
         <div>
           <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--forest)' }}>AI 旅行助手</div>
-          <div style={{ fontSize: 9, color: 'var(--pencil)' }}>基于当前规划上下文</div>
+          <div style={{ fontSize: 9, color: 'var(--pencil)' }}>{contextLabel}</div>
         </div>
         {models.length > 0 && (
           <ModelChip

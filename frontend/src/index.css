@@ -124,3 +124,30 @@ a { color: var(--forest); text-decoration: none; }
   0%, 100% { opacity: 1; }
   50% { opacity: 0.3; }
 }
+
+.amap-marker-content {
+  user-select: none !important;
+  -webkit-user-drag: none !important;
+}
+
+.locate-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--forest);
+  border: 3px solid #fff;
+  box-shadow: 0 2px 8px rgba(26,92,76,0.4);
+  position: relative;
+}
+.locate-dot::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  background: rgba(26,92,76,0.25);
+  animation: locate-pulse 2s ease-out infinite;
+}
+@keyframes locate-pulse {
+  0% { transform: scale(1); opacity: 0.6; }
+  100% { transform: scale(2.8); opacity: 0; }
+}

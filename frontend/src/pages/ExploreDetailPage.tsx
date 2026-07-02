@@ -19,7 +19,7 @@ export default function ExploreDetailPage() {
     if (!id) return
     publicApi.getPlan(id).then(({ data }) => setPlan(data.data)).catch(() => navigate('/explore'))
     publicApi.listComments(id).then(({ data }) => setComments(data.data)).catch(() => {})
-  }, [id])
+  }, [id, navigate])
 
   const handleRate = async (score: number) => {
     if (!id || !token) {

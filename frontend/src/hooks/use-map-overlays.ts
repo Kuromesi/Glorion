@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react'
 import type { PlanPoint } from '../api/points'
-import type { PlanRoute } from '../api/routes'
 import { haversineDistance, formatDistance } from '../utils/geo-utils'
 import { PIN_COLORS, MODE_OPTIONS, POINT_TYPES, type MapConnection } from '../utils/constants'
 
@@ -48,18 +47,15 @@ interface UseMapOverlaysOptions {
   ready: boolean
   points: PlanPoint[]
   connections: MapConnection[]
-  hasEditedConnections: boolean
-  routes: PlanRoute[]
   connectingFrom: string | null
   pointTypes: Record<string, string>
   onPointClick: (pointId: string, containerX: number, containerY: number) => void
   onConnectionClick: (connId: string, containerX: number, containerY: number) => void
-  onSegmentClick?: (fromId: string, toId: string, containerX: number, containerY: number) => void
 }
 
 export function useMapOverlays(opts: UseMapOverlaysOptions) {
-  const cbRef = useRef({ onPointClick: opts.onPointClick, onConnectionClick: opts.onConnectionClick, onSegmentClick: opts.onSegmentClick })
-  cbRef.current = { onPointClick: opts.onPointClick, onConnectionClick: opts.onConnectionClick, onSegmentClick: opts.onSegmentClick }
+  const cbRef = useRef({ onPointClick: opts.onPointClick, onConnectionClick: opts.onConnectionClick })
+  cbRef.current = { onPointClick: opts.onPointClick, onConnectionClick: opts.onConnectionClick }
 
   const overlaysRef = useRef<any[]>([])
   const labelsRef = useRef<any[]>([])
@@ -67,7 +63,7 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
   const prevPointsLenRef = useRef(0)
   const hasFittedRef = useRef(false)
 
-  const { map, AMap, ready, points, connections, hasEditedConnections, routes, connectingFrom, pointTypes } = opts
+  const { map, AMap, ready, points, connections, connectingFrom, pointTypes } = opts
 
   useEffect(() => {
     if (!ready || !map.current || !AMap.current) return
@@ -194,30 +190,6 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
       })
     })
 
-    // --- default polyline (no connections, not connecting) ---
-    if (connections.length === 0 && !hasEditedConnections && !connectingFrom && points.length >= 2) {
-      const sorted = [...points].sort((a, b) => a.sort_order - b.sort_order)
-      const route = routes.find(r => r.day_index === 1)
-      if (route && route.polyline.length >= 2) {
-        const path = route.polyline.map(([lng, lat]) => new M.LngLat(lng, lat))
-        const pl = new M.Polyline({
-          path, strokeColor: '#1A5C4C', strokeWeight: 4, strokeOpacity: 0.8,
-          lineJoin: 'round', lineCap: 'round',
-        })
-        m.add(pl)
-        overlaysRef.current.push(pl)
-      } else {
-        const path = sorted.map(p => new M.LngLat(Number(p.longitude), Number(p.latitude)))
-        const pl = new M.Polyline({
-          path, strokeColor: '#1A5C4C', strokeWeight: 2,
-          strokeStyle: 'dashed', strokeDasharray: [8, 6],
-          strokeOpacity: 0.3, lineJoin: 'round', lineCap: 'round',
-        })
-        m.add(pl)
-        overlaysRef.current.push(pl)
-      }
-    }
-
     // --- segment labels ---
     const renderLabels = () => {
       if (map.current !== m) return
@@ -252,34 +224,6 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
         labelsRef.current.push(label)
       })
 
-      if (connections.length === 0 && !hasEditedConnections && !connectingFrom && points.length >= 2) {
-        const sorted = [...points].sort((a, b) => a.sort_order - b.sort_order)
-        for (let i = 0; i < sorted.length - 1; i++) {
-          const ptA = sorted[i], ptB = sorted[i + 1]
-          const pxA = m.lngLatToContainer(new M.LngLat(Number(ptA.longitude), Number(ptA.latitude)))
-          const pxB = m.lngLatToContainer(new M.LngLat(Number(ptB.longitude), Number(ptB.latitude)))
-          if (Math.hypot(pxA.x - pxB.x, pxA.y - pxB.y) < 50) continue
-
-          const dist = haversineDistance(Number(ptA.latitude), Number(ptA.longitude), Number(ptB.latitude), Number(ptB.longitude))
-          const midLng = (Number(ptA.longitude) + Number(ptB.longitude)) / 2
-          const midLat = (Number(ptA.latitude) + Number(ptB.latitude)) / 2
-
-          const content = `<div style="background:rgba(255,255,255,.85);border-radius:6px;padding:2px 6px;box-shadow:0 1px 4px rgba(0,0,0,.04);cursor:pointer;user-select:none;-webkit-user-drag:none;"><span style="font-size:9px;color:#6b6860;">~${formatDistance(dist)}</span></div>`
-          const label = new M.Marker({ position: [midLng, midLat], content, offset: new M.Pixel(0, 0), anchor: 'center', draggable: false, cursor: 'pointer', bubble: false })
-          label.setDraggable(false)
-          const segFromId = ptA.id, segToId = ptB.id
-          const segMidLng = midLng, segMidLat = midLat
-          bindOverlayEventGuards(label)
-          const handleClick = createGuardedClickHandler(() => {
-            const pos = m.lngLatToContainer(new M.LngLat(segMidLng, segMidLat))
-            cbRef.current.onSegmentClick?.(segFromId, segToId, pos.x, pos.y)
-          })
-          label.on('click', handleClick)
-          m.add(label)
-          bindOverlayDomEventGuards(label, handleClick)
-          labelsRef.current.push(label)
-        }
-      }
     }
 
     renderLabels()
@@ -302,5 +246,5 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
         zoomRef.current = null
       }
     }
-  }, [ready, points, connections, hasEditedConnections, routes, connectingFrom, pointTypes, map, AMap])
+  }, [ready, points, connections, connectingFrom, pointTypes, map, AMap])
 }

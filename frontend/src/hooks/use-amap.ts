@@ -9,18 +9,19 @@ interface UseAMapOptions {
 export function useAMap({ center = [121.4737, 31.2304], zoom = 13 }: UseAMapOptions = {}) {
   const mapRef = useRef<any>(null)
   const AMapRef = useRef<any>(null)
-  const containerRef = useRef<HTMLDivElement | null>(null)
+  const initialCenterRef = useRef(center)
+  const initialZoomRef = useRef(zoom)
+  const [container, setContainer] = useState<HTMLDivElement | null>(null)
   const [ready, setReady] = useState(false)
 
   const setContainerRef = useCallback((node: HTMLDivElement | null) => {
-    containerRef.current = node
+    setContainer(node)
   }, [])
 
   useEffect(() => {
-    if (!containerRef.current) return
+    if (!container) return
 
     let destroyed = false
-    const container = containerRef.current
 
     ;(window as any)._AMapSecurityConfig = {
       securityJsCode: import.meta.env.VITE_AMAP_SECURITY_JSCODE || '',
@@ -29,15 +30,15 @@ export function useAMap({ center = [121.4737, 31.2304], zoom = 13 }: UseAMapOpti
     AMapLoader.load({
       key: import.meta.env.VITE_AMAP_JS_KEY || '',
       version: '2.0',
-      plugins: ['AMap.Scale', 'AMap.ToolBar'],
+      plugins: ['AMap.Scale', 'AMap.Geolocation'],
     }).then((AMap: any) => {
       if (destroyed || !container) return
       AMapRef.current = AMap
 
       const map = new AMap.Map(container, {
         viewMode: '2D',
-        zoom,
-        center,
+        zoom: initialZoomRef.current,
+        center: initialCenterRef.current,
       })
 
       map.addControl(new AMap.Scale())
@@ -55,7 +56,7 @@ export function useAMap({ center = [121.4737, 31.2304], zoom = 13 }: UseAMapOpti
         mapRef.current = null
       }
     }
-  }, [containerRef.current])
+  }, [container])
 
   return { map: mapRef, AMap: AMapRef, ready, containerRef: setContainerRef }
 }

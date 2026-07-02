@@ -15,7 +15,7 @@ export default function SettingsPage() {
     if (token && !user) {
       authApi.me().then(({ data }) => setAuth(data.data, token))
     }
-  }, [token, user])
+  }, [token, user, setAuth])
 
   const [models, setModels] = useState<AvailableModel[]>([])
   const [selectedModel, setSelectedModel] = useState<string>('')
