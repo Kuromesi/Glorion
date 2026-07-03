@@ -15,6 +15,7 @@ export interface PlanPoint {
   latitude: number
   stay_minutes: number | null
   tags: string[]
+  photos: string[]
   note: string | null
   created_by: string
   created_at: string
@@ -36,7 +37,11 @@ export interface CreatePointRequest {
 }
 
 export interface UpdatePointRequest {
+  name?: string
   point_type?: string | null
+  day_index?: number
+  note?: string
+  photos?: string[]
 }
 
 export const pointsApi = {
@@ -52,4 +57,13 @@ export const pointsApi = {
     client.put<ApiResponse<{ reordered: boolean }>>(`/plans/${planId}/point-order`, {
       ordered_point_ids: orderedPointIds,
     }),
+  uploadPhotos: (planId: string, pointId: string, files: File[]) => {
+    const fd = new FormData()
+    files.forEach(f => fd.append('file', f))
+    return client.post<ApiResponse<string[]>>(
+      `/plans/${planId}/points/${pointId}/photos`,
+      fd,
+      { headers: { 'Content-Type': 'multipart/form-data' } },
+    )
+  },
 }

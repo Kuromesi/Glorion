@@ -35,6 +35,7 @@ export interface TripPlan {
   description: string | null
   visibility: 'private' | 'shared' | 'public'
   version: number
+  day_count: number
   created_at: string
   updated_at: string
 }
