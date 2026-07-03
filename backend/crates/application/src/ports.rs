@@ -68,6 +68,12 @@ pub trait PointRepository: Send + Sync {
         point_id: Uuid,
         req: &UpdatePointRequest,
     ) -> Result<PlanPoint, DomainError>;
+    async fn append_photos(
+        &self,
+        plan_id: Uuid,
+        point_id: Uuid,
+        urls: &[String],
+    ) -> Result<PlanPoint, DomainError>;
     async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
     async fn reorder(&self, plan_id: Uuid, ordered_ids: &[Uuid]) -> Result<(), DomainError>;
 }

@@ -147,6 +147,24 @@ impl PointService {
         self.point_repo.update(plan_id, point_id, &req).await
     }
 
+    pub async fn add_point_photos(
+        &self,
+        plan_id: Uuid,
+        point_id: Uuid,
+        user_id: Uuid,
+        urls: Vec<String>,
+    ) -> Result<PlanPoint, DomainError> {
+        let plan = self
+            .plan_repo
+            .find_by_id(plan_id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound("plan not found".into()))?;
+        if plan.owner_id != user_id {
+            return Err(DomainError::Forbidden("not plan owner".into()));
+        }
+        self.point_repo.append_photos(plan_id, point_id, &urls).await
+    }
+
     pub async fn reorder_points(
         &self,
         plan_id: Uuid,
@@ -275,6 +293,15 @@ mod tests {
             unimplemented!()
         }
 
+        async fn append_photos(
+            &self,
+            _plan_id: Uuid,
+            _point_id: Uuid,
+            _urls: &[String],
+        ) -> Result<PlanPoint, DomainError> {
+            unimplemented!()
+        }
+
         async fn delete(&self, _id: Uuid) -> Result<(), DomainError> {
             unimplemented!()
         }
@@ -392,6 +419,7 @@ mod tests {
                     description: None,
                     visibility: PlanVisibility::Private,
                     cover_image_url: None,
+                    day_count: 1,
                     version: 1,
                     published_at: None,
                     created_at: Utc::now(),
@@ -445,6 +473,7 @@ mod tests {
             latitude,
             stay_minutes: None,
             tags: vec![],
+            photos: vec![],
             note: None,
             created_by,
             created_at: Utc::now(),
@@ -455,5 +484,45 @@ mod tests {
 
     fn dec(value: &str) -> Decimal {
         Decimal::from_str(value).expect("valid decimal")
+    }
+
+    #[tokio::test]
+    async fn update_point_rejects_bad_day_index() {
+        let owner_id = Uuid::new_v4();
+        let plan_id = Uuid::new_v4();
+        let point_id = Uuid::new_v4();
+        let svc = make_service(owner_id, plan_id, vec![]);
+        let req = UpdatePointRequest {
+            name: None,
+            point_type: None,
+            day_index: Some(0),
+            note: None,
+            photos: None,
+        };
+        let err = svc
+            .update_point(plan_id, point_id, owner_id, req)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DomainError::Validation(_)));
+    }
+
+    #[tokio::test]
+    async fn update_point_rejects_bad_type() {
+        let owner_id = Uuid::new_v4();
+        let plan_id = Uuid::new_v4();
+        let point_id = Uuid::new_v4();
+        let svc = make_service(owner_id, plan_id, vec![]);
+        let req = UpdatePointRequest {
+            name: None,
+            point_type: Some("spa".into()),
+            day_index: None,
+            note: None,
+            photos: None,
+        };
+        let err = svc
+            .update_point(plan_id, point_id, owner_id, req)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DomainError::Validation(_)));
     }
 }
