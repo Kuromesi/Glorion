@@ -19,6 +19,7 @@ pub struct PlanPoint {
     pub latitude: Decimal,
     pub stay_minutes: Option<i32>,
     pub tags: Vec<String>,
+    pub photos: Vec<String>,
     pub note: Option<String>,
     pub created_by: Uuid,
     pub created_at: DateTime<Utc>,
@@ -44,5 +45,12 @@ pub struct CreatePointRequest {
 
 #[derive(Debug, Validate, Deserialize)]
 pub struct UpdatePointRequest {
+    #[validate(length(min = 1, max = 200))]
+    pub name: Option<String>,
     pub point_type: Option<String>,
+    #[validate(range(min = 1))]
+    pub day_index: Option<i32>,
+    #[validate(length(max = 2000))]
+    pub note: Option<String>,
+    pub photos: Option<Vec<String>>,
 }

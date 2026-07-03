@@ -22,6 +22,7 @@ pub struct TripPlan {
     pub description: Option<String>,
     pub visibility: PlanVisibility,
     pub cover_image_url: Option<String>,
+    pub day_count: i32,
     pub version: i32,
     pub published_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
@@ -39,6 +40,8 @@ pub struct CreatePlanRequest {
     pub end_date: Option<NaiveDate>,
     #[validate(length(max = 2000))]
     pub description: Option<String>,
+    #[validate(range(min = 1))]
+    pub day_count: Option<i32>,
 }
 
 #[derive(Debug, Validate, Deserialize)]
@@ -52,5 +55,7 @@ pub struct UpdatePlanRequest {
     #[validate(length(max = 2000))]
     pub description: Option<Option<String>>,
     pub visibility: Option<PlanVisibility>,
+    #[validate(range(min = 1))]
+    pub day_count: Option<i32>,
     pub version: i32,
 }
