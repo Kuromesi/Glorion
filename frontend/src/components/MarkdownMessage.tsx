@@ -15,11 +15,18 @@ const components: Components = {
       {children}
     </a>
   ),
-  code: ({ children }) => (
-    <code style={{ background: 'rgba(0,0,0,0.06)', borderRadius: 4, padding: '1px 4px', fontSize: 11 }}>
-      {children}
-    </code>
-  ),
+  code: ({ className, children }) => {
+    const text = String(children ?? '')
+    const isBlock = (className?.includes('language-') ?? false) || text.includes('\n')
+    if (isBlock) {
+      return <code className={className}>{children}</code>
+    }
+    return (
+      <code style={{ background: 'rgba(0,0,0,0.06)', borderRadius: 4, padding: '1px 4px', fontSize: 11 }}>
+        {children}
+      </code>
+    )
+  },
   pre: ({ children }) => (
     <pre style={{ background: 'rgba(0,0,0,0.06)', borderRadius: 6, padding: 8, overflowX: 'auto', fontSize: 11, margin: '4px 0' }}>
       {children}
