@@ -248,6 +248,22 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
       const hitMidLng = (Number(from.longitude) + Number(to.longitude)) / 2
       const hitMidLat = (Number(from.latitude) + Number(to.latitude)) / 2
       bindOverlayEventGuards(hitLine)
+      // Polyline 是 canvas 覆盖物，没有 DOM 节点，无法像 marker 那样用捕获阶段监听阻止地图拖拽。
+      // 触摸端在连线上按下会触发地图平移（连线看似“跟着手指走”），因此手势期间临时禁用地图拖拽。
+      const suppressMapDragDuringGesture = () => {
+        m.setStatus({ dragEnable: false })
+        const restore = () => {
+          m.setStatus({ dragEnable: true })
+          document.removeEventListener('mouseup', restore, true)
+          document.removeEventListener('touchend', restore, true)
+          document.removeEventListener('touchcancel', restore, true)
+        }
+        document.addEventListener('mouseup', restore, true)
+        document.addEventListener('touchend', restore, true)
+        document.addEventListener('touchcancel', restore, true)
+      }
+      hitLine.on('mousedown', suppressMapDragDuringGesture)
+      hitLine.on('touchstart', suppressMapDragDuringGesture)
       const handleClick = createGuardedClickHandler(() => {
         const pos = m.lngLatToContainer(new M.LngLat(hitMidLng, hitMidLat))
         cbRef.current.onConnectionClick(cid, pos.x, pos.y)
