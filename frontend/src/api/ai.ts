@@ -38,6 +38,74 @@ export interface PendingAiPoint {
   note: string | null
 }
 
+export interface AiQuestionOption {
+  label: string
+  value: string
+}
+
+export interface AiQuestion {
+  question: string
+  options: AiQuestionOption[]
+  allowFreeText: boolean
+}
+
+export type AiStreamEvent =
+  | { type: 'delta'; text: string }
+  | { type: 'tool'; name: string; label: string }
+  | { type: 'question'; question: AiQuestion }
+  | { type: 'pending_points'; points: PendingAiPoint[] }
+  | { type: 'done'; content: string }
+  | { type: 'error'; message: string }
+
+export function parseAiStreamEvent(event: string, rawData: string): AiStreamEvent | null {
+  let data: any = {}
+  try {
+    data = JSON.parse(rawData)
+  } catch {
+    return null
+  }
+
+  switch (event) {
+    case 'delta':
+      return typeof data.text === 'string' ? { type: 'delta', text: data.text } : null
+    case 'tool':
+      return {
+        type: 'tool',
+        name: typeof data.name === 'string' ? data.name : '',
+        label: typeof data.label === 'string' ? data.label : '',
+      }
+    case 'question': {
+      const question = typeof data.question === 'string' ? data.question : ''
+      const options = Array.isArray(data.options)
+        ? data.options
+            .map((option: any) => {
+              const label = typeof option?.label === 'string' ? option.label : ''
+              const value = typeof option?.value === 'string' ? option.value : label
+              return { label, value }
+            })
+            .filter((option: AiQuestionOption) => option.label.trim().length > 0 && option.value.trim().length > 0)
+        : []
+      if (!question.trim() || options.length === 0) return null
+      return {
+        type: 'question',
+        question: {
+          question,
+          options,
+          allowFreeText: data.allow_free_text === true,
+        },
+      }
+    }
+    case 'pending_points':
+      return { type: 'pending_points', points: (data.points ?? []) as PendingAiPoint[] }
+    case 'done':
+      return { type: 'done', content: data.content ?? '' }
+    case 'error':
+      return { type: 'error', message: data.message ?? '请求失败，请重试' }
+    default:
+      return null
+  }
+}
+
 export const aiApi = {
   getModels: () =>
     client.get<ApiResponse<{ models: AvailableModel[] }>>('/ai/models'),
@@ -73,6 +141,7 @@ export const aiApi = {
     handlers: {
       onDelta: (text: string) => void
       onTool: (name: string, label: string) => void
+      onQuestion: (question: AiQuestion) => void
       onPendingPoints: (points: PendingAiPoint[]) => void
       onDone: (fullContent: string) => void
       onError: (message: string) => void
@@ -101,27 +170,26 @@ export const aiApi = {
     }
 
     const parser = createSseParser(msg => {
-      let data: any = {}
-      try {
-        data = JSON.parse(msg.data)
-      } catch {
-        return
-      }
-      switch (msg.event) {
+      const event = parseAiStreamEvent(msg.event, msg.data)
+      if (!event) return
+      switch (event.type) {
         case 'delta':
-          if (typeof data.text === 'string') handlers.onDelta(data.text)
+          handlers.onDelta(event.text)
           break
         case 'tool':
-          handlers.onTool(data.name ?? '', data.label ?? '')
+          handlers.onTool(event.name, event.label)
+          break
+        case 'question':
+          handlers.onQuestion(event.question)
           break
         case 'pending_points':
-          handlers.onPendingPoints((data.points ?? []) as PendingAiPoint[])
+          handlers.onPendingPoints(event.points)
           break
         case 'done':
-          handlers.onDone(data.content ?? '')
+          handlers.onDone(event.content)
           break
         case 'error':
-          handlers.onError(data.message ?? '请求失败，请重试')
+          handlers.onError(event.message)
           break
       }
     })

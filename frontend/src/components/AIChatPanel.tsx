@@ -4,6 +4,7 @@ import type { PlanPoint } from '../api/points'
 import type { PendingAiPoint } from '../api/ai'
 import type { AvailableModel } from '../types/settings'
 import { aiApi } from '../api/ai'
+import type { AiQuestion } from '../api/ai'
 import ModelChip from './ModelChip'
 import MarkdownMessage from './MarkdownMessage'
 import { useToast } from './toast-context'
@@ -16,8 +17,16 @@ interface Props {
   onPendingPoints?: (points: PendingAiPoint[]) => void
 }
 
+interface ChatPanelMessage {
+  role: 'ai' | 'user'
+  text: string
+  streaming?: boolean
+  question?: AiQuestion
+  answeredValue?: string
+}
+
 export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, onPendingPoints }: Props) {
-  const [messages, setMessages] = useState<Array<{ role: 'ai' | 'user'; text: string; streaming?: boolean }>>([
+  const [messages, setMessages] = useState<ChatPanelMessage[]>([
     { role: 'ai', text: '你好！我是你的 AI 旅行助手。有什么可以帮你的吗？' },
   ])
   const [input, setInput] = useState('')
@@ -65,9 +74,9 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
     return id
   }
 
-  const handleSend = async () => {
-    if (!input.trim() || loading) return
-    const userMsg = input.trim()
+  const sendText = async (text: string) => {
+    const userMsg = text.trim()
+    if (!userMsg || loading) return
     setMessages(prev => [
       ...prev,
       { role: 'user', text: userMsg },
@@ -100,6 +109,7 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
     try {
       const convId = await ensureConversation(currentModel)
       let gotPending = false
+      let gotQuestion = false
       await aiApi.sendMessageStream(
         convId,
         userMsg,
@@ -110,12 +120,41 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
             appendToLastAi(prev => prev + text)
           },
           onTool: (_name, label) => setToolStatus(label),
+          onQuestion: (question) => {
+            gotQuestion = true
+            setToolStatus(null)
+            setMessages(prev => {
+              const next = [...prev]
+              const lastIndex = next.length - 1
+              if (lastIndex >= 0 && next[lastIndex].role === 'ai' && next[lastIndex].streaming) {
+                next[lastIndex] = {
+                  ...next[lastIndex],
+                  text: question.question,
+                  question,
+                  streaming: false,
+                }
+                return next
+              }
+              return [...next, { role: 'ai', text: question.question, question }]
+            })
+          },
           onPendingPoints: (points) => {
             gotPending = true
             if (points.length > 0) onPendingPoints?.(points)
           },
           onDone: (fullContent) => {
             setToolStatus(null)
+            if (gotQuestion) {
+              const text = fullContent.trim()
+              if (text.length > 0) {
+                setMessages(prev => {
+                  const last = prev[prev.length - 1]
+                  if (last?.role === 'ai' && last.question && last.text === text) return prev
+                  return [...prev, { role: 'ai', text }]
+                })
+              }
+              return
+            }
             const finalText = fullContent && fullContent.trim().length > 0
               ? fullContent
               : '已处理，请查看地图上的候选标点。'
@@ -136,6 +175,18 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
       setLoading(false)
       abortRef.current = null
     }
+  }
+
+  const handleSend = async () => {
+    await sendText(input)
+  }
+
+  const handleQuestionOption = (messageIndex: number, value: string) => {
+    if (loading) return
+    setMessages(prev => prev.map((msg, i) => (
+      i === messageIndex ? { ...msg, answeredValue: value } : msg
+    )))
+    void sendText(value)
   }
 
   const handleModelChange = (modelId: string) => {
@@ -203,7 +254,40 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
             }}>
               {msg.role === 'user'
                 ? msg.text
-                : <MarkdownMessage content={msg.text} />}
+                : (
+                  <>
+                    <MarkdownMessage content={msg.text} />
+                    {msg.question && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                        {msg.question.options.map(option => {
+                          const selected = msg.answeredValue === option.value
+                          return (
+                            <button
+                              key={option.value}
+                              type="button"
+                              onClick={() => handleQuestionOption(i, option.value)}
+                              disabled={loading || Boolean(msg.answeredValue)}
+                              style={{
+                                minHeight: 32,
+                                padding: '6px 10px',
+                                borderRadius: 8,
+                                border: selected ? '1px solid var(--forest)' : '1px solid rgba(26,92,76,0.18)',
+                                background: selected ? 'rgba(26,92,76,0.12)' : '#fff',
+                                color: 'var(--forest)',
+                                fontSize: 12,
+                                fontWeight: 700,
+                                cursor: loading || msg.answeredValue ? 'default' : 'pointer',
+                                opacity: msg.answeredValue && !selected ? 0.55 : 1,
+                              }}
+                            >
+                              {option.label}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </>
+                )}
             </div>
           </div>
           )

@@ -10,6 +10,7 @@ use domain::ai_conversation::{
 use domain::error::DomainError;
 
 use futures::StreamExt;
+use serde::{Deserialize, Serialize};
 use tokio_stream::wrappers::ReceiverStream;
 
 use rig_core::agent::{Agent, AgentBuilder, MultiTurnStreamItem, StreamingResult};
@@ -19,10 +20,10 @@ use rig_core::providers::{anthropic, openai};
 use rig_core::streaming::{StreamedAssistantContent, StreamingChat};
 
 use crate::ai_tools::{
-    AddPointTool, CalculateRouteTool, DeletePointTool, GeocodeTool, GetPlaceDetailsTool,
-    GetPlanTool, GetWeatherTool, ListPointsTool, MovePointTool, OptimizeDayTool, PendingAiPoints,
-    ReverseGeocodeTool, SavePointTool, SearchPlacesTool, UpdatePlanTool, UpdatePointTool,
-    ValidatePlanTool,
+    AddPointTool, AskUserTool, CalculateRouteTool, DeletePointTool, GeocodeTool,
+    GetPlaceDetailsTool, GetPlanTool, GetWeatherTool, ListPointsTool, MovePointTool,
+    OptimizeDayTool, PendingAiPoints, ReverseGeocodeTool, SavePointTool, SearchPlacesTool,
+    UpdatePlanTool, UpdatePointTool, ValidatePlanTool,
 };
 use crate::plan_service::PlanService;
 use crate::point_service::PointService;
@@ -41,9 +42,23 @@ pub enum LlmApiFormat {
 pub enum SseEvent {
     Delta(String),
     Tool { name: String, label: String },
+    Question(SseQuestion),
     PendingPoints(Vec<PendingAiPoint>),
     Done(String),
     Error(String),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SseQuestion {
+    pub question: String,
+    pub options: Vec<SseQuestionOption>,
+    pub allow_free_text: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SseQuestionOption {
+    pub label: String,
+    pub value: String,
 }
 
 #[derive(Clone)]
@@ -414,7 +429,8 @@ impl AiService {
         let builder = builder
             .preamble(preamble)
             .max_tokens(4096)
-            .default_max_turns(LLM_TOOL_MAX_TURNS);
+            .default_max_turns(LLM_TOOL_MAX_TURNS)
+            .tool(AskUserTool);
         if let Some(plan_id) = conv.plan_id {
             builder
                 .tool(SearchPlacesTool {
@@ -587,7 +603,8 @@ impl AiService {
              - 使用 update_point / delete_point / move_point 修改、删除、移动或重排已保存地点\n\
              - 使用 validate_plan 检查行程是否过满、空天、缺少停留时长或距离过长\n\
              - 使用 optimize_day 给出某天顺序优化建议，用户确认后再调用 move_point 保存\n\
-             - 使用 calculate_route 计算某天路线；如果用户只是要候选建议，请先解释建议，用户确认后再落盘\n"
+             - 使用 calculate_route 计算某天路线；如果用户只是要候选建议，请先解释建议，用户确认后再落盘\n\
+             - 当缺少一个会显著影响行程的偏好时，使用 ask_user 一次只问一个问题，并提供 2-4 个短选项；问完后停止并等待用户回答，不要一次抛出多段问题\n"
         );
 
         Ok(preamble)
@@ -623,6 +640,15 @@ where
                     let _ = tx.send(SseEvent::Delta(t.text)).await;
                 }
                 StreamedAssistantContent::ToolCall { tool_call, .. } => {
+                    if tool_call.function.name == "ask_user" {
+                        if let Some(question) =
+                            question_from_tool_args(&tool_call.function.arguments)
+                        {
+                            let content = question.question.clone();
+                            let _ = tx.send(SseEvent::Question(question)).await;
+                            return Ok(content);
+                        }
+                    }
                     let label =
                         tool_status_label(&tool_call.function.name, &tool_call.function.arguments);
                     let _ = tx
@@ -678,13 +704,74 @@ fn tool_status_label(name: &str, args: &serde_json::Value) -> String {
         "geocode" => "正在解析地址".to_string(),
         "reverse_geocode" => "正在反查地址".to_string(),
         "get_weather" => "正在查询天气".to_string(),
+        "ask_user" => "正在等待你的选择".to_string(),
         other => format!("正在调用 {other}"),
     }
 }
 
+fn question_from_tool_args(args: &serde_json::Value) -> Option<SseQuestion> {
+    let question = args.get("question")?.as_str()?.trim();
+    if question.is_empty() {
+        return None;
+    }
+
+    let options = args
+        .get("options")
+        .and_then(|value| value.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    if let Some(label) = item.as_str() {
+                        let label = label.trim();
+                        if label.is_empty() {
+                            return None;
+                        }
+                        return Some(SseQuestionOption {
+                            label: label.to_string(),
+                            value: label.to_string(),
+                        });
+                    }
+
+                    let label = item.get("label")?.as_str()?.trim();
+                    if label.is_empty() {
+                        return None;
+                    }
+                    let value = item
+                        .get("value")
+                        .and_then(|value| value.as_str())
+                        .map(str::trim)
+                        .filter(|value| !value.is_empty())
+                        .unwrap_or(label);
+                    Some(SseQuestionOption {
+                        label: label.to_string(),
+                        value: value.to_string(),
+                    })
+                })
+                .take(4)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+
+    let allow_free_text = args
+        .get("allow_free_text")
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false);
+
+    if options.is_empty() && !allow_free_text {
+        return None;
+    }
+
+    Some(SseQuestion {
+        question: question.to_string(),
+        options,
+        allow_free_text,
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{tool_status_label, LLM_TOOL_MAX_TURNS};
+    use super::{LLM_TOOL_MAX_TURNS, question_from_tool_args, tool_status_label};
     use serde_json::json;
 
     #[test]
@@ -773,6 +860,33 @@ mod tests {
     #[test]
     fn label_for_get_weather_is_fixed() {
         assert_eq!(tool_status_label("get_weather", &json!({})), "正在查询天气");
+    }
+
+    #[test]
+    fn label_for_ask_user_is_fixed() {
+        assert_eq!(
+            tool_status_label("ask_user", &json!({})),
+            "正在等待你的选择"
+        );
+    }
+
+    #[test]
+    fn question_from_tool_args_parses_button_options() {
+        let question = question_from_tool_args(&json!({
+            "question": "你们更想要哪种节奏？",
+            "options": [
+                {"label": "轻松", "value": "轻松"},
+                {"label": "紧凑", "value": "紧凑"}
+            ],
+            "allow_free_text": true
+        }))
+        .expect("question payload");
+
+        assert_eq!(question.question, "你们更想要哪种节奏？");
+        assert_eq!(question.options.len(), 2);
+        assert_eq!(question.options[0].label, "轻松");
+        assert_eq!(question.options[1].value, "紧凑");
+        assert!(question.allow_free_text);
     }
 
     #[test]

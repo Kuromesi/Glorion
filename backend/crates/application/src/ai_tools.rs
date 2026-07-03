@@ -23,6 +23,92 @@ use domain::trip_plan::{PlanVisibility, UpdatePlanRequest};
 #[error("{0}")]
 pub struct AiToolError(pub String);
 
+// ── AskUserTool ───────────────────────────────────────────────────────
+
+pub struct AskUserTool;
+
+#[derive(Debug, Deserialize)]
+pub struct AskUserArgs {
+    pub question: String,
+    pub options: Vec<AskUserOptionArg>,
+    pub allow_free_text: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+pub enum AskUserOptionArg {
+    Text(String),
+    Object {
+        label: String,
+        value: Option<String>,
+    },
+}
+
+impl Tool for AskUserTool {
+    const NAME: &'static str = "ask_user";
+
+    type Error = AiToolError;
+    type Args = AskUserArgs;
+    type Output = String;
+
+    async fn definition(&self, _prompt: String) -> ToolDefinition {
+        ToolDefinition {
+            name: Self::NAME.to_string(),
+            description: "Ask the user one concise follow-up question and show 2-4 answer options as buttons. Use this when a missing preference would materially change the itinerary. Ask only one question, then stop and wait for the user's answer.".to_string(),
+            parameters: serde_json::json!({
+                "type": "object",
+                "required": ["question", "options"],
+                "properties": {
+                    "question": {
+                        "type": "string",
+                        "description": "One concise question to ask the user."
+                    },
+                    "options": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 4,
+                        "items": {
+                            "type": "object",
+                            "required": ["label"],
+                            "properties": {
+                                "label": {
+                                    "type": "string",
+                                    "description": "Short button label."
+                                },
+                                "value": {
+                                    "type": "string",
+                                    "description": "Answer text to send when selected. Defaults to label."
+                                }
+                            }
+                        }
+                    },
+                    "allow_free_text": {
+                        "type": "boolean",
+                        "description": "Whether the user may type a custom answer."
+                    }
+                }
+            }),
+        }
+    }
+
+    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+        if args.question.trim().is_empty() {
+            return Err(AiToolError("question is required".to_string()));
+        }
+        if args.options.is_empty() && args.allow_free_text != Some(true) {
+            return Err(AiToolError(
+                "options are required unless allow_free_text is true".to_string(),
+            ));
+        }
+
+        serde_json::to_string(&serde_json::json!({
+            "status": "waiting_for_user",
+            "message": "Question sent to the user. Stop and wait for the user's answer.",
+        }))
+        .map_err(|e| AiToolError(e.to_string()))
+    }
+}
+
 fn parse_uuid(value: &str, field: &str) -> Result<Uuid, AiToolError> {
     value
         .parse::<Uuid>()
