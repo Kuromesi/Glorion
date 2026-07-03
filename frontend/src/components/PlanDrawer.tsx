@@ -1,6 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
-import gsap from 'gsap'
-import { useGSAP } from '@gsap/react'
+import { useState, useEffect } from 'react'
 import {
   DndContext,
   PointerSensor,
@@ -15,8 +13,6 @@ import type { TripPlan } from '../types/api'
 import { dayColor } from '../utils/constants'
 import { groupByDay } from '../utils/group-by-day'
 import DayCard from './drawer/DayCard'
-
-gsap.registerPlugin(useGSAP)
 
 interface Props {
   points: PlanPoint[]
@@ -52,7 +48,6 @@ export default function PlanDrawer({
   const [expanded, setExpanded] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [collapsedDays, setCollapsedDays] = useState<Set<number>>(new Set())
-  const listRef = useRef<HTMLDivElement>(null)
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -61,14 +56,6 @@ export default function PlanDrawer({
   useEffect(() => { setCollapsedDays(new Set()) }, [plan.day_count])
 
   const days = groupByDay(points, plan.day_count)
-
-  useGSAP(() => {
-    if (expanded && listRef.current && listRef.current.children.length > 0) {
-      gsap.from(listRef.current.children, {
-        y: 16, autoAlpha: 0, stagger: 0.05, duration: 0.25, ease: 'power2.out',
-      })
-    }
-  }, { dependencies: [expanded], scope: listRef })
 
   const currentDayOf = (pointId: string): number => {
     for (let i = 0; i < days.length; i++) {
@@ -218,7 +205,7 @@ export default function PlanDrawer({
           </div>
 
           {/* Scrollable day cards */}
-          <div ref={listRef} style={{ flex: 1, overflowY: 'auto', padding: '0 14px 20px' }}>
+          <div style={{ flex: 1, overflowY: 'auto', padding: '0 14px 20px', animation: 'drawerListIn 0.28s ease' }}>
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
               {days.map((dayPoints, i) => {
                 const dayIndex = i + 1

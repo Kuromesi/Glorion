@@ -164,3 +164,8 @@ a { color: var(--forest); text-decoration: none; }
   from { opacity: 0; transform: translateY(-6px); }
   to { opacity: 1; transform: none; }
 }
+
+@keyframes drawerListIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
