@@ -6,10 +6,14 @@ use uuid::Uuid;
 use domain::ai_conversation::{AiAssistantResponse, AiConversation, AiMessage, CreateConversationRequest, PendingAiPoint, SendMessageRequest};
 use domain::error::DomainError;
 
-use rig_core::agent::{Agent, AgentBuilder};
+use futures::StreamExt;
+use tokio_stream::wrappers::ReceiverStream;
+
+use rig_core::agent::{Agent, AgentBuilder, MultiTurnStreamItem, StreamingResult};
 use rig_core::client::CompletionClient;
 use rig_core::completion::{Chat, CompletionModel, Message};
 use rig_core::providers::{anthropic, openai};
+use rig_core::streaming::{StreamedAssistantContent, StreamingChat};
 
 use crate::ai_tools::{AddPointTool, ListPointsTool, PendingAiPoints, SearchPlacesTool};
 use crate::plan_service::PlanService;
@@ -21,6 +25,16 @@ use crate::settings_service::SettingsService;
 pub enum LlmApiFormat {
     Anthropic,
     OpenAI,
+}
+
+/// AiService 产出的流式事件，由 api-server 转成 axum SSE Event。
+#[derive(Debug, Clone)]
+pub enum SseEvent {
+    Delta(String),
+    Tool { name: String, label: String },
+    PendingPoints(Vec<PendingAiPoint>),
+    Done(String),
+    Error(String),
 }
 
 #[derive(Clone)]
@@ -180,6 +194,138 @@ impl AiService {
             content: response,
             pending_points,
         })
+    }
+
+    pub async fn send_message_stream(
+        &self,
+        conversation_id: Uuid,
+        user_id: Uuid,
+        req: SendMessageRequest,
+    ) -> ReceiverStream<SseEvent> {
+        let (tx, rx) = tokio::sync::mpsc::channel::<SseEvent>(64);
+        let svc = self.clone();
+
+        tokio::spawn(async move {
+            // ── 校验 ──
+            let conv = match svc.conversation_repo.find_by_id(conversation_id).await {
+                Ok(Some(c)) => c,
+                Ok(None) => {
+                    let _ = tx.send(SseEvent::Error("conversation not found".into())).await;
+                    return;
+                }
+                Err(e) => {
+                    let _ = tx.send(SseEvent::Error(format!("{e}"))).await;
+                    return;
+                }
+            };
+            if conv.user_id != user_id {
+                let _ = tx.send(SseEvent::Error("not conversation owner".into())).await;
+                return;
+            }
+            let model = req
+                .model_override
+                .clone()
+                .unwrap_or_else(|| conv.model.clone());
+            if !svc.settings_service.is_valid_model(&model) {
+                let _ = tx.send(SseEvent::Error(format!("unknown model: {model}"))).await;
+                return;
+            }
+
+            // ── 准备上下文 ──
+            let db_messages = match svc.message_repo.list_by_conversation(conversation_id).await {
+                Ok(m) => m,
+                Err(e) => {
+                    let _ = tx.send(SseEvent::Error(format!("{e}"))).await;
+                    return;
+                }
+            };
+            let preamble = match svc.build_preamble(&conv).await {
+                Ok(p) => p,
+                Err(e) => {
+                    let _ = tx.send(SseEvent::Error(format!("{e}"))).await;
+                    return;
+                }
+            };
+            let pending_points: PendingAiPoints = Arc::new(Mutex::new(Vec::new()));
+            let chat_history: Vec<Message> = db_messages
+                .iter()
+                .filter_map(|m| match m.role.as_str() {
+                    "user" => Some(Message::user(&m.content)),
+                    "assistant" => Some(Message::assistant(&m.content)),
+                    _ => None,
+                })
+                .collect();
+
+            // ── 驱动流 ──
+            let result: Result<String, String> = match svc.api_format {
+                LlmApiFormat::Anthropic => match svc.build_anthropic_client() {
+                    Ok(client) => {
+                        let agent = svc.build_agent(
+                            client.agent(&model),
+                            &conv,
+                            &preamble,
+                            user_id,
+                            pending_points.clone(),
+                        );
+                        let stream = agent.stream_chat(&req.content, chat_history).await;
+                        drive_agent_stream(stream, &tx).await
+                    }
+                    Err(e) => Err(format!("{e}")),
+                },
+                LlmApiFormat::OpenAI => match svc.build_openai_client() {
+                    Ok(client) => {
+                        let agent = svc.build_agent(
+                            client.agent(&model),
+                            &conv,
+                            &preamble,
+                            user_id,
+                            pending_points.clone(),
+                        );
+                        let stream = agent.stream_chat(&req.content, chat_history).await;
+                        drive_agent_stream(stream, &tx).await
+                    }
+                    Err(e) => Err(format!("{e}")),
+                },
+            };
+
+            let content = match result {
+                Ok(c) => c,
+                Err(e) => {
+                    let _ = tx.send(SseEvent::Error(e)).await;
+                    return;
+                }
+            };
+
+            // ── 落库（成功才落库，与非流式一致）──
+            if let Err(e) = svc
+                .message_repo
+                .create(conversation_id, "user", &req.content, None, None)
+                .await
+            {
+                let _ = tx.send(SseEvent::Error(format!("{e}"))).await;
+                return;
+            }
+            if let Err(e) = svc
+                .message_repo
+                .create(conversation_id, "assistant", &content, None, None)
+                .await
+            {
+                let _ = tx.send(SseEvent::Error(format!("{e}"))).await;
+                return;
+            }
+            let _ = svc.conversation_repo.increment_message_count(conversation_id).await;
+            let _ = svc.conversation_repo.increment_message_count(conversation_id).await;
+
+            // ── 候选点 + 完成 ──
+            if let Ok(points) = take_pending_points(&pending_points) {
+                if !points.is_empty() {
+                    let _ = tx.send(SseEvent::PendingPoints(points)).await;
+                }
+            }
+            let _ = tx.send(SseEvent::Done(content)).await;
+        });
+
+        ReceiverStream::new(rx)
     }
 
     pub async fn list_conversations(
@@ -350,6 +496,49 @@ fn take_pending_points(pending_points: &PendingAiPoints) -> Result<Vec<PendingAi
         .map_err(|_| DomainError::Internal("pending point collector is unavailable".to_string()))?
         .clone();
     Ok(points)
+}
+
+/// 消费 rig 的多轮流，把文本增量与工具调用通过 tx 发出，返回最终正文。
+async fn drive_agent_stream<R>(
+    mut stream: StreamingResult<R>,
+    tx: &tokio::sync::mpsc::Sender<SseEvent>,
+) -> Result<String, String>
+where
+    R: Clone + Unpin + Send,
+{
+    let mut acc = String::new();
+    let mut final_text: Option<String> = None;
+
+    while let Some(item) = stream.next().await {
+        match item {
+            Ok(MultiTurnStreamItem::StreamAssistantItem(content)) => match content {
+                StreamedAssistantContent::Text(t) => {
+                    acc.push_str(&t.text);
+                    let _ = tx.send(SseEvent::Delta(t.text)).await;
+                }
+                StreamedAssistantContent::ToolCall { tool_call, .. } => {
+                    let label = tool_status_label(
+                        &tool_call.function.name,
+                        &tool_call.function.arguments,
+                    );
+                    let _ = tx
+                        .send(SseEvent::Tool {
+                            name: tool_call.function.name,
+                            label,
+                        })
+                        .await;
+                }
+                _ => {}
+            },
+            Ok(MultiTurnStreamItem::FinalResponse(fin)) => {
+                final_text = Some(fin.response().to_string());
+            }
+            Ok(_) => {}
+            Err(e) => return Err(format!("LLM error: {e}")),
+        }
+    }
+
+    Ok(final_text.filter(|s| !s.is_empty()).unwrap_or(acc))
 }
 
 fn tool_status_label(name: &str, args: &serde_json::Value) -> String {
