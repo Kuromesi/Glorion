@@ -185,7 +185,10 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
       </div>
 
       <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
-        {messages.map((msg, i) => (
+        {messages.map((msg, i) => {
+          // 正文为空的 AI 消息不渲染气泡；等待状态由下方的加载/工具气泡统一表达
+          if (msg.role === 'ai' && !msg.text) return null
+          return (
           <div key={i} style={{
             marginBottom: 8, display: 'flex',
             justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start',
@@ -200,12 +203,11 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
             }}>
               {msg.role === 'user'
                 ? msg.text
-                : (msg.text
-                    ? <MarkdownMessage content={msg.text} />
-                    : <span style={{ opacity: 0.5 }}>…</span>)}
+                : <MarkdownMessage content={msg.text} />}
             </div>
           </div>
-        ))}
+          )
+        })}
         {(toolStatus || aiStreamingEmpty) && (
           <div style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: 8 }}>
             <div style={{
