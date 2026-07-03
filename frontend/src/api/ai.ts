@@ -91,7 +91,7 @@ export function parseAiStreamEvent(event: string, rawData: string): AiStreamEven
         question: {
           question,
           options,
-          allowFreeText: data.allow_free_text === true,
+          allowFreeText: true,
         },
       }
     }

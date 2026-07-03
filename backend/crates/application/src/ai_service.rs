@@ -753,19 +753,14 @@ fn question_from_tool_args(args: &serde_json::Value) -> Option<SseQuestion> {
         })
         .unwrap_or_default();
 
-    let allow_free_text = args
-        .get("allow_free_text")
-        .and_then(|value| value.as_bool())
-        .unwrap_or(false);
-
-    if options.is_empty() && !allow_free_text {
+    if options.is_empty() {
         return None;
     }
 
     Some(SseQuestion {
         question: question.to_string(),
         options,
-        allow_free_text,
+        allow_free_text: true,
     })
 }
 
@@ -886,6 +881,35 @@ mod tests {
         assert_eq!(question.options.len(), 2);
         assert_eq!(question.options[0].label, "轻松");
         assert_eq!(question.options[1].value, "紧凑");
+        assert!(question.allow_free_text);
+    }
+
+    #[test]
+    fn question_from_tool_args_defaults_to_free_text() {
+        let question = question_from_tool_args(&json!({
+            "question": "你们更想要哪种节奏？",
+            "options": [
+                {"label": "轻松"},
+                {"label": "紧凑"}
+            ]
+        }))
+        .expect("question payload");
+
+        assert!(question.allow_free_text);
+    }
+
+    #[test]
+    fn question_from_tool_args_keeps_free_text_when_disabled_by_model() {
+        let question = question_from_tool_args(&json!({
+            "question": "你们更想要哪种节奏？",
+            "options": [
+                {"label": "轻松"},
+                {"label": "紧凑"}
+            ],
+            "allow_free_text": false
+        }))
+        .expect("question payload");
+
         assert!(question.allow_free_text);
     }
 

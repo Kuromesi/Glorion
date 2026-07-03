@@ -23,6 +23,8 @@ interface ChatPanelMessage {
   streaming?: boolean
   question?: AiQuestion
   answeredValue?: string
+  customAnswerOpen?: boolean
+  customAnswerDraft?: string
 }
 
 export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, onPendingPoints }: Props) {
@@ -189,6 +191,29 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
     void sendText(value)
   }
 
+  const openCustomQuestionAnswer = (messageIndex: number) => {
+    if (loading) return
+    setMessages(prev => prev.map((msg, i) => (
+      i === messageIndex ? { ...msg, customAnswerOpen: true } : msg
+    )))
+  }
+
+  const updateCustomQuestionAnswer = (messageIndex: number, value: string) => {
+    setMessages(prev => prev.map((msg, i) => (
+      i === messageIndex ? { ...msg, customAnswerDraft: value } : msg
+    )))
+  }
+
+  const submitCustomQuestionAnswer = (messageIndex: number) => {
+    if (loading) return
+    const answer = messages[messageIndex]?.customAnswerDraft?.trim() ?? ''
+    if (!answer) return
+    setMessages(prev => prev.map((msg, i) => (
+      i === messageIndex ? { ...msg, answeredValue: answer } : msg
+    )))
+    void sendText(answer)
+  }
+
   const handleModelChange = (modelId: string) => {
     abortRef.current?.abort()
     setToolStatus(null)
@@ -258,33 +283,100 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
                   <>
                     <MarkdownMessage content={msg.text} />
                     {msg.question && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                        {msg.question.options.map(option => {
-                          const selected = msg.answeredValue === option.value
-                          return (
+                      <>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                          {msg.question.options.map(option => {
+                            const selected = msg.answeredValue === option.value
+                            return (
+                              <button
+                                key={option.value}
+                                type="button"
+                                onClick={() => handleQuestionOption(i, option.value)}
+                                disabled={loading || Boolean(msg.answeredValue)}
+                                style={{
+                                  minHeight: 32,
+                                  padding: '6px 10px',
+                                  borderRadius: 8,
+                                  border: selected ? '1px solid var(--forest)' : '1px solid rgba(26,92,76,0.18)',
+                                  background: selected ? 'rgba(26,92,76,0.12)' : '#fff',
+                                  color: 'var(--forest)',
+                                  fontSize: 12,
+                                  fontWeight: 700,
+                                  cursor: loading || msg.answeredValue ? 'default' : 'pointer',
+                                  opacity: msg.answeredValue && !selected ? 0.55 : 1,
+                                }}
+                              >
+                                {option.label}
+                              </button>
+                            )
+                          })}
+                          {msg.question.allowFreeText && (
                             <button
-                              key={option.value}
                               type="button"
-                              onClick={() => handleQuestionOption(i, option.value)}
+                              onClick={() => openCustomQuestionAnswer(i)}
                               disabled={loading || Boolean(msg.answeredValue)}
                               style={{
                                 minHeight: 32,
                                 padding: '6px 10px',
                                 borderRadius: 8,
-                                border: selected ? '1px solid var(--forest)' : '1px solid rgba(26,92,76,0.18)',
-                                background: selected ? 'rgba(26,92,76,0.12)' : '#fff',
+                                border: '1px dashed rgba(26,92,76,0.34)',
+                                background: '#fff',
                                 color: 'var(--forest)',
                                 fontSize: 12,
                                 fontWeight: 700,
                                 cursor: loading || msg.answeredValue ? 'default' : 'pointer',
-                                opacity: msg.answeredValue && !selected ? 0.55 : 1,
+                                opacity: msg.answeredValue ? 0.55 : 1,
                               }}
                             >
-                              {option.label}
+                              其他
                             </button>
-                          )
-                        })}
-                      </div>
+                          )}
+                        </div>
+                        {msg.question.allowFreeText && msg.customAnswerOpen && !msg.answeredValue && (
+                          <div style={{ display: 'flex', gap: 6, marginTop: 8, width: '100%' }}>
+                            <input
+                              value={msg.customAnswerDraft ?? ''}
+                              onChange={e => updateCustomQuestionAnswer(i, e.target.value)}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                  submitCustomQuestionAnswer(i)
+                                }
+                              }}
+                              placeholder="输入你的答案"
+                              style={{
+                                minWidth: 0,
+                                flex: 1,
+                                background: '#fff',
+                                border: '1px solid rgba(26,92,76,0.18)',
+                                borderRadius: 8,
+                                padding: '6px 9px',
+                                fontSize: 12,
+                                color: 'var(--ink)',
+                                outline: 'none',
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => submitCustomQuestionAnswer(i)}
+                              disabled={!msg.customAnswerDraft?.trim()}
+                              style={{
+                                minHeight: 32,
+                                padding: '6px 10px',
+                                borderRadius: 8,
+                                border: 'none',
+                                background: msg.customAnswerDraft?.trim() ? 'var(--forest)' : '#d9d5cc',
+                                color: '#fff',
+                                fontSize: 12,
+                                fontWeight: 700,
+                                cursor: msg.customAnswerDraft?.trim() ? 'pointer' : 'default',
+                                flexShrink: 0,
+                              }}
+                            >
+                              发送
+                            </button>
+                          </div>
+                        )}
+                      </>
                     )}
                   </>
                 )}

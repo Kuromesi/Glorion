@@ -54,7 +54,7 @@ impl Tool for AskUserTool {
     async fn definition(&self, _prompt: String) -> ToolDefinition {
         ToolDefinition {
             name: Self::NAME.to_string(),
-            description: "Ask the user one concise follow-up question and show 2-4 answer options as buttons. Use this when a missing preference would materially change the itinerary. Ask only one question, then stop and wait for the user's answer.".to_string(),
+            description: "Ask the user one concise follow-up question and show 2-4 answer options as buttons. The app always also lets the user type a custom answer. Use this when a missing preference would materially change the itinerary. Ask only one question, then stop and wait for the user's answer.".to_string(),
             parameters: serde_json::json!({
                 "type": "object",
                 "required": ["question", "options"],
@@ -84,7 +84,7 @@ impl Tool for AskUserTool {
                     },
                     "allow_free_text": {
                         "type": "boolean",
-                        "description": "Whether the user may type a custom answer."
+                        "description": "Deprecated; custom answers are always available in the app."
                     }
                 }
             }),
