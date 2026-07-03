@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState, useCallback } from 'react'
+import { useRef, useEffect, useLayoutEffect, useState, useCallback } from 'react'
 import { useGSAP } from '@gsap/react'
 import gsap from 'gsap'
 import type { WeatherData } from '../api/weather'
@@ -15,7 +15,12 @@ interface WeatherPopoverProps {
 export default function WeatherPopover({ data, pointName, x, y, onClose }: WeatherPopoverProps) {
   const ref = useRef<HTMLDivElement>(null)
   const [expanded, setExpanded] = useState(false)
-  const above = y > 160
+  const EDGE = 8
+  const POPOVER_WIDTH = 290
+  const viewportH = typeof window !== 'undefined' ? window.innerHeight : 844
+  // 选择上/下空间更大的一侧展示；把弹层高度限制在该侧可用空间内，超出部分内部滚动，避免展开时溢出视口
+  const above = y > viewportH / 2
+  const maxPopoverHeight = Math.max((above ? y - 44 : viewportH - (y + 14)) - EDGE, 160)
 
   useGSAP(() => {
     if (!ref.current) return
@@ -26,6 +31,19 @@ export default function WeatherPopover({ data, pointName, x, y, onClose }: Weath
       ease: 'back.out(1.7)',
     })
   }, [])
+
+  // 水平方向自动修正：基于已知宽度确定性计算，避免入场缩放动画期间 getBoundingClientRect 量到错误尺寸
+  // （垂直方向由 maxHeight + 内部滚动保证不溢出）
+  useLayoutEffect(() => {
+    if (!ref.current) return
+    const el = ref.current
+    const half = POPOVER_WIDTH / 2 // 弹层以 x 为中心（translateX(-50%)）
+    const vw = window.innerWidth
+    let left = x
+    if (x - half < EDGE) left = EDGE + half
+    else if (x + half > vw - EDGE) left = vw - EDGE - half
+    if (left !== x) el.style.left = `${left}px`
+  }, [x])
 
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
@@ -55,14 +73,16 @@ export default function WeatherPopover({ data, pointName, x, y, onClose }: Weath
     left: x,
     top: above ? y - 44 : y + 14,
     transform: above ? 'translateX(-50%) translateY(-100%)' : 'translateX(-50%)',
-    width: 290,
+    width: POPOVER_WIDTH,
     background: 'rgba(255,252,245,0.96)',
     backdropFilter: 'blur(16px)',
     WebkitBackdropFilter: 'blur(16px)',
     borderRadius: 16,
     boxShadow: '0 8px 32px rgba(0,0,0,0.14), 0 2px 8px rgba(0,0,0,0.08), 0 0 0 0.5px rgba(0,0,0,0.04)',
     zIndex: 50,
-    overflow: 'hidden',
+    maxHeight: maxPopoverHeight,
+    overflowX: 'hidden',
+    overflowY: 'auto',
     transformOrigin: above ? 'center bottom' : 'center top',
   }
 
@@ -166,11 +186,11 @@ export default function WeatherPopover({ data, pointName, x, y, onClose }: Weath
 
         {/* Expanded forecast list */}
         <div style={{
-          maxHeight: expanded ? 280 : 0,
+          maxHeight: expanded ? forecast.length * 48 + 24 : 0,
           overflow: 'hidden',
           transition: 'max-height 0.35s ease',
         }}>
-          <div style={{ paddingTop: 8, maxHeight: 260, overflowY: 'auto' }}>
+          <div style={{ paddingTop: 8 }}>
             {forecast.map((day, i) => {
               const range = Math.max(...forecast.map(d => d.temp_high)) - Math.min(...forecast.map(d => d.temp_low))
               const minTemp = Math.min(...forecast.map(d => d.temp_low))
