@@ -5,6 +5,7 @@ import type { PendingAiPoint } from '../api/ai'
 import type { AvailableModel } from '../types/settings'
 import { aiApi } from '../api/ai'
 import ModelChip from './ModelChip'
+import MarkdownMessage from './MarkdownMessage'
 import { useToast } from './toast-context'
 
 interface Props {
@@ -16,12 +17,14 @@ interface Props {
 }
 
 export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, onPendingPoints }: Props) {
-  const [messages, setMessages] = useState<Array<{ role: 'ai' | 'user'; text: string }>>([
+  const [messages, setMessages] = useState<Array<{ role: 'ai' | 'user'; text: string; streaming?: boolean }>>([
     { role: 'ai', text: '你好！我是你的 AI 旅行助手。有什么可以帮你的吗？' },
   ])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [conversationId, setConversationId] = useState<string | null>(null)
+  const [toolStatus, setToolStatus] = useState<string | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const { showToast } = useToast()
 
@@ -48,6 +51,8 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, loading])
 
+  useEffect(() => () => abortRef.current?.abort(), [])
+
   const ensureConversation = async (model: string): Promise<string> => {
     if (conversationId) return conversationId
     const { data } = await aiApi.createConversation({
@@ -63,28 +68,74 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
   const handleSend = async () => {
     if (!input.trim() || loading) return
     const userMsg = input.trim()
-    setMessages(prev => [...prev, { role: 'user', text: userMsg }])
+    setMessages(prev => [
+      ...prev,
+      { role: 'user', text: userMsg },
+      { role: 'ai', text: '', streaming: true },
+    ])
     setInput('')
     setLoading(true)
+    setToolStatus(null)
+
+    const appendToLastAi = (fn: (prevText: string) => string, clearStreaming = false) => {
+      setMessages(prev => {
+        const next = [...prev]
+        for (let i = next.length - 1; i >= 0; i--) {
+          if (next[i].role === 'ai') {
+            next[i] = {
+              ...next[i],
+              text: fn(next[i].text),
+              streaming: clearStreaming ? false : next[i].streaming,
+            }
+            break
+          }
+        }
+        return next
+      })
+    }
+
+    const controller = new AbortController()
+    abortRef.current = controller
 
     try {
       const convId = await ensureConversation(currentModel)
-      const { data } = await aiApi.sendMessage(convId, userMsg, currentModel)
-      setMessages(prev => [...prev, { role: 'ai', text: data.data.content }])
-      if (data.data.pending_points.length > 0) {
-        onPendingPoints?.(data.data.pending_points)
-      } else {
-        onRefreshPoints?.()
-      }
+      let gotPending = false
+      await aiApi.sendMessageStream(
+        convId,
+        userMsg,
+        currentModel,
+        {
+          onDelta: (text) => appendToLastAi(prev => prev + text),
+          onTool: (_name, label) => setToolStatus(label),
+          onPendingPoints: (points) => {
+            gotPending = true
+            if (points.length > 0) onPendingPoints?.(points)
+          },
+          onDone: () => {
+            setToolStatus(null)
+            appendToLastAi(prev => prev, true)
+            if (!gotPending) onRefreshPoints?.()
+          },
+          onError: (message) => {
+            setToolStatus(null)
+            appendToLastAi(prev => (prev ? `${prev}\n\n⚠️ ${message}` : `⚠️ ${message}`), true)
+          },
+        },
+        controller.signal,
+      )
     } catch (err: any) {
-      const errMsg = err.response?.data?.error?.message || err.message || '请求失败，请重试'
-      setMessages(prev => [...prev, { role: 'ai', text: `⚠️ ${errMsg}` }])
+      setToolStatus(null)
+      appendToLastAi(prev => (prev ? `${prev}\n\n⚠️ ${err.message ?? '请求失败'}` : `⚠️ ${err.message ?? '请求失败'}`), true)
     } finally {
       setLoading(false)
+      abortRef.current = null
     }
   }
 
   const handleModelChange = (modelId: string) => {
+    abortRef.current?.abort()
+    setToolStatus(null)
+    setLoading(false)
     setCurrentModel(modelId)
     setConversationId(null)
     setMessages([{ role: 'ai', text: `已切换到 ${models.find(m => m.id === modelId)?.name ?? modelId}，开始新对话。` }])
@@ -132,25 +183,35 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
           }}>
             <div style={{
               maxWidth: '82%', padding: '8px 12px',
-              fontSize: 12, lineHeight: 1.6, whiteSpace: 'pre-wrap',
+              fontSize: 12, lineHeight: 1.6, whiteSpace: msg.role === 'user' ? 'pre-wrap' : 'normal',
               borderRadius: msg.role === 'user' ? '12px 12px 2px 12px' : '12px 12px 12px 2px',
               background: msg.role === 'user' ? '#fff' : 'rgba(26,92,76,0.07)',
               border: msg.role === 'user' ? '1px solid #e8e4dc' : 'none',
               color: msg.role === 'user' ? 'var(--ink)' : 'var(--forest)',
-            }}>{msg.text}</div>
+            }}>
+              {msg.role === 'user'
+                ? msg.text
+                : (msg.text
+                    ? <MarkdownMessage content={msg.text} />
+                    : <span style={{ opacity: 0.5 }}>…</span>)}
+            </div>
           </div>
         ))}
-        {loading && (
-          <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+        {(toolStatus || loading) && (
+          <div style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: 8 }}>
             <div style={{
               padding: '8px 12px', borderRadius: '12px 12px 12px 2px',
               background: 'rgba(26,92,76,0.07)', fontSize: 12, color: 'var(--forest)',
             }}>
-              <span style={{ display: 'inline-flex', gap: 3 }}>
-                <span style={{ animation: 'pulse 1s infinite' }}>·</span>
-                <span style={{ animation: 'pulse 1s infinite 0.2s' }}>·</span>
-                <span style={{ animation: 'pulse 1s infinite 0.4s' }}>·</span>
-              </span>
+              {toolStatus
+                ? <span>🔧 {toolStatus}</span>
+                : (
+                  <span style={{ display: 'inline-flex', gap: 3 }}>
+                    <span style={{ animation: 'pulse 1s infinite' }}>·</span>
+                    <span style={{ animation: 'pulse 1s infinite 0.2s' }}>·</span>
+                    <span style={{ animation: 'pulse 1s infinite 0.4s' }}>·</span>
+                  </span>
+                )}
             </div>
           </div>
         )}
