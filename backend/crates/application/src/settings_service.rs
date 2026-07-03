@@ -67,8 +67,6 @@ impl SettingsService {
             )));
         }
 
-        self.settings_repo
-            .upsert(user_id, &req.default_model)
-            .await
+        self.settings_repo.upsert(user_id, &req.default_model).await
     }
 }

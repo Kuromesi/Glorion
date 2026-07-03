@@ -24,11 +24,7 @@ impl ConnectionService {
         }
     }
 
-    async fn verify_ownership(
-        &self,
-        plan_id: Uuid,
-        user_id: Uuid,
-    ) -> Result<(), DomainError> {
+    async fn verify_ownership(&self, plan_id: Uuid, user_id: Uuid) -> Result<(), DomainError> {
         let plan = self
             .plan_repo
             .find_by_id(plan_id)

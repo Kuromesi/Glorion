@@ -3,7 +3,6 @@ use domain::{
     ai_conversation::{AiConversation, AiMessage},
     error::DomainError,
     map::{GeocodeResult, PlaceResult, ReverseGeocodeResult},
-    weather::WeatherData,
     pagination::{PaginatedResult, PaginationParams},
     plan_connection::{CreateConnectionRequest, PlanConnection},
     plan_member::{MemberRole, MemberStatus, PlanMember},
@@ -12,6 +11,7 @@ use domain::{
     trip_plan::{CreatePlanRequest, TripPlan, UpdatePlanRequest},
     user::User,
     user_settings::UserSettings,
+    weather::WeatherData,
 };
 use uuid::Uuid;
 
@@ -40,11 +40,7 @@ pub trait PlanRepository: Send + Sync {
         owner_id: Uuid,
         params: &PaginationParams,
     ) -> Result<PaginatedResult<TripPlan>, DomainError>;
-    async fn update(
-        &self,
-        id: Uuid,
-        req: &UpdatePlanRequest,
-    ) -> Result<TripPlan, DomainError>;
+    async fn update(&self, id: Uuid, req: &UpdatePlanRequest) -> Result<TripPlan, DomainError>;
     async fn list_public(
         &self,
         params: &PaginationParams,
@@ -85,16 +81,37 @@ pub trait WeatherProvider: Send + Sync {
 
 #[async_trait]
 pub trait MapProvider: Send + Sync {
-    async fn search_places(&self, keyword: &str, city: &str) -> Result<Vec<PlaceResult>, DomainError>;
+    async fn search_places(
+        &self,
+        keyword: &str,
+        city: &str,
+    ) -> Result<Vec<PlaceResult>, DomainError>;
     async fn poi_detail(&self, poi_id: &str) -> Result<PlaceResult, DomainError>;
     async fn geocode(&self, address: &str) -> Result<Vec<GeocodeResult>, DomainError>;
-    async fn reverse_geocode(&self, longitude: f64, latitude: f64) -> Result<ReverseGeocodeResult, DomainError>;
-    async fn calculate_route(&self, origin: (f64, f64), destination: (f64, f64), waypoints: &[(f64, f64)], mode: RouteMode) -> Result<RouteCalculationResult, DomainError>;
+    async fn reverse_geocode(
+        &self,
+        longitude: f64,
+        latitude: f64,
+    ) -> Result<ReverseGeocodeResult, DomainError>;
+    async fn calculate_route(
+        &self,
+        origin: (f64, f64),
+        destination: (f64, f64),
+        waypoints: &[(f64, f64)],
+        mode: RouteMode,
+    ) -> Result<RouteCalculationResult, DomainError>;
 }
 
 #[async_trait]
 pub trait RouteRepository: Send + Sync {
-    async fn save(&self, plan_id: Uuid, day_index: i32, mode: RouteMode, result: &RouteCalculationResult, raw: &serde_json::Value) -> Result<PlanRoute, DomainError>;
+    async fn save(
+        &self,
+        plan_id: Uuid,
+        day_index: i32,
+        mode: RouteMode,
+        result: &RouteCalculationResult,
+        raw: &serde_json::Value,
+    ) -> Result<PlanRoute, DomainError>;
     async fn find_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanRoute>, DomainError>;
     async fn delete_by_plan_day(&self, plan_id: Uuid, day_index: i32) -> Result<(), DomainError>;
 }
@@ -135,21 +152,36 @@ pub trait ConnectionRepository: Send + Sync {
 
 #[async_trait]
 pub trait RatingRepository: Send + Sync {
-    async fn upsert(&self, plan_id: Uuid, user_id: Uuid, score: i32) -> Result<domain::rating::Rating, DomainError>;
+    async fn upsert(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+        score: i32,
+    ) -> Result<domain::rating::Rating, DomainError>;
     async fn get_average(&self, plan_id: Uuid) -> Result<Option<f64>, DomainError>;
 }
 
 #[async_trait]
 pub trait CommentRepository: Send + Sync {
-    async fn create(&self, plan_id: Uuid, user_id: Uuid, content: &str) -> Result<domain::comment::Comment, DomainError>;
-    async fn list_by_plan(&self, plan_id: Uuid, params: &PaginationParams) -> Result<PaginatedResult<domain::comment::Comment>, DomainError>;
+    async fn create(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+        content: &str,
+    ) -> Result<domain::comment::Comment, DomainError>;
+    async fn list_by_plan(
+        &self,
+        plan_id: Uuid,
+        params: &PaginationParams,
+    ) -> Result<PaginatedResult<domain::comment::Comment>, DomainError>;
     async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
 }
 
 #[async_trait]
 pub trait SettingsRepository: Send + Sync {
     async fn get(&self, user_id: Uuid) -> Result<Option<UserSettings>, DomainError>;
-    async fn upsert(&self, user_id: Uuid, default_model: &str) -> Result<UserSettings, DomainError>;
+    async fn upsert(&self, user_id: Uuid, default_model: &str)
+    -> Result<UserSettings, DomainError>;
 }
 
 #[async_trait]
@@ -162,7 +194,11 @@ pub trait ConversationRepository: Send + Sync {
         model: &str,
     ) -> Result<AiConversation, DomainError>;
     async fn find_by_id(&self, id: Uuid) -> Result<Option<AiConversation>, DomainError>;
-    async fn list_by_user(&self, user_id: Uuid, limit: i64) -> Result<Vec<AiConversation>, DomainError>;
+    async fn list_by_user(
+        &self,
+        user_id: Uuid,
+        limit: i64,
+    ) -> Result<Vec<AiConversation>, DomainError>;
     async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
     async fn increment_message_count(&self, id: Uuid) -> Result<(), DomainError>;
 }
@@ -177,5 +213,8 @@ pub trait MessageRepository: Send + Sync {
         tool_calls: Option<&serde_json::Value>,
         tool_results: Option<&serde_json::Value>,
     ) -> Result<AiMessage, DomainError>;
-    async fn list_by_conversation(&self, conversation_id: Uuid) -> Result<Vec<AiMessage>, DomainError>;
+    async fn list_by_conversation(
+        &self,
+        conversation_id: Uuid,
+    ) -> Result<Vec<AiMessage>, DomainError>;
 }

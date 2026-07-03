@@ -162,7 +162,9 @@ impl PointService {
         if plan.owner_id != user_id {
             return Err(DomainError::Forbidden("not plan owner".into()));
         }
-        self.point_repo.append_photos(plan_id, point_id, &urls).await
+        self.point_repo
+            .append_photos(plan_id, point_id, &urls)
+            .await
     }
 
     pub async fn reorder_points(
@@ -494,7 +496,14 @@ mod tests {
         let svc = make_service(owner_id, plan_id, vec![]);
         let req = UpdatePointRequest {
             name: None,
+            address: None,
+            amap_poi_id: None,
+            city: None,
             point_type: None,
+            longitude: None,
+            latitude: None,
+            stay_minutes: None,
+            tags: None,
             day_index: Some(0),
             note: None,
             photos: None,
@@ -514,7 +523,14 @@ mod tests {
         let svc = make_service(owner_id, plan_id, vec![]);
         let req = UpdatePointRequest {
             name: None,
+            address: None,
+            amap_poi_id: None,
+            city: None,
             point_type: Some("spa".into()),
+            longitude: None,
+            latitude: None,
+            stay_minutes: None,
+            tags: None,
             day_index: None,
             note: None,
             photos: None,

@@ -51,7 +51,12 @@ fn map_row_to_comment(row: &PgRow) -> Result<Comment, DomainError> {
 
 #[async_trait]
 impl CommentRepository for PgCommentRepository {
-    async fn create(&self, plan_id: Uuid, user_id: Uuid, content: &str) -> Result<Comment, DomainError> {
+    async fn create(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+        content: &str,
+    ) -> Result<Comment, DomainError> {
         // Insert first, then fetch with JOIN for display_name
         let insert_row = sqlx::query(
             "INSERT INTO comments (plan_id, user_id, content) \
@@ -86,7 +91,11 @@ impl CommentRepository for PgCommentRepository {
         map_row_to_comment(&row)
     }
 
-    async fn list_by_plan(&self, plan_id: Uuid, params: &PaginationParams) -> Result<PaginatedResult<Comment>, DomainError> {
+    async fn list_by_plan(
+        &self,
+        plan_id: Uuid,
+        params: &PaginationParams,
+    ) -> Result<PaginatedResult<Comment>, DomainError> {
         let total: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM comments WHERE plan_id = $1 AND deleted_at IS NULL",
         )

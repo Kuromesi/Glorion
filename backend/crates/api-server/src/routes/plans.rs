@@ -3,8 +3,8 @@ use crate::extractors::AuthUser;
 use crate::response::{ApiCreated, ApiPaginated, ApiResponse};
 use application::plan_service::PlanService;
 use axum::{
-    extract::{Path, Query, State},
     Json,
+    extract::{Path, Query, State},
 };
 use domain::pagination::PaginationParams;
 use domain::trip_plan::{CreatePlanRequest, UpdatePlanRequest};

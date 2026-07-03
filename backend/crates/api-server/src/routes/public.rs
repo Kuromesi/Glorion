@@ -3,8 +3,8 @@ use crate::extractors::AuthUser;
 use crate::response::{ApiCreated, ApiPaginated, ApiResponse};
 use application::public_service::PublicService;
 use axum::{
-    extract::{Path, Query, State},
     Json,
+    extract::{Path, Query, State},
 };
 use domain::comment::CreateCommentRequest;
 use domain::pagination::PaginationParams;
@@ -22,14 +22,21 @@ pub struct PublicPlansQuery {
     pub city: Option<String>,
 }
 
-fn default_page() -> i64 { 1 }
-fn default_page_size() -> i64 { 20 }
+fn default_page() -> i64 {
+    1
+}
+fn default_page_size() -> i64 {
+    20
+}
 
 pub async fn list_public_plans(
     State(svc): State<Arc<PublicService>>,
     Query(q): Query<PublicPlansQuery>,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
-    let params = PaginationParams { page: q.page, page_size: q.page_size };
+    let params = PaginationParams {
+        page: q.page,
+        page_size: q.page_size,
+    };
     let result = svc.list_public_plans(params, q.city).await?;
     Ok(ApiPaginated {
         items: result.items,

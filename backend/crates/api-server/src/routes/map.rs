@@ -13,7 +13,9 @@ pub struct SearchQuery {
     pub city: String,
 }
 
-fn default_city() -> String { String::new() }
+fn default_city() -> String {
+    String::new()
+}
 
 #[derive(Deserialize)]
 pub struct GeocodeQuery {

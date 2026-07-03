@@ -19,23 +19,47 @@ impl PgRouteRepository {
 }
 
 fn map_row_to_plan_route(row: &PgRow) -> Result<PlanRoute, DomainError> {
-    let mode_str: String = row.try_get("mode").map_err(|e| DomainError::Internal(e.to_string()))?;
+    let mode_str: String = row
+        .try_get("mode")
+        .map_err(|e| DomainError::Internal(e.to_string()))?;
     let mode = RouteMode::from_str(&mode_str)
         .ok_or_else(|| DomainError::Internal(format!("unknown route mode: {mode_str}")))?;
 
     Ok(PlanRoute {
-        id: row.try_get("id").map_err(|e| DomainError::Internal(e.to_string()))?,
-        plan_id: row.try_get("plan_id").map_err(|e| DomainError::Internal(e.to_string()))?,
-        day_index: row.try_get("day_index").map_err(|e| DomainError::Internal(e.to_string()))?,
+        id: row
+            .try_get("id")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        plan_id: row
+            .try_get("plan_id")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        day_index: row
+            .try_get("day_index")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
         mode,
-        provider: row.try_get("provider").map_err(|e| DomainError::Internal(e.to_string()))?,
-        distance_meters: row.try_get("distance_meters").map_err(|e| DomainError::Internal(e.to_string()))?,
-        duration_seconds: row.try_get("duration_seconds").map_err(|e| DomainError::Internal(e.to_string()))?,
-        polyline: row.try_get("polyline").map_err(|e| DomainError::Internal(e.to_string()))?,
-        steps: row.try_get("steps").map_err(|e| DomainError::Internal(e.to_string()))?,
-        raw_snapshot: row.try_get("raw_snapshot").map_err(|e| DomainError::Internal(e.to_string()))?,
-        created_at: row.try_get::<DateTime<Utc>, _>("created_at").map_err(|e| DomainError::Internal(e.to_string()))?,
-        deleted_at: row.try_get::<Option<DateTime<Utc>>, _>("deleted_at").map_err(|e| DomainError::Internal(e.to_string()))?,
+        provider: row
+            .try_get("provider")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        distance_meters: row
+            .try_get("distance_meters")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        duration_seconds: row
+            .try_get("duration_seconds")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        polyline: row
+            .try_get("polyline")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        steps: row
+            .try_get("steps")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        raw_snapshot: row
+            .try_get("raw_snapshot")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        created_at: row
+            .try_get::<DateTime<Utc>, _>("created_at")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        deleted_at: row
+            .try_get::<Option<DateTime<Utc>>, _>("deleted_at")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
     })
 }
 

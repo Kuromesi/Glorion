@@ -1,5 +1,8 @@
 use application::ports::WeatherProvider;
-use axum::{extract::{Query, State}, response::IntoResponse};
+use axum::{
+    extract::{Query, State},
+    response::IntoResponse,
+};
 use serde::Deserialize;
 use std::sync::Arc;
 

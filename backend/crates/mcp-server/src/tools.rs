@@ -2,21 +2,17 @@ use std::fmt;
 use std::sync::Arc;
 
 use application::{
-    auth_service::AuthService,
-    plan_service::PlanService,
-    point_service::PointService,
-    ports::MapProvider,
-    route_service::RouteService,
+    auth_service::AuthService, plan_service::PlanService, point_service::PointService,
+    ports::MapProvider, route_service::RouteService,
 };
 use domain::{
-    pagination::PaginationParams,
-    plan_point::CreatePointRequest,
-    plan_route::CalculateRouteRequest,
-    trip_plan::CreatePlanRequest,
+    pagination::PaginationParams, plan_point::CreatePointRequest,
+    plan_route::CalculateRouteRequest, trip_plan::CreatePlanRequest,
 };
 use rmcp::{
-    ServerHandler, tool, tool_handler, tool_router,
+    ServerHandler,
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
+    tool, tool_handler, tool_router,
 };
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
@@ -138,7 +134,10 @@ impl ServerHandler for TripPlanMcpServer {}
 #[tool_router(router = tool_router)]
 impl TripPlanMcpServer {
     /// Search for places/POIs by keyword and optional city.
-    #[tool(name = "search_places", description = "Search for places by keyword and optional city name")]
+    #[tool(
+        name = "search_places",
+        description = "Search for places by keyword and optional city name"
+    )]
     async fn search_places(&self, params: Parameters<SearchPlacesParams>) -> String {
         match self
             .map_provider
@@ -179,7 +178,10 @@ impl TripPlanMcpServer {
     }
 
     /// Get a trip plan's details by ID.
-    #[tool(name = "get_trip_plan", description = "Get trip plan details by plan ID")]
+    #[tool(
+        name = "get_trip_plan",
+        description = "Get trip plan details by plan ID"
+    )]
     async fn get_trip_plan(&self, params: Parameters<PlanIdParams>) -> String {
         let user_id = match self.require_user() {
             Ok(id) => id,
@@ -254,7 +256,10 @@ impl TripPlanMcpServer {
     }
 
     /// Remove a point from a trip plan.
-    #[tool(name = "remove_plan_point", description = "Remove a point from a trip plan by point ID")]
+    #[tool(
+        name = "remove_plan_point",
+        description = "Remove a point from a trip plan by point ID"
+    )]
     async fn remove_plan_point(&self, params: Parameters<RemovePointParams>) -> String {
         let user_id = match self.require_user() {
             Ok(id) => id,

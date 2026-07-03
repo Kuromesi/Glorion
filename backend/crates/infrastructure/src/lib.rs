@@ -1,12 +1,12 @@
 pub mod amap_provider;
-pub mod open_meteo_provider;
-pub mod openweathermap_provider;
 pub mod comment_repo;
 pub mod connection_repo;
 pub mod conversation_repo;
 pub mod db;
 pub mod member_repo;
 pub mod message_repo;
+pub mod open_meteo_provider;
+pub mod openweathermap_provider;
 pub mod plan_repo;
 pub mod point_repo;
 pub mod rating_repo;

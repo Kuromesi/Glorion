@@ -29,11 +29,7 @@ impl PlanService {
         self.plan_repo.create(owner_id, &req).await
     }
 
-    pub async fn get_plan(
-        &self,
-        plan_id: Uuid,
-        user_id: Uuid,
-    ) -> Result<TripPlan, DomainError> {
+    pub async fn get_plan(&self, plan_id: Uuid, user_id: Uuid) -> Result<TripPlan, DomainError> {
         let plan = self
             .plan_repo
             .find_by_id(plan_id)
@@ -45,9 +41,7 @@ impl PlanService {
         }
 
         if plan.owner_id != user_id {
-            return Err(DomainError::Forbidden(
-                "you do not own this plan".into(),
-            ));
+            return Err(DomainError::Forbidden("you do not own this plan".into()));
         }
 
         Ok(plan)
@@ -81,9 +75,7 @@ impl PlanService {
         }
 
         if plan.owner_id != user_id {
-            return Err(DomainError::Forbidden(
-                "you do not own this plan".into(),
-            ));
+            return Err(DomainError::Forbidden("you do not own this plan".into()));
         }
 
         if plan.version != req.version {
@@ -93,11 +85,7 @@ impl PlanService {
         self.plan_repo.update(plan_id, &req).await
     }
 
-    pub async fn delete_plan(
-        &self,
-        plan_id: Uuid,
-        user_id: Uuid,
-    ) -> Result<(), DomainError> {
+    pub async fn delete_plan(&self, plan_id: Uuid, user_id: Uuid) -> Result<(), DomainError> {
         let plan = self
             .plan_repo
             .find_by_id(plan_id)
@@ -109,9 +97,7 @@ impl PlanService {
         }
 
         if plan.owner_id != user_id {
-            return Err(DomainError::Forbidden(
-                "you do not own this plan".into(),
-            ));
+            return Err(DomainError::Forbidden("you do not own this plan".into()));
         }
 
         self.plan_repo.soft_delete(plan_id).await

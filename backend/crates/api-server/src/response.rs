@@ -1,4 +1,4 @@
-use axum::{http::StatusCode, response::IntoResponse, Json};
+use axum::{Json, http::StatusCode, response::IntoResponse};
 use domain::pagination::PaginationInfo;
 use serde::Serialize;
 use serde_json::json;

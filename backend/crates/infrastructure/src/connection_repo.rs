@@ -21,15 +21,33 @@ impl PgConnectionRepository {
 
 fn map_row(row: &PgRow) -> Result<PlanConnection, DomainError> {
     Ok(PlanConnection {
-        id: row.try_get("id").map_err(|e| DomainError::Internal(e.to_string()))?,
-        plan_id: row.try_get("plan_id").map_err(|e| DomainError::Internal(e.to_string()))?,
-        from_point_id: row.try_get("from_point_id").map_err(|e| DomainError::Internal(e.to_string()))?,
-        to_point_id: row.try_get("to_point_id").map_err(|e| DomainError::Internal(e.to_string()))?,
-        mode: row.try_get("mode").map_err(|e| DomainError::Internal(e.to_string()))?,
-        created_by: row.try_get("created_by").map_err(|e| DomainError::Internal(e.to_string()))?,
-        created_at: row.try_get::<DateTime<Utc>, _>("created_at").map_err(|e| DomainError::Internal(e.to_string()))?,
-        updated_at: row.try_get::<DateTime<Utc>, _>("updated_at").map_err(|e| DomainError::Internal(e.to_string()))?,
-        deleted_at: row.try_get::<Option<DateTime<Utc>>, _>("deleted_at").map_err(|e| DomainError::Internal(e.to_string()))?,
+        id: row
+            .try_get("id")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        plan_id: row
+            .try_get("plan_id")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        from_point_id: row
+            .try_get("from_point_id")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        to_point_id: row
+            .try_get("to_point_id")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        mode: row
+            .try_get("mode")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        created_by: row
+            .try_get("created_by")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        created_at: row
+            .try_get::<DateTime<Utc>, _>("created_at")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        updated_at: row
+            .try_get::<DateTime<Utc>, _>("updated_at")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        deleted_at: row
+            .try_get::<Option<DateTime<Utc>>, _>("deleted_at")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
     })
 }
 

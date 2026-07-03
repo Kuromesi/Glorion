@@ -21,9 +21,7 @@ impl PgPointRepository {
 }
 
 fn map_row_to_plan_point(row: &PgRow) -> Result<PlanPoint, DomainError> {
-    let tags: Vec<String> = row
-        .try_get("tags")
-        .unwrap_or_default();
+    let tags: Vec<String> = row.try_get("tags").unwrap_or_default();
 
     Ok(PlanPoint {
         id: row
@@ -155,24 +153,44 @@ impl PointRepository for PgPointRepository {
         let row = sqlx::query(
             "UPDATE plan_points SET \
                 name = COALESCE($1, name), \
-                point_type = COALESCE($2, point_type), \
-                day_index = COALESCE($3, day_index), \
+                address = COALESCE($2, address), \
+                amap_poi_id = COALESCE($3, amap_poi_id), \
+                city = COALESCE($4, city), \
+                point_type = COALESCE($5, point_type), \
+                longitude = COALESCE($6::DECIMAL, longitude), \
+                latitude = COALESCE($7::DECIMAL, latitude), \
+                stay_minutes = COALESCE($8, stay_minutes), \
+                tags = COALESCE($9::TEXT[], tags), \
+                day_index = COALESCE($10, day_index), \
                 sort_order = CASE \
-                    WHEN $3 IS NOT NULL AND $3 <> day_index \
+                    WHEN $10 IS NOT NULL AND $10 <> day_index \
                     THEN COALESCE((SELECT MAX(p2.sort_order) + 1 FROM plan_points p2 \
-                                   WHERE p2.plan_id = $7 AND p2.day_index = $3 \
-                                     AND p2.deleted_at IS NULL AND p2.id <> $6), 0) \
+                                   WHERE p2.plan_id = $14 AND p2.day_index = $10 \
+                                     AND p2.deleted_at IS NULL AND p2.id <> $13), 0) \
                     ELSE sort_order END, \
-                note = COALESCE($4, note), \
-                photos = COALESCE($5, photos), \
+                note = COALESCE($11, note), \
+                photos = COALESCE($12, photos), \
                 updated_at = NOW() \
-             WHERE id = $6 AND plan_id = $7 AND deleted_at IS NULL \
+             WHERE id = $13 AND plan_id = $14 AND deleted_at IS NULL \
              RETURNING id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
                        city, point_type, longitude, latitude, stay_minutes, tags, photos, note, \
                        created_by, created_at, updated_at, deleted_at",
         )
         .bind(&req.name)
+        .bind(&req.address)
+        .bind(&req.amap_poi_id)
+        .bind(&req.city)
         .bind(&req.point_type)
+        .bind(
+            req.longitude
+                .map(|v| v.to_string().parse::<f64>().unwrap_or(0.0)),
+        )
+        .bind(
+            req.latitude
+                .map(|v| v.to_string().parse::<f64>().unwrap_or(0.0)),
+        )
+        .bind(req.stay_minutes)
+        .bind(&req.tags)
         .bind(req.day_index)
         .bind(&req.note)
         .bind(&req.photos)
@@ -209,11 +227,13 @@ impl PointRepository for PgPointRepository {
     }
 
     async fn delete(&self, id: Uuid) -> Result<(), DomainError> {
-        sqlx::query("UPDATE plan_points SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL")
-            .bind(id)
-            .execute(&self.pool)
-            .await
-            .map_err(|e| DomainError::Internal(e.to_string()))?;
+        sqlx::query(
+            "UPDATE plan_points SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL",
+        )
+        .bind(id)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| DomainError::Internal(e.to_string()))?;
 
         Ok(())
     }

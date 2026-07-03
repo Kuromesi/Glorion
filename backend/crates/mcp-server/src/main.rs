@@ -1,13 +1,12 @@
 use std::sync::Arc;
 
-use infrastructure::{
-    amap_provider::AMapProvider, db, plan_repo::PgPlanRepository,
-    point_repo::PgPointRepository, route_repo::PgRouteRepository,
-    user_repo::PgUserRepository,
-};
 use application::{
-    auth_service::AuthService, plan_service::PlanService,
-    point_service::PointService, route_service::RouteService,
+    auth_service::AuthService, plan_service::PlanService, point_service::PointService,
+    route_service::RouteService,
+};
+use infrastructure::{
+    amap_provider::AMapProvider, db, plan_repo::PgPlanRepository, point_repo::PgPointRepository,
+    route_repo::PgRouteRepository, user_repo::PgUserRepository,
 };
 use rmcp::ServiceExt;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
@@ -51,7 +50,10 @@ async fn main() {
     let plan_service = Arc::new(PlanService::new(plan_repo.clone()));
     let point_service = Arc::new(PointService::new(point_repo.clone(), plan_repo.clone()));
     let route_service = Arc::new(RouteService::new(
-        route_repo, plan_repo, point_repo, map_provider.clone(),
+        route_repo,
+        plan_repo,
+        point_repo,
+        map_provider.clone(),
     ));
 
     let server = tools::TripPlanMcpServer::new(
@@ -65,6 +67,9 @@ async fn main() {
     tracing::info!("Starting MCP server on stdio");
 
     let transport = rmcp::transport::io::stdio();
-    let service = server.serve(transport).await.expect("Failed to start MCP server");
+    let service = server
+        .serve(transport)
+        .await
+        .expect("Failed to start MCP server");
     service.waiting().await.expect("MCP server error");
 }

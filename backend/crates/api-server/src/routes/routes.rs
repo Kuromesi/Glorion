@@ -3,8 +3,8 @@ use crate::extractors::AuthUser;
 use crate::response::{ApiCreated, ApiResponse};
 use application::route_service::RouteService;
 use axum::{
-    extract::{Path, State},
     Json,
+    extract::{Path, State},
 };
 use domain::plan_route::CalculateRouteRequest;
 use std::sync::Arc;

@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
 use argon2::{
-    password_hash::{rand_core::OsRng, SaltString},
     Argon2, PasswordHash, PasswordHasher, PasswordVerifier,
+    password_hash::{SaltString, rand_core::OsRng},
 };
 use chrono::Utc;
-use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
+use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation, decode, encode};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use validator::Validate;
@@ -42,12 +42,7 @@ impl AuthService {
             .map_err(|e| DomainError::Validation(e.to_string()))?;
 
         // Check email uniqueness
-        if self
-            .user_repo
-            .find_by_email(&req.email)
-            .await?
-            .is_some()
-        {
+        if self.user_repo.find_by_email(&req.email).await?.is_some() {
             return Err(DomainError::Conflict("email already registered".into()));
         }
 

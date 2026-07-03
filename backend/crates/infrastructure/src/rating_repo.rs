@@ -44,7 +44,12 @@ fn map_row_to_rating(row: &PgRow) -> Result<Rating, DomainError> {
 
 #[async_trait]
 impl RatingRepository for PgRatingRepository {
-    async fn upsert(&self, plan_id: Uuid, user_id: Uuid, score: i32) -> Result<Rating, DomainError> {
+    async fn upsert(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+        score: i32,
+    ) -> Result<Rating, DomainError> {
         let row = sqlx::query(
             "INSERT INTO ratings (plan_id, user_id, score) \
              VALUES ($1, $2, $3) \
@@ -63,13 +68,12 @@ impl RatingRepository for PgRatingRepository {
     }
 
     async fn get_average(&self, plan_id: Uuid) -> Result<Option<f64>, DomainError> {
-        let avg: Option<f64> = sqlx::query_scalar(
-            "SELECT AVG(score)::FLOAT8 FROM ratings WHERE plan_id = $1",
-        )
-        .bind(plan_id)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        let avg: Option<f64> =
+            sqlx::query_scalar("SELECT AVG(score)::FLOAT8 FROM ratings WHERE plan_id = $1")
+                .bind(plan_id)
+                .fetch_one(&self.pool)
+                .await
+                .map_err(|e| DomainError::Internal(e.to_string()))?;
 
         Ok(avg)
     }

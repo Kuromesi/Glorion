@@ -1,11 +1,11 @@
-use std::convert::Infallible;
-use std::sync::Arc;
-use axum::extract::{Path, Query, State};
-use axum::response::sse::{Event, KeepAlive, Sse};
-use axum::response::IntoResponse;
 use axum::Json;
+use axum::extract::{Path, Query, State};
+use axum::response::IntoResponse;
+use axum::response::sse::{Event, KeepAlive, Sse};
 use futures::StreamExt;
 use serde::Deserialize;
+use std::convert::Infallible;
+use std::sync::Arc;
 use uuid::Uuid;
 
 use application::ai_service::{AiService, SseEvent};
@@ -115,6 +115,8 @@ pub async fn delete_conversation(
     AuthUser(user_id): AuthUser,
     Path(conversation_id): Path<Uuid>,
 ) -> Result<ApiResponse<serde_json::Value>, ApiError> {
-    service.delete_conversation(conversation_id, user_id).await?;
+    service
+        .delete_conversation(conversation_id, user_id)
+        .await?;
     Ok(ApiResponse(serde_json::json!({"deleted": true})))
 }

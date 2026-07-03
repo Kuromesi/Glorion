@@ -92,7 +92,7 @@ impl MemberService {
                 _ => {
                     return Err(DomainError::Forbidden(
                         "you do not have access to this plan's members".into(),
-                    ))
+                    ));
                 }
             }
         }

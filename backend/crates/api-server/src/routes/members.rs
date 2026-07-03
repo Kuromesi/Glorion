@@ -3,8 +3,8 @@ use crate::extractors::AuthUser;
 use crate::response::{ApiCreated, ApiResponse};
 use application::member_service::MemberService;
 use axum::{
-    extract::{Path, State},
     Json,
+    extract::{Path, State},
 };
 use domain::plan_member::{InviteMemberRequest, UpdateMemberRequest};
 use std::sync::Arc;

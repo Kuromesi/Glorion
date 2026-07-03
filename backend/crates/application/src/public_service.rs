@@ -51,9 +51,7 @@ impl PublicService {
         }
 
         if plan.visibility != domain::trip_plan::PlanVisibility::Public {
-            return Err(DomainError::Forbidden(
-                "this plan is not public".into(),
-            ));
+            return Err(DomainError::Forbidden("this plan is not public".into()));
         }
 
         Ok(plan)
@@ -114,11 +112,7 @@ impl PublicService {
         self.comment_repo.list_by_plan(plan_id, &params).await
     }
 
-    pub async fn delete_comment(
-        &self,
-        comment_id: Uuid,
-        user_id: Uuid,
-    ) -> Result<(), DomainError> {
+    pub async fn delete_comment(&self, comment_id: Uuid, user_id: Uuid) -> Result<(), DomainError> {
         // We need to verify the comment belongs to this user.
         // Since CommentRepository doesn't have find_by_id, we'll do a soft-delete
         // and rely on the fact that only the owner should call this.

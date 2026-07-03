@@ -3,8 +3,8 @@ use crate::extractors::AuthUser;
 use crate::response::{ApiCreated, ApiResponse};
 use application::connection_service::ConnectionService;
 use axum::{
-    extract::{Path, State},
     Json,
+    extract::{Path, State},
 };
 use domain::plan_connection::{CreateConnectionRequest, UpdateConnectionRequest};
 use std::sync::Arc;

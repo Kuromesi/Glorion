@@ -58,12 +58,32 @@ impl RouteService {
         }
 
         let origin = (
-            day_points[0].longitude.to_string().parse::<f64>().unwrap_or(0.0),
-            day_points[0].latitude.to_string().parse::<f64>().unwrap_or(0.0),
+            day_points[0]
+                .longitude
+                .to_string()
+                .parse::<f64>()
+                .unwrap_or(0.0),
+            day_points[0]
+                .latitude
+                .to_string()
+                .parse::<f64>()
+                .unwrap_or(0.0),
         );
         let destination = (
-            day_points.last().unwrap().longitude.to_string().parse::<f64>().unwrap_or(0.0),
-            day_points.last().unwrap().latitude.to_string().parse::<f64>().unwrap_or(0.0),
+            day_points
+                .last()
+                .unwrap()
+                .longitude
+                .to_string()
+                .parse::<f64>()
+                .unwrap_or(0.0),
+            day_points
+                .last()
+                .unwrap()
+                .latitude
+                .to_string()
+                .parse::<f64>()
+                .unwrap_or(0.0),
         );
         let waypoints: Vec<(f64, f64)> = day_points[1..day_points.len() - 1]
             .iter()

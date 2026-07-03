@@ -3,7 +3,10 @@ use std::sync::Mutex;
 
 use uuid::Uuid;
 
-use domain::ai_conversation::{AiAssistantResponse, AiConversation, AiMessage, CreateConversationRequest, PendingAiPoint, SendMessageRequest};
+use domain::ai_conversation::{
+    AiAssistantResponse, AiConversation, AiMessage, CreateConversationRequest, PendingAiPoint,
+    SendMessageRequest,
+};
 use domain::error::DomainError;
 
 use futures::StreamExt;
@@ -15,10 +18,16 @@ use rig_core::completion::{Chat, CompletionModel, Message};
 use rig_core::providers::{anthropic, openai};
 use rig_core::streaming::{StreamedAssistantContent, StreamingChat};
 
-use crate::ai_tools::{AddPointTool, ListPointsTool, PendingAiPoints, SearchPlacesTool};
+use crate::ai_tools::{
+    AddPointTool, CalculateRouteTool, DeletePointTool, GeocodeTool, GetPlaceDetailsTool,
+    GetPlanTool, GetWeatherTool, ListPointsTool, MovePointTool, OptimizeDayTool, PendingAiPoints,
+    ReverseGeocodeTool, SavePointTool, SearchPlacesTool, UpdatePlanTool, UpdatePointTool,
+    ValidatePlanTool,
+};
 use crate::plan_service::PlanService;
 use crate::point_service::PointService;
-use crate::ports::{ConversationRepository, MapProvider, MessageRepository};
+use crate::ports::{ConversationRepository, MapProvider, MessageRepository, WeatherProvider};
+use crate::route_service::RouteService;
 use crate::settings_service::SettingsService;
 
 #[derive(Clone, Copy)]
@@ -42,7 +51,9 @@ pub struct AiService {
     conversation_repo: Arc<dyn ConversationRepository>,
     message_repo: Arc<dyn MessageRepository>,
     point_service: Arc<PointService>,
+    route_service: Arc<RouteService>,
     map_provider: Arc<dyn MapProvider>,
+    weather_provider: Arc<dyn WeatherProvider>,
     settings_service: Arc<SettingsService>,
     plan_service: Arc<PlanService>,
     llm_api_key: String,
@@ -50,14 +61,16 @@ pub struct AiService {
     api_format: LlmApiFormat,
 }
 
-const LLM_TOOL_MAX_TURNS: usize = 4;
+const LLM_TOOL_MAX_TURNS: usize = 20;
 
 impl AiService {
     pub fn new(
         conversation_repo: Arc<dyn ConversationRepository>,
         message_repo: Arc<dyn MessageRepository>,
         point_service: Arc<PointService>,
+        route_service: Arc<RouteService>,
         map_provider: Arc<dyn MapProvider>,
+        weather_provider: Arc<dyn WeatherProvider>,
         settings_service: Arc<SettingsService>,
         plan_service: Arc<PlanService>,
         llm_api_key: String,
@@ -72,7 +85,9 @@ impl AiService {
             conversation_repo,
             message_repo,
             point_service,
+            route_service,
             map_provider,
+            weather_provider,
             settings_service,
             plan_service,
             llm_api_key,
@@ -114,15 +129,9 @@ impl AiService {
             return Err(DomainError::Forbidden("not conversation owner".into()));
         }
 
-        let model = req
-            .model_override
-            .as_deref()
-            .unwrap_or(conv.model.as_str());
+        let model = req.model_override.as_deref().unwrap_or(conv.model.as_str());
         if !self.settings_service.is_valid_model(model) {
-            return Err(DomainError::Validation(format!(
-                "unknown model: {}",
-                model
-            )));
+            return Err(DomainError::Validation(format!("unknown model: {}", model)));
         }
 
         let db_messages = self
@@ -210,7 +219,9 @@ impl AiService {
             let conv = match svc.conversation_repo.find_by_id(conversation_id).await {
                 Ok(Some(c)) => c,
                 Ok(None) => {
-                    let _ = tx.send(SseEvent::Error("conversation not found".into())).await;
+                    let _ = tx
+                        .send(SseEvent::Error("conversation not found".into()))
+                        .await;
                     return;
                 }
                 Err(e) => {
@@ -219,7 +230,9 @@ impl AiService {
                 }
             };
             if conv.user_id != user_id {
-                let _ = tx.send(SseEvent::Error("not conversation owner".into())).await;
+                let _ = tx
+                    .send(SseEvent::Error("not conversation owner".into()))
+                    .await;
                 return;
             }
             let model = req
@@ -227,7 +240,9 @@ impl AiService {
                 .clone()
                 .unwrap_or_else(|| conv.model.clone());
             if !svc.settings_service.is_valid_model(&model) {
-                let _ = tx.send(SseEvent::Error(format!("unknown model: {model}"))).await;
+                let _ = tx
+                    .send(SseEvent::Error(format!("unknown model: {model}")))
+                    .await;
                 return;
             }
 
@@ -313,8 +328,14 @@ impl AiService {
                 let _ = tx.send(SseEvent::Error(format!("{e}"))).await;
                 return;
             }
-            let _ = svc.conversation_repo.increment_message_count(conversation_id).await;
-            let _ = svc.conversation_repo.increment_message_count(conversation_id).await;
+            let _ = svc
+                .conversation_repo
+                .increment_message_count(conversation_id)
+                .await;
+            let _ = svc
+                .conversation_repo
+                .increment_message_count(conversation_id)
+                .await;
 
             // ── Pending points and completion ──
             if let Ok(points) = take_pending_points(&pending_points) {
@@ -396,9 +417,70 @@ impl AiService {
             .default_max_turns(LLM_TOOL_MAX_TURNS);
         if let Some(plan_id) = conv.plan_id {
             builder
-                .tool(SearchPlacesTool { map_provider: self.map_provider.clone() })
+                .tool(SearchPlacesTool {
+                    map_provider: self.map_provider.clone(),
+                })
+                .tool(GetPlaceDetailsTool {
+                    map_provider: self.map_provider.clone(),
+                })
+                .tool(GeocodeTool {
+                    map_provider: self.map_provider.clone(),
+                })
+                .tool(ReverseGeocodeTool {
+                    map_provider: self.map_provider.clone(),
+                })
+                .tool(GetWeatherTool {
+                    weather_provider: self.weather_provider.clone(),
+                })
                 .tool(AddPointTool { pending_points })
+                .tool(GetPlanTool {
+                    plan_service: self.plan_service.clone(),
+                    point_service: self.point_service.clone(),
+                    user_id,
+                    plan_id,
+                })
                 .tool(ListPointsTool {
+                    point_service: self.point_service.clone(),
+                    user_id,
+                    plan_id,
+                })
+                .tool(UpdatePlanTool {
+                    plan_service: self.plan_service.clone(),
+                    user_id,
+                    plan_id,
+                })
+                .tool(SavePointTool {
+                    point_service: self.point_service.clone(),
+                    user_id,
+                    plan_id,
+                })
+                .tool(UpdatePointTool {
+                    point_service: self.point_service.clone(),
+                    user_id,
+                    plan_id,
+                })
+                .tool(DeletePointTool {
+                    point_service: self.point_service.clone(),
+                    user_id,
+                    plan_id,
+                })
+                .tool(MovePointTool {
+                    point_service: self.point_service.clone(),
+                    user_id,
+                    plan_id,
+                })
+                .tool(CalculateRouteTool {
+                    route_service: self.route_service.clone(),
+                    user_id,
+                    plan_id,
+                })
+                .tool(ValidatePlanTool {
+                    plan_service: self.plan_service.clone(),
+                    point_service: self.point_service.clone(),
+                    user_id,
+                    plan_id,
+                })
+                .tool(OptimizeDayTool {
                     point_service: self.point_service.clone(),
                     user_id,
                     plan_id,
@@ -406,7 +488,21 @@ impl AiService {
                 .build()
         } else {
             builder
-                .tool(SearchPlacesTool { map_provider: self.map_provider.clone() })
+                .tool(SearchPlacesTool {
+                    map_provider: self.map_provider.clone(),
+                })
+                .tool(GetPlaceDetailsTool {
+                    map_provider: self.map_provider.clone(),
+                })
+                .tool(GeocodeTool {
+                    map_provider: self.map_provider.clone(),
+                })
+                .tool(ReverseGeocodeTool {
+                    map_provider: self.map_provider.clone(),
+                })
+                .tool(GetWeatherTool {
+                    weather_provider: self.weather_provider.clone(),
+                })
                 .build()
         }
     }
@@ -438,7 +534,7 @@ impl AiService {
     async fn build_preamble(&self, conv: &AiConversation) -> Result<String, DomainError> {
         let mut preamble = String::from(
             "你是一个旅行规划助手。你可以帮助用户搜索目的地、景点、餐厅等，\
-             并将它们添加到旅行计划中。请用中文回答用户的问题。\n\n"
+             并将它们添加到旅行计划中。请用中文回答用户的问题。\n\n",
         );
 
         if let Some(plan_id) = conv.plan_id {
@@ -482,15 +578,25 @@ impl AiService {
         preamble.push_str(
             "使用工具时请注意：\n\
              - 使用 search_places 搜索地点时，请提供具体的关键词和城市\n\
+             - 使用 get_place_details 查询 POI 详情；使用 geocode / reverse_geocode 处理地址和坐标\n\
+             - 使用 get_weather 查询坐标天气；如果用户只给城市或地点，先用 geocode 获取坐标\n\
              - 使用 add_point 只会生成地图上的待确认候选标点，不会保存到行程；调用后请提示用户点击地图上的对号或叉号确认，不要说已经添加成功\n\
-             - 使用 list_points 查看当前行程安排\n"
+             - 用户明确要求加入某个地点时，使用 save_point 直接保存到行程\n\
+             - 使用 get_plan 查看完整规划，使用 list_points 查看当前标点\n\
+             - 使用 update_plan 修改标题、城市、日期、描述、天数等规划信息\n\
+             - 使用 update_point / delete_point / move_point 修改、删除、移动或重排已保存地点\n\
+             - 使用 validate_plan 检查行程是否过满、空天、缺少停留时长或距离过长\n\
+             - 使用 optimize_day 给出某天顺序优化建议，用户确认后再调用 move_point 保存\n\
+             - 使用 calculate_route 计算某天路线；如果用户只是要候选建议，请先解释建议，用户确认后再落盘\n"
         );
 
         Ok(preamble)
     }
 }
 
-fn take_pending_points(pending_points: &PendingAiPoints) -> Result<Vec<PendingAiPoint>, DomainError> {
+fn take_pending_points(
+    pending_points: &PendingAiPoints,
+) -> Result<Vec<PendingAiPoint>, DomainError> {
     let points = pending_points
         .lock()
         .map_err(|_| DomainError::Internal("pending point collector is unavailable".to_string()))?
@@ -517,10 +623,8 @@ where
                     let _ = tx.send(SseEvent::Delta(t.text)).await;
                 }
                 StreamedAssistantContent::ToolCall { tool_call, .. } => {
-                    let label = tool_status_label(
-                        &tool_call.function.name,
-                        &tool_call.function.arguments,
-                    );
+                    let label =
+                        tool_status_label(&tool_call.function.name, &tool_call.function.arguments);
                     let _ = tx
                         .send(SseEvent::Tool {
                             name: tool_call.function.name,
@@ -551,20 +655,53 @@ fn tool_status_label(name: &str, args: &serde_json::Value) -> String {
             Some(n) if !n.is_empty() => format!("正在标记候选地点：{n}"),
             _ => "正在标记候选地点".to_string(),
         },
+        "save_point" => match args.get("name").and_then(|v| v.as_str()) {
+            Some(n) if !n.is_empty() => format!("正在保存地点：{n}"),
+            _ => "正在保存地点".to_string(),
+        },
         "list_points" => "正在查看当前行程".to_string(),
+        "get_plan" => "正在读取完整规划".to_string(),
+        "update_plan" => "正在更新规划信息".to_string(),
+        "update_point" => "正在更新地点".to_string(),
+        "delete_point" => "正在删除地点".to_string(),
+        "move_point" => "正在调整地点顺序".to_string(),
+        "calculate_route" => match args.get("day_index").and_then(|v| v.as_i64()) {
+            Some(day) => format!("正在计算 Day {day} 路线"),
+            None => "正在计算路线".to_string(),
+        },
+        "validate_plan" => "正在检查行程合理性".to_string(),
+        "optimize_day" => match args.get("day_index").and_then(|v| v.as_i64()) {
+            Some(day) => format!("正在优化 Day {day} 顺序"),
+            None => "正在优化当天顺序".to_string(),
+        },
+        "get_place_details" => "正在查询地点详情".to_string(),
+        "geocode" => "正在解析地址".to_string(),
+        "reverse_geocode" => "正在反查地址".to_string(),
+        "get_weather" => "正在查询天气".to_string(),
         other => format!("正在调用 {other}"),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::tool_status_label;
+    use super::{tool_status_label, LLM_TOOL_MAX_TURNS};
     use serde_json::json;
+
+    #[test]
+    fn tool_turn_budget_supports_multi_day_planning() {
+        assert!(
+            LLM_TOOL_MAX_TURNS >= 16,
+            "multi-day planning needs enough tool rounds for search, cleanup, save, and validation"
+        );
+    }
 
     #[test]
     fn label_for_search_places_uses_keyword() {
         let args = json!({"keyword": "西湖", "city": "杭州"});
-        assert_eq!(tool_status_label("search_places", &args), "正在搜索地点：西湖");
+        assert_eq!(
+            tool_status_label("search_places", &args),
+            "正在搜索地点：西湖"
+        );
     }
 
     #[test]
@@ -576,12 +713,66 @@ mod tests {
     #[test]
     fn label_for_add_point_uses_name() {
         let args = json!({"name": "灵隐寺"});
-        assert_eq!(tool_status_label("add_point", &args), "正在标记候选地点：灵隐寺");
+        assert_eq!(
+            tool_status_label("add_point", &args),
+            "正在标记候选地点：灵隐寺"
+        );
     }
 
     #[test]
     fn label_for_list_points_is_fixed() {
-        assert_eq!(tool_status_label("list_points", &json!({})), "正在查看当前行程");
+        assert_eq!(
+            tool_status_label("list_points", &json!({})),
+            "正在查看当前行程"
+        );
+    }
+
+    #[test]
+    fn label_for_save_point_uses_name() {
+        let args = json!({"name": "西溪湿地"});
+        assert_eq!(
+            tool_status_label("save_point", &args),
+            "正在保存地点：西溪湿地"
+        );
+    }
+
+    #[test]
+    fn label_for_update_plan_is_fixed() {
+        assert_eq!(
+            tool_status_label("update_plan", &json!({})),
+            "正在更新规划信息"
+        );
+    }
+
+    #[test]
+    fn label_for_calculate_route_uses_day_index() {
+        let args = json!({"day_index": 2, "mode": "walking"});
+        assert_eq!(
+            tool_status_label("calculate_route", &args),
+            "正在计算 Day 2 路线"
+        );
+    }
+
+    #[test]
+    fn label_for_validate_plan_is_fixed() {
+        assert_eq!(
+            tool_status_label("validate_plan", &json!({})),
+            "正在检查行程合理性"
+        );
+    }
+
+    #[test]
+    fn label_for_optimize_day_uses_day_index() {
+        let args = json!({"day_index": 3});
+        assert_eq!(
+            tool_status_label("optimize_day", &args),
+            "正在优化 Day 3 顺序"
+        );
+    }
+
+    #[test]
+    fn label_for_get_weather_is_fixed() {
+        assert_eq!(tool_status_label("get_weather", &json!({})), "正在查询天气");
     }
 
     #[test]

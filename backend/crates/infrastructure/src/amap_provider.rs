@@ -1,7 +1,7 @@
-use async_trait::async_trait;
 use application::ports::MapProvider;
+use async_trait::async_trait;
 use domain::error::DomainError;
-use domain::map::{PlaceResult, GeocodeResult, ReverseGeocodeResult};
+use domain::map::{GeocodeResult, PlaceResult, ReverseGeocodeResult};
 use domain::plan_route::{RouteCalculationResult, RouteMode, RouteStep};
 use serde::Deserialize;
 
@@ -37,7 +37,7 @@ struct AMapPoiDetail {
     name: serde_json::Value,
     address: serde_json::Value,
     id: String,
-    location: String,  // "lng,lat"
+    location: String, // "lng,lat"
     cityname: serde_json::Value,
     #[serde(rename = "type")]
     type_name: serde_json::Value,
@@ -48,7 +48,7 @@ struct AMapPoi {
     name: String,
     address: String,
     id: String,
-    location: String,  // "lng,lat"
+    location: String, // "lng,lat"
     cityname: String,
     #[serde(rename = "type")]
     type_name: String,
@@ -91,10 +91,16 @@ struct AMapAddressComponent {
 fn parse_location(location: &str) -> Result<(f64, f64), DomainError> {
     let parts: Vec<&str> = location.split(',').collect();
     if parts.len() != 2 {
-        return Err(DomainError::Internal(format!("invalid location format: {location}")));
+        return Err(DomainError::Internal(format!(
+            "invalid location format: {location}"
+        )));
     }
-    let lng = parts[0].parse::<f64>().map_err(|e| DomainError::Internal(e.to_string()))?;
-    let lat = parts[1].parse::<f64>().map_err(|e| DomainError::Internal(e.to_string()))?;
+    let lng = parts[0]
+        .parse::<f64>()
+        .map_err(|e| DomainError::Internal(e.to_string()))?;
+    let lat = parts[1]
+        .parse::<f64>()
+        .map_err(|e| DomainError::Internal(e.to_string()))?;
     Ok((lng, lat))
 }
 
@@ -196,8 +202,13 @@ fn json_to_f64(v: &serde_json::Value) -> f64 {
 
 #[async_trait]
 impl MapProvider for AMapProvider {
-    async fn search_places(&self, keyword: &str, city: &str) -> Result<Vec<PlaceResult>, DomainError> {
-        let resp = self.client
+    async fn search_places(
+        &self,
+        keyword: &str,
+        city: &str,
+    ) -> Result<Vec<PlaceResult>, DomainError> {
+        let resp = self
+            .client
             .get("https://restapi.amap.com/v5/place/text")
             .query(&[
                 ("key", self.api_key.as_str()),
@@ -216,29 +227,32 @@ impl MapProvider for AMapProvider {
             return Err(DomainError::Internal("amap search failed".into()));
         }
 
-        let results = resp.pois.unwrap_or_default().into_iter().filter_map(|poi| {
-            let (lng, lat) = parse_location(&poi.location).ok()?;
-            Some(PlaceResult {
-                name: poi.name,
-                address: poi.address,
-                poi_id: poi.id,
-                longitude: lng,
-                latitude: lat,
-                city: poi.cityname,
-                type_name: poi.type_name,
+        let results = resp
+            .pois
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|poi| {
+                let (lng, lat) = parse_location(&poi.location).ok()?;
+                Some(PlaceResult {
+                    name: poi.name,
+                    address: poi.address,
+                    poi_id: poi.id,
+                    longitude: lng,
+                    latitude: lat,
+                    city: poi.cityname,
+                    type_name: poi.type_name,
+                })
             })
-        }).collect();
+            .collect();
 
         Ok(results)
     }
 
     async fn poi_detail(&self, poi_id: &str) -> Result<PlaceResult, DomainError> {
-        let resp = self.client
+        let resp = self
+            .client
             .get("https://restapi.amap.com/v3/place/detail")
-            .query(&[
-                ("key", self.api_key.as_str()),
-                ("id", poi_id),
-            ])
+            .query(&[("key", self.api_key.as_str()), ("id", poi_id)])
             .send()
             .await
             .map_err(|e| DomainError::Internal(format!("amap request failed: {e}")))?
@@ -250,8 +264,15 @@ impl MapProvider for AMapProvider {
             return Err(DomainError::Internal("amap poi detail failed".into()));
         }
 
-        let poi = resp.pois
-            .and_then(|mut v| if v.is_empty() { None } else { Some(v.remove(0)) })
+        let poi = resp
+            .pois
+            .and_then(|mut v| {
+                if v.is_empty() {
+                    None
+                } else {
+                    Some(v.remove(0))
+                }
+            })
             .ok_or_else(|| DomainError::NotFound("poi not found".into()))?;
 
         let (lng, lat) = parse_location(&poi.location)?;
@@ -268,12 +289,10 @@ impl MapProvider for AMapProvider {
     }
 
     async fn geocode(&self, address: &str) -> Result<Vec<GeocodeResult>, DomainError> {
-        let resp = self.client
+        let resp = self
+            .client
             .get("https://restapi.amap.com/v3/geocode/geo")
-            .query(&[
-                ("key", self.api_key.as_str()),
-                ("address", address),
-            ])
+            .query(&[("key", self.api_key.as_str()), ("address", address)])
             .send()
             .await
             .map_err(|e| DomainError::Internal(format!("amap request failed: {e}")))?
@@ -285,23 +304,33 @@ impl MapProvider for AMapProvider {
             return Err(DomainError::Internal("amap geocode failed".into()));
         }
 
-        let results = resp.geocodes.unwrap_or_default().into_iter().filter_map(|geo| {
-            let (lng, lat) = parse_location(&geo.location).ok()?;
-            Some(GeocodeResult {
-                formatted_address: geo.formatted_address,
-                longitude: lng,
-                latitude: lat,
-                city: json_value_to_string(&geo.city),
-                district: json_value_to_string(&geo.district),
+        let results = resp
+            .geocodes
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|geo| {
+                let (lng, lat) = parse_location(&geo.location).ok()?;
+                Some(GeocodeResult {
+                    formatted_address: geo.formatted_address,
+                    longitude: lng,
+                    latitude: lat,
+                    city: json_value_to_string(&geo.city),
+                    district: json_value_to_string(&geo.district),
+                })
             })
-        }).collect();
+            .collect();
 
         Ok(results)
     }
 
-    async fn reverse_geocode(&self, longitude: f64, latitude: f64) -> Result<ReverseGeocodeResult, DomainError> {
+    async fn reverse_geocode(
+        &self,
+        longitude: f64,
+        latitude: f64,
+    ) -> Result<ReverseGeocodeResult, DomainError> {
         let location = format!("{longitude},{latitude}");
-        let resp = self.client
+        let resp = self
+            .client
             .get("https://restapi.amap.com/v3/geocode/regeo")
             .query(&[
                 ("key", self.api_key.as_str()),
@@ -318,7 +347,9 @@ impl MapProvider for AMapProvider {
             return Err(DomainError::Internal("amap reverse geocode failed".into()));
         }
 
-        let regeo = resp.regeocode.ok_or_else(|| DomainError::Internal("no regeocode result".into()))?;
+        let regeo = resp
+            .regeocode
+            .ok_or_else(|| DomainError::Internal("no regeocode result".into()))?;
 
         Ok(ReverseGeocodeResult {
             formatted_address: regeo.formatted_address,
@@ -368,7 +399,8 @@ impl MapProvider for AMapProvider {
             query.push(("city", city_str.as_str()));
         }
 
-        let resp_text = self.client
+        let resp_text = self
+            .client
             .get(&url)
             .query(&query)
             .send()
@@ -384,18 +416,26 @@ impl MapProvider for AMapProvider {
         // v4 bicycling uses errcode instead of status
         if mode == RouteMode::Bicycling {
             if resp.errcode.unwrap_or(-1) != 0 {
-                return Err(DomainError::Internal(format!("amap bicycling failed: {resp_text}")));
+                return Err(DomainError::Internal(format!(
+                    "amap bicycling failed: {resp_text}"
+                )));
             }
-            let route = resp.data.ok_or_else(|| DomainError::Internal("no data in bicycling response".into()))?;
+            let route = resp
+                .data
+                .ok_or_else(|| DomainError::Internal("no data in bicycling response".into()))?;
             return self.parse_paths_response(route);
         }
 
         // v3 walking/driving/transit uses status
         if resp.status.as_deref() != Some("1") {
-            return Err(DomainError::Internal(format!("amap direction failed: {resp_text}")));
+            return Err(DomainError::Internal(format!(
+                "amap direction failed: {resp_text}"
+            )));
         }
 
-        let route = resp.route.ok_or_else(|| DomainError::Internal("no route in response".into()))?;
+        let route = resp
+            .route
+            .ok_or_else(|| DomainError::Internal("no route in response".into()))?;
 
         // Transit uses transits instead of paths
         if mode == RouteMode::Transit {
@@ -407,8 +447,13 @@ impl MapProvider for AMapProvider {
 }
 
 impl AMapProvider {
-    fn parse_paths_response(&self, route: AMapRoute) -> Result<RouteCalculationResult, DomainError> {
-        let path = route.paths.and_then(|p| p.into_iter().next())
+    fn parse_paths_response(
+        &self,
+        route: AMapRoute,
+    ) -> Result<RouteCalculationResult, DomainError> {
+        let path = route
+            .paths
+            .and_then(|p| p.into_iter().next())
             .ok_or_else(|| DomainError::Internal("no path in route".into()))?;
 
         let distance_meters = path.distance.as_ref().map(json_to_f64).unwrap_or(0.0) as i32;
@@ -428,11 +473,21 @@ impl AMapProvider {
             });
         }
 
-        Ok(RouteCalculationResult { distance_meters, duration_seconds, polyline, steps })
+        Ok(RouteCalculationResult {
+            distance_meters,
+            duration_seconds,
+            polyline,
+            steps,
+        })
     }
 
-    fn parse_transit_response(&self, route: AMapRoute) -> Result<RouteCalculationResult, DomainError> {
-        let transit = route.transits.and_then(|t| t.into_iter().next())
+    fn parse_transit_response(
+        &self,
+        route: AMapRoute,
+    ) -> Result<RouteCalculationResult, DomainError> {
+        let transit = route
+            .transits
+            .and_then(|t| t.into_iter().next())
             .ok_or_else(|| DomainError::Internal("no transit in route".into()))?;
 
         let distance_meters = transit.distance.as_ref().map(json_to_f64).unwrap_or(0.0) as i32;
@@ -449,8 +504,10 @@ impl AMapProvider {
                     }
                     steps.push(RouteStep {
                         instruction: step.instruction.unwrap_or_else(|| "步行".into()),
-                        distance_meters: step.distance.as_ref().map(json_to_f64).unwrap_or(0.0) as i32,
-                        duration_seconds: step.duration.as_ref().map(json_to_f64).unwrap_or(0.0) as i32,
+                        distance_meters: step.distance.as_ref().map(json_to_f64).unwrap_or(0.0)
+                            as i32,
+                        duration_seconds: step.duration.as_ref().map(json_to_f64).unwrap_or(0.0)
+                            as i32,
                     });
                 }
             }
@@ -461,13 +518,20 @@ impl AMapProvider {
                     }
                     steps.push(RouteStep {
                         instruction: format!("乘坐 {}", line.name.unwrap_or_else(|| "公交".into())),
-                        distance_meters: line.distance.as_ref().map(json_to_f64).unwrap_or(0.0) as i32,
-                        duration_seconds: line.duration.as_ref().map(json_to_f64).unwrap_or(0.0) as i32,
+                        distance_meters: line.distance.as_ref().map(json_to_f64).unwrap_or(0.0)
+                            as i32,
+                        duration_seconds: line.duration.as_ref().map(json_to_f64).unwrap_or(0.0)
+                            as i32,
                     });
                 }
             }
         }
 
-        Ok(RouteCalculationResult { distance_meters, duration_seconds, polyline, steps })
+        Ok(RouteCalculationResult {
+            distance_meters,
+            duration_seconds,
+            polyline,
+            steps,
+        })
     }
 }

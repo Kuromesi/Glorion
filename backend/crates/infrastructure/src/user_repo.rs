@@ -21,14 +21,30 @@ impl PgUserRepository {
 
 fn map_row_to_user(row: &PgRow) -> Result<User, DomainError> {
     Ok(User {
-        id: row.try_get("id").map_err(|e| DomainError::Internal(e.to_string()))?,
-        email: row.try_get("email").map_err(|e| DomainError::Internal(e.to_string()))?,
-        phone: row.try_get("phone").map_err(|e| DomainError::Internal(e.to_string()))?,
-        password_hash: row.try_get("password_hash").map_err(|e| DomainError::Internal(e.to_string()))?,
-        display_name: row.try_get("display_name").map_err(|e| DomainError::Internal(e.to_string()))?,
-        avatar_url: row.try_get("avatar_url").map_err(|e| DomainError::Internal(e.to_string()))?,
-        created_at: row.try_get::<DateTime<Utc>, _>("created_at").map_err(|e| DomainError::Internal(e.to_string()))?,
-        updated_at: row.try_get::<DateTime<Utc>, _>("updated_at").map_err(|e| DomainError::Internal(e.to_string()))?,
+        id: row
+            .try_get("id")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        email: row
+            .try_get("email")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        phone: row
+            .try_get("phone")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        password_hash: row
+            .try_get("password_hash")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        display_name: row
+            .try_get("display_name")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        avatar_url: row
+            .try_get("avatar_url")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        created_at: row
+            .try_get::<DateTime<Utc>, _>("created_at")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        updated_at: row
+            .try_get::<DateTime<Utc>, _>("updated_at")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
     })
 }
 

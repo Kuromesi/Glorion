@@ -176,11 +176,7 @@ impl PlanRepository for PgPlanRepository {
         })
     }
 
-    async fn update(
-        &self,
-        id: Uuid,
-        req: &UpdatePlanRequest,
-    ) -> Result<TripPlan, DomainError> {
+    async fn update(&self, id: Uuid, req: &UpdatePlanRequest) -> Result<TripPlan, DomainError> {
         // Build dynamic update query
         let mut sets: Vec<String> = vec!["updated_at = NOW()".to_string()];
         let mut param_idx = 2u32; // $1 is id
@@ -325,11 +321,13 @@ impl PlanRepository for PgPlanRepository {
     }
 
     async fn soft_delete(&self, id: Uuid) -> Result<(), DomainError> {
-        sqlx::query("UPDATE trip_plans SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL")
-            .bind(id)
-            .execute(&self.pool)
-            .await
-            .map_err(|e| DomainError::Internal(e.to_string()))?;
+        sqlx::query(
+            "UPDATE trip_plans SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL",
+        )
+        .bind(id)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| DomainError::Internal(e.to_string()))?;
 
         Ok(())
     }

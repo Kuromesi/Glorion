@@ -2,7 +2,7 @@ use crate::error::ApiError;
 use crate::extractors::AuthUser;
 use crate::response::{ApiCreated, ApiResponse};
 use application::auth_service::AuthService;
-use axum::{extract::State, Json};
+use axum::{Json, extract::State};
 use domain::user::{LoginRequest, RegisterRequest, UserProfile};
 use std::sync::Arc;
 

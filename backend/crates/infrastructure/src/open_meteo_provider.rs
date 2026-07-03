@@ -1,5 +1,5 @@
-use async_trait::async_trait;
 use application::ports::WeatherProvider;
+use async_trait::async_trait;
 use domain::error::DomainError;
 use domain::weather::{CurrentWeather, DayForecast, WeatherData};
 use serde::Deserialize;
@@ -165,11 +165,21 @@ impl WeatherProvider for OpenMeteoProvider {
                 DayForecast {
                     date: date.clone(),
                     day_name: day_name_from_offset(i),
-                    temp_high: (resp.daily.temperature_2m_max.get(i).copied().unwrap_or(0.0) * 10.0).round() / 10.0,
-                    temp_low: (resp.daily.temperature_2m_min.get(i).copied().unwrap_or(0.0) * 10.0).round() / 10.0,
+                    temp_high: (resp.daily.temperature_2m_max.get(i).copied().unwrap_or(0.0)
+                        * 10.0)
+                        .round()
+                        / 10.0,
+                    temp_low: (resp.daily.temperature_2m_min.get(i).copied().unwrap_or(0.0) * 10.0)
+                        .round()
+                        / 10.0,
                     condition: wmo_to_condition(code).into(),
                     icon: wmo_to_icon(code).into(),
-                    precipitation: resp.daily.precipitation_probability_max.get(i).copied().unwrap_or(0) as u32,
+                    precipitation: resp
+                        .daily
+                        .precipitation_probability_max
+                        .get(i)
+                        .copied()
+                        .unwrap_or(0) as u32,
                 }
             })
             .collect();

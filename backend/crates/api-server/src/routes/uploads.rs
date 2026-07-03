@@ -55,6 +55,8 @@ pub async fn upload_point_photos(
         urls.push(format!("/uploads/{fname}"));
     }
 
-    let point = svc.add_point_photos(plan_id, point_id, user_id, urls).await?;
+    let point = svc
+        .add_point_photos(plan_id, point_id, user_id, urls)
+        .await?;
     Ok(ApiResponse(point.photos))
 }

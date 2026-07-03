@@ -4,10 +4,21 @@ pub mod middleware;
 pub mod response;
 pub mod routes;
 
-use application::{ai_service::AiService, auth_service::AuthService, connection_service::ConnectionService, member_service::MemberService, plan_service::PlanService, point_service::PointService, ports::{MapProvider, WeatherProvider}, public_service::PublicService, route_service::RouteService, settings_service::SettingsService};
+use application::{
+    ai_service::AiService,
+    auth_service::AuthService,
+    connection_service::ConnectionService,
+    member_service::MemberService,
+    plan_service::PlanService,
+    point_service::PointService,
+    ports::{MapProvider, WeatherProvider},
+    public_service::PublicService,
+    route_service::RouteService,
+    settings_service::SettingsService,
+};
 use axum::{
-    routing::{delete, get, patch, post, put},
     Extension, Router,
+    routing::{delete, get, patch, post, put},
 };
 use std::sync::Arc;
 use tower_http::cors::{Any, CorsLayer};
@@ -64,7 +75,10 @@ pub fn create_router(
             "/",
             post(routes::points::add_point).get(routes::points::list_points),
         )
-        .route("/{point_id}", patch(routes::points::update_point).delete(routes::points::delete_point))
+        .route(
+            "/{point_id}",
+            patch(routes::points::update_point).delete(routes::points::delete_point),
+        )
         .with_state(point_service);
 
     let point_order_route = Router::new()
@@ -104,13 +118,19 @@ pub fn create_router(
     let public_routes = Router::new()
         .route("/plans", get(routes::public::list_public_plans))
         .route("/plans/{plan_id}", get(routes::public::get_public_plan))
-        .route("/plans/{plan_id}/comments", get(routes::public::list_comments))
+        .route(
+            "/plans/{plan_id}/comments",
+            get(routes::public::list_comments),
+        )
         .with_state(public_service);
 
     let review_routes = Router::new()
         .route("/{plan_id}/ratings", post(routes::public::rate_plan))
         .route("/{plan_id}/comments", post(routes::public::add_comment))
-        .route("/{plan_id}/comments/{comment_id}", delete(routes::public::delete_comment))
+        .route(
+            "/{plan_id}/comments/{comment_id}",
+            delete(routes::public::delete_comment),
+        )
         .with_state(public_service_clone);
 
     let settings_service_clone = settings_service.clone();
@@ -120,10 +140,22 @@ pub fn create_router(
         .with_state(settings_service);
 
     let ai_chat_routes = Router::new()
-        .route("/conversations", post(routes::ai::create_conversation).get(routes::ai::list_conversations))
-        .route("/conversations/{conversation_id}", get(routes::ai::get_conversation).delete(routes::ai::delete_conversation))
-        .route("/conversations/{conversation_id}/messages", post(routes::ai::send_message))
-        .route("/conversations/{conversation_id}/messages/stream", post(routes::ai::send_message_stream))
+        .route(
+            "/conversations",
+            post(routes::ai::create_conversation).get(routes::ai::list_conversations),
+        )
+        .route(
+            "/conversations/{conversation_id}",
+            get(routes::ai::get_conversation).delete(routes::ai::delete_conversation),
+        )
+        .route(
+            "/conversations/{conversation_id}/messages",
+            post(routes::ai::send_message),
+        )
+        .route(
+            "/conversations/{conversation_id}/messages/stream",
+            post(routes::ai::send_message_stream),
+        )
         .with_state(ai_service);
 
     let user_settings_routes = Router::new()
@@ -144,7 +176,10 @@ pub fn create_router(
         .nest("/api/v1/map", map_routes)
         .nest("/api/v1/plans/{plan_id}/points", point_routes)
         .nest("/api/v1/plans/{plan_id}/point-order", point_order_route)
-        .nest("/api/v1/plans/{plan_id}/points/{point_id}/photos", photo_routes)
+        .nest(
+            "/api/v1/plans/{plan_id}/points/{point_id}/photos",
+            photo_routes,
+        )
         .nest("/api/v1/plans/{plan_id}/connections", connection_routes)
         .nest("/api/v1/plans/{plan_id}/routes", route_routes)
         .nest("/api/v1/plans/{plan_id}/members", member_routes)

@@ -3,8 +3,8 @@ use crate::extractors::AuthUser;
 use crate::response::{ApiCreated, ApiResponse};
 use application::point_service::PointService;
 use axum::{
-    extract::{Path, State},
     Json,
+    extract::{Path, State},
 };
 use domain::plan_point::{CreatePointRequest, UpdatePointRequest};
 use serde::Deserialize;

@@ -1,5 +1,5 @@
-use async_trait::async_trait;
 use application::ports::WeatherProvider;
+use async_trait::async_trait;
 use domain::error::DomainError;
 use domain::weather::{CurrentWeather, DayForecast, WeatherData};
 use serde::Deserialize;
@@ -164,7 +164,9 @@ impl WeatherProvider for OpenWeatherMapProvider {
         }
 
         if self.api_key.is_empty() {
-            return Err(DomainError::Internal("WEATHER_API_KEY not configured".into()));
+            return Err(DomainError::Internal(
+                "WEATHER_API_KEY not configured".into(),
+            ));
         }
 
         let current_resp = self
