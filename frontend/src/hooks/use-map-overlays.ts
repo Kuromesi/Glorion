@@ -2,10 +2,9 @@ import { useEffect, useRef } from 'react'
 import type { PlanPoint } from '../api/points'
 import type { PendingAiPoint } from '../api/ai'
 import { haversineDistance, formatDistance } from '../utils/geo-utils'
-import { PIN_COLORS, MODE_OPTIONS, POINT_TYPES, type MapConnection } from '../utils/constants'
+import { MODE_OPTIONS, dayColor, typeMeta, TYPE_UNSET, type MapConnection } from '../utils/constants'
 
 const MODE_ICONS = Object.fromEntries(MODE_OPTIONS.map(m => [m.key, m.icon]))
-const TYPE_ICONS = Object.fromEntries(POINT_TYPES.map(t => [t.key, t.icon]))
 
 const consumeOverlayEvent = (e: any) => {
   const originEvent = e?.originEvent ?? e
@@ -168,35 +167,33 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
     })
 
     // --- pin markers ---
-    points.forEach((pt, i) => {
-      const color = PIN_COLORS[i % PIN_COLORS.length]
+    points.forEach((pt) => {
       const isSource = connectingFrom === pt.id
-      const typeKey = pointTypes[pt.id]
-      const typeIcon = typeKey ? TYPE_ICONS[typeKey] : null
+      const typeKey = pointTypes[pt.id] ?? pt.point_type
+      const tm = typeMeta(typeKey)
+      const outer = dayColor(pt.day_index || 1)
+      const innerColor = tm?.color ?? TYPE_UNSET.color
+      const innerIcon = tm?.icon ?? TYPE_UNSET.icon
+      const opacity = connectingFrom && !isSource ? 0.7 : 1
+
+      const halo = `<div style="width:38px;height:38px;border-radius:50%;background:${outer};display:flex;align-items:center;justify-content:center;box-shadow:0 5px 14px -3px rgba(43,45,46,.4);opacity:${opacity};cursor:pointer;user-select:none;-webkit-user-drag:none;transition:opacity .2s;"><div style="width:25px;height:25px;border-radius:50%;background:${innerColor};display:flex;align-items:center;justify-content:center;font-size:13px;border:2px solid rgba(255,255,255,.9)">${innerIcon}</div></div>`
 
       let html: string
       if (isSource) {
         html = `<div style="position:relative;display:inline-flex;align-items:center;justify-content:center;user-select:none;-webkit-user-drag:none;">
-          <style>@keyframes cpulse{0%,100%{transform:scale(1);opacity:.35}50%{transform:scale(1.6);opacity:0}}</style>
-          <div style="position:absolute;width:40px;height:40px;border-radius:50%;background:#E86F5A;animation:cpulse 1.2s ease-out infinite;top:-5px;left:-5px;"></div>
-          <div style="width:30px;height:30px;border-radius:50% 50% 50% 0;background:${color};transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,.2);position:relative;z-index:1;">
-            <span style="transform:rotate(45deg);color:#fff;font-weight:700;font-size:12px">${i + 1}</span>
-          </div>
+          <style>@keyframes cpulse{0%,100%{transform:scale(1);opacity:.35}50%{transform:scale(1.7);opacity:0}}</style>
+          <div style="position:absolute;width:48px;height:48px;border-radius:50%;background:#E86F5A;animation:cpulse 1.2s ease-out infinite;"></div>
+          <div style="position:relative;z-index:1;">${halo}</div>
         </div>`
       } else {
-        const opacity = connectingFrom ? 0.7 : 1
-        const display = typeIcon || String(i + 1)
-        const fontSize = typeIcon ? 14 : 12
-        html = `<div style="width:30px;height:30px;border-radius:50% 50% 50% 0;background:${color};transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,.2);opacity:${opacity};cursor:pointer;user-select:none;-webkit-user-drag:none;transition:opacity .2s;">
-          <span style="transform:rotate(45deg);color:#fff;font-weight:700;font-size:${fontSize}px">${display}</span>
-        </div>`
+        html = halo
       }
 
       const marker = new M.Marker({
         position: [Number(pt.longitude), Number(pt.latitude)],
         content: html,
-        offset: new M.Pixel(-15, -30),
-        anchor: 'bottom-center',
+        offset: new M.Pixel(0, 0),
+        anchor: 'center',
         zIndex: 20,
         draggable: false,
         cursor: 'pointer',
