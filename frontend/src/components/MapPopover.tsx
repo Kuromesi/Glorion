@@ -33,10 +33,10 @@ interface Props {
 }
 
 const closeBtn: CSSProperties = {
-  width: 44, height: 44, borderRadius: '50%', border: 'none', cursor: 'pointer',
+  width: 26, height: 26, borderRadius: '50%', border: 'none', cursor: 'pointer',
   background: 'rgba(0,0,0,0.05)', color: '#c4bfb4',
   display: 'flex', alignItems: 'center', justifyContent: 'center',
-  fontSize: 13, fontWeight: 400, flexShrink: 0, lineHeight: 1,
+  fontSize: 16, fontWeight: 400, flexShrink: 0, lineHeight: 1,
 }
 
 export default function MapPopover({

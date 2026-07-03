@@ -7,9 +7,10 @@ import { WeatherIcon } from '../utils/weather-icons'
 interface CityWeatherCardProps {
   city: string
   weather: WeatherData
+  onClick?: () => void
 }
 
-export default function CityWeatherCard({ city, weather }: CityWeatherCardProps) {
+export default function CityWeatherCard({ city, weather, onClick }: CityWeatherCardProps) {
   const ref = useRef<HTMLDivElement>(null)
   const { current } = weather
   const ribbon = current.icon.includes('01') || current.icon.includes('02')
@@ -24,12 +25,13 @@ export default function CityWeatherCard({ city, weather }: CityWeatherCardProps)
   }, [city])
 
   return (
-    <div ref={ref} style={{
+    <div ref={ref} onClick={onClick} style={{
       position: 'absolute', top: 112, left: 14, zIndex: 20,
       width: 156, borderRadius: 16, overflow: 'hidden',
       background: 'rgba(255,252,245,0.94)',
       backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)',
       boxShadow: '0 4px 20px rgba(0,0,0,0.12), 0 0 0 0.5px rgba(0,0,0,0.04)',
+      cursor: 'pointer',
     }}>
       <div style={{ height: 4, background: ribbon }} />
       <div style={{ padding: '10px 12px 12px' }}>

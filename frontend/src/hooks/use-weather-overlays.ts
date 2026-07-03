@@ -12,7 +12,7 @@ interface UseWeatherOverlaysOptions {
   /** point.city 缺失时的兜底分组键，通常是 plan.destination_city */
   fallbackCity: string
   onBadgeClick: (pointId: string, data: WeatherData, cx: number, cy: number) => void
-  /** zoom >= 14 时回调：显示城市天气卡片（替代逐点气泡）；null 表示离开 city 档 */
+  /** zoom >= 12 时回调：显示城市天气卡片（替代逐点气泡）；null 表示离开 city 档 */
   onCityCard?: (data: { city: string; weather: WeatherData } | null) => void
   onError?: (message: string) => void
 }
