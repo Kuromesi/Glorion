@@ -32,3 +32,29 @@ export function getPointTypeLabel(typeKey: string): string {
   const t = POINT_TYPES.find(p => p.key === typeKey)
   return t ? `${t.icon} ${t.label}` : typeKey
 }
+
+// ---- 类型/天双色体系（地图标点方向 D + 抽屉共用）----
+export const TYPE_META = {
+  scenic: { label: '景点', icon: '🏛', color: '#1A5C4C' },
+  food: { label: '餐厅', icon: '🍽', color: '#E86F5A' },
+  hotel: { label: '酒店', icon: '🏨', color: '#C99A3F' },
+  transit: { label: '交通', icon: '🚉', color: '#4A7FB5' },
+} as const
+
+export type PointTypeKey = keyof typeof TYPE_META
+
+export const DAY_COLORS = ['#1A5C4C', '#E86F5A', '#5BA4B5', '#C99A3F', '#9B59B6', '#3498DB']
+
+export function dayColor(dayIndex: number): string {
+  return DAY_COLORS[(Math.max(1, dayIndex) - 1) % DAY_COLORS.length]
+}
+
+// 未设类型时的中性表现
+export const TYPE_UNSET = { icon: '?', color: '#9B9890' } as const
+
+export function typeMeta(
+  key: string | null | undefined,
+): { label: string; icon: string; color: string } | null {
+  if (!key) return null
+  return (TYPE_META as Record<string, { label: string; icon: string; color: string }>)[key] ?? null
+}
