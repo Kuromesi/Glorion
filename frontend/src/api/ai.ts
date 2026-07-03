@@ -1,4 +1,5 @@
 import client from './client'
+import { createSseParser } from './sse'
 import type { ApiResponse } from '../types/api'
 import type { AvailableModel, UserSettings } from '../types/settings'
 
@@ -64,4 +65,79 @@ export const aiApi = {
       content,
       model_override: modelOverride,
     }),
+
+  sendMessageStream: async (
+    conversationId: string,
+    content: string,
+    modelOverride: string | undefined,
+    handlers: {
+      onDelta: (text: string) => void
+      onTool: (name: string, label: string) => void
+      onPendingPoints: (points: PendingAiPoint[]) => void
+      onDone: (fullContent: string) => void
+      onError: (message: string) => void
+    },
+    signal?: AbortSignal,
+  ): Promise<void> => {
+    const token = localStorage.getItem('access_token')
+    const res = await fetch(`/api/v1/ai/conversations/${conversationId}/messages/stream`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ content, model_override: modelOverride }),
+      signal,
+    })
+
+    if (res.status === 401) {
+      localStorage.removeItem('access_token')
+      window.location.href = '/login'
+      return
+    }
+    if (!res.ok || !res.body) {
+      handlers.onError(`请求失败 (${res.status})`)
+      return
+    }
+
+    const parser = createSseParser(msg => {
+      let data: any = {}
+      try {
+        data = JSON.parse(msg.data)
+      } catch {
+        return
+      }
+      switch (msg.event) {
+        case 'delta':
+          if (typeof data.text === 'string') handlers.onDelta(data.text)
+          break
+        case 'tool':
+          handlers.onTool(data.name ?? '', data.label ?? '')
+          break
+        case 'pending_points':
+          handlers.onPendingPoints((data.points ?? []) as PendingAiPoint[])
+          break
+        case 'done':
+          handlers.onDone(data.content ?? '')
+          break
+        case 'error':
+          handlers.onError(data.message ?? '请求失败，请重试')
+          break
+      }
+    })
+
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder()
+    try {
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        parser(decoder.decode(value, { stream: true }))
+      }
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') {
+        handlers.onError(err?.message ?? '连接中断')
+      }
+    }
+  },
 }
