@@ -105,15 +105,21 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
         userMsg,
         currentModel,
         {
-          onDelta: (text) => appendToLastAi(prev => prev + text),
+          onDelta: (text) => {
+            setToolStatus(null)
+            appendToLastAi(prev => prev + text)
+          },
           onTool: (_name, label) => setToolStatus(label),
           onPendingPoints: (points) => {
             gotPending = true
             if (points.length > 0) onPendingPoints?.(points)
           },
-          onDone: () => {
+          onDone: (fullContent) => {
             setToolStatus(null)
-            appendToLastAi(prev => prev, true)
+            const finalText = fullContent && fullContent.trim().length > 0
+              ? fullContent
+              : '已处理，请查看地图上的候选标点。'
+            appendToLastAi(() => finalText, true)
             if (!gotPending) onRefreshPoints?.()
           },
           onError: (message) => {
@@ -140,6 +146,9 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
     setConversationId(null)
     setMessages([{ role: 'ai', text: `已切换到 ${models.find(m => m.id === modelId)?.name ?? modelId}，开始新对话。` }])
   }
+
+  const lastMsg = messages[messages.length - 1]
+  const aiStreamingEmpty = lastMsg?.role === 'ai' && lastMsg.streaming === true && lastMsg.text.length === 0
 
   return (
     <div style={{
@@ -197,7 +206,7 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
             </div>
           </div>
         ))}
-        {(toolStatus || loading) && (
+        {(toolStatus || aiStreamingEmpty) && (
           <div style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: 8 }}>
             <div style={{
               padding: '8px 12px', borderRadius: '12px 12px 12px 2px',
