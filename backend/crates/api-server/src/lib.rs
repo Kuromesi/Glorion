@@ -116,6 +116,7 @@ pub fn create_router(
         .route("/conversations", post(routes::ai::create_conversation).get(routes::ai::list_conversations))
         .route("/conversations/{conversation_id}", get(routes::ai::get_conversation).delete(routes::ai::delete_conversation))
         .route("/conversations/{conversation_id}/messages", post(routes::ai::send_message))
+        .route("/conversations/{conversation_id}/messages/stream", post(routes::ai::send_message_stream))
         .with_state(ai_service);
 
     let user_settings_routes = Router::new()

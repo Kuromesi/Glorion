@@ -1,10 +1,14 @@
+use std::convert::Infallible;
 use std::sync::Arc;
 use axum::extract::{Path, Query, State};
+use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::IntoResponse;
 use axum::Json;
+use futures::StreamExt;
 use serde::Deserialize;
 use uuid::Uuid;
 
-use application::ai_service::AiService;
+use application::ai_service::{AiService, SseEvent};
 use domain::ai_conversation::{CreateConversationRequest, SendMessageRequest};
 
 use crate::error::ApiError;
@@ -67,6 +71,42 @@ pub async fn send_message(
         "content": response.content,
         "pending_points": response.pending_points
     })))
+}
+
+fn to_sse_event(ev: SseEvent) -> Event {
+    let (name, payload) = match ev {
+        SseEvent::Delta(text) => ("delta", serde_json::json!({ "text": text })),
+        SseEvent::Tool { name, label } => {
+            ("tool", serde_json::json!({ "name": name, "label": label }))
+        }
+        SseEvent::PendingPoints(points) => {
+            ("pending_points", serde_json::json!({ "points": points }))
+        }
+        SseEvent::Done(content) => ("done", serde_json::json!({ "content": content })),
+        SseEvent::Error(message) => ("error", serde_json::json!({ "message": message })),
+    };
+    Event::default()
+        .event(name)
+        .json_data(payload)
+        .unwrap_or_else(|_| {
+            Event::default()
+                .event("error")
+                .data("{\"message\":\"serialize failed\"}")
+        })
+}
+
+// POST /api/v1/ai/conversations/{conversation_id}/messages/stream
+pub async fn send_message_stream(
+    State(service): State<Arc<AiService>>,
+    AuthUser(user_id): AuthUser,
+    Path(conversation_id): Path<Uuid>,
+    Json(req): Json<SendMessageRequest>,
+) -> impl IntoResponse {
+    let stream = service
+        .send_message_stream(conversation_id, user_id, req)
+        .await
+        .map(|ev| Ok::<Event, Infallible>(to_sse_event(ev)));
+    Sse::new(stream).keep_alive(KeepAlive::default())
 }
 
 // DELETE /api/v1/ai/conversations/{conversation_id}
