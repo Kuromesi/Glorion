@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { authApi } from '../api/auth'
 import { useAuthStore } from '../stores/auth-store'
@@ -13,6 +13,13 @@ export default function LoginPage() {
   const navigate = useNavigate()
   const setAuth = useAuthStore((s) => s.setAuth)
 
+  useEffect(() => {
+    if (sessionStorage.getItem('auth_expired')) {
+      setError('登录已过期，请重新登录')
+      sessionStorage.removeItem('auth_expired')
+    }
+  }, [])
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
@@ -26,7 +33,13 @@ export default function LoginPage() {
       localStorage.setItem('access_token', token)
       const { data: meData } = await authApi.me()
       setAuth(meData.data, token)
-      navigate('/plans')
+      const ret = sessionStorage.getItem('auth_return')
+      if (ret && ret.startsWith('/') && !ret.startsWith('//') && ret !== '/login') {
+        sessionStorage.removeItem('auth_return')
+        navigate(ret, { replace: true })
+      } else {
+        navigate('/plans')
+      }
     } catch (err: any) {
       setError(err.response?.data?.error?.message || 'Operation failed')
     } finally {
