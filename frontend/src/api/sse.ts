@@ -28,7 +28,7 @@ export function createSseParser(onMessage: (msg: SseMessage) => void): (chunk: s
   }
 
   return (chunk: string) => {
-    buffer += chunk
+    buffer += chunk.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
     let idx: number
     while ((idx = buffer.indexOf('\n\n')) !== -1) {
       const raw = buffer.slice(0, idx)

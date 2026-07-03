@@ -28,6 +28,13 @@ describe('createSseParser', () => {
     ])
   })
 
+  it('normalizes CRLF line endings', () => {
+    const events: Array<{ event: string; data: string }> = []
+    const feed = createSseParser(e => events.push(e))
+    feed('event: delta\r\ndata: {"text":"hi"}\r\n\r\n')
+    expect(events).toEqual([{ event: 'delta', data: '{"text":"hi"}' }])
+  })
+
   it('joins multi-line data with newline', () => {
     const events: Array<{ event: string; data: string }> = []
     const feed = createSseParser(e => events.push(e))
