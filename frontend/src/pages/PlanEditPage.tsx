@@ -15,6 +15,7 @@ import CityWeatherCard from '../components/CityWeatherCard'
 import POIAddBubble from '../components/POIAddBubble'
 import type { WeatherData } from '../api/weather'
 import { type MapConnection, type RouteMode, type PointTypeKey } from '../utils/constants'
+import { groupByDay } from '../utils/group-by-day'
 import { amapTypeToPointType } from '../utils/poi-type'
 import SearchPanel from '../components/SearchPanel'
 import SharePanel from '../components/SharePanel'
@@ -60,7 +61,9 @@ export default function PlanEditPage() {
   const [pendingAiPoints, setPendingAiPoints] = useState<PendingAiMapPoint[]>([])
   const [newPointName, setNewPointName] = useState('')
   const [deletePointTarget, setDeletePointTarget] = useState<PlanPoint | null>(null)
+  const [deleteDayTarget, setDeleteDayTarget] = useState<number | null>(null)
   const [deleteConnectionTarget, setDeleteConnectionTarget] = useState<string | null>(null)
+  const [defaultDayIndex, setDefaultDayIndex] = useState(1)
   const [saving, setSaving] = useState(false)
   const flashSaving = () => { setSaving(true); setTimeout(() => setSaving(false), 500) }
   const [connections, setConnections] = useState<MapConnection[]>([])
@@ -329,8 +332,9 @@ export default function PlanEditPage() {
 
   const handleSearchSelect = async (place: PlaceResult) => {
     if (!id) return
+    const effDay = Math.min(Math.max(1, defaultDayIndex), plan?.day_count ?? 1)
     const req: CreatePointRequest = {
-      day_index: 1,
+      day_index: effDay,
       name: place.name,
       address: place.address,
       amap_poi_id: place.poi_id,
@@ -343,6 +347,7 @@ export default function PlanEditPage() {
       const { data } = await pointsApi.create(id, req)
       setPoints((prev) => [...prev, data.data])
       setShowSearch(false)
+      setDefaultDayIndex(effDay)
       flashSaving()
     } catch {
       showToast('添加地点失败', 'error')
@@ -379,8 +384,9 @@ export default function PlanEditPage() {
     if (!id || !pendingMapPoint) return
     const name = newPointName.trim()
     if (!name) return
+    const effDay = Math.min(Math.max(1, defaultDayIndex), plan?.day_count ?? 1)
     const req: CreatePointRequest = {
-      day_index: 1,
+      day_index: effDay,
       name,
       longitude: pendingMapPoint.longitude,
       latitude: pendingMapPoint.latitude,
@@ -392,6 +398,7 @@ export default function PlanEditPage() {
       setPoints(prev => [...prev, data.data])
       setPendingMapPoint(null)
       setNewPointName('')
+      setDefaultDayIndex(effDay)
       flashSaving()
     } catch {
       showToast('添加标点失败', 'error')
@@ -420,6 +427,7 @@ export default function PlanEditPage() {
         setPointTypes(prev => ({ ...prev, [data.data.id]: typeKey }))
       }
       setPendingHotspot(null)
+      setDefaultDayIndex(dayIndex)
       flashSaving()
     } catch {
       showToast('添加失败', 'error')
@@ -575,6 +583,7 @@ export default function PlanEditPage() {
       const { data } = await plansApi.update(id, { day_count: cur.day_count + 1, version: cur.version })
       planRef.current = data.data
       setPlan(data.data)
+      setDefaultDayIndex(data.data.day_count)
       flashSaving()
     } catch {
       setSaving(false)
@@ -582,7 +591,7 @@ export default function PlanEditPage() {
     }
   }, [id, showToast])
 
-  const handleDrawerDeleteDay = useCallback(async (dayIndex: number) => {
+  const confirmDeleteDay = useCallback(async (dayIndex: number) => {
     if (!id) return
     const cur = planRef.current
     if (!cur || cur.day_count <= 1) return
@@ -622,6 +631,11 @@ export default function PlanEditPage() {
       showToast('删除当天失败，已刷新', 'error')
     }
   }, [id, points, showToast, applyLoadedPoints])
+
+  const requestDeleteDay = useCallback((dayIndex: number) => {
+    if ((planRef.current?.day_count ?? 1) <= 1) return
+    setDeleteDayTarget(dayIndex)
+  }, [])
 
   const handleStartConnect = useCallback((pointId: string) => {
     setConnectingFrom(pointId)
@@ -783,6 +797,7 @@ export default function PlanEditPage() {
             x={pendingHotspot.x}
             y={pendingHotspot.y}
             dayCount={plan.day_count ?? 1}
+            defaultDay={Math.min(Math.max(1, defaultDayIndex), plan.day_count ?? 1)}
             onConfirm={handleAddHotspot}
             onClose={() => setPendingHotspot(null)}
           />
@@ -895,7 +910,7 @@ export default function PlanEditPage() {
           onRemovePhoto={handleDrawerRemovePhoto}
           onDeletePoint={handleDrawerDeletePoint}
           onAddDay={handleDrawerAddDay}
-          onDeleteDay={handleDrawerDeleteDay}
+          onDeleteDay={requestDeleteDay}
         />
       )}
 
@@ -955,6 +970,26 @@ export default function PlanEditPage() {
           </p>
         </Modal>
       )}
+
+      {deleteDayTarget !== null && plan && (() => {
+        const dayPoints = groupByDay(points, plan.day_count)[deleteDayTarget - 1] ?? []
+        const count = dayPoints.length
+        return (
+          <Modal
+            title={`删除第 ${deleteDayTarget} 天？`}
+            confirmText="删除"
+            destructive
+            onConfirm={() => { confirmDeleteDay(deleteDayTarget); setDeleteDayTarget(null) }}
+            onCancel={() => setDeleteDayTarget(null)}
+          >
+            <p style={{ color: 'var(--pencil)', fontSize: 14, lineHeight: 1.7 }}>
+              {count > 0
+                ? `该天的 ${count} 个标点将并入相邻天，操作不可撤销。`
+                : `确定删除第 ${deleteDayTarget} 天？`}
+            </p>
+          </Modal>
+        )
+      })()}
 
       {deleteConnectionTarget && (
         <Modal

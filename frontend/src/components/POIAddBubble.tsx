@@ -13,6 +13,7 @@ interface Props {
   x: number
   y: number
   dayCount: number
+  defaultDay?: number
   onConfirm: (typeKey: string | null, dayIndex: number) => void
   onClose: () => void
 }
@@ -21,14 +22,15 @@ const typeEntries = Object.entries(TYPE_META) as Array<[PointTypeKey, { label: s
 
 export default function POIAddBubble({
   name, category, address, guessedType,
-  x, y, dayCount, onConfirm, onClose,
+  x, y, dayCount, defaultDay, onConfirm, onClose,
 }: Props) {
   const innerRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
   const [above, setAbove] = useState(true)
   const [selectedType, setSelectedType] = useState<PointTypeKey | null>(guessedType)
-  const [selectedDay, setSelectedDay] = useState<number>(1)
+  const clampedDefault = Math.min(Math.max(1, defaultDay ?? 1), Math.max(1, dayCount))
+  const [selectedDay, setSelectedDay] = useState<number>(clampedDefault)
 
   useEffect(() => { setAbove(y > 140) }, [y])
 

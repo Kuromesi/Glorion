@@ -96,18 +96,26 @@ export default function DayCard({
         <button
           type="button"
           data-day-menu
+          aria-label={`删除第 ${dayIndex} 天`}
           title="删除本天（标点并入上一天）"
           style={{
             border: 'none',
             background: 'none',
             cursor: 'pointer',
             color: 'var(--smoke)',
-            fontSize: 16,
-            padding: '2px 4px',
-            lineHeight: 1,
+            minWidth: 40,
+            minHeight: 40,
+            display: 'grid',
+            placeItems: 'center',
+            padding: 0,
           }}
           onClick={handleDeleteDay}
-        >⋯</button>
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--smoke)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="3 6 5 6 21 6" />
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+          </svg>
+        </button>
       </div>
 
       {/* ---- body (hidden when collapsed) ---- */}

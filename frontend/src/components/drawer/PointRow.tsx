@@ -41,7 +41,7 @@ export default function PointRow({ point, editing, onToggle }: Props) {
     fontSize: 15,
     flexShrink: 0,
     touchAction: 'none',
-    padding: '0 2px',
+    padding: '8px 10px',
   }
 
   const glyphStyle: CSSProperties = {

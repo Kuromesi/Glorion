@@ -117,7 +117,8 @@ export default function PlanDrawer({
       position: 'relative',
       zIndex: 15,
       boxShadow: '0 -8px 30px rgba(0,0,0,0.06)',
-      flex: expanded ? '1' : '0 0 auto',
+      flex: expanded ? '0 1 auto' : '0 0 auto',
+      maxHeight: expanded ? '62vh' : undefined,
       overflow: expanded ? 'auto' : 'hidden',
       transition: 'flex 0.3s ease',
       display: 'flex',
@@ -144,7 +145,7 @@ export default function PlanDrawer({
           ) : (
             <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>
               {plan.day_count} 天 · {points.length} 标点
-              <span style={{ color: 'var(--smoke)', fontWeight: 400 }}> · ↑ 上滑查看行程</span>
+              <span style={{ color: 'var(--smoke)', fontWeight: 400 }}> · 点击展开</span>
             </div>
           )}
         </button>

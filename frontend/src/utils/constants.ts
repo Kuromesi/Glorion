@@ -43,7 +43,7 @@ export const TYPE_META = {
 
 export type PointTypeKey = keyof typeof TYPE_META
 
-export const DAY_COLORS = ['#1A5C4C', '#E86F5A', '#5BA4B5', '#C99A3F', '#9B59B6', '#3498DB']
+export const DAY_COLORS = ['#7C3AED', '#0891B2', '#DB2777', '#16A34A', '#F59E0B', '#2563EB', '#DC2626', '#0D9488', '#9333EA', '#EA580C']
 
 export function dayColor(dayIndex: number): string {
   return DAY_COLORS[(Math.max(1, dayIndex) - 1) % DAY_COLORS.length]
