@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { plansApi } from '../api/plans'
-import { pointsApi, type PlanPoint, type CreatePointRequest } from '../api/points'
+import { pointsApi, type PlanPoint, type CreatePointRequest, type UpdatePointRequest } from '../api/points'
 import { routesApi, type PlanRoute } from '../api/routes'
 import { connectionsApi } from '../api/connections'
 import type { PendingAiPoint } from '../api/ai'
@@ -58,7 +58,7 @@ export default function PlanEditPage() {
   const [newPointName, setNewPointName] = useState('')
   const [deletePointTarget, setDeletePointTarget] = useState<PlanPoint | null>(null)
   const [deleteConnectionTarget, setDeleteConnectionTarget] = useState<string | null>(null)
-  const [routes, setRoutes] = useState<PlanRoute[]>([])
+  const [, setRoutes] = useState<PlanRoute[]>([])
   const [saving, setSaving] = useState(false)
   const flashSaving = () => { setSaving(true); setTimeout(() => setSaving(false), 500) }
   const [connections, setConnections] = useState<MapConnection[]>([])
@@ -371,38 +371,6 @@ export default function PlanEditPage() {
     }
   }
 
-  const handleMoveUp = async (index: number) => {
-    if (index === 0 || !id) return
-    const newPoints = [...points]
-    ;[newPoints[index - 1], newPoints[index]] = [newPoints[index], newPoints[index - 1]]
-    setPoints(newPoints)
-    setSaving(true)
-    try {
-      await pointsApi.reorder(id, newPoints.map((p) => p.id))
-      flashSaving()
-    } catch {
-      setPoints(points)
-      setSaving(false)
-      showToast('调整顺序失败', 'error')
-    }
-  }
-
-  const handleMoveDown = async (index: number) => {
-    if (index === points.length - 1 || !id) return
-    const newPoints = [...points]
-    ;[newPoints[index], newPoints[index + 1]] = [newPoints[index + 1], newPoints[index]]
-    setPoints(newPoints)
-    setSaving(true)
-    try {
-      await pointsApi.reorder(id, newPoints.map((p) => p.id))
-      flashSaving()
-    } catch {
-      setPoints(points)
-      setSaving(false)
-      showToast('调整顺序失败', 'error')
-    }
-  }
-
   const handleSetPointType = useCallback((pointId: string, typeKey: string | null) => {
     if (!id) return
     setPointTypes(prev => {
@@ -421,6 +389,146 @@ export default function PlanEditPage() {
       showToast('保存标点类型失败', 'error')
     })
   }, [id, showToast])
+
+  // ---- Drawer handlers ----
+
+  const handleDrawerPatchPoint = useCallback(async (pointId: string, patch: UpdatePointRequest) => {
+    if (!id) return
+    const prevPoints = points
+    const prevTypes = pointTypes
+    // optimistic local update
+    setPoints(prev => prev.map(p => p.id === pointId ? { ...p, ...patch } : p))
+    if (patch.point_type !== undefined) {
+      setPointTypes(prev => {
+        if (!patch.point_type) { const next = { ...prev }; delete next[pointId]; return next }
+        return { ...prev, [pointId]: patch.point_type }
+      })
+    }
+    setSaving(true)
+    try {
+      const { data } = await pointsApi.update(id, pointId, patch)
+      setPoints(prev => prev.map(p => p.id === pointId ? data.data : p))
+      flashSaving()
+    } catch {
+      setPoints(prevPoints)
+      setPointTypes(prevTypes)
+      setSaving(false)
+      showToast('保存失败', 'error')
+    }
+  }, [id, points, pointTypes, showToast])
+
+  const handleDrawerReorder = useCallback(async (orderedIds: string[]) => {
+    if (!id) return
+    const prevPoints = points
+    // reorder local points to match orderedIds
+    const idMap = new Map(points.map(p => [p.id, p]))
+    const newPoints = orderedIds.map(oid => idMap.get(oid)).filter(Boolean) as typeof points
+    setPoints(newPoints)
+    setSaving(true)
+    try {
+      await pointsApi.reorder(id, orderedIds)
+      flashSaving()
+    } catch {
+      setPoints(prevPoints)
+      setSaving(false)
+      showToast('调整顺序失败', 'error')
+    }
+  }, [id, points, showToast])
+
+  const handleDrawerMovePointToDay = useCallback(async (pointId: string, day: number) => {
+    if (!id) return
+    const prevPoints = points
+    setPoints(prev => prev.map(p => p.id === pointId ? { ...p, day_index: day } : p))
+    setSaving(true)
+    try {
+      const { data } = await pointsApi.update(id, pointId, { day_index: day })
+      setPoints(prev => prev.map(p => p.id === pointId ? data.data : p))
+      flashSaving()
+    } catch {
+      setPoints(prevPoints)
+      setSaving(false)
+      showToast('移动天失败', 'error')
+    }
+  }, [id, points, showToast])
+
+  const handleDrawerAddPhotos = useCallback(async (pointId: string, files: File[]) => {
+    if (!id) return
+    setSaving(true)
+    try {
+      const { data } = await pointsApi.uploadPhotos(id, pointId, files)
+      setPoints(prev => prev.map(p => p.id === pointId ? { ...p, photos: data.data } : p))
+      flashSaving()
+    } catch {
+      setSaving(false)
+      showToast('上传照片失败', 'error')
+    }
+  }, [id, showToast])
+
+  const handleDrawerRemovePhoto = useCallback(async (pointId: string, index: number) => {
+    if (!id) return
+    const point = points.find(p => p.id === pointId)
+    if (!point) return
+    const next = point.photos.filter((_, i) => i !== index)
+    const prevPoints = points
+    setPoints(prev => prev.map(p => p.id === pointId ? { ...p, photos: next } : p))
+    setSaving(true)
+    try {
+      await pointsApi.update(id, pointId, { photos: next })
+      flashSaving()
+    } catch {
+      setPoints(prevPoints)
+      setSaving(false)
+      showToast('删除照片失败', 'error')
+    }
+  }, [id, points, showToast])
+
+  const handleDrawerDeletePoint = (pointId: string) => {
+    requestDeletePoint(pointId)
+  }
+
+  const handleDrawerAddDay = useCallback(async () => {
+    if (!id || !plan) return
+    setSaving(true)
+    try {
+      const { data } = await plansApi.update(id, { day_count: plan.day_count + 1, version: plan.version })
+      setPlan(data.data)
+      flashSaving()
+    } catch {
+      setSaving(false)
+      showToast('添加天数失败', 'error')
+    }
+  }, [id, plan, showToast])
+
+  const handleDrawerDeleteDay = useCallback(async (dayIndex: number) => {
+    if (!id || !plan || plan.day_count <= 1) return
+    setSaving(true)
+    try {
+      // reassign points: day_index === dayIndex -> max(1, dayIndex-1)
+      // decrement day_index for all points with day_index > dayIndex
+      const targetDay = dayIndex > 1 ? dayIndex - 1 : 1
+      const updates: Promise<unknown>[] = []
+      for (const pt of points) {
+        if (pt.day_index === dayIndex) {
+          updates.push(pointsApi.update(id, pt.id, { day_index: targetDay }))
+        } else if (pt.day_index > dayIndex) {
+          updates.push(pointsApi.update(id, pt.id, { day_index: pt.day_index - 1 }))
+        }
+      }
+      await Promise.all(updates)
+      const { data } = await plansApi.update(id, { day_count: plan.day_count - 1, version: plan.version })
+      setPlan(data.data)
+      // update local points day_index
+      setPoints(prev => prev.map(p => {
+        if (p.day_index === dayIndex) return { ...p, day_index: targetDay }
+        if (p.day_index > dayIndex) return { ...p, day_index: p.day_index - 1 }
+        return p
+      }))
+      flashSaving()
+    } catch {
+      setSaving(false)
+      showToast('删除天数失败', 'error')
+    }
+  }, [id, plan, points, showToast])
 
   const handleStartConnect = useCallback((pointId: string) => {
     setConnectingFrom(pointId)
@@ -572,8 +680,18 @@ export default function PlanEditPage() {
           />
         )}
 
-        {/* City weather card (zoom >= 14) */}
-        {cityCard && <CityWeatherCard city={cityCard.city} weather={cityCard.weather} />}
+        {/* City weather card (zoom >= 12) */}
+        {cityCard && (
+          <CityWeatherCard
+            city={cityCard.city}
+            weather={cityCard.weather}
+            onClick={() => setWeatherPopover({
+              point: { name: cityCard.city } as PlanPoint,
+              data: cityCard.weather,
+              x: 92, y: 248,
+            })}
+          />
+        )}
 
         {/* Locate button */}
         {!showAI && !connectingFrom && (
@@ -658,15 +776,18 @@ export default function PlanEditPage() {
         )}
       </div>
 
-      {!showAI && (
+      {!showAI && plan && (
         <PlanDrawer
           points={points}
-          routes={routes}
-          connections={connections}
-          pointTypes={pointTypes}
-          onDeletePoint={requestDeletePoint}
-          onMoveUp={handleMoveUp}
-          onMoveDown={handleMoveDown}
+          plan={plan}
+          onPatchPoint={handleDrawerPatchPoint}
+          onReorder={handleDrawerReorder}
+          onMovePointToDay={handleDrawerMovePointToDay}
+          onAddPhotos={handleDrawerAddPhotos}
+          onRemovePhoto={handleDrawerRemovePhoto}
+          onDeletePoint={handleDrawerDeletePoint}
+          onAddDay={handleDrawerAddDay}
+          onDeleteDay={handleDrawerDeleteDay}
         />
       )}
 
