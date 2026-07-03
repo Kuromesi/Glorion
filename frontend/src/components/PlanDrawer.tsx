@@ -10,7 +10,6 @@ import {
 import { arrayMove } from '@dnd-kit/sortable'
 import type { PlanPoint, UpdatePointRequest } from '../api/points'
 import type { TripPlan } from '../types/api'
-import { dayColor } from '../utils/constants'
 import { groupByDay } from '../utils/group-by-day'
 import DayCard from './drawer/DayCard'
 
@@ -110,23 +109,6 @@ export default function PlanDrawer({
     setEditingId(prev => prev === id ? null : id)
   }
 
-  // Peek summary
-  const peekDots = points.slice(0, 8).map((p, i) => (
-    <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-      <div style={{
-        width: 8, height: 8, borderRadius: '50%',
-        background: dayColor(p.day_index),
-      }} />
-      {i < Math.min(points.length, 8) - 1 && (
-        <div style={{ width: 14, height: 2, background: 'var(--border)', borderRadius: 1 }} />
-      )}
-    </div>
-  ))
-
-  const peekNames = points.length > 0
-    ? points.map(p => p.name).join(' → ')
-    : null
-
   return (
     <div style={{
       background: 'var(--cream)',
@@ -160,20 +142,10 @@ export default function PlanDrawer({
               点击地图添加标点，或搜索地点
             </div>
           ) : (
-            <>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 8 }}>
-                {peekDots}
-              </div>
-              {peekNames && (
-                <div style={{
-                  fontSize: 13, fontWeight: 700, color: 'var(--ink)',
-                  whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-                }}>{peekNames}</div>
-              )}
-              <div style={{ fontSize: 11, color: 'var(--smoke)', marginTop: 4 }}>
-                {plan.day_count} 天 · {points.length} 标点 · ↑ 上滑查看行程
-              </div>
-            </>
+            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>
+              {plan.day_count} 天 · {points.length} 标点
+              <span style={{ color: 'var(--smoke)', fontWeight: 400 }}> · ↑ 上滑查看行程</span>
+            </div>
           )}
         </button>
       )}
