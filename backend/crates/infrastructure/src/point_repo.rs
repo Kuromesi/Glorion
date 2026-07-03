@@ -63,6 +63,9 @@ fn map_row_to_plan_point(row: &PgRow) -> Result<PlanPoint, DomainError> {
             .try_get("stay_minutes")
             .map_err(|e| DomainError::Internal(e.to_string()))?,
         tags,
+        photos: row
+            .try_get::<Vec<String>, _>("photos")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
         note: row
             .try_get("note")
             .map_err(|e| DomainError::Internal(e.to_string()))?,
@@ -101,7 +104,7 @@ impl PointRepository for PgPointRepository {
                 WHERE plan_id = $1 AND day_index = $2 AND deleted_at IS NULL), \
                $3, $4, $5, $6, $7, $8::DECIMAL, $9::DECIMAL, $10, $11::TEXT[], $12, $13) \
              RETURNING id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
-                       city, point_type, longitude, latitude, stay_minutes, tags, note, created_by, \
+                       city, point_type, longitude, latitude, stay_minutes, tags, photos, note, created_by, \
                        created_at, updated_at, deleted_at",
         )
         .bind(plan_id)
@@ -127,7 +130,7 @@ impl PointRepository for PgPointRepository {
     async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanPoint>, DomainError> {
         let rows = sqlx::query(
             "SELECT id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
-                    city, point_type, longitude, latitude, stay_minutes, tags, note, created_by, \
+                    city, point_type, longitude, latitude, stay_minutes, tags, photos, note, created_by, \
                     created_at, updated_at, deleted_at \
              FROM plan_points \
              WHERE plan_id = $1 AND deleted_at IS NULL \
@@ -150,14 +153,46 @@ impl PointRepository for PgPointRepository {
         req: &UpdatePointRequest,
     ) -> Result<PlanPoint, DomainError> {
         let row = sqlx::query(
-            "UPDATE plan_points \
-             SET point_type = $1, updated_at = NOW() \
+            "UPDATE plan_points SET \
+                name = COALESCE($1, name), \
+                point_type = COALESCE($2, point_type), \
+                day_index = COALESCE($3, day_index), \
+                note = COALESCE($4, note), \
+                photos = COALESCE($5, photos), \
+                updated_at = NOW() \
+             WHERE id = $6 AND plan_id = $7 AND deleted_at IS NULL \
+             RETURNING id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
+                       city, point_type, longitude, latitude, stay_minutes, tags, photos, note, \
+                       created_by, created_at, updated_at, deleted_at",
+        )
+        .bind(&req.name)
+        .bind(&req.point_type)
+        .bind(req.day_index)
+        .bind(&req.note)
+        .bind(&req.photos)
+        .bind(point_id)
+        .bind(plan_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| DomainError::Internal(e.to_string()))?;
+
+        map_row_to_plan_point(&row)
+    }
+
+    async fn append_photos(
+        &self,
+        plan_id: Uuid,
+        point_id: Uuid,
+        urls: &[String],
+    ) -> Result<PlanPoint, DomainError> {
+        let row = sqlx::query(
+            "UPDATE plan_points SET photos = array_cat(photos, $1), updated_at = NOW() \
              WHERE id = $2 AND plan_id = $3 AND deleted_at IS NULL \
              RETURNING id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
-                       city, point_type, longitude, latitude, stay_minutes, tags, note, created_by, \
-                       created_at, updated_at, deleted_at",
+                       city, point_type, longitude, latitude, stay_minutes, tags, photos, note, \
+                       created_by, created_at, updated_at, deleted_at",
         )
-        .bind(&req.point_type)
+        .bind(urls)
         .bind(point_id)
         .bind(plan_id)
         .fetch_one(&self.pool)

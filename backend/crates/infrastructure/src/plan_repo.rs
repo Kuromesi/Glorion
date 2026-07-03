@@ -71,6 +71,9 @@ fn map_row_to_trip_plan(row: &PgRow) -> Result<TripPlan, DomainError> {
         cover_image_url: row
             .try_get("cover_image_url")
             .map_err(|e| DomainError::Internal(e.to_string()))?,
+        day_count: row
+            .try_get("day_count")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
         version: row
             .try_get("version")
             .map_err(|e| DomainError::Internal(e.to_string()))?,
@@ -97,10 +100,10 @@ impl PlanRepository for PgPlanRepository {
         req: &CreatePlanRequest,
     ) -> Result<TripPlan, DomainError> {
         let row = sqlx::query(
-            "INSERT INTO trip_plans (owner_id, title, destination_city, start_date, end_date, description) \
-             VALUES ($1, $2, $3, $4, $5, $6) \
+            "INSERT INTO trip_plans (owner_id, title, destination_city, start_date, end_date, description, day_count) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7) \
              RETURNING id, owner_id, title, destination_city, start_date, end_date, description, \
-                       visibility::TEXT as visibility, cover_image_url, version, published_at, \
+                       visibility::TEXT as visibility, cover_image_url, day_count, version, published_at, \
                        created_at, updated_at, deleted_at",
         )
         .bind(owner_id)
@@ -109,6 +112,7 @@ impl PlanRepository for PgPlanRepository {
         .bind(req.start_date)
         .bind(req.end_date)
         .bind(&req.description)
+        .bind(req.day_count.unwrap_or(1))
         .fetch_one(&self.pool)
         .await
         .map_err(|e| DomainError::Internal(e.to_string()))?;
@@ -119,7 +123,7 @@ impl PlanRepository for PgPlanRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<TripPlan>, DomainError> {
         let row = sqlx::query(
             "SELECT id, owner_id, title, destination_city, start_date, end_date, description, \
-                    visibility::TEXT as visibility, cover_image_url, version, published_at, \
+                    visibility::TEXT as visibility, cover_image_url, day_count, version, published_at, \
                     created_at, updated_at, deleted_at \
              FROM trip_plans WHERE id = $1",
         )
@@ -149,7 +153,7 @@ impl PlanRepository for PgPlanRepository {
 
         let rows = sqlx::query(
             "SELECT id, owner_id, title, destination_city, start_date, end_date, description, \
-                    visibility::TEXT as visibility, cover_image_url, version, published_at, \
+                    visibility::TEXT as visibility, cover_image_url, day_count, version, published_at, \
                     created_at, updated_at, deleted_at \
              FROM trip_plans WHERE owner_id = $1 AND deleted_at IS NULL \
              ORDER BY created_at DESC LIMIT $2 OFFSET $3",
@@ -205,6 +209,10 @@ impl PlanRepository for PgPlanRepository {
             sets.push(format!("visibility = ${param_idx}::plan_visibility"));
             param_idx += 1;
         }
+        if req.day_count.is_some() {
+            sets.push(format!("day_count = ${param_idx}"));
+            param_idx += 1;
+        }
         // Always bump version
         sets.push(format!("version = version + 1"));
 
@@ -212,7 +220,7 @@ impl PlanRepository for PgPlanRepository {
         let sql = format!(
             "UPDATE trip_plans SET {set_clause} WHERE id = $1 AND version = ${param_idx} \
              RETURNING id, owner_id, title, destination_city, start_date, end_date, description, \
-                       visibility::TEXT as visibility, cover_image_url, version, published_at, \
+                       visibility::TEXT as visibility, cover_image_url, day_count, version, published_at, \
                        created_at, updated_at, deleted_at"
         );
 
@@ -236,6 +244,9 @@ impl PlanRepository for PgPlanRepository {
         if let Some(vis) = req.visibility {
             query = query.bind(visibility_to_str(vis));
         }
+        if let Some(dc) = req.day_count {
+            query = query.bind(dc);
+        }
         query = query.bind(req.version);
 
         let row = query
@@ -256,7 +267,7 @@ impl PlanRepository for PgPlanRepository {
             (
                 "SELECT COUNT(*) FROM trip_plans WHERE visibility::TEXT = 'public' AND deleted_at IS NULL AND destination_city = $1",
                 "SELECT id, owner_id, title, destination_city, start_date, end_date, description, \
-                        visibility::TEXT as visibility, cover_image_url, version, published_at, \
+                        visibility::TEXT as visibility, cover_image_url, day_count, version, published_at, \
                         created_at, updated_at, deleted_at \
                  FROM trip_plans WHERE visibility::TEXT = 'public' AND deleted_at IS NULL AND destination_city = $1 \
                  ORDER BY published_at DESC NULLS LAST LIMIT $2 OFFSET $3",
@@ -265,7 +276,7 @@ impl PlanRepository for PgPlanRepository {
             (
                 "SELECT COUNT(*) FROM trip_plans WHERE visibility::TEXT = 'public' AND deleted_at IS NULL",
                 "SELECT id, owner_id, title, destination_city, start_date, end_date, description, \
-                        visibility::TEXT as visibility, cover_image_url, version, published_at, \
+                        visibility::TEXT as visibility, cover_image_url, day_count, version, published_at, \
                         created_at, updated_at, deleted_at \
                  FROM trip_plans WHERE visibility::TEXT = 'public' AND deleted_at IS NULL \
                  ORDER BY published_at DESC NULLS LAST LIMIT $1 OFFSET $2",
