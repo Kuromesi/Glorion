@@ -85,7 +85,7 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
   const overlaysRef = useRef<any[]>([])
   const labelsRef = useRef<any[]>([])
   const zoomRef = useRef<any>(null)
-  const prevPointsLenRef = useRef(0)
+  const prevPendingLenRef = useRef(0)
   const hasFittedRef = useRef(false)
 
   const { map, AMap, ready, points, connections, connectingFrom, pointTypes, pendingAiPoints = [] } = opts
@@ -113,7 +113,7 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
     }
 
     if (points.length === 0 && pendingAiPoints.length === 0) {
-      prevPointsLenRef.current = 0
+      prevPendingLenRef.current = 0
       return
     }
 
@@ -302,10 +302,12 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
     renderLabels()
     zoomRef.current = M.Event.addListener(m, 'zoomchange', renderLabels)
 
-    const pointsChanged = points.length !== prevPointsLenRef.current
-    prevPointsLenRef.current = points.length
+    // 仅在「首次加载」或「AI 候选点新增」时自动适配视野；
+    // 接受/拒绝候选点、手动加点都不移动镜头（候选点数量只减不增，pendingIncreased 为 false）
+    const pendingIncreased = pendingAiPoints.length > prevPendingLenRef.current
+    prevPendingLenRef.current = pendingAiPoints.length
     const fitMarkers = [...pinMarkers, ...pendingMarkers]
-    if (fitMarkers.length > 0 && (pointsChanged || pendingMarkers.length > 0 || !hasFittedRef.current)) {
+    if (fitMarkers.length > 0 && (pendingIncreased || !hasFittedRef.current)) {
       hasFittedRef.current = true
       m.setFitView(fitMarkers, false, [140, 80, 200, 80])
     }
