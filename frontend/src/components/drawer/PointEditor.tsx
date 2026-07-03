@@ -91,9 +91,6 @@ export default function PointEditor({
       padding: '4px 12px 14px 46px',
       animation: 'drawerEditorDrop 0.22s ease',
     }}>
-      {/* inject keyframes once per editor mount — scoped to this component's inline needs */}
-      <style>{`@keyframes drawerEditorDrop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}`}</style>
-
       <Field label="名称">
         <input
           className="txt"

@@ -2,7 +2,6 @@ import { useEffect, useState, useCallback, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { plansApi } from '../api/plans'
 import { pointsApi, type PlanPoint, type CreatePointRequest, type UpdatePointRequest } from '../api/points'
-import { routesApi, type PlanRoute } from '../api/routes'
 import { connectionsApi } from '../api/connections'
 import type { PendingAiPoint } from '../api/ai'
 import type { PlaceResult } from '../api/map'
@@ -48,6 +47,8 @@ export default function PlanEditPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [plan, setPlan] = useState<TripPlan | null>(null)
+  const planRef = useRef<TripPlan | null>(plan)
+  useEffect(() => { planRef.current = plan }, [plan])
   const [points, setPoints] = useState<PlanPoint[]>([])
   const [showSearch, setShowSearch] = useState(false)
   const [showShare, setShowShare] = useState(false)
@@ -58,7 +59,6 @@ export default function PlanEditPage() {
   const [newPointName, setNewPointName] = useState('')
   const [deletePointTarget, setDeletePointTarget] = useState<PlanPoint | null>(null)
   const [deleteConnectionTarget, setDeleteConnectionTarget] = useState<string | null>(null)
-  const [, setRoutes] = useState<PlanRoute[]>([])
   const [saving, setSaving] = useState(false)
   const flashSaving = () => { setSaving(true); setTimeout(() => setSaving(false), 500) }
   const [connections, setConnections] = useState<MapConnection[]>([])
@@ -217,9 +217,6 @@ export default function PlanEditPage() {
     })
     pointsApi.list(id).then(({ data }) => applyLoadedPoints(data.data)).catch(() => {
       showToast('标点加载失败', 'error')
-    })
-    routesApi.get(id).then(({ data }) => setRoutes(data.data)).catch(() => {
-      showToast('路线数据加载失败', 'error')
     })
     connectionsApi.list(id).then(({ data }) => {
       const loaded: MapConnection[] = data.data.map(c => ({
@@ -394,8 +391,8 @@ export default function PlanEditPage() {
 
   const handleDrawerPatchPoint = useCallback(async (pointId: string, patch: UpdatePointRequest) => {
     if (!id) return
-    const prevPoints = points
-    const prevTypes = pointTypes
+    const prevPoint = points.find(p => p.id === pointId)
+    const prevType = pointTypes[pointId]
     // optimistic local update
     setPoints(prev => prev.map(p => p.id === pointId ? { ...p, ...patch } : p))
     if (patch.point_type !== undefined) {
@@ -410,8 +407,8 @@ export default function PlanEditPage() {
       setPoints(prev => prev.map(p => p.id === pointId ? data.data : p))
       flashSaving()
     } catch {
-      setPoints(prevPoints)
-      setPointTypes(prevTypes)
+      setPoints(prev => prev.map(p => p.id === pointId ? (prevPoint ?? p) : p))
+      setPointTypes(prev => { const n = {...prev}; if (prevType === undefined) delete n[pointId]; else n[pointId] = prevType; return n })
       setSaving(false)
       showToast('保存失败', 'error')
     }
@@ -487,20 +484,25 @@ export default function PlanEditPage() {
   }
 
   const handleDrawerAddDay = useCallback(async () => {
-    if (!id || !plan) return
+    if (!id) return
+    const cur = planRef.current
+    if (!cur) return
     setSaving(true)
     try {
-      const { data } = await plansApi.update(id, { day_count: plan.day_count + 1, version: plan.version })
+      const { data } = await plansApi.update(id, { day_count: cur.day_count + 1, version: cur.version })
+      planRef.current = data.data
       setPlan(data.data)
       flashSaving()
     } catch {
       setSaving(false)
       showToast('添加天数失败', 'error')
     }
-  }, [id, plan, showToast])
+  }, [id, showToast])
 
   const handleDrawerDeleteDay = useCallback(async (dayIndex: number) => {
-    if (!id || !plan || plan.day_count <= 1) return
+    if (!id) return
+    const cur = planRef.current
+    if (!cur || cur.day_count <= 1) return
     setSaving(true)
     try {
       // reassign points: day_index === dayIndex -> max(1, dayIndex-1)
@@ -515,7 +517,8 @@ export default function PlanEditPage() {
         }
       }
       await Promise.all(updates)
-      const { data } = await plansApi.update(id, { day_count: plan.day_count - 1, version: plan.version })
+      const { data } = await plansApi.update(id, { day_count: cur.day_count - 1, version: cur.version })
+      planRef.current = data.data
       setPlan(data.data)
       // update local points day_index
       setPoints(prev => prev.map(p => {
@@ -525,10 +528,17 @@ export default function PlanEditPage() {
       }))
       flashSaving()
     } catch {
+      // Re-fetch to reconcile after partial failure
+      try {
+        const [{ data: pd }, { data: pl }] = await Promise.all([pointsApi.list(id), plansApi.get(id)])
+        applyLoadedPoints(pd.data)
+        planRef.current = pl.data
+        setPlan(pl.data)
+      } catch { /* swallow — already showing error */ }
       setSaving(false)
-      showToast('删除天数失败', 'error')
+      showToast('删除当天失败，已刷新', 'error')
     }
-  }, [id, plan, points, showToast])
+  }, [id, points, showToast, applyLoadedPoints])
 
   const handleStartConnect = useCallback((pointId: string) => {
     setConnectingFrom(pointId)

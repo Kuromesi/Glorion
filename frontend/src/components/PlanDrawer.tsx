@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
 import {
@@ -22,8 +22,8 @@ interface Props {
   points: PlanPoint[]
   plan: TripPlan
   onPatchPoint: (id: string, patch: UpdatePointRequest) => void
-  onReorder: (orderedIds: string[]) => void
-  onMovePointToDay: (id: string, day: number) => void
+  onReorder: (orderedIds: string[]) => Promise<void> | void
+  onMovePointToDay: (id: string, day: number) => Promise<void> | void
   onAddPhotos: (id: string, files: File[]) => void
   onRemovePhoto: (id: string, index: number) => void
   onDeletePoint: (id: string) => void
@@ -58,6 +58,8 @@ export default function PlanDrawer({
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
   )
 
+  useEffect(() => { setCollapsedDays(new Set()) }, [plan.day_count])
+
   const days = groupByDay(points, plan.day_count)
 
   useGSAP(() => {
@@ -75,7 +77,7 @@ export default function PlanDrawer({
     return 1
   }
 
-  const handleDragEnd = (e: DragEndEvent) => {
+  const handleDragEnd = async (e: DragEndEvent) => {
     const { active, over } = e
     if (!over) return
     const activeId = String(active.id)
@@ -86,7 +88,7 @@ export default function PlanDrawer({
     if (dayMatch) {
       const targetDay = Number(dayMatch[1])
       if (targetDay !== currentDayOf(activeId)) {
-        onMovePointToDay(activeId, targetDay)
+        await onMovePointToDay(activeId, targetDay)
       }
       return
     }
@@ -104,10 +106,8 @@ export default function PlanDrawer({
 
     const reordered = arrayMove(flat, from, to)
 
-    if (overDay !== activeDay) {
-      onMovePointToDay(activeId, overDay)
-    }
-    onReorder(reordered.map(p => p.id))
+    if (overDay !== activeDay) await onMovePointToDay(activeId, overDay)
+    await onReorder(reordered.map(p => p.id))
   }
 
   const toggleDayCollapse = (dayIndex: number) => {

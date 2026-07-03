@@ -66,7 +66,7 @@ export default function PhotoField({ photos, onAdd, onRemove }: Props) {
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
       {photos.map((url, i) => (
-        <div key={i} style={{ ...thumbStyle, backgroundImage: `url(${photoSrc(url)})` }}>
+        <div key={url + '-' + i} style={{ ...thumbStyle, backgroundImage: `url(${photoSrc(url)})` }}>
           <button
             type="button"
             aria-label={`删除照片 ${i + 1}`}
