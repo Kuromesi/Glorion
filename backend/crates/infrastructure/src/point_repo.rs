@@ -157,6 +157,12 @@ impl PointRepository for PgPointRepository {
                 name = COALESCE($1, name), \
                 point_type = COALESCE($2, point_type), \
                 day_index = COALESCE($3, day_index), \
+                sort_order = CASE \
+                    WHEN $3 IS NOT NULL AND $3 <> day_index \
+                    THEN COALESCE((SELECT MAX(p2.sort_order) + 1 FROM plan_points p2 \
+                                   WHERE p2.plan_id = $7 AND p2.day_index = $3 \
+                                     AND p2.deleted_at IS NULL AND p2.id <> $6), 0) \
+                    ELSE sort_order END, \
                 note = COALESCE($4, note), \
                 photos = COALESCE($5, photos), \
                 updated_at = NOW() \
