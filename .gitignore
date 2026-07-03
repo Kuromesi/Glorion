@@ -23,6 +23,7 @@ frontend/*.local
 
 # Rust
 backend/target/
+backend/data/
 
 # Test and coverage output
 coverage/

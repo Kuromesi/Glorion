@@ -11,6 +11,7 @@ use axum::{
 };
 use std::sync::Arc;
 use tower_http::cors::{Any, CorsLayer};
+use tower_http::services::ServeDir;
 use tower_http::trace::TraceLayer;
 
 pub fn create_router(
@@ -55,6 +56,7 @@ pub fn create_router(
         .with_state(map_provider);
 
     let point_service_clone = point_service.clone();
+    let point_service_for_photos = point_service.clone();
 
     let point_routes = Router::new()
         .route(
@@ -67,6 +69,10 @@ pub fn create_router(
     let point_order_route = Router::new()
         .route("/", put(routes::points::reorder_points))
         .with_state(point_service_clone);
+
+    let photo_routes = Router::new()
+        .route("/", post(routes::uploads::upload_point_photos))
+        .with_state(point_service_for_photos);
 
     let connection_routes = Router::new()
         .route(
@@ -137,6 +143,7 @@ pub fn create_router(
         .nest("/api/v1/map", map_routes)
         .nest("/api/v1/plans/{plan_id}/points", point_routes)
         .nest("/api/v1/plans/{plan_id}/point-order", point_order_route)
+        .nest("/api/v1/plans/{plan_id}/points/{point_id}/photos", photo_routes)
         .nest("/api/v1/plans/{plan_id}/connections", connection_routes)
         .nest("/api/v1/plans/{plan_id}/routes", route_routes)
         .nest("/api/v1/plans/{plan_id}/members", member_routes)
@@ -145,6 +152,7 @@ pub fn create_router(
         .nest("/api/v1/ai", ai_model_routes.merge(ai_chat_routes))
         .nest("/api/v1/weather", weather_routes)
         .nest("/api/v1/users", user_settings_routes)
+        .nest_service("/uploads", ServeDir::new("./data/uploads"))
         .layer(Extension(auth_service))
         .layer(TraceLayer::new_for_http())
         .layer(
