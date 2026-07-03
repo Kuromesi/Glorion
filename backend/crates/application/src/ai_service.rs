@@ -6,8 +6,9 @@ use uuid::Uuid;
 use domain::ai_conversation::{AiAssistantResponse, AiConversation, AiMessage, CreateConversationRequest, PendingAiPoint, SendMessageRequest};
 use domain::error::DomainError;
 
+use rig_core::agent::{Agent, AgentBuilder};
 use rig_core::client::CompletionClient;
-use rig_core::completion::{Chat, Message};
+use rig_core::completion::{Chat, CompletionModel, Message};
 use rig_core::providers::{anthropic, openai};
 
 use crate::ai_tools::{AddPointTool, ListPointsTool, PendingAiPoints, SearchPlacesTool};
@@ -127,12 +128,11 @@ impl AiService {
             })
             .collect();
 
-        let response = match &self.api_format {
+        let response = match self.api_format {
             LlmApiFormat::Anthropic => {
                 let client = self.build_anthropic_client()?;
-                let agent = self.build_agent_anthropic(
-                    &client,
-                    model,
+                let agent = self.build_agent(
+                    client.agent(model),
                     &conv,
                     &preamble,
                     user_id,
@@ -145,9 +145,8 @@ impl AiService {
             }
             LlmApiFormat::OpenAI => {
                 let client = self.build_openai_client()?;
-                let agent = self.build_agent_openai(
-                    &client,
-                    model,
+                let agent = self.build_agent(
+                    client.agent(model),
                     &conv,
                     &preamble,
                     user_id,
@@ -234,17 +233,18 @@ impl AiService {
 
     // ── agent builders ────────────────────────────────────────────────
 
-    fn build_agent_anthropic(
+    fn build_agent<M>(
         &self,
-        client: &anthropic::Client,
-        model: &str,
+        builder: AgentBuilder<M>,
         conv: &AiConversation,
         preamble: &str,
         user_id: Uuid,
         pending_points: PendingAiPoints,
-    ) -> impl Chat + '_ {
-        let builder = client
-            .agent(model)
+    ) -> Agent<M>
+    where
+        M: CompletionModel,
+    {
+        let builder = builder
             .preamble(preamble)
             .max_tokens(4096)
             .default_max_turns(LLM_TOOL_MAX_TURNS);
@@ -252,34 +252,11 @@ impl AiService {
             builder
                 .tool(SearchPlacesTool { map_provider: self.map_provider.clone() })
                 .tool(AddPointTool { pending_points })
-                .tool(ListPointsTool { point_service: self.point_service.clone(), user_id, plan_id })
-                .build()
-        } else {
-            builder
-                .tool(SearchPlacesTool { map_provider: self.map_provider.clone() })
-                .build()
-        }
-    }
-
-    fn build_agent_openai(
-        &self,
-        client: &openai::Client,
-        model: &str,
-        conv: &AiConversation,
-        preamble: &str,
-        user_id: Uuid,
-        pending_points: PendingAiPoints,
-    ) -> impl Chat + '_ {
-        let builder = client
-            .agent(model)
-            .preamble(preamble)
-            .max_tokens(4096)
-            .default_max_turns(LLM_TOOL_MAX_TURNS);
-        if let Some(plan_id) = conv.plan_id {
-            builder
-                .tool(SearchPlacesTool { map_provider: self.map_provider.clone() })
-                .tool(AddPointTool { pending_points })
-                .tool(ListPointsTool { point_service: self.point_service.clone(), user_id, plan_id })
+                .tool(ListPointsTool {
+                    point_service: self.point_service.clone(),
+                    user_id,
+                    plan_id,
+                })
                 .build()
         } else {
             builder
