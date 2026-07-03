@@ -4,7 +4,7 @@ import { plansApi } from '../api/plans'
 import { pointsApi, type PlanPoint, type CreatePointRequest, type UpdatePointRequest } from '../api/points'
 import { connectionsApi } from '../api/connections'
 import type { PendingAiPoint } from '../api/ai'
-import type { PlaceResult } from '../api/map'
+import { mapApi, type PlaceResult } from '../api/map'
 import type { TripPlan } from '../types/api'
 import { useAMap } from '../hooks/use-amap'
 import { useMapOverlays } from '../hooks/use-map-overlays'
@@ -12,8 +12,10 @@ import { useWeatherOverlays } from '../hooks/use-weather-overlays'
 import MapPopover, { type PopoverContent } from '../components/MapPopover'
 import WeatherPopover from '../components/WeatherPopover'
 import CityWeatherCard from '../components/CityWeatherCard'
+import POIAddBubble from '../components/POIAddBubble'
 import type { WeatherData } from '../api/weather'
-import { type MapConnection, type RouteMode } from '../utils/constants'
+import { type MapConnection, type RouteMode, type PointTypeKey } from '../utils/constants'
+import { amapTypeToPointType } from '../utils/poi-type'
 import SearchPanel from '../components/SearchPanel'
 import SharePanel from '../components/SharePanel'
 import AIChatPanel from '../components/AIChatPanel'
@@ -73,6 +75,19 @@ export default function PlanEditPage() {
   const weatherPopoverRef = useRef(weatherPopover)
   weatherPopoverRef.current = weatherPopover
   const overlayClickedAt = useRef(0)
+  const hotspotClickedAt = useRef(0)
+  const [pendingHotspot, setPendingHotspot] = useState<{
+    name: string
+    poiId: string
+    lng: number
+    lat: number
+    x: number
+    y: number
+    category: string | null
+    address: string | null
+    city: string | null
+    guessedType: PointTypeKey | null
+  } | null>(null)
   const { showToast } = useToast()
 
   const openPopover = useCallback((p: (PopoverContent & { x: number; y: number }) | null) => {
@@ -236,6 +251,8 @@ export default function PlanEditPage() {
     if (!m || !AMap.current || !ready) return
     const handler = async (e: any) => {
       if (Date.now() - overlayClickedAt.current < 300) return
+      if (Date.now() - hotspotClickedAt.current < 400) return
+      setPendingHotspot(null)
       if (weatherPopoverRef.current) {
         closeWeatherPopover()
         return
@@ -257,12 +274,50 @@ export default function PlanEditPage() {
     return () => { m.off('click', handler) }
   }, [AMap, map, ready, id, connectingFrom, openPopover, closeWeatherPopover, plan?.destination_city])
 
+  // Hotspot POI click → rich anchored bubble
+  useEffect(() => {
+    const m = map.current
+    const M = AMap.current
+    if (!m || !M || !ready) return
+    const handler = (e: any) => {
+      hotspotClickedAt.current = Date.now()
+      const lng = e.lnglat.getLng()
+      const lat = e.lnglat.getLat()
+      const name = e.name as string
+      const poiId = e.id as string
+      const pos = m.lngLatToContainer(new M.LngLat(lng, lat))
+      setPendingHotspot({
+        name, poiId, lng, lat,
+        x: pos.x, y: pos.y,
+        category: null, address: null,
+        city: planRef.current?.destination_city ?? null,
+        guessedType: null,
+      })
+      // Graceful enrichment — bubble works even if this fails
+      mapApi.poiDetail(poiId).then(({ data }) => {
+        const d = data.data
+        setPendingHotspot(prev => prev && prev.poiId === poiId ? {
+          ...prev,
+          category: d.type_name,
+          address: d.address,
+          city: d.city || prev.city,
+          guessedType: amapTypeToPointType(d.type_name),
+        } : prev)
+      }).catch((err) => {
+        console.warn('[hotspot] poiDetail failed', err)
+      })
+    }
+    m.on('hotspotclick', handler)
+    return () => { m.off('hotspotclick', handler) }
+  }, [AMap, map, ready])
+
   useEffect(() => {
     const m = map.current
     if (!m || !ready) return
     const dismiss = () => {
       if (popoverRef.current) openPopover(null)
       setWeatherPopover(null)
+      setPendingHotspot(null)
     }
     m.on('mapmove', dismiss)
     m.on('zoomchange', dismiss)
@@ -340,6 +395,34 @@ export default function PlanEditPage() {
       flashSaving()
     } catch {
       showToast('添加标点失败', 'error')
+      setSaving(false)
+    }
+  }
+
+  const handleAddHotspot = async (typeKey: string | null, dayIndex: number) => {
+    if (!id || !pendingHotspot) return
+    const hp = pendingHotspot
+    const req: CreatePointRequest = {
+      day_index: dayIndex,
+      name: hp.name,
+      longitude: hp.lng,
+      latitude: hp.lat,
+      amap_poi_id: hp.poiId,
+      city: hp.city ?? undefined,
+      address: hp.address ?? undefined,
+      point_type: typeKey ?? undefined,
+    }
+    try {
+      setSaving(true)
+      const { data } = await pointsApi.create(id, req)
+      setPoints(prev => [...prev, data.data])
+      if (typeKey) {
+        setPointTypes(prev => ({ ...prev, [data.data.id]: typeKey }))
+      }
+      setPendingHotspot(null)
+      flashSaving()
+    } catch {
+      showToast('添加失败', 'error')
       setSaving(false)
     }
   }
@@ -687,6 +770,21 @@ export default function PlanEditPage() {
             x={weatherPopover.x}
             y={weatherPopover.y}
             onClose={closeWeatherPopover}
+          />
+        )}
+
+        {/* Hotspot POI add bubble */}
+        {pendingHotspot && plan && (
+          <POIAddBubble
+            name={pendingHotspot.name}
+            category={pendingHotspot.category}
+            address={pendingHotspot.address}
+            guessedType={pendingHotspot.guessedType}
+            x={pendingHotspot.x}
+            y={pendingHotspot.y}
+            dayCount={plan.day_count ?? 1}
+            onConfirm={handleAddHotspot}
+            onClose={() => setPendingHotspot(null)}
           />
         )}
 

@@ -39,6 +39,7 @@ export function useAMap({ center = [121.4737, 31.2304], zoom = 13 }: UseAMapOpti
         viewMode: '2D',
         zoom: initialZoomRef.current,
         center: initialCenterRef.current,
+        isHotspot: true,
       })
 
       map.addControl(new AMap.Scale())

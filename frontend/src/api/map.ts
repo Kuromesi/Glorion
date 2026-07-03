@@ -39,4 +39,6 @@ export const mapApi = {
     client.get<ApiResponse<ReverseGeocodeResult>>('/map/reverse-geocode', {
       params: { longitude, latitude },
     }),
+  poiDetail: (poiId: string) =>
+    client.get<ApiResponse<PlaceResult>>(`/map/poi/${encodeURIComponent(poiId)}`),
 }
