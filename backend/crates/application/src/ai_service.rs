@@ -16,11 +16,13 @@ use crate::point_service::PointService;
 use crate::ports::{ConversationRepository, MapProvider, MessageRepository};
 use crate::settings_service::SettingsService;
 
+#[derive(Clone, Copy)]
 pub enum LlmApiFormat {
     Anthropic,
     OpenAI,
 }
 
+#[derive(Clone)]
 pub struct AiService {
     conversation_repo: Arc<dyn ConversationRepository>,
     message_repo: Arc<dyn MessageRepository>,
@@ -371,4 +373,53 @@ fn take_pending_points(pending_points: &PendingAiPoints) -> Result<Vec<PendingAi
         .map_err(|_| DomainError::Internal("pending point collector is unavailable".to_string()))?
         .clone();
     Ok(points)
+}
+
+fn tool_status_label(name: &str, args: &serde_json::Value) -> String {
+    match name {
+        "search_places" => match args.get("keyword").and_then(|v| v.as_str()) {
+            Some(k) if !k.is_empty() => format!("正在搜索地点：{k}"),
+            _ => "正在搜索地点".to_string(),
+        },
+        "add_point" => match args.get("name").and_then(|v| v.as_str()) {
+            Some(n) if !n.is_empty() => format!("正在标记候选地点：{n}"),
+            _ => "正在标记候选地点".to_string(),
+        },
+        "list_points" => "正在查看当前行程".to_string(),
+        other => format!("正在调用 {other}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tool_status_label;
+    use serde_json::json;
+
+    #[test]
+    fn label_for_search_places_uses_keyword() {
+        let args = json!({"keyword": "西湖", "city": "杭州"});
+        assert_eq!(tool_status_label("search_places", &args), "正在搜索地点：西湖");
+    }
+
+    #[test]
+    fn label_for_search_places_without_keyword() {
+        let args = json!({"city": "杭州"});
+        assert_eq!(tool_status_label("search_places", &args), "正在搜索地点");
+    }
+
+    #[test]
+    fn label_for_add_point_uses_name() {
+        let args = json!({"name": "灵隐寺"});
+        assert_eq!(tool_status_label("add_point", &args), "正在标记候选地点：灵隐寺");
+    }
+
+    #[test]
+    fn label_for_list_points_is_fixed() {
+        assert_eq!(tool_status_label("list_points", &json!({})), "正在查看当前行程");
+    }
+
+    #[test]
+    fn label_for_unknown_tool_falls_back() {
+        assert_eq!(tool_status_label("foo_bar", &json!({})), "正在调用 foo_bar");
+    }
 }
