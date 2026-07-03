@@ -27,7 +27,7 @@ pub enum LlmApiFormat {
     OpenAI,
 }
 
-/// AiService 产出的流式事件，由 api-server 转成 axum SSE Event。
+/// Streaming events produced by AiService and converted to axum SSE events by api-server.
 #[derive(Debug, Clone)]
 pub enum SseEvent {
     Delta(String),
@@ -206,7 +206,7 @@ impl AiService {
         let svc = self.clone();
 
         tokio::spawn(async move {
-            // ── 校验 ──
+            // ── Validation ──
             let conv = match svc.conversation_repo.find_by_id(conversation_id).await {
                 Ok(Some(c)) => c,
                 Ok(None) => {
@@ -231,7 +231,7 @@ impl AiService {
                 return;
             }
 
-            // ── 准备上下文 ──
+            // ── Context preparation ──
             let db_messages = match svc.message_repo.list_by_conversation(conversation_id).await {
                 Ok(m) => m,
                 Err(e) => {
@@ -256,7 +256,7 @@ impl AiService {
                 })
                 .collect();
 
-            // ── 驱动流 ──
+            // ── Stream driving ──
             let result: Result<String, String> = match svc.api_format {
                 LlmApiFormat::Anthropic => match svc.build_anthropic_client() {
                     Ok(client) => {
@@ -296,7 +296,7 @@ impl AiService {
                 }
             };
 
-            // ── 落库（成功才落库，与非流式一致）──
+            // ── Persistence, only after success to match the non-streaming path ──
             if let Err(e) = svc
                 .message_repo
                 .create(conversation_id, "user", &req.content, None, None)
@@ -316,7 +316,7 @@ impl AiService {
             let _ = svc.conversation_repo.increment_message_count(conversation_id).await;
             let _ = svc.conversation_repo.increment_message_count(conversation_id).await;
 
-            // ── 候选点 + 完成 ──
+            // ── Pending points and completion ──
             if let Ok(points) = take_pending_points(&pending_points) {
                 if !points.is_empty() {
                     let _ = tx.send(SseEvent::PendingPoints(points)).await;
@@ -498,7 +498,7 @@ fn take_pending_points(pending_points: &PendingAiPoints) -> Result<Vec<PendingAi
     Ok(points)
 }
 
-/// 消费 rig 的多轮流，把文本增量与工具调用通过 tx 发出，返回最终正文。
+/// Consumes Rig's multi-turn stream, sends text deltas and tool calls through tx, and returns the final text.
 async fn drive_agent_stream<R>(
     mut stream: StreamingResult<R>,
     tx: &tokio::sync::mpsc::Sender<SseEvent>,

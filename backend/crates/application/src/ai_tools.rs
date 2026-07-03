@@ -26,7 +26,7 @@ pub struct SearchPlacesTool {
 pub struct SearchPlacesArgs {
     /// The keyword to search for (e.g. "coffee shop", "museum")
     pub keyword: String,
-    /// The city to search in (e.g. "北京", "上海")
+    /// The city to search in, for example Beijing or Shanghai.
     pub city: String,
 }
 

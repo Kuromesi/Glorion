@@ -4,9 +4,9 @@ export interface SseMessage {
 }
 
 /**
- * 返回一个 feed(chunk) 函数：把任意切分的 SSE 文本喂进去，
- * 每当解析出一个完整事件（以空行分隔）就回调 onMessage。
- * 支持跨 chunk 边界、多事件粘包、多行 data。
+ * Returns a feed(chunk) function for arbitrarily split SSE text.
+ * Calls onMessage whenever a complete blank-line-delimited event is parsed.
+ * Supports chunk boundaries, multiple events in one chunk, and multi-line data.
  */
 export function createSseParser(onMessage: (msg: SseMessage) => void): (chunk: string) => void {
   let buffer = ''

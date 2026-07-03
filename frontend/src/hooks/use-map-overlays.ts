@@ -245,8 +245,8 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
       const hitMidLng = (Number(from.longitude) + Number(to.longitude)) / 2
       const hitMidLat = (Number(from.latitude) + Number(to.latitude)) / 2
       bindOverlayEventGuards(hitLine)
-      // Polyline 是 canvas 覆盖物，没有 DOM 节点，无法像 marker 那样用捕获阶段监听阻止地图拖拽。
-      // 触摸端在连线上按下会触发地图平移（连线看似“跟着手指走”），因此手势期间临时禁用地图拖拽。
+      // Polyline is a canvas overlay without DOM nodes, so it cannot block map drag with capture-phase listeners like markers.
+      // Touching a line can start map panning, making the line appear to follow the finger, so temporarily disable map drag during the gesture.
       const suppressMapDragDuringGesture = () => {
         m.setStatus({ dragEnable: false })
         const restore = () => {
@@ -315,8 +315,8 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
     renderLabels()
     zoomRef.current = M.Event.addListener(m, 'zoomchange', renderLabels)
 
-    // 仅在「首次加载」或「AI 候选点新增」时自动适配视野；
-    // 接受/拒绝候选点、手动加点都不移动镜头（候选点数量只减不增，pendingIncreased 为 false）
+    // Auto-fit only on first load or when an AI candidate point is added.
+    // Accept/reject candidate points and manual point creation do not move the camera because pendingIncreased is false.
     const pendingIncreased = pendingAiPoints.length > prevPendingLenRef.current
     prevPendingLenRef.current = pendingAiPoints.length
     const fitMarkers = [...pinMarkers, ...pendingMarkers]

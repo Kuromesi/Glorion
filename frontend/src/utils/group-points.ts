@@ -2,18 +2,18 @@ import type { PlanPoint } from '../api/points'
 import { haversineDistance } from './geo-utils'
 
 export interface CityGroup {
-  /** 分组键：point.city，缺失时回退到 plan.destination_city，再缺则 '未知' */
+  /** Group key: point.city, then plan.destination_city, then "unknown". */
   city: string
   points: PlanPoint[]
   centroid: { lng: number; lat: number }
-  /** 最接近质心的点，聚合泡用它的天气作代表 */
+  /** Point closest to the centroid; its weather represents the cluster bubble. */
   representative: PlanPoint
 }
 
 /**
- * 按 city 把点分组，供 zoom < 9 的城市聚合层使用。
- * point.city 为空时回退到 fallbackCity（通常是 plan.destination_city）。
- * 纯函数，无副作用。
+ * Groups points by city for the zoom < 9 city aggregation layer.
+ * Falls back to fallbackCity, usually plan.destination_city, when point.city is empty.
+ * Pure function with no side effects.
  */
 export function groupPointsByCity(points: PlanPoint[], fallbackCity: string): CityGroup[] {
   const buckets = new Map<string, PlanPoint[]>()

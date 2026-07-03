@@ -18,7 +18,7 @@ export default function WeatherPopover({ data, pointName, x, y, onClose }: Weath
   const EDGE = 8
   const POPOVER_WIDTH = 290
   const viewportH = typeof window !== 'undefined' ? window.innerHeight : 844
-  // 选择上/下空间更大的一侧展示；把弹层高度限制在该侧可用空间内，超出部分内部滚动，避免展开时溢出视口
+  // Prefer the side with more vertical room, constrain height to that side, and scroll internally when expanded.
   const above = y > viewportH / 2
   const maxPopoverHeight = Math.max((above ? y - 44 : viewportH - (y + 14)) - EDGE, 160)
 
@@ -32,12 +32,12 @@ export default function WeatherPopover({ data, pointName, x, y, onClose }: Weath
     })
   }, [])
 
-  // 水平方向自动修正：基于已知宽度确定性计算，避免入场缩放动画期间 getBoundingClientRect 量到错误尺寸
-  // （垂直方向由 maxHeight + 内部滚动保证不溢出）
+  // Correct horizontal overflow using the known width instead of getBoundingClientRect during the entry scale animation.
+  // Vertical overflow is handled by maxHeight and internal scrolling.
   useLayoutEffect(() => {
     if (!ref.current) return
     const el = ref.current
-    const half = POPOVER_WIDTH / 2 // 弹层以 x 为中心（translateX(-50%)）
+    const half = POPOVER_WIDTH / 2 // The popover is centered on x with translateX(-50%).
     const vw = window.innerWidth
     let left = x
     if (x - half < EDGE) left = EDGE + half

@@ -33,7 +33,7 @@ export function getPointTypeLabel(typeKey: string): string {
   return t ? `${t.icon} ${t.label}` : typeKey
 }
 
-// ---- 类型/天双色体系（地图标点方向 D + 抽屉共用）----
+// ---- Shared type/day color system for map marker direction D and the drawer ----
 export const TYPE_META = {
   scenic: { label: '景点', icon: '🏛', color: '#1A5C4C' },
   food: { label: '餐厅', icon: '🍽', color: '#E86F5A' },
@@ -49,7 +49,7 @@ export function dayColor(dayIndex: number): string {
   return DAY_COLORS[(Math.max(1, dayIndex) - 1) % DAY_COLORS.length]
 }
 
-// 未设类型时的中性表现
+// Neutral presentation when no type is set.
 export const TYPE_UNSET = { icon: '?', color: '#9B9890' } as const
 
 export function typeMeta(

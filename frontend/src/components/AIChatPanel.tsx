@@ -186,7 +186,7 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
 
       <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
         {messages.map((msg, i) => {
-          // 正文为空的 AI 消息不渲染气泡；等待状态由下方的加载/工具气泡统一表达
+          // Hide empty AI message bubbles; loading and tool states are rendered separately below.
           if (msg.role === 'ai' && !msg.text) return null
           return (
           <div key={i} style={{

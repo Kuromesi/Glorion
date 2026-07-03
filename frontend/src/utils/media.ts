@@ -1,5 +1,5 @@
-// 后端图片挂在其 origin 的 /uploads 下；api 基址形如 <origin>/api/v1
-// client.ts 硬编码 baseURL: '/api/v1'，无环境变量；此处保持一致。
+// Backend images are served from /uploads on the same origin; API base has the shape <origin>/api/v1.
+// client.ts hardcodes baseURL: '/api/v1' with no environment override, so keep this aligned.
 const API_BASE = '/api/v1'
 const ORIGIN = API_BASE.replace(/\/api\/v1\/?$/, '')
 

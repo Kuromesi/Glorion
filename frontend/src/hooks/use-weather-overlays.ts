@@ -9,18 +9,18 @@ interface UseWeatherOverlaysOptions {
   AMap: MutableRefObject<any>
   ready: boolean
   points: PlanPoint[]
-  /** point.city 缺失时的兜底分组键，通常是 plan.destination_city */
+  /** Fallback grouping key when point.city is missing, usually plan.destination_city. */
   fallbackCity: string
   onBadgeClick: (pointId: string, data: WeatherData, cx: number, cy: number) => void
-  /** zoom >= 12 时回调：显示城市天气卡片（替代逐点气泡）；null 表示离开 city 档 */
+  /** Called at zoom >= 12 to show the city weather card instead of per-point bubbles; null leaves the city tier. */
   onCityCard?: (data: { city: string; weather: WeatherData } | null) => void
   onError?: (message: string) => void
 }
 
-// 三档阈值
-const CITY_ZOOM = 12 // zoom >= 12：城市天气卡片（同城市无需重复展示）
-const CLUSTER_ZOOM = 9 // zoom < 9：大尺寸聚合泡；9-11：小尺寸聚合泡 + 逐点
-const CLUSTER_PX = 80 // 屏幕上小于此像素距离的点合并为 cluster
+// Three display-tier thresholds.
+const CITY_ZOOM = 12 // zoom >= 12: city weather card, avoiding duplicate same-city bubbles.
+const CLUSTER_ZOOM = 9 // zoom < 9: large cluster bubbles; zoom 9-11: compact clusters plus per-point badges.
+const CLUSTER_PX = 80 // Points closer than this screen-pixel distance are merged into a cluster.
 const DEBOUNCE_MS = 600
 
 type Tier = 'city' | 'full' | 'cluster'
@@ -37,7 +37,7 @@ function cacheKey(lat: number, lng: number) {
   return `${Math.round(lat * 100)},${Math.round(lng * 100)}`
 }
 
-// 基于屏幕像素距离的聚类：把容器坐标相近的点合并为一组
+// Clusters points by screen-pixel distance.
 interface ScreenCluster {
   points: PlanPoint[]
   centroid: { x: number; y: number }
@@ -76,7 +76,7 @@ function screenCluster(
   return clusters
 }
 
-// 天气图标内层 SVG（不含 <svg> 外壳），供完整/小图标/聚合三档复用
+// Inner weather icon SVG without the outer <svg>, reused by badges and cluster bubbles.
 function iconSvg(icon: string): string {
   const code = icon.replace(/[dn]$/, '')
   const a = '#F0C27F', s = '#C4BFB4', sk = '#5BA4B5', dk = '#9BAFB8'
@@ -96,7 +96,7 @@ function iconSvg(icon: string): string {
   }
 }
 
-// 完整气泡：图标 + 温度
+// Full badge: icon plus temperature.
 function fullBadgeHtml(icon: string, temp: number): string {
   return `<div style="
     display:flex;align-items:center;gap:4px;
@@ -107,7 +107,7 @@ function fullBadgeHtml(icon: string, temp: number): string {
   "><svg width="15" height="15" viewBox="0 0 24 24" fill="none">${iconSvg(icon)}</svg><span style="font-size:11px;font-weight:700;color:#2B2D2E;line-height:1">${Math.round(temp)}°</span></div>`
 }
 
-// 近距离（zoom 9-13）聚合泡：数字 + 温度（小尺寸，不挡地图）
+// Near-range cluster bubble for zoom 9-13: count plus temperature in a compact size.
 function fullClusterHtml(count: number, weather?: WeatherData): string {
   const wx = weather
     ? `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" style="vertical-align:-2px">${iconSvg(weather.current.icon)}</svg> ${Math.round(weather.current.temp)}°`
@@ -124,7 +124,7 @@ function fullClusterHtml(count: number, weather?: WeatherData): string {
   </div>`
 }
 
-// 远距离（zoom < 9）聚合泡：数字 + 温度（大尺寸，一眼可见）
+// Far-range cluster bubble for zoom < 9: larger count plus temperature.
 function clusterHtml(count: number, weather?: WeatherData): string {
   const wx = weather
     ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" style="vertical-align:-2px">${iconSvg(weather.current.icon)}</svg> ${Math.round(weather.current.temp)}°`
@@ -170,7 +170,7 @@ export function useWeatherOverlays({ map, AMap, ready, points, fallbackCity, onB
     clustersRef.current = []
   }, [map])
 
-  // 取天气（走缓存 + 去重），拿到后回调
+  // Fetch weather with cache and in-flight deduplication, then invoke the callback.
   const fetchWeather = useCallback((pt: PlanPoint, onData: (w: WeatherData) => void) => {
     const key = cacheKey(pt.latitude, pt.longitude)
     const cached = weatherCache.get(key)
@@ -194,7 +194,7 @@ export function useWeatherOverlays({ map, AMap, ready, points, fallbackCity, onB
       .finally(() => { pendingRef.current.delete(pt.id) })
   }, [])
 
-  // 逐点 badge（仅当点不在 cluster 中时创建）
+  // Per-point badge, created only when the point is not part of a cluster.
   const createBadge = useCallback((pt: PlanPoint, weather: WeatherData) => {
     const m = map.current
     const M = AMap.current
@@ -218,7 +218,7 @@ export function useWeatherOverlays({ map, AMap, ready, points, fallbackCity, onB
     badgesRef.current.push(marker)
   }, [map, AMap])
 
-  // 点击 cluster 后放大拟合该组所有点
+  // Zoom to fit all points in a cluster after clicking it.
   const zoomIntoCluster = useCallback((cluster: ScreenCluster) => {
     const m = map.current
     const M = AMap.current
@@ -238,7 +238,7 @@ export function useWeatherOverlays({ map, AMap, ready, points, fallbackCity, onB
     }
   }, [map, AMap])
 
-  // 在 cluster centroid（取组内第一个点的经纬度）创建聚合 marker
+  // Create the cluster marker at the representative point position.
   const createClusterMarker = useCallback((cluster: ScreenCluster, variant: 'full' | 'cluster') => {
     const m = map.current
     const M = AMap.current
@@ -287,7 +287,7 @@ export function useWeatherOverlays({ map, AMap, ready, points, fallbackCity, onB
       bounds.contains(new M.LngLat(Number(pt.longitude), Number(pt.latitude))),
     )
 
-    // city 档：左上角城市天气卡片，不显示任何 marker
+    // City tier: show the city weather card in the top-left and no weather markers.
     if (tier === 'city') {
       clearBadges()
       clearClusters()
@@ -306,7 +306,7 @@ export function useWeatherOverlays({ map, AMap, ready, points, fallbackCity, onB
       return
     }
 
-    // cluster 档（zoom < 9）：屏幕距离聚合，大尺寸 bubble
+    // Cluster tier, zoom < 9: screen-distance clustering with large bubbles.
     if (tier === 'cluster') {
       clearBadges()
       clearClusters()
@@ -315,28 +315,28 @@ export function useWeatherOverlays({ map, AMap, ready, points, fallbackCity, onB
       return
     }
 
-    // full 档（zoom 9-13）：屏幕距离聚合，近距离的点合并成小 bubble，远的显示逐点 badge
+    // Full tier, zoom 9-13: compact bubbles for nearby points and badges for separate points.
     clearClusters()
     const clusters = screenCluster(visiblePoints, m, CLUSTER_PX)
     const singlePts = clusters.filter(c => c.points.length === 1)
     const multiClusters = clusters.filter(c => c.points.length > 1)
 
-    // 标记在 cluster 中的点，createBadge 会跳过它们
+    // Mark points inside clusters so createBadge can skip them.
     const newClusterPtIds = new Set<string>()
     multiClusters.forEach(c => c.points.forEach(p => newClusterPtIds.add(p.id)))
     clusterPtIdsRef.current = newClusterPtIds
 
-    // 移除不在视口的 badge
+    // Remove badges that are no longer visible.
     const singlePtIds = new Set(singlePts.map(c => c.points[0].id))
     badgesRef.current
       .filter(b => !singlePtIds.has(b._ptId))
       .forEach(b => m.remove(b))
     badgesRef.current = badgesRef.current.filter(b => singlePtIds.has(b._ptId))
 
-    // 为多点的 cluster 创建 bubble
+    // Create bubbles for multi-point clusters.
     multiClusters.forEach(c => createClusterMarker(c, 'full'))
 
-    // 为单独的点创建 badge（异步拿到天气后创建，createBadge 内部会检查 clusterPtIdsRef）
+    // Create badges for separate points after async weather data arrives; createBadge rechecks clusterPtIdsRef.
     for (const c of singlePts) {
       fetchWeather(c.points[0], (weather) => createBadge(c.points[0], weather))
     }
@@ -351,7 +351,7 @@ export function useWeatherOverlays({ map, AMap, ready, points, fallbackCity, onB
       timerRef.current = setTimeout(update, DEBOUNCE_MS)
     }
 
-    handler() // 初次
+    handler() // Initial render.
 
     m.on('moveend', handler)
     m.on('zoomend', handler)
@@ -365,7 +365,7 @@ export function useWeatherOverlays({ map, AMap, ready, points, fallbackCity, onB
     }
   }, [map, ready, update, clearBadges, clearClusters])
 
-  // points / fallbackCity 变化时重渲染
+  // Re-render when points or fallbackCity changes.
   useEffect(() => {
     if (ready) update()
   }, [points, fallbackCity, ready, update])

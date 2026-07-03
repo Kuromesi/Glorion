@@ -1,7 +1,7 @@
 import type { PointTypeKey } from './constants'
 
-// 把高德 POI 类别名（type_name，如 "餐饮服务;中餐厅"）映射到 app 的标点类型。
-// 顺序：先判更具体的交通/住宿/餐饮，再景点兜底。命中不了返回 null（用户可手选）。
+// Maps AMap POI type names to app point types.
+// Checks more specific transit/lodging/food categories first, then falls back to scenic. Returns null when users should choose manually.
 export function amapTypeToPointType(typeName: string | null | undefined): PointTypeKey | null {
   if (!typeName) return null
   const s = typeName
