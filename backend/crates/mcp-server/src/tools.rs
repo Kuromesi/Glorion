@@ -168,6 +168,7 @@ impl TripPlanMcpServer {
             start_date: params.0.start_date.as_ref().and_then(|d| d.parse().ok()),
             end_date: params.0.end_date.as_ref().and_then(|d| d.parse().ok()),
             description: params.0.description.clone(),
+            day_count: None,
         };
         match self.plan_service.create_plan(user_id, req).await {
             Ok(plan) => {
