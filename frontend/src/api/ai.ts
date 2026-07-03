@@ -134,10 +134,13 @@ export const aiApi = {
         if (done) break
         parser(decoder.decode(value, { stream: true }))
       }
+      parser(decoder.decode())
     } catch (err: any) {
       if (err?.name !== 'AbortError') {
         handlers.onError(err?.message ?? '连接中断')
       }
+    } finally {
+      reader.releaseLock()
     }
   },
 }
