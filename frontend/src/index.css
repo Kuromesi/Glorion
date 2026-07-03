@@ -138,6 +138,13 @@ a { color: var(--forest); text-decoration: none; }
   -webkit-user-drag: none !important;
 }
 
+/* Lift AMap logo/copyright above the bottom drawer (which overlaps the map by ~16px),
+   so the required attribution stays visible and doesn't collide with 上滑栏. */
+.amap-logo,
+.amap-copyright {
+  bottom: 24px !important;
+}
+
 .locate-dot {
   width: 14px;
   height: 14px;
