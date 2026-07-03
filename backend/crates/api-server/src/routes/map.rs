@@ -2,7 +2,7 @@ use crate::error::ApiError;
 use crate::extractors::AuthUser;
 use crate::response::ApiResponse;
 use application::ports::MapProvider;
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
 use serde::Deserialize;
 use std::sync::Arc;
 
@@ -33,6 +33,15 @@ pub async fn search_places(
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
     let results = map.search_places(&q.keyword, &q.city).await?;
     Ok(ApiResponse(results))
+}
+
+pub async fn poi_detail(
+    State(map): State<Arc<dyn MapProvider>>,
+    _auth: AuthUser,
+    Path(poi_id): Path<String>,
+) -> Result<impl axum::response::IntoResponse, ApiError> {
+    let result = map.poi_detail(&poi_id).await?;
+    Ok(ApiResponse(result))
 }
 
 pub async fn geocode(

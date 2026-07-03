@@ -51,6 +51,7 @@ pub fn create_router(
 
     let map_routes = Router::new()
         .route("/places/search", get(routes::map::search_places))
+        .route("/poi/{poi_id}", get(routes::map::poi_detail))
         .route("/geocode", get(routes::map::geocode))
         .route("/reverse-geocode", get(routes::map::reverse_geocode))
         .with_state(map_provider);

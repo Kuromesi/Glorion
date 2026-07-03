@@ -86,6 +86,7 @@ pub trait WeatherProvider: Send + Sync {
 #[async_trait]
 pub trait MapProvider: Send + Sync {
     async fn search_places(&self, keyword: &str, city: &str) -> Result<Vec<PlaceResult>, DomainError>;
+    async fn poi_detail(&self, poi_id: &str) -> Result<PlaceResult, DomainError>;
     async fn geocode(&self, address: &str) -> Result<Vec<GeocodeResult>, DomainError>;
     async fn reverse_geocode(&self, longitude: f64, latitude: f64) -> Result<ReverseGeocodeResult, DomainError>;
     async fn calculate_route(&self, origin: (f64, f64), destination: (f64, f64), waypoints: &[(f64, f64)], mode: RouteMode) -> Result<RouteCalculationResult, DomainError>;

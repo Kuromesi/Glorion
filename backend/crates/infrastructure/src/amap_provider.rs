@@ -27,6 +27,23 @@ struct AMapSearchResponse {
 }
 
 #[derive(Deserialize)]
+struct AMapPoiDetailResponse {
+    status: String,
+    pois: Option<Vec<AMapPoiDetail>>,
+}
+
+#[derive(Deserialize)]
+struct AMapPoiDetail {
+    name: serde_json::Value,
+    address: serde_json::Value,
+    id: String,
+    location: String,  // "lng,lat"
+    cityname: serde_json::Value,
+    #[serde(rename = "type")]
+    type_name: serde_json::Value,
+}
+
+#[derive(Deserialize)]
 struct AMapPoi {
     name: String,
     address: String,
@@ -213,6 +230,41 @@ impl MapProvider for AMapProvider {
         }).collect();
 
         Ok(results)
+    }
+
+    async fn poi_detail(&self, poi_id: &str) -> Result<PlaceResult, DomainError> {
+        let resp = self.client
+            .get("https://restapi.amap.com/v3/place/detail")
+            .query(&[
+                ("key", self.api_key.as_str()),
+                ("id", poi_id),
+            ])
+            .send()
+            .await
+            .map_err(|e| DomainError::Internal(format!("amap request failed: {e}")))?
+            .json::<AMapPoiDetailResponse>()
+            .await
+            .map_err(|e| DomainError::Internal(format!("amap parse failed: {e}")))?;
+
+        if resp.status != "1" {
+            return Err(DomainError::Internal("amap poi detail failed".into()));
+        }
+
+        let poi = resp.pois
+            .and_then(|mut v| if v.is_empty() { None } else { Some(v.remove(0)) })
+            .ok_or_else(|| DomainError::NotFound("poi not found".into()))?;
+
+        let (lng, lat) = parse_location(&poi.location)?;
+
+        Ok(PlaceResult {
+            name: json_value_to_string(&poi.name),
+            address: json_value_to_string(&poi.address),
+            poi_id: poi.id,
+            longitude: lng,
+            latitude: lat,
+            city: json_value_to_string(&poi.cityname),
+            type_name: json_value_to_string(&poi.type_name),
+        })
     }
 
     async fn geocode(&self, address: &str) -> Result<Vec<GeocodeResult>, DomainError> {
