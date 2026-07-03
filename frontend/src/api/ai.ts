@@ -136,7 +136,7 @@ export const aiApi = {
       }
       parser(decoder.decode())
     } catch (err: any) {
-      if (err?.name !== 'AbortError') {
+      if (!signal?.aborted && err?.name !== 'AbortError') {
         handlers.onError(err?.message ?? '连接中断')
       }
     } finally {
