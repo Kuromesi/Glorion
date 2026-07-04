@@ -82,6 +82,17 @@ fn map_row_to_plan_point(row: &PgRow) -> Result<PlanPoint, DomainError> {
     })
 }
 
+const INSERT_POINT_SQL: &str =
+    "INSERT INTO plan_points (plan_id, day_index, sort_order, name, address, amap_poi_id, \
+     city, point_type, longitude, latitude, stay_minutes, tags, note, created_by) \
+     VALUES ($1, $2, \
+       (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM plan_points \
+        WHERE plan_id = $1 AND day_index = $2 AND deleted_at IS NULL), \
+       $3, $4, $5, $6, $7, $8::DECIMAL, $9::DECIMAL, $10, $11::TEXT[], $12, $13) \
+     RETURNING id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
+               city, point_type, longitude, latitude, stay_minutes, tags, photos, note, created_by, \
+               created_at, updated_at, deleted_at";
+
 #[async_trait]
 impl PointRepository for PgPointRepository {
     async fn create(
@@ -94,35 +105,78 @@ impl PointRepository for PgPointRepository {
         let lng = req.longitude.to_string().parse::<f64>().unwrap_or(0.0);
         let lat = req.latitude.to_string().parse::<f64>().unwrap_or(0.0);
 
-        let row = sqlx::query(
-            "INSERT INTO plan_points (plan_id, day_index, sort_order, name, address, amap_poi_id, \
-             city, point_type, longitude, latitude, stay_minutes, tags, note, created_by) \
-             VALUES ($1, $2, \
-               (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM plan_points \
-                WHERE plan_id = $1 AND day_index = $2 AND deleted_at IS NULL), \
-               $3, $4, $5, $6, $7, $8::DECIMAL, $9::DECIMAL, $10, $11::TEXT[], $12, $13) \
-             RETURNING id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
-                       city, point_type, longitude, latitude, stay_minutes, tags, photos, note, created_by, \
-                       created_at, updated_at, deleted_at",
-        )
-        .bind(plan_id)
-        .bind(req.day_index)
-        .bind(&req.name)
-        .bind(&req.address)
-        .bind(&req.amap_poi_id)
-        .bind(&req.city)
-        .bind(&req.point_type)
-        .bind(lng)
-        .bind(lat)
-        .bind(req.stay_minutes)
-        .bind(&tags)
-        .bind(&req.note)
-        .bind(created_by)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        let row = sqlx::query(INSERT_POINT_SQL)
+            .bind(plan_id)
+            .bind(req.day_index)
+            .bind(&req.name)
+            .bind(&req.address)
+            .bind(&req.amap_poi_id)
+            .bind(&req.city)
+            .bind(&req.point_type)
+            .bind(lng)
+            .bind(lat)
+            .bind(req.stay_minutes)
+            .bind(&tags)
+            .bind(&req.note)
+            .bind(created_by)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(|e| DomainError::Internal(e.to_string()))?;
 
         map_row_to_plan_point(&row)
+    }
+
+    async fn create_many(
+        &self,
+        plan_id: Uuid,
+        created_by: Uuid,
+        reqs: &[CreatePointRequest],
+    ) -> Result<Vec<PlanPoint>, DomainError> {
+        if reqs.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| DomainError::Internal(e.to_string()))?;
+
+        let mut created = Vec::with_capacity(reqs.len());
+        // Sequential inserts inside one transaction: each INSERT's MAX(sort_order)+1
+        // subquery sees rows inserted earlier in this same tx, so per-day sort_order
+        // stays sequential across the batch.
+        for req in reqs {
+            let tags: Vec<String> = req.tags.clone().unwrap_or_default();
+            let lng = req.longitude.to_string().parse::<f64>().unwrap_or(0.0);
+            let lat = req.latitude.to_string().parse::<f64>().unwrap_or(0.0);
+
+            let row = sqlx::query(INSERT_POINT_SQL)
+                .bind(plan_id)
+                .bind(req.day_index)
+                .bind(&req.name)
+                .bind(&req.address)
+                .bind(&req.amap_poi_id)
+                .bind(&req.city)
+                .bind(&req.point_type)
+                .bind(lng)
+                .bind(lat)
+                .bind(req.stay_minutes)
+                .bind(&tags)
+                .bind(&req.note)
+                .bind(created_by)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(|e| DomainError::Internal(e.to_string()))?;
+
+            created.push(map_row_to_plan_point(&row)?);
+        }
+
+        tx.commit()
+            .await
+            .map_err(|e| DomainError::Internal(e.to_string()))?;
+
+        Ok(created)
     }
 
     async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanPoint>, DomainError> {

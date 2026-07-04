@@ -6,7 +6,7 @@ use axum::{
     Json,
     extract::{Path, State},
 };
-use domain::plan_point::{CreatePointRequest, UpdatePointRequest};
+use domain::plan_point::{BatchCreatePointsRequest, CreatePointRequest, UpdatePointRequest};
 use serde::Deserialize;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -19,6 +19,16 @@ pub async fn add_point(
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
     let point = svc.add_point(plan_id, user_id, req).await?;
     Ok(ApiCreated(point))
+}
+
+pub async fn add_points(
+    State(svc): State<Arc<PointService>>,
+    AuthUser(user_id): AuthUser,
+    Path(plan_id): Path<Uuid>,
+    Json(req): Json<BatchCreatePointsRequest>,
+) -> Result<impl axum::response::IntoResponse, ApiError> {
+    let result = svc.add_points(plan_id, user_id, req).await?;
+    Ok(ApiCreated(result))
 }
 
 pub async fn list_points(

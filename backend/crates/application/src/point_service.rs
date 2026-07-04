@@ -3,11 +3,15 @@ use uuid::Uuid;
 use validator::Validate;
 
 use domain::error::DomainError;
-use domain::plan_point::{CreatePointRequest, PlanPoint, UpdatePointRequest};
+use domain::plan_point::{
+    BatchCreatePointsRequest, BatchCreatePointsResult, CreatePointRequest, PlanPoint,
+    UpdatePointRequest,
+};
 
 use crate::ports::{PlanRepository, PointRepository};
 
 const DUPLICATE_COORD_THRESHOLD: f64 = 0.0002;
+const MAX_POINTS_PER_BATCH: usize = 100;
 
 pub struct PointService {
     point_repo: Arc<dyn PointRepository>,
@@ -43,38 +47,85 @@ impl PointService {
         self.point_repo.create(plan_id, user_id, &req).await
     }
 
+    /// Adopt a whole AI plan option: insert many points atomically, skipping any
+    /// that duplicate existing plan points OR earlier points within the same batch.
+    /// Skipped points are counted, not errors. A per-item validation failure aborts
+    /// the whole batch (hard 422).
+    pub async fn add_points(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+        req: BatchCreatePointsRequest,
+    ) -> Result<BatchCreatePointsResult, DomainError> {
+        if req.points.is_empty() {
+            return Err(DomainError::Validation("points must not be empty".into()));
+        }
+        if req.points.len() > MAX_POINTS_PER_BATCH {
+            return Err(DomainError::Validation(format!(
+                "too many points in one batch (max {MAX_POINTS_PER_BATCH})"
+            )));
+        }
+        for point in &req.points {
+            point
+                .validate()
+                .map_err(|e| DomainError::Validation(e.to_string()))?;
+        }
+
+        // Check plan ownership once.
+        let plan = self
+            .plan_repo
+            .find_by_id(plan_id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound("plan not found".into()))?;
+        if plan.owner_id != user_id {
+            return Err(DomainError::Forbidden("not plan owner".into()));
+        }
+
+        // Build the dedup key set once from existing points, then extend it with each
+        // accepted point so later batch items dedupe against earlier ones too.
+        let mut seen: Vec<DedupKey> = self
+            .point_repo
+            .list_by_plan(plan_id)
+            .await?
+            .iter()
+            .map(DedupKey::from_point)
+            .collect();
+
+        let mut accepted: Vec<CreatePointRequest> = Vec::new();
+        let mut skipped_duplicates = 0usize;
+        for point in req.points {
+            let key = DedupKey::from_request(&point);
+            if seen.iter().any(|existing| key.is_duplicate_of(existing)) {
+                skipped_duplicates += 1;
+                continue;
+            }
+            seen.push(key);
+            accepted.push(point);
+        }
+
+        let created = self
+            .point_repo
+            .create_many(plan_id, user_id, &accepted)
+            .await?;
+
+        Ok(BatchCreatePointsResult {
+            created,
+            skipped_duplicates,
+        })
+    }
+
     async fn ensure_not_duplicate_point(
         &self,
         plan_id: Uuid,
         req: &CreatePointRequest,
     ) -> Result<(), DomainError> {
         let existing_points = self.point_repo.list_by_plan(plan_id).await?;
-        let requested_poi_id = req
-            .amap_poi_id
-            .as_deref()
-            .map(str::trim)
-            .filter(|id| !id.is_empty());
-        let requested_name = normalize_point_name(&req.name);
-        let requested_lng = decimal_to_f64(&req.longitude);
-        let requested_lat = decimal_to_f64(&req.latitude);
+        let requested = DedupKey::from_request(req);
 
-        let duplicate = existing_points.iter().any(|point| {
-            let same_poi = requested_poi_id
-                .zip(point.amap_poi_id.as_deref().map(str::trim))
-                .is_some_and(|(requested, existing)| !existing.is_empty() && requested == existing);
-
-            let existing_name = normalize_point_name(&point.name);
-            let same_name = !requested_name.is_empty() && existing_name == requested_name;
-            let same_nearby_place = same_name
-                && coordinates_are_close(
-                    requested_lng,
-                    requested_lat,
-                    decimal_to_f64(&point.longitude),
-                    decimal_to_f64(&point.latitude),
-                );
-
-            same_poi || same_name || same_nearby_place
-        });
+        let duplicate = existing_points
+            .iter()
+            .map(DedupKey::from_point)
+            .any(|existing| requested.is_duplicate_of(&existing));
 
         if duplicate {
             return Err(DomainError::Conflict(format!(
@@ -201,6 +252,61 @@ fn coordinates_are_close(lng_a: f64, lat_a: f64, lng_b: f64, lat_b: f64) -> bool
         && (lat_a - lat_b).abs() <= DUPLICATE_COORD_THRESHOLD
 }
 
+/// Normalized identity used to decide whether two points are the "same place".
+/// Shared by single-add (`ensure_not_duplicate_point`) and batch-add (`add_points`)
+/// so both use identical rules: same amap_poi_id, OR same normalized name, OR same
+/// name with nearby coordinates.
+struct DedupKey {
+    poi_id: Option<String>,
+    name: String,
+    lng: f64,
+    lat: f64,
+}
+
+impl DedupKey {
+    fn new(amap_poi_id: Option<&str>, name: &str, lng: f64, lat: f64) -> Self {
+        Self {
+            poi_id: amap_poi_id
+                .map(str::trim)
+                .filter(|id| !id.is_empty())
+                .map(str::to_string),
+            name: normalize_point_name(name),
+            lng,
+            lat,
+        }
+    }
+
+    fn from_point(point: &PlanPoint) -> Self {
+        Self::new(
+            point.amap_poi_id.as_deref(),
+            &point.name,
+            decimal_to_f64(&point.longitude),
+            decimal_to_f64(&point.latitude),
+        )
+    }
+
+    fn from_request(req: &CreatePointRequest) -> Self {
+        Self::new(
+            req.amap_poi_id.as_deref(),
+            &req.name,
+            decimal_to_f64(&req.longitude),
+            decimal_to_f64(&req.latitude),
+        )
+    }
+
+    fn is_duplicate_of(&self, other: &DedupKey) -> bool {
+        let same_poi = self
+            .poi_id
+            .as_deref()
+            .zip(other.poi_id.as_deref())
+            .is_some_and(|(a, b)| a == b);
+        let same_name = !self.name.is_empty() && self.name == other.name;
+        let same_nearby_place =
+            same_name && coordinates_are_close(self.lng, self.lat, other.lng, other.lat);
+        same_poi || same_name || same_nearby_place
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -280,6 +386,27 @@ mod tests {
                 req.longitude,
                 req.latitude,
             ))
+        }
+
+        async fn create_many(
+            &self,
+            plan_id: Uuid,
+            created_by: Uuid,
+            reqs: &[CreatePointRequest],
+        ) -> Result<Vec<PlanPoint>, DomainError> {
+            Ok(reqs
+                .iter()
+                .map(|req| {
+                    make_point(
+                        plan_id,
+                        created_by,
+                        &req.name,
+                        req.amap_poi_id.as_deref(),
+                        req.longitude,
+                        req.latitude,
+                    )
+                })
+                .collect())
         }
 
         async fn list_by_plan(&self, _plan_id: Uuid) -> Result<Vec<PlanPoint>, DomainError> {
@@ -405,6 +532,133 @@ mod tests {
             .await;
 
         assert!(matches!(result, Err(DomainError::Conflict(_))));
+    }
+
+    fn make_batch(reqs: Vec<CreatePointRequest>) -> BatchCreatePointsRequest {
+        BatchCreatePointsRequest { points: reqs }
+    }
+
+    #[tokio::test]
+    async fn add_points_all_new() {
+        let owner_id = Uuid::new_v4();
+        let plan_id = Uuid::new_v4();
+        let service = make_service(owner_id, plan_id, vec![]);
+
+        let result = service
+            .add_points(
+                plan_id,
+                owner_id,
+                make_batch(vec![
+                    make_request("外滩", None, dec("121.490"), dec("31.240")),
+                    make_request("南京路", None, dec("121.475"), dec("31.235")),
+                ]),
+            )
+            .await
+            .expect("batch add succeeds");
+
+        assert_eq!(result.created.len(), 2);
+        assert_eq!(result.skipped_duplicates, 0);
+    }
+
+    #[tokio::test]
+    async fn add_points_skips_existing_duplicates() {
+        let owner_id = Uuid::new_v4();
+        let plan_id = Uuid::new_v4();
+        let service = make_service(
+            owner_id,
+            plan_id,
+            vec![make_point(
+                plan_id,
+                owner_id,
+                "外滩",
+                Some("B001"),
+                dec("121.490"),
+                dec("31.240"),
+            )],
+        );
+
+        let result = service
+            .add_points(
+                plan_id,
+                owner_id,
+                make_batch(vec![
+                    make_request("外滩", Some("B001"), dec("121.490"), dec("31.240")),
+                    make_request("南京路", None, dec("121.475"), dec("31.235")),
+                ]),
+            )
+            .await
+            .expect("batch add succeeds");
+
+        assert_eq!(result.created.len(), 1);
+        assert_eq!(result.skipped_duplicates, 1);
+    }
+
+    #[tokio::test]
+    async fn add_points_skips_within_batch_duplicates() {
+        let owner_id = Uuid::new_v4();
+        let plan_id = Uuid::new_v4();
+        let service = make_service(owner_id, plan_id, vec![]);
+
+        let result = service
+            .add_points(
+                plan_id,
+                owner_id,
+                make_batch(vec![
+                    make_request("外滩", None, dec("121.490"), dec("31.240")),
+                    make_request("外滩", None, dec("121.490"), dec("31.240")),
+                ]),
+            )
+            .await
+            .expect("batch add succeeds");
+
+        assert_eq!(result.created.len(), 1);
+        assert_eq!(result.skipped_duplicates, 1);
+    }
+
+    #[tokio::test]
+    async fn add_points_rejects_non_owner() {
+        let owner_id = Uuid::new_v4();
+        let other_id = Uuid::new_v4();
+        let plan_id = Uuid::new_v4();
+        let service = make_service(owner_id, plan_id, vec![]);
+
+        let result = service
+            .add_points(
+                plan_id,
+                other_id,
+                make_batch(vec![make_request("外滩", None, dec("121.490"), dec("31.240"))]),
+            )
+            .await;
+
+        assert!(matches!(result, Err(DomainError::Forbidden(_))));
+    }
+
+    #[tokio::test]
+    async fn add_points_rejects_empty() {
+        let owner_id = Uuid::new_v4();
+        let plan_id = Uuid::new_v4();
+        let service = make_service(owner_id, plan_id, vec![]);
+
+        let result = service
+            .add_points(plan_id, owner_id, make_batch(vec![]))
+            .await;
+
+        assert!(matches!(result, Err(DomainError::Validation(_))));
+    }
+
+    #[tokio::test]
+    async fn add_points_rejects_oversize() {
+        let owner_id = Uuid::new_v4();
+        let plan_id = Uuid::new_v4();
+        let service = make_service(owner_id, plan_id, vec![]);
+
+        let reqs = (0..(MAX_POINTS_PER_BATCH + 1))
+            .map(|i| make_request(&format!("点 {i}"), None, dec("121.4"), dec("31.2")))
+            .collect();
+
+        let result = service.add_points(plan_id, owner_id, make_batch(reqs)).await;
+
+        assert!(matches!(result, Err(DomainError::Validation(_))));
     }
 
     fn make_service(owner_id: Uuid, plan_id: Uuid, points: Vec<PlanPoint>) -> PointService {

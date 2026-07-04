@@ -43,6 +43,17 @@ pub struct CreatePointRequest {
     pub note: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct BatchCreatePointsRequest {
+    pub points: Vec<CreatePointRequest>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct BatchCreatePointsResult {
+    pub created: Vec<PlanPoint>,
+    pub skipped_duplicates: usize,
+}
+
 #[derive(Debug, Validate, Deserialize)]
 pub struct UpdatePointRequest {
     #[validate(length(min = 1, max = 200))]

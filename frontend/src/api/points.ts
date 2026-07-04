@@ -44,11 +44,18 @@ export interface UpdatePointRequest {
   photos?: string[]
 }
 
+export interface BatchCreatePointsResult {
+  created: PlanPoint[]
+  skipped_duplicates: number
+}
+
 export const pointsApi = {
   list: (planId: string) =>
     client.get<ApiResponse<PlanPoint[]>>(`/plans/${planId}/points`),
   create: (planId: string, data: CreatePointRequest) =>
     client.post<ApiResponse<PlanPoint>>(`/plans/${planId}/points`, data),
+  createBatch: (planId: string, points: CreatePointRequest[]) =>
+    client.post<ApiResponse<BatchCreatePointsResult>>(`/plans/${planId}/points/batch`, { points }),
   update: (planId: string, pointId: string, data: UpdatePointRequest) =>
     client.patch<ApiResponse<PlanPoint>>(`/plans/${planId}/points/${pointId}`, data),
   delete: (planId: string, pointId: string) =>

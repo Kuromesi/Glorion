@@ -57,6 +57,12 @@ pub trait PointRepository: Send + Sync {
         created_by: Uuid,
         req: &CreatePointRequest,
     ) -> Result<PlanPoint, DomainError>;
+    async fn create_many(
+        &self,
+        plan_id: Uuid,
+        created_by: Uuid,
+        reqs: &[CreatePointRequest],
+    ) -> Result<Vec<PlanPoint>, DomainError>;
     async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanPoint>, DomainError>;
     async fn update(
         &self,

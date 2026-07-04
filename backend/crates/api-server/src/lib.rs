@@ -75,6 +75,7 @@ pub fn create_router(
             "/",
             post(routes::points::add_point).get(routes::points::list_points),
         )
+        .route("/batch", post(routes::points::add_points))
         .route(
             "/{point_id}",
             patch(routes::points::update_point).delete(routes::points::delete_point),
