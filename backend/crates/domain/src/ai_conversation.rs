@@ -11,6 +11,7 @@ pub struct AiConversation {
     pub title: Option<String>,
     pub status: String,
     pub model: String,
+    pub summary: Option<String>,
     pub message_count: i32,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -38,6 +39,14 @@ pub struct PendingAiPoint {
     pub latitude: f64,
     pub stay_minutes: Option<i32>,
     pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AiPlanOption {
+    pub id: String,
+    pub title: String,
+    pub summary: Option<String>,
+    pub points: Vec<PendingAiPoint>,
 }
 
 #[derive(Debug, Clone, Serialize)]

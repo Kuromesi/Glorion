@@ -4,8 +4,8 @@ use std::sync::Mutex;
 use uuid::Uuid;
 
 use domain::ai_conversation::{
-    AiAssistantResponse, AiConversation, AiMessage, CreateConversationRequest, PendingAiPoint,
-    SendMessageRequest,
+    AiAssistantResponse, AiConversation, AiMessage, AiPlanOption, CreateConversationRequest,
+    PendingAiPoint, SendMessageRequest,
 };
 use domain::error::DomainError;
 
@@ -22,8 +22,8 @@ use rig_core::streaming::{StreamedAssistantContent, StreamingChat};
 use crate::ai_tools::{
     AddPointTool, AskUserTool, CalculateRouteTool, DeletePointTool, GeocodeTool,
     GetPlaceDetailsTool, GetPlanTool, GetWeatherTool, ListPointsTool, MovePointTool,
-    OptimizeDayTool, PendingAiPoints, ReverseGeocodeTool, SavePointTool, SearchPlacesTool,
-    UpdatePlanTool, UpdatePointTool, ValidatePlanTool,
+    OptimizeDayTool, PendingAiPoints, PreviewPlanOptionsTool, ReverseGeocodeTool, SavePointTool,
+    SearchPlacesTool, UpdatePlanTool, UpdatePointTool, ValidatePlanTool,
 };
 use crate::plan_service::PlanService;
 use crate::point_service::PointService;
@@ -43,6 +43,7 @@ pub enum SseEvent {
     Delta(String),
     Tool { name: String, label: String },
     Question(SseQuestion),
+    PlanOptions(Vec<AiPlanOption>),
     PendingPoints(Vec<PendingAiPoint>),
     Done(String),
     Error(String),
@@ -77,6 +78,9 @@ pub struct AiService {
 }
 
 const LLM_TOOL_MAX_TURNS: usize = 20;
+const RECENT_HISTORY_MESSAGE_LIMIT: usize = 10;
+const SUMMARY_MAX_CHARS: usize = 4_000;
+const SUMMARY_LINE_MAX_CHARS: usize = 240;
 
 impl AiService {
     pub fn new(
@@ -123,6 +127,16 @@ impl AiService {
             )));
         }
 
+        if let Some(plan_id) = req.plan_id {
+            if let Some(existing) = self
+                .conversation_repo
+                .find_by_plan(user_id, plan_id, &req.conv_type)
+                .await?
+            {
+                return Ok(existing);
+            }
+        }
+
         self.conversation_repo
             .create(user_id, req.plan_id, &req.conv_type, &req.model)
             .await
@@ -157,14 +171,11 @@ impl AiService {
         let preamble = self.build_preamble(&conv).await?;
         let pending_points: PendingAiPoints = Arc::new(Mutex::new(Vec::new()));
 
-        let mut chat_history: Vec<Message> = db_messages
-            .iter()
-            .filter_map(|m| match m.role.as_str() {
-                "user" => Some(Message::user(&m.content)),
-                "assistant" => Some(Message::assistant(&m.content)),
-                _ => None,
-            })
-            .collect();
+        let history_summary = conv
+            .summary
+            .clone()
+            .or_else(|| build_history_summary(&db_messages));
+        let mut chat_history = compact_chat_history(&db_messages, history_summary.as_deref());
 
         let response = match self.api_format {
             LlmApiFormat::Anthropic => {
@@ -211,6 +222,8 @@ impl AiService {
         self.conversation_repo
             .increment_message_count(conversation_id)
             .await?;
+
+        self.refresh_conversation_summary(conversation_id).await?;
 
         let pending_points = take_pending_points(&pending_points)?;
 
@@ -277,14 +290,11 @@ impl AiService {
                 }
             };
             let pending_points: PendingAiPoints = Arc::new(Mutex::new(Vec::new()));
-            let chat_history: Vec<Message> = db_messages
-                .iter()
-                .filter_map(|m| match m.role.as_str() {
-                    "user" => Some(Message::user(&m.content)),
-                    "assistant" => Some(Message::assistant(&m.content)),
-                    _ => None,
-                })
-                .collect();
+            let history_summary = conv
+                .summary
+                .clone()
+                .or_else(|| build_history_summary(&db_messages));
+            let chat_history = compact_chat_history(&db_messages, history_summary.as_deref());
 
             // ── Stream driving ──
             let result: Result<String, String> = match svc.api_format {
@@ -352,6 +362,11 @@ impl AiService {
                 .increment_message_count(conversation_id)
                 .await;
 
+            if let Err(e) = svc.refresh_conversation_summary(conversation_id).await {
+                let _ = tx.send(SseEvent::Error(format!("{e}"))).await;
+                return;
+            }
+
             // ── Pending points and completion ──
             if let Ok(points) = take_pending_points(&pending_points) {
                 if !points.is_empty() {
@@ -413,6 +428,17 @@ impl AiService {
         self.conversation_repo.delete(conversation_id).await
     }
 
+    async fn refresh_conversation_summary(&self, conversation_id: Uuid) -> Result<(), DomainError> {
+        let messages = self
+            .message_repo
+            .list_by_conversation(conversation_id)
+            .await?;
+        let summary = build_history_summary(&messages);
+        self.conversation_repo
+            .update_summary(conversation_id, summary.as_deref())
+            .await
+    }
+
     // ── agent builders ────────────────────────────────────────────────
 
     fn build_agent<M>(
@@ -436,6 +462,7 @@ impl AiService {
                 .tool(SearchPlacesTool {
                     map_provider: self.map_provider.clone(),
                 })
+                .tool(PreviewPlanOptionsTool)
                 .tool(GetPlaceDetailsTool {
                     map_provider: self.map_provider.clone(),
                 })
@@ -597,6 +624,7 @@ impl AiService {
              - 使用 get_place_details 查询 POI 详情；使用 geocode / reverse_geocode 处理地址和坐标\n\
              - 使用 get_weather 查询坐标天气；如果用户只给城市或地点，先用 geocode 获取坐标\n\
              - 使用 add_point 只会生成地图上的待确认候选标点，不会保存到行程；调用后请提示用户点击地图上的对号或叉号确认，不要说已经添加成功\n\
+             - 当你给出多个路线或行程备选时，先搜索/查详情获得坐标，再调用 preview_plan_options；用户点击方案会在地图上临时预览，不会保存\n\
              - 用户明确要求加入某个地点时，使用 save_point 直接保存到行程\n\
              - 使用 get_plan 查看完整规划，使用 list_points 查看当前标点\n\
              - 使用 update_plan 修改标题、城市、日期、描述、天数等规划信息\n\
@@ -604,7 +632,9 @@ impl AiService {
              - 使用 validate_plan 检查行程是否过满、空天、缺少停留时长或距离过长\n\
              - 使用 optimize_day 给出某天顺序优化建议，用户确认后再调用 move_point 保存\n\
              - 使用 calculate_route 计算某天路线；如果用户只是要候选建议，请先解释建议，用户确认后再落盘\n\
-             - 当缺少一个会显著影响行程的偏好时，使用 ask_user 一次只问一个问题，并提供 2-4 个短选项；问完后停止并等待用户回答，不要一次抛出多段问题\n"
+             - 当缺少一个会显著影响行程的偏好时，使用 ask_user 一次只问一个问题，并提供 2-4 个短选项；问完后停止并等待用户回答，不要一次抛出多段问题\n\
+             - 最多问一轮澄清就要开始规划；不要连续追问，也不要问一个答案已被用户上一句隐含或已经回答过的问题\n\
+             - 如果用户放权（例如「都行」「你决定」「都帮我规划」「随便安排」「按你的建议来」），不要再用 ask_user 追问，直接用合理默认继续规划\n"
         );
 
         Ok(preamble)
@@ -619,6 +649,72 @@ fn take_pending_points(
         .map_err(|_| DomainError::Internal("pending point collector is unavailable".to_string()))?
         .clone();
     Ok(points)
+}
+
+fn compact_chat_history(messages: &[AiMessage], summary: Option<&str>) -> Vec<Message> {
+    let recent_start = messages.len().saturating_sub(RECENT_HISTORY_MESSAGE_LIMIT);
+    let mut history = Vec::new();
+
+    if let Some(summary) = summary.map(str::trim).filter(|summary| !summary.is_empty()) {
+        history.push(Message::system(format!(
+            "以下是当前旅行计划 AI 对话的历史摘要。请把它作为上下文参考，但以后续用户消息为准：\n{summary}"
+        )));
+    }
+
+    history.extend(
+        messages[recent_start..]
+            .iter()
+            .filter_map(message_to_chat_message),
+    );
+    history
+}
+
+fn message_to_chat_message(message: &AiMessage) -> Option<Message> {
+    match message.role.as_str() {
+        "user" => Some(Message::user(&message.content)),
+        "assistant" => Some(Message::assistant(&message.content)),
+        "system" => Some(Message::system(&message.content)),
+        _ => None,
+    }
+}
+
+fn build_history_summary(messages: &[AiMessage]) -> Option<String> {
+    if messages.len() <= RECENT_HISTORY_MESSAGE_LIMIT {
+        return None;
+    }
+
+    let older_count = messages.len() - RECENT_HISTORY_MESSAGE_LIMIT;
+    let mut summary = format!("较早的 {older_count} 条消息摘要：");
+    for message in &messages[..older_count] {
+        let role = match message.role.as_str() {
+            "user" => "用户",
+            "assistant" => "助手",
+            "system" => "系统",
+            _ => continue,
+        };
+        let line = truncate_chars(message.content.trim(), SUMMARY_LINE_MAX_CHARS);
+        if line.is_empty() {
+            continue;
+        }
+        let candidate = format!("\n- {role}: {line}");
+        if summary.chars().count() + candidate.chars().count() > SUMMARY_MAX_CHARS {
+            summary.push_str("\n- ……更早内容已省略");
+            break;
+        }
+        summary.push_str(&candidate);
+    }
+
+    Some(summary)
+}
+
+fn truncate_chars(value: &str, max_chars: usize) -> String {
+    let mut iter = value.chars();
+    let truncated: String = iter.by_ref().take(max_chars).collect();
+    if iter.next().is_some() {
+        format!("{truncated}…")
+    } else {
+        truncated
+    }
 }
 
 /// Consumes Rig's multi-turn stream, sends text deltas and tool calls through tx, and returns the final text.
@@ -647,6 +743,13 @@ where
                             let content = question.question.clone();
                             let _ = tx.send(SseEvent::Question(question)).await;
                             return Ok(content);
+                        }
+                    }
+                    if tool_call.function.name == "preview_plan_options" {
+                        if let Some(options) =
+                            plan_options_from_tool_args(&tool_call.function.arguments)
+                        {
+                            let _ = tx.send(SseEvent::PlanOptions(options)).await;
                         }
                     }
                     let label =
@@ -705,7 +808,90 @@ fn tool_status_label(name: &str, args: &serde_json::Value) -> String {
         "reverse_geocode" => "正在反查地址".to_string(),
         "get_weather" => "正在查询天气".to_string(),
         "ask_user" => "正在等待你的选择".to_string(),
+        "preview_plan_options" => "正在准备方案预览".to_string(),
         other => format!("正在调用 {other}"),
+    }
+}
+
+fn plan_options_from_tool_args(args: &serde_json::Value) -> Option<Vec<AiPlanOption>> {
+    let options = args.get("options")?.as_array()?;
+    let options = options
+        .iter()
+        .filter_map(|option| {
+            let id = option.get("id")?.as_str()?.trim();
+            let title = option.get("title")?.as_str()?.trim();
+            if id.is_empty() || title.is_empty() {
+                return None;
+            }
+
+            let points = option
+                .get("points")?
+                .as_array()?
+                .iter()
+                .filter_map(|point| {
+                    let name = point.get("name")?.as_str()?.trim();
+                    let longitude = point.get("longitude")?.as_f64()?;
+                    let latitude = point.get("latitude")?.as_f64()?;
+                    if name.is_empty() || !longitude.is_finite() || !latitude.is_finite() {
+                        return None;
+                    }
+
+                    Some(PendingAiPoint {
+                        day_index: point
+                            .get("day_index")
+                            .and_then(|value| value.as_i64())
+                            .filter(|day| *day >= 1)
+                            .unwrap_or(1) as i32,
+                        name: name.to_string(),
+                        address: point
+                            .get("address")
+                            .and_then(|value| value.as_str())
+                            .map(ToString::to_string),
+                        amap_poi_id: point
+                            .get("amap_poi_id")
+                            .and_then(|value| value.as_str())
+                            .map(ToString::to_string),
+                        city: point
+                            .get("city")
+                            .and_then(|value| value.as_str())
+                            .map(ToString::to_string),
+                        longitude,
+                        latitude,
+                        stay_minutes: point
+                            .get("stay_minutes")
+                            .and_then(|value| value.as_i64())
+                            .filter(|minutes| *minutes > 0)
+                            .map(|minutes| minutes as i32),
+                        note: point
+                            .get("note")
+                            .and_then(|value| value.as_str())
+                            .map(ToString::to_string),
+                    })
+                })
+                .collect::<Vec<_>>();
+            if points.is_empty() {
+                return None;
+            }
+
+            Some(AiPlanOption {
+                id: id.to_string(),
+                title: title.to_string(),
+                summary: option
+                    .get("summary")
+                    .and_then(|value| value.as_str())
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .map(ToString::to_string),
+                points,
+            })
+        })
+        .take(4)
+        .collect::<Vec<_>>();
+
+    if options.is_empty() {
+        None
+    } else {
+        Some(options)
     }
 }
 
@@ -766,8 +952,16 @@ fn question_from_tool_args(args: &serde_json::Value) -> Option<SseQuestion> {
 
 #[cfg(test)]
 mod tests {
-    use super::{LLM_TOOL_MAX_TURNS, question_from_tool_args, tool_status_label};
+    use super::{
+        LLM_TOOL_MAX_TURNS, RECENT_HISTORY_MESSAGE_LIMIT, build_history_summary,
+        compact_chat_history, plan_options_from_tool_args, question_from_tool_args,
+        tool_status_label,
+    };
+    use chrono::Utc;
+    use domain::ai_conversation::AiMessage;
+    use rig_core::completion::Message;
     use serde_json::json;
+    use uuid::Uuid;
 
     #[test]
     fn tool_turn_budget_supports_multi_day_planning() {
@@ -775,6 +969,86 @@ mod tests {
             LLM_TOOL_MAX_TURNS >= 16,
             "multi-day planning needs enough tool rounds for search, cleanup, save, and validation"
         );
+    }
+
+    fn test_message(role: &str, content: &str) -> AiMessage {
+        AiMessage {
+            id: Uuid::new_v4(),
+            conversation_id: Uuid::new_v4(),
+            role: role.to_string(),
+            content: content.to_string(),
+            tool_calls: None,
+            tool_results: None,
+            created_at: Utc::now(),
+        }
+    }
+
+    #[test]
+    fn compact_chat_history_uses_summary_and_recent_messages() {
+        let messages: Vec<AiMessage> = (0..14)
+            .map(|idx| {
+                let role = if idx % 2 == 0 { "user" } else { "assistant" };
+                test_message(role, &format!("message {idx}"))
+            })
+            .collect();
+
+        let history = compact_chat_history(&messages, Some("old decisions"));
+
+        assert_eq!(history.len(), RECENT_HISTORY_MESSAGE_LIMIT + 1);
+        assert!(
+            matches!(history.first(), Some(Message::System { content }) if content.contains("old decisions"))
+        );
+        assert!(matches!(history.get(1), Some(Message::User { .. })));
+    }
+
+    #[test]
+    fn build_history_summary_only_summarizes_older_messages() {
+        let messages: Vec<AiMessage> = (0..12)
+            .map(|idx| test_message("user", &format!("message {idx}")))
+            .collect();
+
+        let summary = build_history_summary(&messages).expect("summary");
+
+        assert!(summary.contains("较早的 2 条消息摘要"));
+        assert!(summary.contains("message 0"));
+        assert!(summary.contains("message 1"));
+        assert!(!summary.contains("message 11"));
+    }
+
+    #[test]
+    fn plan_options_from_tool_args_filters_invalid_options() {
+        let options = plan_options_from_tool_args(&json!({
+            "options": [
+                {
+                    "id": "classic",
+                    "title": "经典夜景线",
+                    "summary": "外滩到陆家嘴",
+                    "points": [
+                        {
+                            "day_index": 1,
+                            "name": "外滩",
+                            "address": "中山东一路",
+                            "amap_poi_id": null,
+                            "city": "上海",
+                            "longitude": 121.492,
+                            "latitude": 31.233,
+                            "stay_minutes": 60,
+                            "note": null
+                        }
+                    ]
+                },
+                {
+                    "id": "empty",
+                    "title": "空方案",
+                    "points": []
+                }
+            ]
+        }))
+        .expect("valid options");
+
+        assert_eq!(options.len(), 1);
+        assert_eq!(options[0].id, "classic");
+        assert_eq!(options[0].points[0].name, "外滩");
     }
 
     #[test]

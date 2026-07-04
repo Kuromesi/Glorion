@@ -59,4 +59,53 @@ describe('parseAiStreamEvent', () => {
       },
     })
   })
+
+  it('parses plan option events with preview points', () => {
+    const event = parseAiStreamEvent('plan_options', JSON.stringify({
+      options: [
+        {
+          id: 'classic',
+          title: '经典夜景线',
+          summary: '外滩到陆家嘴',
+          points: [
+            {
+              day_index: 1,
+              name: '外滩',
+              address: '中山东一路',
+              amap_poi_id: null,
+              city: '上海',
+              longitude: 121.492,
+              latitude: 31.233,
+              stay_minutes: 60,
+              note: null,
+            },
+          ],
+        },
+      ],
+    }))
+
+    expect(event).toEqual({
+      type: 'plan_options',
+      options: [
+        {
+          id: 'classic',
+          title: '经典夜景线',
+          summary: '外滩到陆家嘴',
+          points: [
+            {
+              day_index: 1,
+              name: '外滩',
+              address: '中山东一路',
+              amap_poi_id: null,
+              city: '上海',
+              longitude: 121.492,
+              latitude: 31.233,
+              stay_minutes: 60,
+              note: null,
+            },
+          ],
+        },
+      ],
+    })
+  })
 })

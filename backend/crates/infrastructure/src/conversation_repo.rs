@@ -42,6 +42,9 @@ fn map_conversation(row: &PgRow) -> Result<AiConversation, DomainError> {
         model: row
             .try_get("model")
             .map_err(|e| DomainError::Internal(e.to_string()))?,
+        summary: row
+            .try_get::<Option<String>, _>("summary")
+            .map_err(|e| DomainError::Internal(e.to_string()))?,
         message_count: row
             .try_get("message_count")
             .map_err(|e| DomainError::Internal(e.to_string()))?,
@@ -63,17 +66,34 @@ impl ConversationRepository for PgConversationRepository {
         conv_type: &str,
         model: &str,
     ) -> Result<AiConversation, DomainError> {
-        let row = sqlx::query(
-            "INSERT INTO ai_conversations (user_id, plan_id, conv_type, model) \
-             VALUES ($1, $2, $3, $4) RETURNING *",
-        )
-        .bind(user_id)
-        .bind(plan_id)
-        .bind(conv_type)
-        .bind(model)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        let row = if plan_id.is_some() {
+            sqlx::query(
+                "INSERT INTO ai_conversations (user_id, plan_id, conv_type, model) \
+                 VALUES ($1, $2, $3, $4) \
+                 ON CONFLICT (user_id, plan_id, conv_type) WHERE plan_id IS NOT NULL \
+                 DO UPDATE SET updated_at = ai_conversations.updated_at \
+                 RETURNING *",
+            )
+            .bind(user_id)
+            .bind(plan_id)
+            .bind(conv_type)
+            .bind(model)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(|e| DomainError::Internal(e.to_string()))?
+        } else {
+            sqlx::query(
+                "INSERT INTO ai_conversations (user_id, plan_id, conv_type, model) \
+                 VALUES ($1, $2, $3, $4) RETURNING *",
+            )
+            .bind(user_id)
+            .bind(plan_id)
+            .bind(conv_type)
+            .bind(model)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(|e| DomainError::Internal(e.to_string()))?
+        };
         map_conversation(&row)
     }
 
@@ -106,6 +126,29 @@ impl ConversationRepository for PgConversationRepository {
         rows.iter().map(map_conversation).collect()
     }
 
+    async fn find_by_plan(
+        &self,
+        user_id: Uuid,
+        plan_id: Uuid,
+        conv_type: &str,
+    ) -> Result<Option<AiConversation>, DomainError> {
+        let row = sqlx::query(
+            "SELECT * FROM ai_conversations \
+             WHERE user_id = $1 AND plan_id = $2 AND conv_type = $3 \
+             ORDER BY updated_at DESC LIMIT 1",
+        )
+        .bind(user_id)
+        .bind(plan_id)
+        .bind(conv_type)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        match row {
+            Some(r) => Ok(Some(map_conversation(&r)?)),
+            None => Ok(None),
+        }
+    }
+
     async fn delete(&self, id: Uuid) -> Result<(), DomainError> {
         sqlx::query("DELETE FROM ai_conversations WHERE id = $1")
             .bind(id)
@@ -126,4 +169,15 @@ impl ConversationRepository for PgConversationRepository {
         .map_err(|e| DomainError::Internal(e.to_string()))?;
         Ok(())
     }
+
+    async fn update_summary(&self, id: Uuid, summary: Option<&str>) -> Result<(), DomainError> {
+        sqlx::query("UPDATE ai_conversations SET summary = $2, updated_at = NOW() WHERE id = $1")
+            .bind(id)
+            .bind(summary)
+            .execute(&self.pool)
+            .await
+            .map_err(|e| DomainError::Internal(e.to_string()))?;
+        Ok(())
+    }
+
 }

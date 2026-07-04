@@ -1,13 +1,39 @@
 import { useState, useEffect, useRef } from 'react'
 import type { TripPlan } from '../types/api'
 import type { PlanPoint } from '../api/points'
-import type { PendingAiPoint } from '../api/ai'
+import type { AiPlanOption, ChatMessage, PendingAiPoint } from '../api/ai'
 import type { AvailableModel } from '../types/settings'
 import { aiApi } from '../api/ai'
 import type { AiQuestion } from '../api/ai'
 import ModelChip from './ModelChip'
 import MarkdownMessage from './MarkdownMessage'
 import { useToast } from './toast-context'
+import { haversineDistance, formatDistance } from '../utils/geo-utils'
+
+const CJK_NUMERALS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+const optionLabel = (index: number) => `方案${CJK_NUMERALS[index] ?? index + 1}`
+
+// A model-provided "catch-all" option (其他 / 其它 / 都行 / 自定义 / other …) means
+// "let me type my own answer", not a concrete choice. The app always offers a
+// free-text entry, so such options should open the input instead of sending a
+// pre-baked value.
+const isOtherOption = (label: string): boolean => {
+  const s = label.trim()
+  return /^其[他它]/.test(s) || /^以上都不/.test(s) || /^(都行|都可以|随便|自定义|other)$/i.test(s)
+}
+
+// Sum haversine distance along an option's ordered points (metres).
+function planWalkingMeters(points: PendingAiPoint[]): number {
+  let total = 0
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]
+    const b = points[i]
+    if ([a.longitude, a.latitude, b.longitude, b.latitude].every(Number.isFinite)) {
+      total += haversineDistance(a.latitude, a.longitude, b.latitude, b.longitude)
+    }
+  }
+  return total
+}
 
 interface Props {
   plan: TripPlan
@@ -15,6 +41,9 @@ interface Props {
   onClose: () => void
   onRefreshPoints?: () => void
   onPendingPoints?: (points: PendingAiPoint[]) => void
+  onPreviewPlanOption?: (option: AiPlanOption) => void
+  onAdoptPlanOption?: (option: AiPlanOption) => void
+  activePreviewPlanOptionId?: string | null
 }
 
 interface ChatPanelMessage {
@@ -22,17 +51,41 @@ interface ChatPanelMessage {
   text: string
   streaming?: boolean
   question?: AiQuestion
+  planOptions?: AiPlanOption[]
   answeredValue?: string
   customAnswerOpen?: boolean
   customAnswerDraft?: string
 }
 
-export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, onPendingPoints }: Props) {
-  const [messages, setMessages] = useState<ChatPanelMessage[]>([
-    { role: 'ai', text: '你好！我是你的 AI 旅行助手。有什么可以帮你的吗？' },
-  ])
+const initialAiMessage: ChatPanelMessage = {
+  role: 'ai',
+  text: '你好！我是你的 AI 旅行助手。有什么可以帮你的吗？',
+}
+
+function toPanelMessages(history: ChatMessage[]): ChatPanelMessage[] {
+  const messages = history
+    .filter(message => message.role === 'user' || message.role === 'assistant')
+    .map<ChatPanelMessage>(message => ({
+      role: message.role === 'assistant' ? 'ai' : 'user',
+      text: message.content,
+    }))
+  return messages.length > 0 ? messages : [initialAiMessage]
+}
+
+export default function AIChatPanel({
+  plan,
+  points,
+  onClose,
+  onRefreshPoints,
+  onPendingPoints,
+  onPreviewPlanOption,
+  onAdoptPlanOption,
+  activePreviewPlanOptionId,
+}: Props) {
+  const [messages, setMessages] = useState<ChatPanelMessage[]>([initialAiMessage])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
+  const [historyLoading, setHistoryLoading] = useState(true)
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [toolStatus, setToolStatus] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
@@ -42,6 +95,7 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
   const [models, setModels] = useState<AvailableModel[]>([])
   const [defaultModel, setDefaultModel] = useState('claude-opus-4-6')
   const [currentModel, setCurrentModel] = useState('claude-opus-4-6')
+  const [settingsLoaded, setSettingsLoaded] = useState(false)
   const contextLabel = points.length > 0
     ? `${points.length} 个地点：${points.map(p => p.name).join('、')}`
     : '还没有地点'
@@ -52,11 +106,48 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
       .then(({ data }) => {
         setDefaultModel(data.data.default_model)
         setCurrentModel(data.data.default_model)
+        setSettingsLoaded(true)
       })
       .catch(() => {
         showToast('AI 设置加载失败，已使用默认模型', 'error')
+        setSettingsLoaded(true)
       })
   }, [showToast])
+
+  useEffect(() => {
+    if (!settingsLoaded) return
+
+    let cancelled = false
+    setHistoryLoading(true)
+    aiApi.createConversation({
+      conv_type: 'edit_assist',
+      plan_id: plan.id,
+      model: currentModel,
+    })
+      .then(({ data }) => {
+        const id = data.data.id
+        if (cancelled) return null
+        setConversationId(id)
+        return aiApi.getConversation(id)
+      })
+      .then(result => {
+        if (!result || cancelled) return
+        setMessages(toPanelMessages(result.data.data.messages))
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setMessages([initialAiMessage])
+          showToast('AI 对话历史加载失败，已开始新对话', 'error')
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setHistoryLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [settingsLoaded, plan.id, currentModel, showToast])
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -78,7 +169,7 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
 
   const sendText = async (text: string) => {
     const userMsg = text.trim()
-    if (!userMsg || loading) return
+    if (!userMsg || loading || historyLoading) return
     setMessages(prev => [
       ...prev,
       { role: 'user', text: userMsg },
@@ -140,6 +231,23 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
               return [...next, { role: 'ai', text: question.question, question }]
             })
           },
+          onPlanOptions: (options) => {
+            setToolStatus(null)
+            setMessages(prev => {
+              const next = [...prev]
+              const lastIndex = next.length - 1
+              const previewText = '我准备了几个可预览的方案。点击任意方案，地图会显示临时点位和路线。'
+              if (lastIndex >= 0 && next[lastIndex].role === 'ai' && next[lastIndex].streaming) {
+                next[lastIndex] = {
+                  ...next[lastIndex],
+                  text: next[lastIndex].text || previewText,
+                  planOptions: options,
+                }
+                return next
+              }
+              return [...next, { role: 'ai', text: previewText, planOptions: options }]
+            })
+          },
           onPendingPoints: (points) => {
             gotPending = true
             if (points.length > 0) onPendingPoints?.(points)
@@ -191,6 +299,10 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
     void sendText(value)
   }
 
+  const handlePreviewPlanOption = (option: AiPlanOption) => {
+    onPreviewPlanOption?.(option)
+  }
+
   const openCustomQuestionAnswer = (messageIndex: number) => {
     if (loading) return
     setMessages(prev => prev.map((msg, i) => (
@@ -219,8 +331,33 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
     setToolStatus(null)
     setLoading(false)
     setCurrentModel(modelId)
-    setConversationId(null)
-    setMessages([{ role: 'ai', text: `已切换到 ${models.find(m => m.id === modelId)?.name ?? modelId}，开始新对话。` }])
+    setMessages(prev => [
+      ...prev,
+      { role: 'ai', text: `已切换到 ${models.find(m => m.id === modelId)?.name ?? modelId}，后续回复会使用这个模型。` },
+    ])
+  }
+
+  const handleClearConversation = async () => {
+    if (!conversationId || loading || historyLoading) return
+    const confirmed = window.confirm('清除当前计划的 AI 对话历史？此操作不可撤销。')
+    if (!confirmed) return
+
+    abortRef.current?.abort()
+    setLoading(false)
+    setToolStatus(null)
+    try {
+      await aiApi.deleteConversation(conversationId)
+      setConversationId(null)
+      setMessages([initialAiMessage])
+      const { data } = await aiApi.createConversation({
+        conv_type: 'edit_assist',
+        plan_id: plan.id,
+        model: currentModel,
+      })
+      setConversationId(data.data.id)
+    } catch {
+      showToast('清除 AI 对话失败，请重试', 'error')
+    }
   }
 
   const lastMsg = messages[messages.length - 1]
@@ -253,6 +390,11 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
             onChange={handleModelChange}
           />
         )}
+        <button aria-label="清除 AI 对话历史" onClick={handleClearConversation} disabled={!conversationId || loading || historyLoading} style={{
+          background: 'none', border: 'none', cursor: conversationId && !loading && !historyLoading ? 'pointer' : 'default',
+          fontSize: 12, color: 'var(--pencil)', padding: '0 6px',
+          minHeight: 44, opacity: conversationId && !loading && !historyLoading ? 1 : 0.45,
+        }}>清除</button>
         <button aria-label="收起 AI 助手" onClick={onClose} style={{
           background: 'none', border: 'none', cursor: 'pointer',
           fontSize: 13, color: 'var(--pencil)', padding: '0 10px',
@@ -261,6 +403,16 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
       </div>
 
       <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
+        {historyLoading && (
+          <div style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: 8 }}>
+            <div style={{
+              padding: '8px 12px', borderRadius: '12px 12px 12px 2px',
+              background: 'rgba(26,92,76,0.07)', fontSize: 12, color: 'var(--forest)',
+            }}>
+              正在加载对话历史…
+            </div>
+          </div>
+        )}
         {messages.map((msg, i) => {
           // Hide empty AI message bubbles; loading and tool states are rendered separately below.
           if (msg.role === 'ai' && !msg.text) return null
@@ -282,53 +434,212 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
                 : (
                   <>
                     <MarkdownMessage content={msg.text} />
+                    {msg.planOptions && msg.planOptions.length > 0 && (() => {
+                      const options = msg.planOptions
+                      const selectedId = activePreviewPlanOptionId && options.some(o => o.id === activePreviewPlanOptionId)
+                        ? activePreviewPlanOptionId
+                        : options[0].id
+                      const option = options.find(o => o.id === selectedId) ?? options[0]
+                      const previewing = activePreviewPlanOptionId === option.id
+                      const meters = planWalkingMeters(option.points)
+                      return (
+                        <div style={{ display: 'grid', gap: 10, marginTop: 9 }}>
+                          {/* Segmented tabs — switching previews that option on the map */}
+                          <div style={{ display: 'flex', gap: 4, padding: 4, background: 'rgba(43,45,46,0.05)', borderRadius: 12 }}>
+                            {options.map((opt, idx) => {
+                              const active = opt.id === selectedId
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => handlePreviewPlanOption(opt)}
+                                  style={{
+                                    flex: 1,
+                                    minHeight: 34,
+                                    border: 'none',
+                                    borderRadius: 9,
+                                    background: active ? 'var(--forest)' : 'transparent',
+                                    color: active ? '#fff' : 'var(--pencil)',
+                                    fontSize: 11.5,
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                    boxShadow: active ? '0 4px 12px rgba(26,92,76,0.24)' : 'none',
+                                    transition: 'background .16s, color .16s',
+                                  }}
+                                >
+                                  {optionLabel(idx)}
+                                </button>
+                              )
+                            })}
+                          </div>
+
+                          {/* Active option detail */}
+                          <div style={{ background: '#fff', border: '1px solid var(--border)', borderRadius: 14, padding: '13px 14px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: option.summary ? 5 : 9 }}>
+                              <strong style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-display)', fontSize: 15, fontWeight: 700, color: 'var(--ink)' }}>
+                                {option.title}
+                              </strong>
+                              {previewing && (
+                                <span style={{ flexShrink: 0, borderRadius: 999, padding: '2px 8px', fontSize: 10, fontWeight: 800, color: 'var(--coral)', background: 'rgba(232,111,90,0.12)' }}>
+                                  地图预览中
+                                </span>
+                              )}
+                            </div>
+                            {option.summary && (
+                              <div style={{ fontSize: 11.5, lineHeight: 1.5, color: 'var(--pencil)', marginBottom: 11 }}>
+                                {option.summary}
+                              </div>
+                            )}
+
+                            {/* Numbered timeline of stops */}
+                            <div style={{ position: 'relative', marginBottom: 12 }}>
+                              {option.points.length > 1 && (
+                                <div style={{ position: 'absolute', left: 10, top: 11, bottom: 11, width: 2, background: 'rgba(26,92,76,0.28)' }} />
+                              )}
+                              {option.points.map((point, pointIndex) => (
+                                <div key={`${option.id}-${pointIndex}-${point.name}`} style={{
+                                  position: 'relative',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 10,
+                                  minHeight: 22,
+                                  paddingBottom: pointIndex === option.points.length - 1 ? 0 : 10,
+                                }}>
+                                  <span style={{
+                                    width: 22, height: 22, borderRadius: '50%', flexShrink: 0,
+                                    background: 'var(--forest)', color: '#fff',
+                                    display: 'grid', placeItems: 'center', fontSize: 11, fontWeight: 800,
+                                    boxShadow: '0 0 0 3px #fff', zIndex: 1,
+                                  }}>{pointIndex + 1}</span>
+                                  <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink)' }}>{point.name}</span>
+                                </div>
+                              ))}
+                            </div>
+
+                            {/* Stats */}
+                            <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+                              <div style={{ flex: 1, textAlign: 'center', background: 'var(--paper)', borderRadius: 10, padding: '7px 4px' }}>
+                                <div style={{ fontFamily: 'var(--font-display)', fontSize: 14, fontWeight: 800, color: 'var(--ink)' }}>{option.points.length}</div>
+                                <div style={{ fontSize: 9, color: 'var(--pencil)', marginTop: 1 }}>点位</div>
+                              </div>
+                              {option.points.length > 1 && (
+                                <div style={{ flex: 1, textAlign: 'center', background: 'var(--paper)', borderRadius: 10, padding: '7px 4px' }}>
+                                  <div style={{ fontFamily: 'var(--font-display)', fontSize: 14, fontWeight: 800, color: 'var(--ink)' }}>{formatDistance(meters)}</div>
+                                  <div style={{ fontSize: 9, color: 'var(--pencil)', marginTop: 1 }}>步行距离</div>
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Actions */}
+                            <button
+                              type="button"
+                              onClick={() => onAdoptPlanOption?.(option)}
+                              style={{
+                                width: '100%',
+                                minHeight: 44,
+                                border: 'none',
+                                borderRadius: 11,
+                                background: 'var(--forest)',
+                                color: '#fff',
+                                fontSize: 12.5,
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: 6,
+                                boxShadow: '0 6px 16px rgba(26,92,76,0.22)',
+                              }}
+                            >
+                              ✓ 采用整套 · 写入 {option.points.length} 个点
+                            </button>
+                            <div style={{ fontSize: 10, color: 'var(--pencil)', textAlign: 'center', marginTop: 7 }}>
+                              切换标签可在地图逐个预览；采用后写入行程
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })()}
                     {msg.question && (
                       <>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                        <div style={{ display: 'grid', gap: 6, marginTop: 8 }}>
                           {msg.question.options.map(option => {
-                            const selected = msg.answeredValue === option.value
+                            const answered = Boolean(msg.answeredValue)
+                            // A model catch-all option opens the free-text input instead of sending its canned value.
+                            const asFreeText = isOtherOption(option.label)
+                            const selected = !asFreeText && msg.answeredValue === option.value
                             return (
                               <button
                                 key={option.value}
                                 type="button"
-                                onClick={() => handleQuestionOption(i, option.value)}
-                                disabled={loading || Boolean(msg.answeredValue)}
+                                onClick={() => (asFreeText ? openCustomQuestionAnswer(i) : handleQuestionOption(i, option.value))}
+                                disabled={loading || answered}
                                 style={{
-                                  minHeight: 32,
-                                  padding: '6px 10px',
-                                  borderRadius: 8,
-                                  border: selected ? '1px solid var(--forest)' : '1px solid rgba(26,92,76,0.18)',
-                                  background: selected ? 'rgba(26,92,76,0.12)' : '#fff',
-                                  color: 'var(--forest)',
-                                  fontSize: 12,
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 10,
+                                  width: '100%',
+                                  textAlign: 'left',
+                                  minHeight: 44,
+                                  padding: '10px 12px',
+                                  borderRadius: 12,
+                                  border: asFreeText
+                                    ? '1.5px dashed rgba(26,92,76,0.32)'
+                                    : (selected ? '1.5px solid var(--forest)' : '1.5px solid var(--border)'),
+                                  background: selected ? 'rgba(26,92,76,0.08)' : '#fff',
+                                  color: asFreeText ? 'var(--pencil)' : 'var(--ink)',
+                                  fontSize: 12.5,
                                   fontWeight: 700,
-                                  cursor: loading || msg.answeredValue ? 'default' : 'pointer',
-                                  opacity: msg.answeredValue && !selected ? 0.55 : 1,
+                                  cursor: loading || answered ? 'default' : 'pointer',
+                                  opacity: answered && !selected ? 0.5 : 1,
+                                  transition: 'border-color .16s, background .16s, opacity .16s',
                                 }}
                               >
-                                {option.label}
+                                <span style={{ flex: 1, minWidth: 0 }}>{option.label}</span>
+                                {asFreeText ? (
+                                  <span style={{ fontSize: 13, flexShrink: 0 }}>✎</span>
+                                ) : (
+                                  <span style={{
+                                    width: 20,
+                                    height: 20,
+                                    borderRadius: '50%',
+                                    flexShrink: 0,
+                                    border: selected ? '2px solid var(--forest)' : '2px solid var(--smoke)',
+                                    background: selected ? 'var(--forest)' : 'transparent',
+                                    display: 'grid',
+                                    placeItems: 'center',
+                                    transition: 'border-color .16s, background .16s',
+                                  }}>
+                                    {selected && <span style={{ color: '#fff', fontSize: 11, fontWeight: 900, lineHeight: 1 }}>✓</span>}
+                                  </span>
+                                )}
                               </button>
                             )
                           })}
-                          {msg.question.allowFreeText && (
+                          {msg.question.allowFreeText && !msg.answeredValue && !msg.question.options.some(o => isOtherOption(o.label)) && (
                             <button
                               type="button"
                               onClick={() => openCustomQuestionAnswer(i)}
-                              disabled={loading || Boolean(msg.answeredValue)}
+                              disabled={loading}
                               style={{
-                                minHeight: 32,
-                                padding: '6px 10px',
-                                borderRadius: 8,
-                                border: '1px dashed rgba(26,92,76,0.34)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 10,
+                                width: '100%',
+                                textAlign: 'left',
+                                minHeight: 44,
+                                padding: '10px 12px',
+                                borderRadius: 12,
+                                border: '1.5px dashed rgba(26,92,76,0.32)',
                                 background: '#fff',
-                                color: 'var(--forest)',
-                                fontSize: 12,
+                                color: 'var(--pencil)',
+                                fontSize: 12.5,
                                 fontWeight: 700,
-                                cursor: loading || msg.answeredValue ? 'default' : 'pointer',
-                                opacity: msg.answeredValue ? 0.55 : 1,
+                                cursor: loading ? 'default' : 'pointer',
                               }}
                             >
-                              其他
+                              <span style={{ flex: 1, minWidth: 0 }}>其他…</span>
+                              <span style={{ fontSize: 13, flexShrink: 0 }}>✎</span>
                             </button>
                           )}
                         </div>
@@ -343,14 +654,15 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
                                 }
                               }}
                               placeholder="输入你的答案"
+                              autoFocus
                               style={{
                                 minWidth: 0,
                                 flex: 1,
                                 background: '#fff',
-                                border: '1px solid rgba(26,92,76,0.18)',
-                                borderRadius: 8,
-                                padding: '6px 9px',
-                                fontSize: 12,
+                                border: '1.5px solid rgba(26,92,76,0.2)',
+                                borderRadius: 10,
+                                padding: '9px 11px',
+                                fontSize: 12.5,
                                 color: 'var(--ink)',
                                 outline: 'none',
                               }}
@@ -360,14 +672,14 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
                               onClick={() => submitCustomQuestionAnswer(i)}
                               disabled={!msg.customAnswerDraft?.trim()}
                               style={{
-                                minHeight: 32,
-                                padding: '6px 10px',
-                                borderRadius: 8,
+                                minHeight: 44,
+                                padding: '0 15px',
+                                borderRadius: 10,
                                 border: 'none',
                                 background: msg.customAnswerDraft?.trim() ? 'var(--forest)' : '#d9d5cc',
                                 color: '#fff',
                                 fontSize: 12,
-                                fontWeight: 700,
+                                fontWeight: 800,
                                 cursor: msg.customAnswerDraft?.trim() ? 'pointer' : 'default',
                                 flexShrink: 0,
                               }}
@@ -417,11 +729,11 @@ export default function AIChatPanel({ plan, points, onClose, onRefreshPoints, on
             outline: 'none', color: 'var(--ink)',
           }}
         />
-        <button onClick={handleSend} disabled={loading || !input.trim()} style={{
+        <button onClick={handleSend} disabled={loading || historyLoading || !input.trim()} style={{
           width: 44, height: 44, borderRadius: '50%',
-          background: input.trim() && !loading ? 'var(--forest)' : '#e8e4dc',
+          background: input.trim() && !loading && !historyLoading ? 'var(--forest)' : '#e8e4dc',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
-          border: 'none', cursor: input.trim() && !loading ? 'pointer' : 'default',
+          border: 'none', cursor: input.trim() && !loading && !historyLoading ? 'pointer' : 'default',
           flexShrink: 0, transition: 'background 0.2s',
         }} aria-label="发送消息">
           <div style={{ width: 0, height: 0, borderLeft: '7px solid #fff', borderTop: '5px solid transparent', borderBottom: '5px solid transparent', marginLeft: 2 }} />

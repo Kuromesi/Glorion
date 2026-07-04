@@ -172,6 +172,32 @@ a { color: var(--forest); text-decoration: none; }
   to { opacity: 1; transform: none; }
 }
 
+/* Preview mode: top pill slides down into view, live dot pulses a coral ring */
+@keyframes previewPillIn {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: none; }
+}
+.preview-live-dot {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--coral);
+  flex-shrink: 0;
+}
+.preview-live-dot::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1.5px solid var(--coral);
+  animation: previewLiveRing 1.8s ease-out infinite;
+}
+@keyframes previewLiveRing {
+  0% { transform: scale(0.55); opacity: 0.6; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+
 @keyframes drawerListIn {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }

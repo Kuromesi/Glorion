@@ -12,7 +12,7 @@ use crate::plan_service::PlanService;
 use crate::point_service::PointService;
 use crate::ports::{MapProvider, WeatherProvider};
 use crate::route_service::RouteService;
-use domain::ai_conversation::PendingAiPoint;
+use domain::ai_conversation::{AiPlanOption, PendingAiPoint};
 use domain::plan_point::{CreatePointRequest, PlanPoint, UpdatePointRequest};
 use domain::plan_route::{CalculateRouteRequest, RouteMode};
 use domain::trip_plan::{PlanVisibility, UpdatePlanRequest};
@@ -54,7 +54,7 @@ impl Tool for AskUserTool {
     async fn definition(&self, _prompt: String) -> ToolDefinition {
         ToolDefinition {
             name: Self::NAME.to_string(),
-            description: "Ask the user one concise follow-up question and show 2-4 answer options as buttons. The app always also lets the user type a custom answer. Use this when a missing preference would materially change the itinerary. Ask only one question, then stop and wait for the user's answer.".to_string(),
+            description: "Ask the user one concise follow-up question and show 2-4 answer options as buttons. The app ALWAYS renders its own built-in free-text entry for custom answers, so provide only concrete, mutually-exclusive options and do NOT add a catch-all option such as \"其他\", \"其他组合\", \"都可以\", or \"other\" — those are handled by the app. Use this when a missing preference would materially change the itinerary. Ask only one question, then stop and wait for the user's answer.".to_string(),
             parameters: serde_json::json!({
                 "type": "object",
                 "required": ["question", "options"],
@@ -104,6 +104,81 @@ impl Tool for AskUserTool {
         serde_json::to_string(&serde_json::json!({
             "status": "waiting_for_user",
             "message": "Question sent to the user. Stop and wait for the user's answer.",
+        }))
+        .map_err(|e| AiToolError(e.to_string()))
+    }
+}
+
+// ── PreviewPlanOptionsTool ────────────────────────────────────────────
+
+pub struct PreviewPlanOptionsTool;
+
+#[derive(Debug, Deserialize)]
+pub struct PreviewPlanOptionsArgs {
+    pub options: Vec<AiPlanOption>,
+}
+
+impl Tool for PreviewPlanOptionsTool {
+    const NAME: &'static str = "preview_plan_options";
+
+    type Error = AiToolError;
+    type Args = PreviewPlanOptionsArgs;
+    type Output = String;
+
+    async fn definition(&self, _prompt: String) -> ToolDefinition {
+        ToolDefinition {
+            name: Self::NAME.to_string(),
+            description: "Send 2-4 alternative itinerary options to the app so the user can click each option and preview its temporary points on the map before saving anything. Use this whenever you present multiple route or itinerary alternatives. Do not call save_point from this tool.".to_string(),
+            parameters: serde_json::json!({
+                "type": "object",
+                "required": ["options"],
+                "properties": {
+                    "options": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "items": {
+                            "type": "object",
+                            "required": ["id", "title", "points"],
+                            "properties": {
+                                "id": {"type": "string", "description": "Stable short id such as option_a"},
+                                "title": {"type": "string", "description": "Short option title"},
+                                "summary": {"type": "string", "description": "One-sentence reason to choose this option"},
+                                "points": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "items": {
+                                        "type": "object",
+                                        "required": ["day_index", "name", "longitude", "latitude"],
+                                        "properties": {
+                                            "day_index": {"type": "integer", "minimum": 1},
+                                            "name": {"type": "string"},
+                                            "address": {"type": ["string", "null"]},
+                                            "amap_poi_id": {"type": ["string", "null"]},
+                                            "city": {"type": ["string", "null"]},
+                                            "longitude": {"type": "number"},
+                                            "latitude": {"type": "number"},
+                                            "stay_minutes": {"type": ["integer", "null"], "minimum": 1},
+                                            "note": {"type": ["string", "null"]}
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }),
+        }
+    }
+
+    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+        if args.options.is_empty() {
+            return Err(AiToolError("options are required".to_string()));
+        }
+
+        serde_json::to_string(&serde_json::json!({
+            "status": "sent_to_user",
+            "message": "Options sent to the app for map preview. Ask the user which option they prefer before saving points.",
         }))
         .map_err(|e| AiToolError(e.to_string()))
     }

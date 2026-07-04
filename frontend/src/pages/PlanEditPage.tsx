@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { plansApi } from '../api/plans'
 import { pointsApi, type PlanPoint, type CreatePointRequest, type UpdatePointRequest } from '../api/points'
 import { connectionsApi } from '../api/connections'
-import type { PendingAiPoint } from '../api/ai'
+import type { AiPlanOption, PendingAiPoint } from '../api/ai'
 import { mapApi, type PlaceResult } from '../api/map'
 import type { TripPlan } from '../types/api'
 import { useAMap } from '../hooks/use-amap'
@@ -59,6 +59,8 @@ export default function PlanEditPage() {
   const [showGuide, setShowGuide] = useState(() => localStorage.getItem('plan_edit_guide_seen') !== '1')
   const [pendingMapPoint, setPendingMapPoint] = useState<PendingMapPoint | null>(null)
   const [pendingAiPoints, setPendingAiPoints] = useState<PendingAiMapPoint[]>([])
+  const [previewPlanOption, setPreviewPlanOption] = useState<AiPlanOption | null>(null)
+  const [adoptTarget, setAdoptTarget] = useState<AiPlanOption | null>(null)
   const [newPointName, setNewPointName] = useState('')
   const [deletePointTarget, setDeletePointTarget] = useState<PlanPoint | null>(null)
   const [deleteDayTarget, setDeleteDayTarget] = useState<number | null>(null)
@@ -174,7 +176,7 @@ export default function PlanEditPage() {
 
   useMapOverlays({
     map, AMap, ready, points, connections,
-    connectingFrom, pointTypes, pendingAiPoints,
+    connectingFrom, pointTypes, pendingAiPoints, previewPlanOption,
     onPointClick: handlePinClick,
     onConnectionClick: handleConnClick,
     onPendingAiPointAccept: (clientId) => {
@@ -379,6 +381,50 @@ export default function PlanEditPage() {
     })
     showToast('AI 已在地图上标出候选地点', 'success')
   }, [closeWeatherPopover, openPopover, showToast])
+
+  const handlePreviewPlanOption = useCallback((option: AiPlanOption) => {
+    openPopover(null)
+    closeWeatherPopover()
+    setPreviewPlanOption(option)
+    showToast(`正在预览：${option.title}`, 'success')
+  }, [closeWeatherPopover, openPopover, showToast])
+
+  const handleAdoptPlanOption = useCallback((option: AiPlanOption) => {
+    setAdoptTarget(option)
+  }, [])
+
+  const confirmAdoptPlan = useCallback(async () => {
+    if (!id || !adoptTarget) return
+    const reqs: CreatePointRequest[] = adoptTarget.points.map(point => ({
+      day_index: point.day_index || 1,
+      name: point.name,
+      address: optionalText(point.address),
+      amap_poi_id: optionalText(point.amap_poi_id),
+      city: optionalText(point.city ?? plan?.destination_city),
+      longitude: point.longitude,
+      latitude: point.latitude,
+      stay_minutes: optionalNumber(point.stay_minutes),
+      note: optionalText(point.note),
+    }))
+    setSaving(true)
+    try {
+      const { data } = await pointsApi.createBatch(id, reqs)
+      const { created, skipped_duplicates: skipped } = data.data
+      setPoints(prev => [...prev, ...created])
+      setPreviewPlanOption(null)
+      setAdoptTarget(null)
+      showToast(
+        skipped > 0
+          ? `已写入 ${created.length} 个点位，跳过 ${skipped} 个重复`
+          : `已写入 ${created.length} 个点位`,
+        'success',
+      )
+      flashSaving()
+    } catch {
+      showToast('采用方案失败，请重试', 'error')
+      setSaving(false)
+    }
+  }, [id, adoptTarget, plan?.destination_city, showToast])
 
   const handleCreateMapPoint = async () => {
     if (!id || !pendingMapPoint) return
@@ -756,7 +802,8 @@ export default function PlanEditPage() {
 
       {/* Map */}
       <div ref={containerRef} style={{
-        flex: showAI ? '0 0 40%' : '1',
+        // While previewing a plan, shrink the AI drawer so the map gets room to breathe.
+        flex: showAI ? (previewPlanOption ? '0 0 66%' : '0 0 40%') : '1',
         minHeight: 200,
         transition: 'flex 0.3s ease',
         position: 'relative',
@@ -835,6 +882,90 @@ export default function PlanEditPage() {
               <path d="M4 4h12v10H8l-4 3V4z"/><path d="M7 8h6M7 11h4"/>
             </svg>
           </button>
+        )}
+
+        {previewPlanOption && (
+          <div style={{
+            position: 'absolute',
+            left: 12,
+            right: 12,
+            top: 12,
+            zIndex: 9,
+            background: 'rgba(255,255,255,0.94)',
+            backdropFilter: 'blur(12px)',
+            WebkitBackdropFilter: 'blur(12px)',
+            border: '1px solid rgba(232,111,90,0.24)',
+            borderRadius: 14,
+            boxShadow: '0 10px 26px rgba(43,45,46,0.16)',
+            padding: '9px 10px 9px 12px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 9,
+            animation: 'previewPillIn 0.28s ease',
+          }}>
+            <span className="preview-live-dot" aria-hidden="true" />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{
+                fontSize: 12,
+                fontWeight: 800,
+                color: 'var(--coral)',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}>
+                {previewPlanOption.title}
+              </div>
+              <div style={{
+                fontSize: 10,
+                color: 'var(--pencil)',
+                marginTop: 2,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}>
+                临时点位 · 采用后写入行程
+              </div>
+            </div>
+            <button
+              type="button"
+              aria-label="退出方案预览"
+              onClick={() => setPreviewPlanOption(null)}
+              style={{
+                minHeight: 32,
+                padding: '0 11px',
+                borderRadius: 11,
+                border: 'none',
+                background: 'rgba(43,45,46,0.07)',
+                color: 'var(--ink)',
+                fontSize: 11,
+                fontWeight: 700,
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              退出
+            </button>
+            <button
+              type="button"
+              aria-label="采用整套方案"
+              onClick={() => handleAdoptPlanOption(previewPlanOption)}
+              style={{
+                minHeight: 32,
+                padding: '0 13px',
+                borderRadius: 11,
+                border: 'none',
+                background: 'var(--forest)',
+                color: '#fff',
+                fontSize: 11,
+                fontWeight: 800,
+                cursor: 'pointer',
+                flexShrink: 0,
+                boxShadow: '0 4px 12px rgba(26,92,76,0.28)',
+              }}
+            >
+              采用整套
+            </button>
+          </div>
         )}
 
         {/* Connecting status bar */}
@@ -921,6 +1052,9 @@ export default function PlanEditPage() {
             points={points}
             onClose={() => setShowAI(false)}
             onPendingPoints={handleAiPendingPoints}
+            onPreviewPlanOption={handlePreviewPlanOption}
+            onAdoptPlanOption={handleAdoptPlanOption}
+            activePreviewPlanOptionId={previewPlanOption?.id ?? null}
             onRefreshPoints={() => {
               if (id) pointsApi.list(id).then(({ data }) => applyLoadedPoints(data.data)).catch(() => {
                 showToast('刷新标点失败', 'error')
@@ -1001,6 +1135,19 @@ export default function PlanEditPage() {
         >
           <p style={{ color: 'var(--pencil)', fontSize: 14, lineHeight: 1.7 }}>
             删除后可以重新选择两个标点建立连线。
+          </p>
+        </Modal>
+      )}
+
+      {adoptTarget && (
+        <Modal
+          title="采用整套方案"
+          confirmText={`采用 · 写入 ${adoptTarget.points.length} 个点`}
+          onConfirm={confirmAdoptPlan}
+          onCancel={() => setAdoptTarget(null)}
+        >
+          <p style={{ color: 'var(--pencil)', fontSize: 14, lineHeight: 1.7 }}>
+            将「{adoptTarget.title}」的 {adoptTarget.points.length} 个点位写入行程，已在行程中的重复地点会自动跳过。
           </p>
         </Modal>
       )}

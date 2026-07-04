@@ -11,6 +11,7 @@ export interface Conversation {
   title: string | null
   status: string
   model: string
+  summary: string | null
   message_count: number
   created_at: string
   updated_at: string
@@ -38,6 +39,13 @@ export interface PendingAiPoint {
   note: string | null
 }
 
+export interface AiPlanOption {
+  id: string
+  title: string
+  summary: string | null
+  points: PendingAiPoint[]
+}
+
 export interface AiQuestionOption {
   label: string
   value: string
@@ -53,6 +61,7 @@ export type AiStreamEvent =
   | { type: 'delta'; text: string }
   | { type: 'tool'; name: string; label: string }
   | { type: 'question'; question: AiQuestion }
+  | { type: 'plan_options'; options: AiPlanOption[] }
   | { type: 'pending_points'; points: PendingAiPoint[] }
   | { type: 'done'; content: string }
   | { type: 'error'; message: string }
@@ -94,6 +103,27 @@ export function parseAiStreamEvent(event: string, rawData: string): AiStreamEven
           allowFreeText: true,
         },
       }
+    }
+    case 'plan_options': {
+      const options = Array.isArray(data.options)
+        ? data.options
+            .map((option: any) => ({
+              id: typeof option?.id === 'string' ? option.id : '',
+              title: typeof option?.title === 'string' ? option.title : '',
+              summary: typeof option?.summary === 'string' ? option.summary : null,
+              points: Array.isArray(option?.points) ? option.points as PendingAiPoint[] : [],
+            }))
+            .filter((option: AiPlanOption) =>
+              option.id.trim().length > 0 &&
+              option.title.trim().length > 0 &&
+              option.points.some(point =>
+                point.name?.trim?.().length > 0 &&
+                Number.isFinite(point.longitude) &&
+                Number.isFinite(point.latitude),
+              ),
+            )
+        : []
+      return options.length > 0 ? { type: 'plan_options', options } : null
     }
     case 'pending_points':
       return { type: 'pending_points', points: (data.points ?? []) as PendingAiPoint[] }
@@ -142,6 +172,7 @@ export const aiApi = {
       onDelta: (text: string) => void
       onTool: (name: string, label: string) => void
       onQuestion: (question: AiQuestion) => void
+      onPlanOptions: (options: AiPlanOption[]) => void
       onPendingPoints: (points: PendingAiPoint[]) => void
       onDone: (fullContent: string) => void
       onError: (message: string) => void
@@ -181,6 +212,9 @@ export const aiApi = {
           break
         case 'question':
           handlers.onQuestion(event.question)
+          break
+        case 'plan_options':
+          handlers.onPlanOptions(event.options)
           break
         case 'pending_points':
           handlers.onPendingPoints(event.points)

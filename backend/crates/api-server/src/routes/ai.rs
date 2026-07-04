@@ -80,6 +80,9 @@ fn to_sse_event(ev: SseEvent) -> Event {
             ("tool", serde_json::json!({ "name": name, "label": label }))
         }
         SseEvent::Question(question) => ("question", serde_json::json!(question)),
+        SseEvent::PlanOptions(options) => {
+            ("plan_options", serde_json::json!({ "options": options }))
+        }
         SseEvent::PendingPoints(points) => {
             ("pending_points", serde_json::json!({ "points": points }))
         }

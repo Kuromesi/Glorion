@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { PlanPoint } from '../api/points'
-import type { PendingAiPoint } from '../api/ai'
+import type { AiPlanOption, PendingAiPoint } from '../api/ai'
 import { haversineDistance, formatDistance } from '../utils/geo-utils'
 import { MODE_OPTIONS, dayColor, typeMeta, TYPE_UNSET, type MapConnection } from '../utils/constants'
 
@@ -61,6 +61,7 @@ interface UseMapOverlaysOptions {
   connectingFrom: string | null
   pointTypes: Record<string, string>
   pendingAiPoints?: PendingAiMapPoint[]
+  previewPlanOption?: AiPlanOption | null
   onPointClick: (pointId: string, containerX: number, containerY: number) => void
   onConnectionClick: (connId: string, containerX: number, containerY: number) => void
   onPendingAiPointAccept?: (clientId: string) => void
@@ -85,9 +86,10 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
   const labelsRef = useRef<any[]>([])
   const zoomRef = useRef<any>(null)
   const prevPendingLenRef = useRef(0)
+  const prevPreviewIdRef = useRef<string | null>(null)
   const hasFittedRef = useRef(false)
 
-  const { map, AMap, ready, points, connections, connectingFrom, pointTypes, pendingAiPoints = [] } = opts
+  const { map, AMap, ready, points, connections, connectingFrom, pointTypes, pendingAiPoints = [], previewPlanOption = null } = opts
 
   useEffect(() => {
     if (!ready || !map.current || !AMap.current) return
@@ -111,13 +113,15 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
       zoomRef.current = null
     }
 
-    if (points.length === 0 && pendingAiPoints.length === 0) {
+    if (points.length === 0 && pendingAiPoints.length === 0 && !previewPlanOption) {
       prevPendingLenRef.current = 0
+      prevPreviewIdRef.current = null
       return
     }
 
     const pinMarkers: any[] = []
     const pendingMarkers: any[] = []
+    const previewMarkers: any[] = []
 
     pendingAiPoints.forEach((pt) => {
       const title = escapeHtml(pt.name)
@@ -163,6 +167,50 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
         if (action === 'reject') cbRef.current.onPendingAiPointReject?.(clientId)
       })
       pendingMarkers.push(marker)
+      overlaysRef.current.push(marker)
+    })
+
+    const previewPoints = (previewPlanOption?.points ?? [])
+      .filter(pt => Number.isFinite(pt.longitude) && Number.isFinite(pt.latitude))
+
+    if (previewPoints.length >= 2) {
+      const line = new M.Polyline({
+        path: previewPoints.map(pt => new M.LngLat(Number(pt.longitude), Number(pt.latitude))),
+        strokeColor: '#E86F5A',
+        strokeWeight: 3,
+        strokeOpacity: 0.72,
+        strokeStyle: 'dashed',
+        strokeDasharray: [8, 6],
+        lineJoin: 'round',
+        lineCap: 'round',
+        zIndex: 18,
+      })
+      m.add(line)
+      overlaysRef.current.push(line)
+    }
+
+    previewPoints.forEach((pt, index) => {
+      const title = escapeHtml(pt.name)
+      const html = `<div style="position:relative;width:118px;height:72px;pointer-events:none;user-select:none;-webkit-user-drag:none;">
+        <div style="position:absolute;left:42px;top:0;width:34px;height:34px;border-radius:50% 50% 50% 0;background:rgba(232,111,90,.88);transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;border:2px solid rgba(255,255,255,.96);box-shadow:0 8px 18px rgba(43,45,46,.2);outline:7px solid rgba(232,111,90,.18);">
+          <span style="transform:rotate(45deg);color:#fff;font-weight:900;font-size:11px;letter-spacing:0;">${index + 1}</span>
+        </div>
+        <div style="position:absolute;left:0;right:0;top:42px;text-align:center;">
+          <span style="display:inline-block;max-width:118px;background:rgba(255,255,255,.92);border:1px solid rgba(232,111,90,.28);border-radius:9px;padding:3px 7px;color:#7A3328;font-size:11px;font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 6px 14px rgba(43,45,46,.12);">${title}</span>
+        </div>
+      </div>`
+
+      const marker = new M.Marker({
+        position: [Number(pt.longitude), Number(pt.latitude)],
+        content: html,
+        offset: new M.Pixel(-59, -34),
+        zIndex: 90,
+        draggable: false,
+        cursor: 'default',
+        bubble: false,
+      })
+      m.add(marker)
+      previewMarkers.push(marker)
       overlaysRef.current.push(marker)
     })
 
@@ -318,9 +366,12 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
     // Auto-fit only on first load or when an AI candidate point is added.
     // Accept/reject candidate points and manual point creation do not move the camera because pendingIncreased is false.
     const pendingIncreased = pendingAiPoints.length > prevPendingLenRef.current
+    const previewId = previewPlanOption?.id ?? null
+    const previewChanged = previewId !== prevPreviewIdRef.current
     prevPendingLenRef.current = pendingAiPoints.length
-    const fitMarkers = [...pinMarkers, ...pendingMarkers]
-    if (fitMarkers.length > 0 && (pendingIncreased || !hasFittedRef.current)) {
+    prevPreviewIdRef.current = previewId
+    const fitMarkers = [...pinMarkers, ...pendingMarkers, ...previewMarkers]
+    if (fitMarkers.length > 0 && (pendingIncreased || previewChanged || !hasFittedRef.current)) {
       hasFittedRef.current = true
       m.setFitView(fitMarkers, false, [140, 80, 200, 80])
     }
@@ -335,5 +386,5 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
         zoomRef.current = null
       }
     }
-  }, [ready, points, connections, connectingFrom, pointTypes, pendingAiPoints, map, AMap])
+  }, [ready, points, connections, connectingFrom, pointTypes, pendingAiPoints, previewPlanOption, map, AMap])
 }

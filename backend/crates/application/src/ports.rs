@@ -205,8 +205,15 @@ pub trait ConversationRepository: Send + Sync {
         user_id: Uuid,
         limit: i64,
     ) -> Result<Vec<AiConversation>, DomainError>;
+    async fn find_by_plan(
+        &self,
+        user_id: Uuid,
+        plan_id: Uuid,
+        conv_type: &str,
+    ) -> Result<Option<AiConversation>, DomainError>;
     async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
     async fn increment_message_count(&self, id: Uuid) -> Result<(), DomainError>;
+    async fn update_summary(&self, id: Uuid, summary: Option<&str>) -> Result<(), DomainError>;
 }
 
 #[async_trait]
