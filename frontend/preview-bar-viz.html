@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>预览操作条 · 重设计方案</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Serif+SC:wght@600;700;900&display=swap');
+
+  :root{
+    --forest:#1A5C4C; --forest-light:#2A7A66;
+    --coral:#E86F5A; --coral-light:#F09383;
+    --paper:#F6F3EE; --ink:#2B2D2E; --pencil:#6B6860; --border:#E8E4DC;
+    --font-display:'Noto Serif SC',Georgia,serif;
+    --font-body:'Inter',-apple-system,system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:var(--font-body);
+    background:
+      radial-gradient(1200px 600px at 15% -10%, rgba(232,111,90,.06), transparent 60%),
+      radial-gradient(1000px 500px at 100% 110%, rgba(26,92,76,.07), transparent 55%),
+      var(--paper);
+    color:var(--ink);
+    padding:48px 32px 80px;
+    -webkit-font-smoothing:antialiased;
+  }
+  .page-head{max-width:1180px;margin:0 auto 40px}
+  .eyebrow{
+    font-size:11px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;
+    color:var(--coral);margin-bottom:12px;display:flex;align-items:center;gap:10px;
+  }
+  .eyebrow::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--border),transparent)}
+  h1{font-family:var(--font-display);font-size:34px;font-weight:900;letter-spacing:-.01em;line-height:1.15}
+  .lede{margin-top:14px;font-size:14px;line-height:1.7;color:var(--pencil);max-width:640px}
+  .lede b{color:var(--ink);font-weight:700}
+
+  .grid{
+    max-width:1180px;margin:0 auto;
+    display:grid;grid-template-columns:repeat(2,1fr);gap:44px 40px;
+  }
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+
+  .option{display:flex;flex-direction:column;gap:18px}
+  .opt-label{display:flex;align-items:baseline;gap:12px}
+  .opt-num{
+    font-family:var(--font-display);font-size:13px;font-weight:700;color:#fff;
+    background:var(--forest);width:26px;height:26px;border-radius:8px;
+    display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;
+    transform:translateY(2px);
+  }
+  .opt-title{font-size:16px;font-weight:800}
+  .opt-desc{font-size:12.5px;color:var(--pencil);line-height:1.6;margin-left:38px;margin-top:-10px}
+  .tag{display:inline-block;font-size:10px;font-weight:700;color:var(--forest);
+    background:rgba(26,92,76,.09);padding:2px 8px;border-radius:99px;margin-left:8px;vertical-align:middle}
+
+  /* ---------- phone / map frame ---------- */
+  .phone{
+    width:100%;max-width:340px;aspect-ratio:340/500;margin:0 auto;
+    border-radius:30px;overflow:hidden;position:relative;
+    background:#dfe6df;
+    box-shadow:0 26px 60px -20px rgba(43,45,46,.4),0 4px 12px rgba(43,45,46,.14);
+    border:1px solid rgba(255,255,255,.5);
+  }
+  /* faux map */
+  .map{
+    position:absolute;inset:0;
+    background:
+      linear-gradient(115deg, rgba(255,255,255,.5), transparent 40%),
+      repeating-linear-gradient(60deg, rgba(180,196,180,.35) 0 1px, transparent 1px 46px),
+      repeating-linear-gradient(-32deg, rgba(180,196,180,.3) 0 1px, transparent 1px 60px),
+      radial-gradient(circle at 70% 30%, #cfe0cf, #e3ebe1 60%, #d7e2d6);
+  }
+  .road{position:absolute;background:#fff;opacity:.85;border-radius:20px}
+  .r1{left:-10%;top:32%;width:130%;height:9px;transform:rotate(-11deg);box-shadow:0 0 0 4px rgba(255,255,255,.35)}
+  .r2{left:18%;top:-10%;width:8px;height:130%;transform:rotate(9deg);opacity:.7}
+  .water{position:absolute;right:-6%;bottom:14%;width:52%;height:34%;
+    background:radial-gradient(circle at 40% 40%,#bcd8de,#a9ccd6);border-radius:46% 54% 60% 40%/50% 44% 56% 50%;opacity:.85}
+  .pin{position:absolute;width:14px;height:14px;transform:translate(-50%,-100%)}
+  .pin::before{content:"";position:absolute;inset:0;background:var(--coral);
+    border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 3px 6px rgba(0,0,0,.28)}
+  .pin::after{content:"";position:absolute;left:50%;top:5px;width:5px;height:5px;background:#fff;border-radius:50%;transform:translateX(-50%)}
+  .pin.g::before{background:var(--forest)}
+  .p1{left:32%;top:40%}.p2{left:58%;top:56%}.p3{left:46%;top:70%}
+
+  /* dashed preview route */
+  .route{position:absolute;left:32%;top:40%;pointer-events:none}
+  svg.route-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+
+  /* AMap attribution watermark — the thing we must not cover */
+  .attr{
+    position:absolute;left:8px;bottom:7px;z-index:2;
+    display:flex;align-items:center;gap:5px;
+    font-size:9px;color:rgba(43,45,46,.55);
+    text-shadow:0 1px 2px rgba(255,255,255,.7);white-space:nowrap;
+  }
+  .attr .logo{font-weight:900;color:rgba(43,45,46,.7);font-size:10px}
+  .attr .logo b{color:var(--coral)}
+
+  /* status bar (top of phone) */
+  .statusbar{position:absolute;top:0;left:0;right:0;height:34px;z-index:5;
+    display:flex;align-items:center;justify-content:space-between;padding:0 16px;
+    font-size:11px;font-weight:700;color:var(--ink)}
+  .statusbar .dots{display:flex;gap:4px}.statusbar .dots i{width:5px;height:5px;border-radius:50%;background:var(--ink);opacity:.55}
+
+  /* AI fab */
+  .fab{position:absolute;right:14px;bottom:14px;width:48px;height:48px;border-radius:16px;
+    background:var(--forest);z-index:4;display:flex;align-items:center;justify-content:center;
+    box-shadow:0 8px 20px rgba(26,92,76,.34)}
+  .fab svg{stroke:#fff}
+
+  .badge-old{position:absolute;top:9px;right:11px;z-index:9;font-size:9px;font-weight:800;
+    letter-spacing:.05em;color:#b23b28;background:rgba(232,111,90,.16);padding:3px 8px;border-radius:99px}
+
+  /* ============ shared preview control styling ============ */
+  .live-dot{width:7px;height:7px;border-radius:50%;background:var(--coral);flex-shrink:0;position:relative}
+  .live-dot::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:1.5px solid var(--coral);opacity:.5;animation:pulse 1.8s ease-out infinite}
+  @keyframes pulse{0%{transform:scale(.6);opacity:.6}100%{transform:scale(1.5);opacity:0}}
+
+  .title-txt{font-size:12px;font-weight:800;color:var(--coral);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sub-txt{font-size:9.5px;color:var(--pencil);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .btn{border:none;cursor:pointer;font-family:var(--font-body);font-weight:800;border-radius:11px;
+    display:inline-flex;align-items:center;justify-content:center;gap:5px;flex-shrink:0;transition:transform .12s}
+  .btn:active{transform:scale(.96)}
+  .btn-ghost{background:rgba(43,45,46,.07);color:var(--ink);font-weight:700}
+  .btn-primary{background:var(--forest);color:#fff;box-shadow:0 6px 16px rgba(26,92,76,.32)}
+  .btn-coral{background:var(--coral);color:#fff;box-shadow:0 6px 16px rgba(232,111,90,.32)}
+
+  .caption{font-size:11.5px;color:var(--pencil);line-height:1.6;margin-left:38px}
+  .caption b{color:var(--forest);font-weight:700}
+  .win{color:var(--forest);font-weight:800}
+</style>
+</head>
+<body>
+
+<div class="page-head">
+  <div class="eyebrow">together · 预览态操作重设计</div>
+  <h1>「采用整套 / 退出预览」不再压住地图版权</h1>
+  <p class="lede">当前操作条固定在底部，AI 面板展开时正好盖住高德强制的版权水印（<b>© AutoNavi GS(2025)5996号</b>）。四个方向都把控件挪离左下角水印区，并把预览态做成一个可感知的「临时试穿」状态。每个手机框里都保留了真实水印，方便你确认不再重叠。</p>
+</div>
+
+<div class="grid">
+
+  <!-- ================= OPTION 1 ================= -->
+  <div class="option">
+    <div class="opt-label"><span class="opt-num">1</span><span class="opt-title">顶部胶囊一体条 <span class="tag">最稳妥</span></span></div>
+    <div class="phone">
+      <div class="map">
+        <div class="road r1"></div><div class="road r2"></div><div class="water"></div>
+        <svg class="route-svg" viewBox="0 0 340 500"><path d="M109 200 Q 150 250 197 280 T 156 350" fill="none" stroke="#E86F5A" stroke-width="2.5" stroke-dasharray="6 6" opacity=".8"/></svg>
+        <div class="pin p1"></div><div class="pin p2"></div><div class="pin g p3"></div>
+      </div>
+      <div class="statusbar"><span>9:41</span><span class="dots"><i></i><i></i><i></i></span></div>
+      <div class="attr"><span class="logo">高德<b>·</b>AMap</span><span>© 2026 AutoNavi GS(2025)5996号</span></div>
+      <div class="fab"><svg width="20" height="20" fill="none" stroke-width="1.8" viewBox="0 0 20 20"><path d="M4 4h12v10H8l-4 3V4z"/><path d="M7 8h6M7 11h4"/></svg></div>
+      <!-- control: top pill -->
+      <div style="position:absolute;left:12px;right:12px;top:44px;z-index:6;
+        background:rgba(255,255,255,.94);backdrop-filter:blur(12px);
+        border:1px solid rgba(232,111,90,.24);border-radius:14px;
+        box-shadow:0 10px 26px rgba(43,45,46,.16);padding:9px 10px 9px 12px;
+        display:flex;align-items:center;gap:9px">
+        <div class="live-dot"></div>
+        <div style="flex:1;min-width:0">
+          <div class="title-txt">普洱3日茶文化+自然风光之旅</div>
+          <div class="sub-txt">临时点位 · 采用后写入行程</div>
+        </div>
+        <button class="btn btn-ghost" style="height:32px;padding:0 11px;font-size:11px">退出</button>
+        <button class="btn btn-primary" style="height:32px;padding:0 13px;font-size:11px">采用整套</button>
+      </div>
+    </div>
+    <p class="caption"><b>思路：</b>控件整体移到<span class="win">顶部</span>——底部水印区完全不碰。状态、退出、采用同处一条胶囊，left/right 12px，跟随现有卡片语言。<br><b>取舍：</b>顶部若还有其它 HUD 需排布层级；标题长时靠省略号。</p>
+  </div>
+
+  <!-- ================= OPTION 2 ================= -->
+  <div class="option">
+    <div class="opt-label"><span class="opt-num">2</span><span class="opt-title">底部条 + 左侧水印留白 <span class="tag">改动最小</span></span></div>
+    <div class="phone">
+      <div class="map">
+        <div class="road r1"></div><div class="road r2"></div><div class="water"></div>
+        <svg class="route-svg" viewBox="0 0 340 500"><path d="M109 200 Q 150 250 197 280 T 156 350" fill="none" stroke="#E86F5A" stroke-width="2.5" stroke-dasharray="6 6" opacity=".8"/></svg>
+        <div class="pin p1"></div><div class="pin p2"></div><div class="pin g p3"></div>
+      </div>
+      <div class="statusbar"><span>9:41</span><span class="dots"><i></i><i></i><i></i></span></div>
+      <div class="attr"><span class="logo">高德<b>·</b>AMap</span><span>© 2026 …GS(2025)5996号</span></div>
+      <!-- control: bottom bar inset from left, raised above attr -->
+      <div style="position:absolute;left:118px;right:12px;bottom:14px;z-index:6;
+        background:rgba(255,255,255,.95);backdrop-filter:blur(12px);
+        border:1px solid rgba(232,111,90,.24);border-radius:14px;
+        box-shadow:0 10px 26px rgba(43,45,46,.18);padding:8px 9px 8px 11px;
+        display:flex;align-items:center;gap:8px">
+        <div class="live-dot"></div>
+        <div style="flex:1;min-width:0">
+          <div class="title-txt" style="font-size:11px">普洱3日茶文化+自然风光</div>
+        </div>
+        <button class="btn btn-ghost" style="height:30px;padding:0 9px;font-size:10.5px">退出</button>
+        <button class="btn btn-primary" style="height:30px;padding:0 11px;font-size:10.5px">采用</button>
+      </div>
+    </div>
+    <p class="caption"><b>思路：</b>保留底部位置，但 <span class="win">left 从 12→118px</span>，给左下角 logo 让出空间；上抬到 bottom 14px。<br><b>取舍：</b>可用宽度变窄，副标题需舍去；窄屏下三件套会拥挤。工程量最小。</p>
+  </div>
+
+  <!-- ================= OPTION 3 ================= -->
+  <div class="option">
+    <div class="opt-label"><span class="opt-num">3</span><span class="opt-title">顶部状态 + 底部主行动键 <span class="tag">主次分明</span></span></div>
+    <div class="phone">
+      <div class="map">
+        <div class="road r1"></div><div class="road r2"></div><div class="water"></div>
+        <svg class="route-svg" viewBox="0 0 340 500"><path d="M109 200 Q 150 250 197 280 T 156 350" fill="none" stroke="#E86F5A" stroke-width="2.5" stroke-dasharray="6 6" opacity=".8"/></svg>
+        <div class="pin p1"></div><div class="pin p2"></div><div class="pin g p3"></div>
+      </div>
+      <div class="statusbar"><span>9:41</span><span class="dots"><i></i><i></i><i></i></span></div>
+      <div class="attr"><span class="logo">高德<b>·</b>AMap</span><span>© 2026 AutoNavi GS(2025)5996号</span></div>
+      <div class="fab"><svg width="20" height="20" fill="none" stroke-width="1.8" viewBox="0 0 20 20"><path d="M4 4h12v10H8l-4 3V4z"/><path d="M7 8h6M7 11h4"/></svg></div>
+      <!-- top: slim status chip with X -->
+      <div style="position:absolute;left:12px;top:44px;z-index:6;
+        background:rgba(43,45,46,.86);backdrop-filter:blur(8px);color:#fff;
+        border-radius:99px;padding:6px 8px 6px 12px;
+        display:inline-flex;align-items:center;gap:8px;max-width:75%;
+        box-shadow:0 8px 20px rgba(43,45,46,.28)">
+        <div class="live-dot"></div>
+        <span style="font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">预览 · 普洱3日茶文化之旅</span>
+        <span style="width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0">✕</span>
+      </div>
+      <!-- bottom: single primary pill, centered, raised -->
+      <div style="position:absolute;left:50%;transform:translateX(-50%);bottom:42px;z-index:6;">
+        <button class="btn btn-primary" style="height:44px;padding:0 26px;font-size:13.5px;border-radius:99px">采用整套方案 · 8个点</button>
+      </div>
+    </div>
+    <p class="caption"><b>思路：</b>信息与行动拆开——顶部深色 chip 只管「正在预览+退出」，底部一颗<span class="win">大主键</span>居中悬浮、抬高到 42px 让开水印。<br><b>取舍：</b>两处控件视线分散，但主行动最突出、误触退出概率低。</p>
+  </div>
+
+  <!-- ================= OPTION 4 ================= -->
+  <div class="option">
+    <div class="opt-label"><span class="opt-num">4</span><span class="opt-title">右下浮动票根卡 <span class="tag">最有个性</span></span></div>
+    <div class="phone">
+      <div class="map">
+        <div class="road r1"></div><div class="road r2"></div><div class="water"></div>
+        <svg class="route-svg" viewBox="0 0 340 500"><path d="M109 200 Q 150 250 197 280 T 156 350" fill="none" stroke="#E86F5A" stroke-width="2.5" stroke-dasharray="6 6" opacity=".8"/></svg>
+        <div class="pin p1"></div><div class="pin p2"></div><div class="pin g p3"></div>
+      </div>
+      <div class="statusbar"><span>9:41</span><span class="dots"><i></i><i></i><i></i></span></div>
+      <div class="attr"><span class="logo">高德<b>·</b>AMap</span><span>© 2026 …GS(2025)5996号</span></div>
+      <!-- ticket-stub card bottom-right -->
+      <div style="position:absolute;right:12px;bottom:14px;left:96px;z-index:6;
+        background:rgba(255,255,255,.96);backdrop-filter:blur(12px);
+        border-radius:14px;box-shadow:0 12px 30px rgba(43,45,46,.2);
+        overflow:hidden;display:flex;flex-direction:column">
+        <div style="padding:9px 12px 8px;display:flex;align-items:center;gap:8px;
+          border-bottom:1.5px dashed var(--border);position:relative">
+          <div class="live-dot"></div>
+          <div style="flex:1;min-width:0">
+            <div class="title-txt" style="font-size:11.5px">普洱3日茶文化之旅</div>
+            <div class="sub-txt">预览中 · 8个临时点位</div>
+          </div>
+          <!-- perforation notches -->
+          <span style="position:absolute;left:-6px;bottom:-6px;width:12px;height:12px;border-radius:50%;background:#e3ebe1"></span>
+          <span style="position:absolute;right:-6px;bottom:-6px;width:12px;height:12px;border-radius:50%;background:#e3ebe1"></span>
+        </div>
+        <div style="padding:8px 10px;display:flex;gap:7px">
+          <button class="btn btn-ghost" style="flex:1;height:34px;font-size:11px">退出预览</button>
+          <button class="btn btn-coral" style="flex:1.4;height:34px;font-size:11px">采用整套</button>
+        </div>
+      </div>
+    </div>
+    <p class="caption"><b>思路：</b>把预览做成一张<span class="win">车票票根</span>卡（虚线撕口+缺口），呼应「行程」主题；卡从 left 96px 起，右下悬浮不碰 logo。<br><b>取舍：</b>视觉最独特但最重，占底部竖向空间较多；采用用 coral 强化「确认这趟票」。</p>
+  </div>
+
+</div>
+
+<div style="max-width:1180px;margin:44px auto 0;padding:20px 22px;background:rgba(255,255,255,.6);border:1px solid var(--border);border-radius:16px">
+  <div style="font-size:12px;font-weight:800;color:var(--forest);margin-bottom:8px;letter-spacing:.04em">我的建议</div>
+  <div style="font-size:13px;line-height:1.7;color:var(--pencil)">
+    <b style="color:var(--ink)">方案 1（顶部一体条）</b>最稳：一处控件、彻底避开水印、复用现有胶囊样式，工程量小。若想让「采用」这个决定更有仪式感、且团队愿意多花点功夫，<b style="color:var(--ink)">方案 4（票根卡）</b>最贴主题。方案 2 是「今天就想修掉重叠」的最快补丁。告诉我选哪个（或组合），我来落地。
+  </div>
+</div>
+
+</body>
+</html>

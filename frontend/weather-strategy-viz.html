@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>天气显示策略对比 — 同行</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --forest:#1A5C4C;--forest-light:#2A7A66;--coral:#E86F5A;--sky:#5BA4B5;
+    --paper:#F6F3EE;--cream:#FFFCF5;--ink:#2B2D2E;--pencil:#6B6860;
+    --smoke:#C4BFB4;--border:#E8E4DC;--amber:#F0C27F;--dk:#9BAFB8;
+    --font-body:'Inter',-apple-system,system-ui,sans-serif;
+    --font-display:'Noto Serif SC',serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{
+    font-family:var(--font-body);background:#14161a;color:var(--ink);
+    min-height:100vh;display:flex;flex-direction:column;align-items:center;
+    padding:22px 20px 40px;
+  }
+
+  /* Header */
+  .head{text-align:center;margin-bottom:18px;max-width:640px}
+  .eyebrow{
+    font-size:10px;font-weight:600;letter-spacing:2px;text-transform:uppercase;
+    color:var(--amber);margin-bottom:8px;
+  }
+  .head h1{
+    font-family:var(--font-display);font-size:26px;font-weight:700;
+    color:#fff;line-height:1.25;margin-bottom:8px;
+  }
+  .head p{font-size:12.5px;color:rgba(255,255,255,0.5);line-height:1.6}
+
+  /* Strategy tabs */
+  .tabs{display:flex;gap:5px;background:rgba(255,255,255,0.06);border-radius:13px;padding:5px;margin-bottom:6px}
+  .tab{
+    font-family:var(--font-body);font-size:12.5px;font-weight:600;
+    color:rgba(255,255,255,0.5);background:none;border:none;
+    padding:9px 18px;border-radius:9px;cursor:pointer;transition:.2s;white-space:nowrap;
+    display:flex;flex-direction:column;align-items:center;gap:2px;
+  }
+  .tab .tnum{font-size:9px;font-weight:700;opacity:.6;letter-spacing:1px}
+  .tab:hover{color:rgba(255,255,255,.8)}
+  .tab.on{background:#fff;color:var(--forest)}
+  .tab.on .tnum{color:var(--coral);opacity:1}
+
+  .tagline{font-size:11.5px;color:rgba(255,255,255,.55);margin-bottom:16px;min-height:16px;text-align:center;max-width:460px;line-height:1.5}
+  .tagline b{color:var(--amber);font-weight:600}
+
+  /* Stage: phone + zoom rail */
+  .stage{display:flex;gap:20px;align-items:stretch}
+
+  .phone{
+    width:340px;height:600px;background:var(--paper);border-radius:36px;
+    overflow:hidden;position:relative;flex-shrink:0;
+    box-shadow:0 0 0 1px rgba(255,255,255,.08),0 30px 60px rgba(0,0,0,.4);
+  }
+
+  /* Map canvas */
+  .map{position:absolute;inset:0;overflow:hidden;
+    background:linear-gradient(155deg,#dde8d0,#cddbc4 40%,#c8d6c0 70%,#dfe7d3);
+  }
+  .grid{position:absolute;inset:-200px;
+    background:
+      repeating-linear-gradient(0deg,transparent,transparent 46px,rgba(160,156,142,.11) 46px,rgba(160,156,142,.11) 47px),
+      repeating-linear-gradient(90deg,transparent,transparent 54px,rgba(160,156,142,.09) 54px,rgba(160,156,142,.09) 55px);
+    transition:transform .55s cubic-bezier(.4,0,.2,1);
+  }
+  .road{position:absolute;background:rgba(255,252,240,.55);border-radius:2px;transition:.55s cubic-bezier(.4,0,.2,1)}
+
+  /* world layer scales with zoom */
+  .world{position:absolute;inset:0;transform-origin:50% 46%;transition:transform .55s cubic-bezier(.4,0,.2,1)}
+
+  /* Pins */
+  .pin{position:absolute;transform:translate(-50%,-100%);z-index:3}
+  .pin .drop{
+    width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 2px 7px rgba(0,0,0,.3);
+  }
+  .pin .drop span{transform:rotate(45deg);color:#fff;font-size:11px;font-weight:700}
+  .pin .sh{width:12px;height:3.5px;background:rgba(0,0,0,.13);border-radius:50%;margin:3px auto 0}
+
+  /* Weather badge */
+  .wx{
+    position:absolute;left:22px;top:-8px;
+    display:flex;align-items:center;gap:3px;
+    background:rgba(255,252,245,.93);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    border-radius:9px;padding:3px 7px 3px 5px;
+    box-shadow:0 1px 5px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04);
+    white-space:nowrap;transition:opacity .3s,transform .3s;
+  }
+  .wx svg{width:13px;height:13px;flex-shrink:0}
+  .wx .t{font-size:10px;font-weight:700;color:var(--ink);line-height:1}
+  /* icon-only compact */
+  .wx.mini{padding:2px;left:20px;top:-4px;border-radius:50%}
+  .wx.mini .t{display:none}
+  .wx.mini svg{width:14px;height:14px}
+  .wx.hidden{opacity:0;pointer-events:none;transform:scale(.6)}
+
+  /* cluster bubble */
+  .cluster{
+    position:absolute;transform:translate(-50%,-50%);z-index:5;
+    display:flex;align-items:center;gap:4px;
+    background:rgba(255,252,245,.95);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    border-radius:20px;padding:5px 10px 5px 6px;
+    box-shadow:0 3px 12px rgba(0,0,0,.18),0 0 0 .5px rgba(0,0,0,.05);
+    transition:opacity .3s,transform .3s;
+  }
+  .cluster .cavatar{
+    width:24px;height:24px;border-radius:50%;background:var(--forest);
+    color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;
+  }
+  .cluster .clabel{font-size:10px;font-weight:600;color:var(--pencil);line-height:1.15}
+  .cluster .clabel b{color:var(--ink);display:block;font-size:11px}
+  .cluster.hidden{opacity:0;pointer-events:none;transform:translate(-50%,-50%) scale(.6)}
+
+  /* layer toggle button (strategy 3) */
+  .layerbtn{
+    position:absolute;top:14px;right:14px;z-index:20;
+    display:flex;align-items:center;gap:6px;
+    background:rgba(255,252,245,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    border:none;border-radius:20px;padding:8px 13px 8px 11px;cursor:pointer;
+    box-shadow:0 2px 10px rgba(0,0,0,.1);transition:.2s;
+    font-family:var(--font-body);
+  }
+  .layerbtn svg{width:15px;height:15px}
+  .layerbtn .lt{font-size:11px;font-weight:600;color:var(--ink)}
+  .layerbtn .dot{width:7px;height:7px;border-radius:50%;background:var(--smoke);transition:.2s}
+  .layerbtn.active{background:var(--forest)}
+  .layerbtn.active .lt{color:#fff}
+  .layerbtn.active .dot{background:var(--amber)}
+  .layerbtn.hidden{display:none}
+
+  /* top chrome bar mimic */
+  .chrome{
+    position:absolute;top:14px;left:14px;z-index:15;
+    display:flex;align-items:center;gap:7px;
+    background:rgba(255,255,255,.88);backdrop-filter:blur(10px);
+    border-radius:18px;padding:6px 12px 6px 7px;box-shadow:0 2px 10px rgba(0,0,0,.06);
+  }
+  .chrome .bk{width:26px;height:26px;border-radius:50%;background:var(--paper);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--ink)}
+  .chrome .ttl{font-size:12px;font-weight:700;color:var(--ink)}
+
+  /* zoom rail */
+  .rail{
+    width:74px;background:rgba(255,255,255,.05);border-radius:20px;
+    padding:16px 0;display:flex;flex-direction:column;align-items:center;gap:12px;
+  }
+  .rail .zlab{font-size:9px;font-weight:600;color:rgba(255,255,255,.4);letter-spacing:.5px;text-transform:uppercase}
+  .rail .zval{font-size:22px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums;line-height:1}
+  .rail .zstate{font-size:9px;color:var(--amber);font-weight:600;text-align:center;min-height:22px;line-height:1.3;padding:0 6px}
+  .zslider{
+    -webkit-appearance:none;appearance:none;width:200px;height:5px;border-radius:3px;
+    background:linear-gradient(90deg,var(--forest),var(--amber));outline:none;
+    transform:rotate(-90deg);margin:88px 0;
+  }
+  .zslider::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;width:22px;height:22px;border-radius:50%;
+    background:#fff;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.35);border:3px solid var(--forest);
+  }
+  .zticks{display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:2px}
+  .zticks .tk{font-size:8px;color:rgba(255,255,255,.3)}
+
+  /* legend under phone */
+  .legend{
+    margin-top:16px;display:flex;gap:16px;flex-wrap:wrap;justify-content:center;
+    font-size:10.5px;color:rgba(255,255,255,.5);max-width:440px;
+  }
+  .legend .li{display:flex;align-items:center;gap:6px}
+  .legend .sw{width:20px;height:20px;border-radius:6px;display:flex;align-items:center;justify-content:center;background:rgba(255,252,245,.9);box-shadow:0 0 0 .5px rgba(255,255,255,.1)}
+  .legend .sw svg{width:12px;height:12px}
+
+  .hint{margin-top:20px;font-size:11px;color:rgba(255,255,255,.35);display:flex;align-items:center;gap:6px}
+  .hint kbd{background:rgba(255,255,255,.1);border-radius:4px;padding:2px 6px;font-size:10px;color:rgba(255,255,255,.6)}
+</style>
+</head>
+<body>
+
+<div class="head">
+  <div class="eyebrow">交互设计 · 天气图层</div>
+  <h1>三种天气显示策略，拖动缩放看差异</h1>
+  <p>右侧滑块模拟地图缩放。同样 8 个标点（东京密集 6 个 + 大阪 2 个），看每种策略在放大和缩小时怎么表现。</p>
+</div>
+
+<div class="tabs">
+  <button class="tab on" data-s="all"><span class="tnum">方案 01</span>全部常驻</button>
+  <button class="tab" data-s="adaptive"><span class="tnum">方案 02</span>分档自适应</button>
+  <button class="tab" data-s="toggle"><span class="tnum">方案 03</span>图层开关</button>
+</div>
+<div class="tagline" id="tagline"></div>
+
+<div class="stage">
+  <div class="phone">
+    <div class="map">
+      <div class="grid" id="grid"></div>
+      <div class="world" id="world">
+        <!-- roads -->
+        <div class="road" style="width:260px;height:2.5px;top:42%;left:8%;transform:rotate(-4deg)"></div>
+        <div class="road" style="width:2.5px;height:230px;top:16%;left:52%;transform:rotate(3deg)"></div>
+        <div class="road" style="width:180px;height:2px;top:66%;left:22%;transform:rotate(6deg)"></div>
+        <div class="road" style="width:2px;height:150px;top:30%;left:30%;transform:rotate(-8deg)"></div>
+        <!-- pins injected by JS -->
+      </div>
+      <!-- clusters injected by JS (screen-space, not scaled) -->
+    </div>
+
+    <div class="chrome">
+      <div class="bk">←</div>
+      <div class="ttl">东京·大阪 5 日</div>
+    </div>
+
+    <button class="layerbtn hidden" id="layerbtn">
+      <span class="dot"></span>
+      <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="4" fill="#F0C27F"/><g stroke="#F0C27F" stroke-width="1.8" stroke-linecap="round"><line x1="12" y1="3" x2="12" y2="5.5"/><line x1="12" y1="18.5" x2="12" y2="21"/><line x1="3" y1="12" x2="5.5" y2="12"/><line x1="18.5" y1="12" x2="21" y2="12"/></g></svg>
+      <span class="lt">天气</span>
+    </button>
+  </div>
+
+  <div class="rail">
+    <div class="zlab">缩放</div>
+    <div class="zval" id="zval">14</div>
+    <input class="zslider" id="zslider" type="range" min="5" max="17" value="14" step="1">
+    <div class="zstate" id="zstate"></div>
+  </div>
+</div>
+
+<div class="legend" id="legend"></div>
+
+<div class="hint">
+  <span>拖动滑块缩放</span> · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> <span>切换方案</span>
+</div>
+
+<script>
+// ---- weather icon set ----
+const A='#F0C27F',S='#C4BFB4',SK='#5BA4B5',DK='#9BAFB8';
+const ICONS={
+  sun:`<circle cx="12" cy="12" r="4.5" fill="${A}"/><g stroke="${A}" stroke-width="1.8" stroke-linecap="round"><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></g>`,
+  cloud:`<path d="M7 14.5a4.5 4.5 0 0 1 4-4.5 3.5 3.5 0 0 1 6.2 1.5A3.5 3.5 0 0 1 18 18H7.5A4 4 0 0 1 7 14.5z" fill="${S}"/>`,
+  part:`<circle cx="10" cy="9" r="3.5" fill="${A}"/><path d="M8 16a3 3 0 0 1 2.5-3 2 2 0 0 1 4 1A2.2 2.2 0 0 1 15 18.5H8.3A2.8 2.8 0 0 1 8 16z" fill="${S}" opacity="0.55"/>`,
+  rain:`<path d="M7 13a4 4 0 0 1 3.5-4 3 3 0 0 1 5.5 1.5A3 3 0 0 1 17 16H7.5A3.5 3.5 0 0 1 7 13z" fill="${DK}"/><line x1="9" y1="18" x2="8.2" y2="21" stroke="${SK}" stroke-width="1.5" stroke-linecap="round"/><line x1="12.5" y1="18" x2="11.7" y2="21" stroke="${SK}" stroke-width="1.5" stroke-linecap="round"/>`,
+};
+const svg=(k,cls='')=>`<svg viewBox="0 0 24 24" fill="none" class="${cls}">${ICONS[k]}</svg>`;
+
+// ---- points: 2 cities. Tokyo cluster (dense), Osaka pair. x/y in % of world ----
+const PINS=[
+  {n:1,c:'#E86F5A',x:54,y:44,t:28,ic:'part',city:'tokyo'},
+  {n:2,c:'#1A5C4C',x:60,y:39,t:29,ic:'sun',city:'tokyo'},
+  {n:3,c:'#5BA4B5',x:49,y:47,t:26,ic:'cloud',city:'tokyo'},
+  {n:4,c:'#F0C27F',x:57,y:50,t:28,ic:'part',city:'tokyo'},
+  {n:5,c:'#9B59B6',x:52,y:38,t:27,ic:'sun',city:'tokyo'},
+  {n:6,c:'#3498DB',x:63,y:46,t:24,ic:'rain',city:'tokyo'},
+  {n:7,c:'#E86F5A',x:24,y:62,t:31,ic:'sun',city:'osaka'},
+  {n:8,c:'#1A5C4C',x:29,y:66,t:30,ic:'part',city:'osaka'},
+];
+
+const world=document.getElementById('world');
+const map=document.querySelector('.map');
+let clusterEls=[];
+
+// build pins
+PINS.forEach(p=>{
+  const el=document.createElement('div');
+  el.className='pin';el.dataset.n=p.n;el.dataset.city=p.city;
+  el.style.left=p.x+'%';el.style.top=p.y+'%';
+  el.innerHTML=`
+    <div class="drop" style="background:${p.c}"><span>${p.n}</span></div>
+    <div class="sh"></div>
+    <div class="wx" data-wx><svg viewBox="0 0 24 24" fill="none">${ICONS[p.ic]}</svg><span class="t">${p.t}°</span></div>`;
+  world.appendChild(el);
+});
+
+// zoom → scale mapping (zoom 5..17). 14 = neutral (scale 1)
+function scaleFor(z){ return Math.pow(1.28, z-14); }
+
+const state={strategy:'all',zoom:14};
+
+const TAGS={
+  all:'所有 zoom、所有标点的天气图标都<b>常驻显示</b>。最贴合你的原始诉求 — 缩小到看两座城市时，东京 6 个气泡会挤在一起。',
+  adaptive:'数据全部预加载，但按 zoom <b>切换形态</b>：放大看完整气泡，中等只留小图标，缩小自动<b>聚合成一个城市气泡</b>。',
+  toggle:'右上角一个<b>天气开关</b>。默认可开可关，开启才预加载+显示；编辑排版时能一键关掉，不抢注意力。',
+};
+const LEGENDS={
+  all:[['完整气泡','part','图标 + 温度，任何 zoom 都在']],
+  adaptive:[['完整气泡','part','zoom ≥ 12'],['小图标','sun','zoom 9–12，省空间'],['城市聚合','cloud','zoom < 9，一城一泡']],
+  toggle:[['开关开','sun','预加载 + 显示'],['开关关','','只剩 pin，零干扰']],
+};
+
+function setStrategy(s){
+  state.strategy=s;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.s===s));
+  document.getElementById('tagline').innerHTML=TAGS[s];
+  const lb=document.getElementById('layerbtn');
+  lb.classList.toggle('hidden',s!=='toggle');
+  if(s==='toggle'){lb.classList.add('active');}
+  // legend
+  const lg=document.getElementById('legend');
+  lg.innerHTML=LEGENDS[s].map(([name,ic,desc])=>
+    `<div class="li"><span class="sw">${ic?svg(ic):'<span style=\"font-size:11px\">✕</span>'}</span><span><b style="color:rgba(255,255,255,.75)">${name}</b> · ${desc}</span></div>`
+  ).join('');
+  render();
+}
+
+function clearClusters(){clusterEls.forEach(e=>e.remove());clusterEls=[];}
+
+function render(){
+  const z=state.zoom, sc=scaleFor(z);
+  world.style.transform=`scale(${sc})`;
+  document.getElementById('grid').style.transform=`scale(${Math.max(sc,.5)})`;
+  document.getElementById('zval').textContent=z;
+
+  clearClusters();
+  const pins=[...document.querySelectorAll('.pin')];
+  // counter-scale pins so drops stay same visual size
+  pins.forEach(p=>{
+    p.style.setProperty('--cs',1/sc);
+    p.querySelector('.drop').style.transform=`rotate(-45deg) scale(${1/sc})`;
+    p.querySelector('.drop').style.transformOrigin='center';
+  });
+
+  const layerOn = state.strategy!=='toggle' || document.getElementById('layerbtn').classList.contains('active');
+  let zstate='';
+
+  if(state.strategy==='all'){
+    zstate = z>=13?'气泡清晰':'开始重叠';
+    pins.forEach(p=>{
+      const wx=p.querySelector('[data-wx]');
+      wx.className='wx';
+      wx.style.transform=`scale(${1/sc})`;wx.style.transformOrigin='left top';
+    });
+  }
+
+  if(state.strategy==='adaptive'){
+    if(z>=12){
+      zstate='完整气泡';
+      pins.forEach(p=>{const wx=p.querySelector('[data-wx]');wx.className='wx';wx.style.transform=`scale(${1/sc})`;wx.style.transformOrigin='left top';});
+    }else if(z>=9){
+      zstate='仅小图标';
+      pins.forEach(p=>{const wx=p.querySelector('[data-wx]');wx.className='wx mini';wx.style.transform=`scale(${1/sc})`;wx.style.transformOrigin='left top';});
+    }else{
+      zstate='城市聚合';
+      pins.forEach(p=>{p.querySelector('[data-wx]').className='wx hidden';});
+      buildClusters(sc);
+    }
+  }
+
+  if(state.strategy==='toggle'){
+    zstate = layerOn ? '天气开' : '天气关';
+    pins.forEach(p=>{
+      const wx=p.querySelector('[data-wx]');
+      if(!layerOn){wx.className='wx hidden';return;}
+      wx.className='wx';wx.style.transform=`scale(${1/sc})`;wx.style.transformOrigin='left top';
+    });
+  }
+  document.getElementById('zstate').textContent=zstate;
+}
+
+// city cluster bubbles positioned at city centroid (screen space)
+function buildClusters(sc){
+  const cities={};
+  PINS.forEach(p=>{(cities[p.city]=cities[p.city]||[]).push(p);});
+  const labels={tokyo:'东京',osaka:'大阪'};
+  const conds={tokyo:['part','多云 28°'],osaka:['sun','晴 31°']};
+  Object.entries(cities).forEach(([city,arr])=>{
+    // centroid in % → pixel within world → account for scale + origin(50%,46%)
+    const cx=arr.reduce((s,p)=>s+p.x,0)/arr.length;
+    const cy=arr.reduce((s,p)=>s+p.y,0)/arr.length;
+    const W=340,H=600;
+    const ox=50,oy=46;
+    const px=(cx-ox)/100*W*sc + ox/100*W;
+    const py=(cy-oy)/100*H*sc + oy/100*H;
+    const el=document.createElement('div');
+    el.className='cluster';
+    el.style.left=px+'px';el.style.top=py+'px';
+    el.innerHTML=`<div class="cavatar">${arr.length}</div><div class="clabel">${labels[city]}<b>${svg(conds[city][0]).replace('<svg','<svg style=\"width:12px;height:12px;vertical-align:-2px\"')} ${conds[city][1].split(' ')[1]}</b></div>`;
+    map.appendChild(el);clusterEls.push(el);
+  });
+}
+
+// events
+document.getElementById('zslider').addEventListener('input',e=>{state.zoom=+e.target.value;render();});
+document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>setStrategy(t.dataset.s)));
+document.getElementById('layerbtn').addEventListener('click',()=>{
+  document.getElementById('layerbtn').classList.toggle('active');render();
+});
+window.addEventListener('keydown',e=>{
+  if(e.key==='1')setStrategy('all');
+  if(e.key==='2')setStrategy('adaptive');
+  if(e.key==='3')setStrategy('toggle');
+});
+
+setStrategy('all');
+</script>
+</body>
+</html>

@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>点击 POI 直接加标点 · 交互方案</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --forest:#1A5C4C; --coral:#E86F5A; --sky:#5BA4B5; --amber:#C99A3F;
+    --paper:#F6F3EE; --cream:#FFFCF5; --ink:#2B2D2E; --pencil:#6B6860;
+    --smoke:#C4BFB4; --border:#E8E4DC;
+    --font-display:'Noto Serif SC',Georgia,serif;
+    --font-body:'Inter',-apple-system,system-ui,sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:var(--font-body);background:var(--paper);color:var(--ink);-webkit-font-smoothing:antialiased;line-height:1.5;padding:44px clamp(20px,5vw,64px) 100px}
+  header{max-width:820px;margin:0 auto 10px}
+  .eyebrow{font-size:12px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--coral);margin-bottom:12px}
+  h1{font-family:var(--font-display);font-weight:700;font-size:clamp(28px,4vw,42px);line-height:1.14;margin-bottom:16px}
+  h1 em{font-style:normal;color:var(--forest)}
+  .lede{font-size:15.5px;color:var(--pencil);max-width:640px}
+  .lede b{color:var(--ink);font-weight:600}
+
+  .legend{max-width:820px;margin:26px auto 0;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:14px 18px;background:var(--cream);border:1px solid var(--border);border-radius:16px}
+  .legend .lbl{font-size:12px;font-weight:600;color:var(--pencil);margin-right:4px}
+  .chip{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;padding:5px 11px 5px 7px;border-radius:999px;background:#fff;border:1px solid var(--border)}
+  .chip .dot{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:10px}
+  .legend .hint{font-size:12px;color:var(--smoke);margin-left:auto}
+
+  .grid{max-width:1180px;margin:22px auto 0;display:grid;grid-template-columns:repeat(2,1fr);gap:30px}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--cream);border:1px solid var(--border);border-radius:22px;overflow:hidden;box-shadow:0 12px 30px -22px rgba(43,45,46,.5);display:flex;flex-direction:column}
+  .card .body{padding:18px 20px 22px}
+  .card .tag{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#fff;background:rgba(43,45,46,.55);backdrop-filter:blur(6px);padding:5px 10px;border-radius:999px;position:absolute;top:12px;left:12px;z-index:6}
+  .card h3{font-family:var(--font-display);font-size:20px;margin-bottom:3px}
+  .card .role{font-size:12.5px;font-weight:600;color:var(--forest);margin-bottom:11px}
+  .card dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px}
+  .card dt{color:var(--smoke);font-weight:600;font-size:11px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;padding-top:2px}
+  .card dd{color:var(--pencil)}
+  .card dd b{color:var(--ink);font-weight:600}
+
+  /* mini map */
+  .mini{position:relative;height:280px;overflow:hidden;user-select:none;
+    background:radial-gradient(120% 90% at 78% 12%,#eef4ef 0%,rgba(238,244,239,0) 55%),
+      radial-gradient(90% 80% at 12% 88%,#f3ece0 0%,rgba(243,236,224,0) 60%),
+      linear-gradient(160deg,#fbf8f2,#f1ede4)}
+  .mini svg.terrain{position:absolute;inset:0;width:100%;height:100%}
+  .reset{position:absolute;top:12px;right:12px;z-index:6;font-size:11px;font-weight:600;color:var(--pencil);background:rgba(255,255,255,.85);border:1px solid var(--border);border-radius:999px;padding:4px 10px;cursor:pointer}
+
+  /* POI hotspot label (AMap-like, on-brand) */
+  .poi{position:absolute;transform:translate(-50%,-50%);z-index:3;display:inline-flex;align-items:center;gap:5px;
+    background:#fff;border:1px solid var(--border);border-radius:8px;padding:4px 9px 4px 6px;font-size:12px;font-weight:600;
+    box-shadow:0 3px 8px -3px rgba(43,45,46,.3);white-space:nowrap;color:var(--ink)}
+  .poi .pin{width:16px;height:16px;border-radius:50%;display:grid;place-items:center;font-size:9px;color:#fff}
+  .poi.hot{cursor:pointer}
+  .poi.hot::after{content:"";position:absolute;inset:-4px;border-radius:11px;border:2px dashed var(--forest);opacity:0;animation:hotpulse 1.8s ease-in-out infinite}
+  @keyframes hotpulse{0%,100%{opacity:0;transform:scale(1)}50%{opacity:.45;transform:scale(1.04)}}
+  .poi.dim{opacity:.55}
+
+  /* D marker (added result) */
+  .dmark{position:absolute;transform:translate(-50%,-50%) scale(0);z-index:4;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;box-shadow:0 5px 14px -3px rgba(43,45,46,.45);transition:transform .28s cubic-bezier(.34,1.56,.64,1)}
+  .dmark.show{transform:translate(-50%,-50%) scale(1)}
+  .dmark .core{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;border:2px solid rgba(255,255,255,.9)}
+
+  /* shared small chips */
+  .tchip{font-size:11.5px;font-weight:600;border:1px solid var(--border);background:#fff;color:var(--pencil);border-radius:999px;padding:4px 9px;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+  .tchip.on{color:#fff;border-color:transparent}
+  .btn{border:none;border-radius:9px;font-weight:700;cursor:pointer;font-family:var(--font-body)}
+  .btn-primary{background:var(--forest);color:#fff;padding:8px 14px;font-size:13px}
+  .btn-ghost{background:none;color:var(--pencil);font-size:12px;font-weight:600;padding:6px 8px;border:none;cursor:pointer}
+
+  /* A: toast */
+  .toast{position:absolute;left:12px;right:12px;bottom:12px;z-index:7;background:var(--ink);color:#fff;border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:10px;font-size:13px;box-shadow:0 10px 24px -10px rgba(0,0,0,.5);transform:translateY(120%);transition:transform .3s cubic-bezier(.4,0,.2,1)}
+  .toast.show{transform:none}
+  .toast .ck{width:20px;height:20px;border-radius:50%;background:var(--forest);display:grid;place-items:center;font-size:11px;flex:0 0 auto}
+  .toast .grow{flex:1;min-width:0}
+  .toast .undo{background:rgba(255,255,255,.16);color:#fff;border:none;border-radius:8px;padding:5px 10px;font-size:12px;font-weight:700;cursor:pointer}
+  .toast select{background:rgba(255,255,255,.14);color:#fff;border:none;border-radius:6px;font-size:11px;padding:2px 4px}
+
+  /* B/D: anchored popover */
+  .pop{position:absolute;z-index:8;transform:translate(-50%,calc(-100% - 14px));background:#fff;border:1px solid var(--border);border-radius:14px;box-shadow:0 16px 36px -14px rgba(43,45,46,.5);padding:12px;width:230px;opacity:0;pointer-events:none;transition:opacity .18s}
+  .pop.show{opacity:1;pointer-events:auto}
+  .pop::after{content:"";position:absolute;left:50%;bottom:-7px;transform:translateX(-50%) rotate(45deg);width:12px;height:12px;background:#fff;border-right:1px solid var(--border);border-bottom:1px solid var(--border)}
+  .pop .nm{font-size:14px;font-weight:700;margin-bottom:2px}
+  .pop .meta{font-size:11px;color:var(--smoke);margin-bottom:10px}
+  .pop .row{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:9px}
+  .pop .lab{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--smoke);margin-bottom:5px}
+
+  /* C: bottom card */
+  .sheet{position:absolute;left:0;right:0;bottom:0;z-index:8;background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -10px 30px -12px rgba(43,45,46,.35);padding:14px 16px 16px;transform:translateY(100%);transition:transform .3s cubic-bezier(.4,0,.2,1)}
+  .sheet.show{transform:none}
+  .sheet .grip{width:34px;height:4px;border-radius:2px;background:var(--smoke);margin:0 auto 10px}
+  .sheet .nm{font-size:16px;font-weight:700}
+  .sheet .cat{font-size:12px;color:var(--forest);font-weight:600;margin:1px 0 2px}
+  .sheet .addr{font-size:12px;color:var(--pencil);margin-bottom:10px}
+  .sheet .lab{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--smoke);margin-bottom:5px}
+  .sheet .row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:11px}
+  .sheet .foot{display:flex;gap:8px;align-items:center}
+
+  .footnote{max-width:820px;margin:56px auto 0;font-size:13px;color:var(--smoke);text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <div class="eyebrow">点击 POI · 交互方案</div>
+  <h1>点一下地图上的地点，<em>直接加进行程</em><br/>——不用再手打名字</h1>
+  <p class="lede">高德底图上那些可点的地点（hotspot）本身<b>带名字、带类别</b>。四个方案在<b>「省事」和「可控」</b>之间取不同平衡。每个卡片里<b>点带虚线光圈的地点</b>试试看。</p>
+</header>
+
+<div class="legend" id="legend"><span class="lbl">类型（按类别自动猜）</span></div>
+
+<div class="grid" id="grid"></div>
+
+<p class="footnote">类型由高德类别名自动映射（餐饮→餐厅、风景/公园/博物馆→景点、住宿→酒店、车站/机场→交通）；猜错可一键改。空白地图点击仍保留原「输入名称」流程。</p>
+
+<script>
+const TYPES={
+  scenic:{label:'景点',icon:'🏛',color:'#1A5C4C'},
+  food:{label:'餐厅',icon:'🍽',color:'#E86F5A'},
+  hotel:{label:'酒店',icon:'🏨',color:'#C99A3F'},
+  transit:{label:'交通',icon:'🚉',color:'#4A7FB5'},
+};
+// demo POIs on each mini-map; `target` is the highlighted clickable one
+const POIS=[
+  {name:'豫园',      t:'scenic',x:26,y:34},
+  {name:'南翔馒头店',t:'food',  x:54,y:56,target:true, cat:'餐饮服务;中餐厅', addr:'黄浦区豫园路85号'},
+  {name:'和平饭店',  t:'hotel', x:78,y:30},
+];
+
+const legend=document.getElementById('legend');
+Object.values(TYPES).forEach(t=>{const c=document.createElement('span');c.className='chip';c.innerHTML=`<span class="dot" style="background:${t.color}">${t.icon}</span>${t.label}`;legend.appendChild(c);});
+const h=document.createElement('span');h.className='hint';h.textContent='↓ 点虚线光圈的地点';legend.appendChild(h);
+
+const terrain=`<svg class="terrain" viewBox="0 0 100 100" preserveAspectRatio="none">
+  <path d="M-5,64 Q30,52 55,64 T105,56" fill="none" stroke="#dfe7dd" stroke-width=".8"/>
+  <path d="M12,-5 Q22,30 10,60 T20,105" fill="none" stroke="#e4ddd0" stroke-width=".7"/>
+  <circle cx="80" cy="20" r="14" fill="#e9f0ea" opacity=".7"/></svg>`;
+
+const SCHEMES=[
+  {id:'A',title:'一点即加 · 撤销兜底',role:'最省事 · 零弹窗',
+   dl:[['类型','按类别<b>自动猜</b>并直接落点'],['确认','无需确认；底部 toast「已添加 · 撤销」'],['取舍','误触靠撤销；类型在 toast 里快速改']]},
+  {id:'B',title:'锚定确认气泡',role:'省事 + 可控 的平衡',
+   dl:[['类型','气泡里预选猜中的类型，可改'],['确认','一个「添加」按钮，可选所属天'],['取舍','多一步点击，但看得见、改得动']]},
+  {id:'C',title:'底部预览卡',role:'信息最全 · 先看后加',
+   dl:[['类型','连同类别/地址一起展示再选'],['确认','「添加到行程」；类型+天都可调'],['取舍','最重，适合想核对信息的场景']]},
+  {id:'D',title:'混合：主按钮一键 + 展开',role:'常见情况一键，特殊可展开',
+   dl:[['类型','主按钮直接写「＋ 加为餐厅」'],['确认','一键完成；点「⋯」才展开改类型/天'],['取舍','最快且保留可控，实现略复杂']]},
+];
+
+const grid=document.getElementById('grid');
+SCHEMES.forEach(s=>{
+  const card=document.createElement('div');card.className='card';
+  card.innerHTML=`
+    <div class="mini" data-scheme="${s.id}">
+      <span class="tag">方案 ${s.id}</span>
+      <button class="reset">重置</button>
+    </div>
+    <div class="body">
+      <h3>${s.title}</h3><div class="role">${s.role}</div>
+      <dl>${s.dl.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+    </div>`;
+  grid.appendChild(card);
+  buildMap(card.querySelector('.mini'), s.id);
+  card.querySelector('.reset').addEventListener('click',()=>reset(card.querySelector('.mini'),s.id));
+});
+
+function buildMap(box,scheme){
+  box.insertAdjacentHTML('afterbegin',terrain);
+  POIS.forEach((p,i)=>{
+    const T=TYPES[p.t];
+    const el=document.createElement('div');
+    el.className='poi'+(p.target?' hot':'');
+    el.style.left=p.x+'%';el.style.top=p.y+'%';
+    el.dataset.idx=i;
+    el.innerHTML=`<span class="pin" style="background:${T.color}">${T.icon}</span>${p.name}`;
+    if(p.target) el.addEventListener('click',()=>trigger(box,scheme,p,el));
+    box.appendChild(el);
+  });
+}
+
+function reset(box,scheme){
+  box.querySelectorAll('.toast,.pop,.sheet,.dmark').forEach(e=>e.remove());
+  box.querySelectorAll('.poi').forEach(e=>e.classList.remove('dim'));
+}
+
+function typeChipRow(sel,cb){
+  const wrap=document.createElement('div');wrap.className='row';
+  Object.entries(TYPES).forEach(([k,t])=>{
+    const b=document.createElement('button');b.className='tchip'+(k===sel?' on':'');
+    if(k===sel)b.style.background=t.color;
+    b.innerHTML=`${t.icon} ${t.label}`;
+    b.addEventListener('click',()=>{wrap.querySelectorAll('.tchip').forEach(c=>{c.classList.remove('on');c.style.background=''});b.classList.add('on');b.style.background=t.color;cb&&cb(k)});
+    wrap.appendChild(b);
+  });
+  return wrap;
+}
+function dayChipRow(){
+  const wrap=document.createElement('div');wrap.className='row';
+  ['Day 1','Day 2','Day 3'].forEach((d,i)=>{
+    const b=document.createElement('button');b.className='tchip'+(i===0?' on':'');
+    if(i===0)b.style.background='var(--forest)';
+    b.textContent=d;
+    b.addEventListener('click',()=>{wrap.querySelectorAll('.tchip').forEach(c=>{c.classList.remove('on');c.style.background=''});b.classList.add('on');b.style.background='var(--forest)'});
+    wrap.appendChild(b);
+  });
+  return wrap;
+}
+function dropMarker(box,p){
+  const T=TYPES[p.t];
+  const m=document.createElement('div');m.className='dmark';
+  m.style.left=p.x+'%';m.style.top=p.y+'%';m.style.background='var(--forest)';
+  m.innerHTML=`<div class="core" style="background:${T.color}">${T.icon}</div>`;
+  box.appendChild(m);requestAnimationFrame(()=>m.classList.add('show'));
+}
+
+function trigger(box,scheme,p,el){
+  reset(box,scheme);
+  if(scheme==='A'){ addA(box,p,el); }
+  if(scheme==='B'){ addB(box,p,el); }
+  if(scheme==='C'){ addC(box,p,el); }
+  if(scheme==='D'){ addD(box,p,el); }
+}
+
+/* A — instant add + undo toast */
+function addA(box,p,el){
+  dropMarker(box,p);el.classList.add('dim');
+  const T=TYPES[p.t];
+  const t=document.createElement('div');t.className='toast';
+  t.innerHTML=`<span class="ck">✓</span>
+    <span class="grow">已添加 <b>${p.name}</b></span>
+    <select><option>${T.icon} ${T.label}</option>${Object.values(TYPES).filter(x=>x.label!==T.label).map(x=>`<option>${x.icon} ${x.label}</option>`).join('')}</select>
+    <button class="undo">撤销</button>`;
+  box.appendChild(t);requestAnimationFrame(()=>t.classList.add('show'));
+  t.querySelector('.undo').addEventListener('click',()=>reset(box,'A'));
+}
+
+/* B — anchored confirm popover */
+function addB(box,p,el){
+  const pop=document.createElement('div');pop.className='pop';
+  pop.style.left=p.x+'%';pop.style.top=p.y+'%';
+  pop.innerHTML=`<div class="nm">${p.name}</div><div class="meta">${p.cat} · ${p.addr}</div>
+    <div class="lab">类型</div>`;
+  pop.appendChild(typeChipRow(p.t));
+  pop.insertAdjacentHTML('beforeend',`<div class="lab">所属天</div>`);
+  pop.appendChild(dayChipRow());
+  const foot=document.createElement('div');foot.style.cssText='display:flex;gap:8px;justify-content:flex-end;margin-top:2px';
+  foot.innerHTML=`<button class="btn-ghost">取消</button><button class="btn btn-primary">添加</button>`;
+  pop.appendChild(foot);
+  box.appendChild(pop);requestAnimationFrame(()=>pop.classList.add('show'));
+  foot.querySelector('.btn-ghost').addEventListener('click',()=>reset(box,'B'));
+  foot.querySelector('.btn-primary').addEventListener('click',()=>{reset(box,'B');dropMarker(box,p);el.classList.add('dim');});
+}
+
+/* C — bottom preview card */
+function addC(box,p,el){
+  const T=TYPES[p.t];
+  const s=document.createElement('div');s.className='sheet';
+  s.innerHTML=`<div class="grip"></div>
+    <div class="nm">${p.name}</div>
+    <div class="cat">${T.icon} ${T.label} · <span style="color:var(--smoke);font-weight:500">${p.cat}</span></div>
+    <div class="addr">${p.addr}</div>
+    <div class="lab">类型</div>`;
+  s.appendChild(typeChipRow(p.t));
+  s.insertAdjacentHTML('beforeend',`<div class="lab">所属天</div>`);
+  s.appendChild(dayChipRow());
+  const foot=document.createElement('div');foot.className='foot';
+  foot.innerHTML=`<button class="btn btn-primary" style="flex:1;padding:11px">添加到行程</button><button class="btn-ghost">取消</button>`;
+  s.appendChild(foot);
+  box.appendChild(s);requestAnimationFrame(()=>s.classList.add('show'));
+  foot.querySelector('.btn-ghost').addEventListener('click',()=>reset(box,'C'));
+  foot.querySelector('.btn-primary').addEventListener('click',()=>{reset(box,'C');dropMarker(box,p);el.classList.add('dim');});
+}
+
+/* D — hybrid: one-tap primary + expandable */
+function addD(box,p,el){
+  const T=TYPES[p.t];
+  const pop=document.createElement('div');pop.className='pop';
+  pop.style.left=p.x+'%';pop.style.top=p.y+'%';
+  pop.innerHTML=`<div class="nm">${p.name}</div><div class="meta">${p.cat}</div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <button class="btn btn-primary main" style="flex:1;background:${T.color}">＋ 加为${T.label}</button>
+      <button class="btn-ghost more" title="更多">⋯</button>
+    </div>
+    <div class="extra" style="display:none;margin-top:10px">
+      <div class="lab">改类型</div>
+    </div>`;
+  const extra=pop.querySelector('.extra');
+  extra.appendChild(typeChipRow(p.t));
+  extra.insertAdjacentHTML('beforeend',`<div class="lab">所属天</div>`);
+  extra.appendChild(dayChipRow());
+  box.appendChild(pop);requestAnimationFrame(()=>pop.classList.add('show'));
+  pop.querySelector('.main').addEventListener('click',()=>{reset(box,'D');dropMarker(box,p);el.classList.add('dim');});
+  pop.querySelector('.more').addEventListener('click',()=>{extra.style.display=extra.style.display==='none'?'block':'none';});
+}
+</script>
+</body>
+</html>
