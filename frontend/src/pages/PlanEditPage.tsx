@@ -3,20 +3,19 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { plansApi } from '../api/plans'
 import { pointsApi, type PlanPoint, type CreatePointRequest, type UpdatePointRequest } from '../api/points'
 import { connectionsApi } from '../api/connections'
-import type { AiPlanOption, PendingAiPoint } from '../api/ai'
 import { mapApi, type PlaceResult } from '../api/map'
 import type { TripPlan } from '../types/api'
 import { useAMap } from '../hooks/use-amap'
-import { useMapOverlays, type PendingAiMapPoint } from '../hooks/use-map-overlays'
+import { useMapOverlays } from '../hooks/use-map-overlays'
 import { useWeatherOverlays } from '../hooks/use-weather-overlays'
+import { useAiPlanWorkflow } from '../hooks/use-ai-plan-workflow'
 import MapPopover, { type PopoverContent } from '../components/MapPopover'
 import PointDetailSheet from '../components/PointDetailSheet'
 import WeatherPopover from '../components/WeatherPopover'
 import CityWeatherCard from '../components/CityWeatherCard'
 import POIAddBubble from '../components/POIAddBubble'
 import type { WeatherData } from '../api/weather'
-import { type MapConnection, type RouteMode, type PointTypeKey } from '../utils/constants'
-import { groupByDay } from '../utils/group-by-day'
+import { type RouteMode, type PointTypeKey } from '../utils/constants'
 import { amapTypeToPointType } from '../utils/poi-type'
 import { optionalText, optionalNumber } from '../utils/optional-helpers'
 import { isDuplicateSavedPoint } from '../utils/point-dedup'
@@ -47,7 +46,6 @@ export default function PlanEditPage() {
     setConnections,
     pointTypes,
     setPointTypes,
-    reloadPoints,
   } = usePlanData(id)
 
   const planRef = useRef<TripPlan | null>(plan)
@@ -60,14 +58,7 @@ export default function PlanEditPage() {
   const [showAI, setShowAI] = useState(false)
   const [showGuide, setShowGuide] = useState(() => localStorage.getItem('plan_edit_guide_seen') !== '1')
   const [pendingMapPoint, setPendingMapPoint] = useState<PendingMapPoint | null>(null)
-  const [pendingAiPoints, setPendingAiPoints] = useState<PendingAiMapPoint[]>([])
-  const [previewPlanOption, setPreviewPlanOption] = useState<AiPlanOption | null>(null)
-  // Whether the currently-previewed plan group is locked (already adopted / conversation moved on),
-  // reported by AIChatPanel so the top-bar adopt button can't bypass the in-chat lock.
-  const [previewLocked, setPreviewLocked] = useState(false)
-  const [adoptTarget, setAdoptTarget] = useState<AiPlanOption | null>(null)
   const [detailPoint, setDetailPoint] = useState<PlanPoint | null>(null)
-  const [adoptedPlanOptionId, setAdoptedPlanOptionId] = useState<string | null>(null)
   const [newPointName, setNewPointName] = useState('')
   const [deletePointTarget, setDeletePointTarget] = useState<PlanPoint | null>(null)
   const [deleteDayTarget, setDeleteDayTarget] = useState<number | null>(null)
@@ -133,6 +124,30 @@ export default function PlanEditPage() {
     weatherPopoverRef.current = null
     setWeatherPopover(null)
   }, [])
+
+  const {
+    pendingAiPoints,
+    setPendingAiPoints,
+    previewPlanOption,
+    setPreviewPlanOption,
+    previewLocked,
+    adoptTarget,
+    setAdoptTarget,
+    adoptedPlanOptionId,
+    handleAiPendingPoints,
+    handlePreviewPlanOption,
+    handleAdoptPlanOption,
+    confirmAdoptPlan,
+  } = useAiPlanWorkflow({
+    id,
+    plan,
+    setPoints,
+    setSaving,
+    flashSaving,
+    showToast,
+    openPopover,
+    closeWeatherPopover,
+  })
 
   const { map, AMap, ready, containerRef } = useAMap({
     center: [121.4737, 31.2304],
@@ -401,82 +416,6 @@ export default function PlanEditPage() {
       setSaving(false)
     }
   }
-
-  const handleAiPendingPoints = useCallback(
-    (incomingPoints: PendingAiPoint[]) => {
-      if (incomingPoints.length === 0) return
-      openPopover(null)
-      closeWeatherPopover()
-      setPendingAiPoints(prev => {
-        const existingKeys = new Set(
-          prev.map(
-            point => point.amap_poi_id || `${point.name}:${point.longitude.toFixed(5)}:${point.latitude.toFixed(5)}`,
-          ),
-        )
-        const nextPoints = incomingPoints
-          .filter(point => Number.isFinite(point.longitude) && Number.isFinite(point.latitude))
-          .filter(point => {
-            const key = point.amap_poi_id || `${point.name}:${point.longitude.toFixed(5)}:${point.latitude.toFixed(5)}`
-            if (existingKeys.has(key)) return false
-            existingKeys.add(key)
-            return true
-          })
-          .map((point, index) => ({
-            ...point,
-            clientId: crypto.randomUUID?.() ?? `ai-point-${Date.now()}-${index}`,
-          }))
-        return [...prev, ...nextPoints]
-      })
-      showToast('AI 已在地图上标出候选地点', 'success')
-    },
-    [closeWeatherPopover, openPopover, showToast],
-  )
-
-  const handlePreviewPlanOption = useCallback(
-    (option: AiPlanOption, locked: boolean) => {
-      openPopover(null)
-      closeWeatherPopover()
-      setPreviewPlanOption(option)
-      setPreviewLocked(locked)
-    },
-    [closeWeatherPopover, openPopover],
-  )
-
-  const handleAdoptPlanOption = useCallback((option: AiPlanOption) => {
-    setAdoptTarget(option)
-  }, [])
-
-  const confirmAdoptPlan = useCallback(async () => {
-    if (!id || !adoptTarget) return
-    const reqs: CreatePointRequest[] = adoptTarget.points.map(point => ({
-      day_index: point.day_index || 1,
-      name: point.name,
-      address: optionalText(point.address),
-      amap_poi_id: optionalText(point.amap_poi_id),
-      city: optionalText(point.city ?? plan?.destination_city),
-      longitude: point.longitude,
-      latitude: point.latitude,
-      stay_minutes: optionalNumber(point.stay_minutes),
-      note: optionalText(point.note),
-    }))
-    setSaving(true)
-    try {
-      const { data } = await pointsApi.createBatch(id, reqs)
-      const { created, skipped_duplicates: skipped } = data.data
-      setPoints(prev => [...prev, ...created])
-      setAdoptedPlanOptionId(adoptTarget.id)
-      setPreviewPlanOption(null)
-      setAdoptTarget(null)
-      showToast(
-        skipped > 0 ? `已写入 ${created.length} 个点位，跳过 ${skipped} 个重复` : `已写入 ${created.length} 个点位`,
-        'success',
-      )
-      flashSaving()
-    } catch {
-      showToast('采用方案失败，请重试', 'error')
-      setSaving(false)
-    }
-  }, [id, adoptTarget, plan?.destination_city, showToast])
 
   const handleCreateMapPoint = async () => {
     if (!id || !pendingMapPoint) return
@@ -1017,22 +956,16 @@ export default function PlanEditPage() {
               setDetailPoint(point)
               openPopover(null)
             }}
+            onSetPointType={handleSetPointType}
+            onStartConnect={handleStartConnect}
+            onDeletePoint={requestDeletePoint}
             onSetConnectionMode={handleSetConnectionMode}
             onDeleteConnection={requestDeleteConnection}
             onClose={() => openPopover(null)}
           />
         )}
 
-        {detailPoint && (
-          <PointDetailSheet
-            point={detailPoint}
-            pointType={pointTypes[detailPoint.id] ?? detailPoint.point_type ?? null}
-            onSetPointType={handleSetPointType}
-            onStartConnect={handleStartConnect}
-            onDeletePoint={requestDeletePoint}
-            onClose={() => setDetailPoint(null)}
-          />
-        )}
+        {detailPoint && <PointDetailSheet point={detailPoint} onClose={() => setDetailPoint(null)} />}
 
         {/* Weather popover */}
         {weatherPopover && (

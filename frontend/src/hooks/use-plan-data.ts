@@ -12,11 +12,11 @@ interface UsePlanDataReturn {
   plan: TripPlan | null
   setPlan: (plan: TripPlan | null) => void
   points: PlanPoint[]
-  setPoints: (points: PlanPoint[]) => void
+  setPoints: React.Dispatch<React.SetStateAction<PlanPoint[]>>
   connections: MapConnection[]
-  setConnections: (connections: MapConnection[]) => void
+  setConnections: React.Dispatch<React.SetStateAction<MapConnection[]>>
   pointTypes: Record<string, string>
-  setPointTypes: (pointTypes: Record<string, string>) => void
+  setPointTypes: React.Dispatch<React.SetStateAction<Record<string, string>>>
   loading: boolean
   error: string | null
   reloadPoints: () => void

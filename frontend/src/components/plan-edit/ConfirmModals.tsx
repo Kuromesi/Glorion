@@ -1,5 +1,5 @@
 import { groupByDay } from '../../utils/group-by-day'
-import type { PlanPoint, CreatePointRequest } from '../../api/points'
+import type { PlanPoint } from '../../api/points'
 import type { AiPlanOption } from '../../api/ai'
 import type { TripPlan } from '../../types/api'
 import Modal from '../Modal'

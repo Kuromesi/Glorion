@@ -30,13 +30,14 @@ function saved(overrides: Partial<PlanPoint> = {}): PlanPoint {
     latitude: 30.25,
     stay_minutes: null,
     point_type: null,
-    tags: null,
+    tags: [],
     note: null,
-    photos: null,
+    photos: [],
     day_index: 1,
     sort_order: 0,
     created_at: '',
     updated_at: '',
+    created_by: 'test',
     ...overrides,
   }
 }
