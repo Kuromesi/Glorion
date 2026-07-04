@@ -44,66 +44,108 @@ export default function ModelChip({ models, currentModel, defaultModel, onChange
         aria-label="切换本次对话模型"
         onClick={() => setOpen(!open)}
         style={{
-          display: 'flex', alignItems: 'center', gap: 5,
-          minHeight: 44, padding: '0 10px', borderRadius: 8,
-          background: 'rgba(26,92,76,0.06)', cursor: 'pointer',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 5,
+          minHeight: 44,
+          padding: '0 10px',
+          borderRadius: 8,
+          background: 'rgba(26,92,76,0.06)',
+          cursor: 'pointer',
           border: 'none',
         }}
       >
         <span style={{ fontSize: 10, fontWeight: 500, color: 'var(--forest)' }}>{currentName}</span>
         {isOverridden && (
-          <span style={{
-            fontSize: 8, fontWeight: 600, color: 'var(--sky)',
-            background: 'rgba(91,164,181,0.1)',
-            padding: '2px 6px', borderRadius: 4,
-          }}>已覆盖</span>
+          <span
+            style={{
+              fontSize: 8,
+              fontWeight: 600,
+              color: 'var(--sky)',
+              background: 'rgba(91,164,181,0.1)',
+              padding: '2px 6px',
+              borderRadius: 4,
+            }}
+          >
+            已覆盖
+          </span>
         )}
         <span style={{ fontSize: 7, color: 'var(--forest)' }}>▼</span>
       </button>
 
       {open && (
-        <div style={{
-          position: 'absolute', top: 'calc(100% + 6px)', right: 0,
-          width: 240, background: 'rgba(255,252,245,0.97)',
-          backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)',
-          borderRadius: 12, boxShadow: '0 8px 32px rgba(0,0,0,0.12)',
-          border: '1px solid var(--border)', padding: 6, zIndex: 100,
-        }}>
-          <div style={{
-            fontSize: 9, fontWeight: 600, color: 'var(--smoke)',
-            textTransform: 'uppercase' as const, letterSpacing: 0.5,
-            padding: '6px 10px 4px',
-          }}>
+        <div
+          style={{
+            position: 'absolute',
+            top: 'calc(100% + 6px)',
+            right: 0,
+            width: 240,
+            background: 'rgba(255,252,245,0.97)',
+            backdropFilter: 'blur(14px)',
+            WebkitBackdropFilter: 'blur(14px)',
+            borderRadius: 12,
+            boxShadow: '0 8px 32px rgba(0,0,0,0.12)',
+            border: '1px solid var(--border)',
+            padding: 6,
+            zIndex: 100,
+          }}
+        >
+          <div
+            style={{
+              fontSize: 9,
+              fontWeight: 600,
+              color: 'var(--smoke)',
+              textTransform: 'uppercase' as const,
+              letterSpacing: 0.5,
+              padding: '6px 10px 4px',
+            }}
+          >
             本次对话使用
           </div>
 
-          {models.map((model) => {
+          {models.map(model => {
             const isActive = model.id === currentModel
             const isDefault = model.id === defaultModel
             return (
               <button
                 type="button"
                 key={model.id}
-                onClick={() => { onChange(model.id); setOpen(false) }}
+                onClick={() => {
+                  onChange(model.id)
+                  setOpen(false)
+                }}
                 aria-pressed={isActive}
                 style={{
                   width: '100%',
-                  display: 'flex', alignItems: 'center', gap: 8,
-                  minHeight: 44, padding: '0 10px', borderRadius: 8, cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  minHeight: 44,
+                  padding: '0 10px',
+                  borderRadius: 8,
+                  cursor: 'pointer',
                   background: isActive ? 'rgba(26,92,76,0.08)' : 'transparent',
                   transition: 'background 0.15s',
                   border: 'none',
                   textAlign: 'left',
                 }}
               >
-                <div style={{
-                  width: 7, height: 7, borderRadius: '50%',
-                  background: dotColor(model), flexShrink: 0,
-                }} />
-                <span style={{
-                  fontSize: 11, fontWeight: isActive ? 600 : 500,
-                  color: isActive ? 'var(--forest)' : 'var(--ink)',
-                }}>
+                <div
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: '50%',
+                    background: dotColor(model),
+                    flexShrink: 0,
+                  }}
+                />
+                <span
+                  style={{
+                    fontSize: 11,
+                    fontWeight: isActive ? 600 : 500,
+                    color: isActive ? 'var(--forest)' : 'var(--ink)',
+                  }}
+                >
                   {model.name}
                 </span>
                 {isDefault && !isActive && (
@@ -117,10 +159,16 @@ export default function ModelChip({ models, currentModel, defaultModel, onChange
           })}
 
           <div style={{ height: 1, background: 'var(--border)', margin: '4px 10px' }} />
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 5,
-            padding: '8px 10px 6px', fontSize: 9, color: 'var(--smoke)',
-          }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 5,
+              padding: '8px 10px 6px',
+              fontSize: 9,
+              color: 'var(--smoke)',
+            }}
+          >
             <span>💡</span>
             <span>仅本次对话有效，新对话回到默认</span>
           </div>

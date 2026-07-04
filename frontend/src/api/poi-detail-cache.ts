@@ -23,7 +23,9 @@ export function fetchPoiDetail(poiId: string): Promise<PoiDetail | null> {
       return data.data
     })
     .catch(() => null)
-    .finally(() => { inflight.delete(poiId) })
+    .finally(() => {
+      inflight.delete(poiId)
+    })
 
   inflight.set(poiId, p)
   return p

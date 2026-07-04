@@ -26,12 +26,10 @@ export interface Rating {
 export const publicApi = {
   listPlans: (params?: { page?: number; city?: string }) =>
     client.get<ApiResponse<TripPlan[]>>('/public/plans', { params }),
-  getPlan: (id: string) =>
-    client.get<ApiResponse<TripPlan>>(`/public/plans/${id}`),
+  getPlan: (id: string) => client.get<ApiResponse<TripPlan>>(`/public/plans/${id}`),
   listComments: (planId: string, page = 1) =>
     client.get<ApiResponse<Comment[]>>(`/public/plans/${planId}/comments`, { params: { page } }),
-  ratePlan: (planId: string, score: number) =>
-    client.post<ApiResponse<Rating>>(`/plans/${planId}/ratings`, { score }),
+  ratePlan: (planId: string, score: number) => client.post<ApiResponse<Rating>>(`/plans/${planId}/ratings`, { score }),
   addComment: (planId: string, content: string) =>
     client.post<ApiResponse<Comment>>(`/plans/${planId}/comments`, { content }),
   deleteComment: (planId: string, commentId: string) =>

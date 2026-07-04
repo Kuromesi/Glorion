@@ -41,28 +41,42 @@ export default function SettingsPage() {
   return (
     <div style={{ minHeight: '100vh', background: 'var(--paper)' }}>
       <div style={{ maxWidth: 600, margin: '0 auto', padding: '40px 24px 100px' }}>
-        <h1 style={{
-          fontFamily: 'var(--font-display)', fontSize: 28, fontWeight: 700,
-          color: 'var(--ink)', marginBottom: 32,
-        }}>我的</h1>
+        <h1
+          style={{
+            fontFamily: 'var(--font-display)',
+            fontSize: 28,
+            fontWeight: 700,
+            color: 'var(--ink)',
+            marginBottom: 32,
+          }}
+        >
+          我的
+        </h1>
 
         {/* Profile card */}
         <div className="card" style={{ padding: 24, marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 20 }}>
-            <div style={{
-              width: 56, height: 56, borderRadius: '50%', background: 'var(--forest)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              color: '#fff', fontSize: 22, fontWeight: 700,
-            }}>
+            <div
+              style={{
+                width: 56,
+                height: 56,
+                borderRadius: '50%',
+                background: 'var(--forest)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#fff',
+                fontSize: 22,
+                fontWeight: 700,
+              }}
+            >
               {(user?.display_name || '?')[0].toUpperCase()}
             </div>
             <div>
               <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--ink)' }}>
                 {user?.display_name || '加载中...'}
               </div>
-              <div style={{ fontSize: 13, color: 'var(--pencil)', marginTop: 2 }}>
-                {user?.email || ''}
-              </div>
+              <div style={{ fontSize: 13, color: 'var(--pencil)', marginTop: 2 }}>{user?.email || ''}</div>
             </div>
           </div>
           <div style={{ fontSize: 12, color: 'var(--pencil)' }}>
@@ -84,11 +98,19 @@ export default function SettingsPage() {
         {/* Actions */}
         <div className="card" style={{ overflow: 'hidden' }}>
           <button
-            onClick={() => { logout(); navigate('/login') }}
+            onClick={() => {
+              logout()
+              navigate('/login')
+            }}
             style={{
-              width: '100%', padding: '16px 20px', background: 'none', border: 'none',
-              textAlign: 'left', cursor: 'pointer',
-              fontSize: 15, color: 'var(--coral)',
+              width: '100%',
+              padding: '16px 20px',
+              background: 'none',
+              border: 'none',
+              textAlign: 'left',
+              cursor: 'pointer',
+              fontSize: 15,
+              color: 'var(--coral)',
             }}
           >
             退出登录

@@ -19,8 +19,7 @@ export const initialAiMessage: ChatPanelMessage = {
 
 // Shown for a plan-options message when the model produced no accompanying text
 // (used both live and when rebuilding history).
-export const PLAN_OPTIONS_FALLBACK_TEXT =
-  '我准备了几个可预览的方案。点击任意方案，地图会显示临时点位和路线。'
+export const PLAN_OPTIONS_FALLBACK_TEXT = '我准备了几个可预览的方案。点击任意方案，地图会显示临时点位和路线。'
 
 // The backend persists ask_user / preview_plan_options payloads into the
 // assistant message's tool_calls (see backend assistant_tool_calls). Rebuild them
@@ -44,9 +43,7 @@ function reconstructPlanOptions(toolCalls: unknown): AiPlanOption[] | undefined 
 // question / plan-option buttons (and their answered state) so a page refresh
 // shows the same interactive chat as the live stream.
 export function toPanelMessages(history: ChatMessage[]): ChatPanelMessage[] {
-  const relevant = history.filter(
-    message => message.role === 'user' || message.role === 'assistant',
-  )
+  const relevant = history.filter(message => message.role === 'user' || message.role === 'assistant')
   const messages = relevant.map<ChatPanelMessage>((message, index) => {
     if (message.role !== 'assistant') {
       return { role: 'user', text: message.content }

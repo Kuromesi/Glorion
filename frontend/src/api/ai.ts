@@ -71,11 +71,12 @@ export type AiStreamEvent =
 // points from either source never reach the map layer.
 function validPoints(raw: unknown): PendingAiPoint[] {
   if (!Array.isArray(raw)) return []
-  return (raw as PendingAiPoint[]).filter(point =>
-    typeof point?.name === 'string' &&
-    point.name.trim().length > 0 &&
-    Number.isFinite(point.longitude) &&
-    Number.isFinite(point.latitude),
+  return (raw as PendingAiPoint[]).filter(
+    point =>
+      typeof point?.name === 'string' &&
+      point.name.trim().length > 0 &&
+      Number.isFinite(point.longitude) &&
+      Number.isFinite(point.latitude),
   )
 }
 
@@ -126,10 +127,9 @@ export function parseAiStreamEvent(event: string, rawData: string): AiStreamEven
               summary: typeof option?.summary === 'string' ? option.summary : null,
               points: validPoints(option?.points),
             }))
-            .filter((option: AiPlanOption) =>
-              option.id.trim().length > 0 &&
-              option.title.trim().length > 0 &&
-              option.points.length > 0,
+            .filter(
+              (option: AiPlanOption) =>
+                option.id.trim().length > 0 && option.title.trim().length > 0 && option.points.length > 0,
             )
         : []
       return options.length > 0 ? { type: 'plan_options', options } : null
@@ -146,11 +146,9 @@ export function parseAiStreamEvent(event: string, rawData: string): AiStreamEven
 }
 
 export const aiApi = {
-  getModels: () =>
-    client.get<ApiResponse<{ models: AvailableModel[] }>>('/ai/models'),
+  getModels: () => client.get<ApiResponse<{ models: AvailableModel[] }>>('/ai/models'),
 
-  getSettings: () =>
-    client.get<ApiResponse<UserSettings>>('/users/me/settings'),
+  getSettings: () => client.get<ApiResponse<UserSettings>>('/users/me/settings'),
 
   updateSettings: (data: { default_model: string }) =>
     client.patch<ApiResponse<UserSettings>>('/users/me/settings', data),
@@ -158,20 +156,21 @@ export const aiApi = {
   createConversation: (data: { conv_type: string; plan_id?: string; model: string }) =>
     client.post<ApiResponse<Conversation>>('/ai/conversations', data),
 
-  listConversations: () =>
-    client.get<ApiResponse<Conversation[]>>('/ai/conversations'),
+  listConversations: () => client.get<ApiResponse<Conversation[]>>('/ai/conversations'),
 
   getConversation: (id: string) =>
     client.get<ApiResponse<{ conversation: Conversation; messages: ChatMessage[] }>>(`/ai/conversations/${id}`),
 
-  deleteConversation: (id: string) =>
-    client.delete(`/ai/conversations/${id}`),
+  deleteConversation: (id: string) => client.delete(`/ai/conversations/${id}`),
 
   sendMessage: (conversationId: string, content: string, modelOverride?: string) =>
-    client.post<ApiResponse<{ role: string; content: string; pending_points: PendingAiPoint[] }>>(`/ai/conversations/${conversationId}/messages`, {
-      content,
-      model_override: modelOverride,
-    }),
+    client.post<ApiResponse<{ role: string; content: string; pending_points: PendingAiPoint[] }>>(
+      `/ai/conversations/${conversationId}/messages`,
+      {
+        content,
+        model_override: modelOverride,
+      },
+    ),
 
   sendMessageStream: async (
     conversationId: string,

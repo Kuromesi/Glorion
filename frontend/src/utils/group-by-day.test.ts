@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { groupByDay, flattenOrder } from './group-by-day'
 
-const p = (id: string, day: number, sort: number) => ({ id, day_index: day, sort_order: sort } as any)
+const p = (id: string, day: number, sort: number) => ({ id, day_index: day, sort_order: sort }) as any
 
 describe('groupByDay', () => {
   it('groups into dayCount buckets sorted by sort_order', () => {

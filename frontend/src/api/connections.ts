@@ -14,8 +14,7 @@ export interface PlanConnectionDto {
 }
 
 export const connectionsApi = {
-  list: (planId: string) =>
-    client.get<ApiResponse<PlanConnectionDto[]>>(`/plans/${planId}/connections`),
+  list: (planId: string) => client.get<ApiResponse<PlanConnectionDto[]>>(`/plans/${planId}/connections`),
   create: (planId: string, data: { from_point_id: string; to_point_id: string; mode?: string }) =>
     client.post<ApiResponse<PlanConnectionDto>>(`/plans/${planId}/connections`, data),
   update: (planId: string, connectionId: string, data: { mode: string }) =>

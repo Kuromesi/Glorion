@@ -11,13 +11,26 @@ export function usePoiDetail(poiId: string | null | undefined): { detail: PoiDet
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
-    if (!poiId) { setDetail(null); return }
+    if (!poiId) {
+      setDetail(null)
+      return
+    }
     const cached = getCachedPoiDetail(poiId)
-    if (cached) { setDetail(cached); return }
+    if (cached) {
+      setDetail(cached)
+      return
+    }
     let alive = true
     setLoading(true)
-    fetchPoiDetail(poiId).then(d => { if (alive) { setDetail(d); setLoading(false) } })
-    return () => { alive = false }
+    fetchPoiDetail(poiId).then(d => {
+      if (alive) {
+        setDetail(d)
+        setLoading(false)
+      }
+    })
+    return () => {
+      alive = false
+    }
   }, [poiId])
 
   return { detail, loading }

@@ -50,8 +50,7 @@ export interface BatchCreatePointsResult {
 }
 
 export const pointsApi = {
-  list: (planId: string) =>
-    client.get<ApiResponse<PlanPoint[]>>(`/plans/${planId}/points`),
+  list: (planId: string) => client.get<ApiResponse<PlanPoint[]>>(`/plans/${planId}/points`),
   create: (planId: string, data: CreatePointRequest) =>
     client.post<ApiResponse<PlanPoint>>(`/plans/${planId}/points`, data),
   createBatch: (planId: string, points: CreatePointRequest[]) =>
@@ -67,10 +66,8 @@ export const pointsApi = {
   uploadPhotos: (planId: string, pointId: string, files: File[]) => {
     const fd = new FormData()
     files.forEach(f => fd.append('file', f))
-    return client.post<ApiResponse<string[]>>(
-      `/plans/${planId}/points/${pointId}/photos`,
-      fd,
-      { headers: { 'Content-Type': 'multipart/form-data' } },
-    )
+    return client.post<ApiResponse<string[]>>(`/plans/${planId}/points/${pointId}/photos`, fd, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
   },
 }

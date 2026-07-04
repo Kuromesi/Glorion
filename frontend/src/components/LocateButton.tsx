@@ -22,7 +22,9 @@ export default function LocateButton({ map, AMap, ready }: Props) {
     const handler = () => setRotation(m.getRotation() || 0)
     m.on('rotatechange', handler)
     handler()
-    return () => { m.off('rotatechange', handler) }
+    return () => {
+      m.off('rotatechange', handler)
+    }
   }, [map, ready])
 
   const handleClick = useCallback(() => {

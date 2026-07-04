@@ -38,7 +38,11 @@ function PartlyCloudy({ size = 22, style }: IconProps) {
         <line x1="2" y1="9" x2="4" y2="9" />
         <line x1="16" y1="9" x2="18" y2="9" />
       </g>
-      <path d="M8 17a3.5 3.5 0 0 1 3-3.5 2.5 2.5 0 0 1 4.6 1A2.5 2.5 0 0 1 16 19.5H8.5A3 3 0 0 1 8 17z" fill={SMOKE} opacity="0.6" />
+      <path
+        d="M8 17a3.5 3.5 0 0 1 3-3.5 2.5 2.5 0 0 1 4.6 1A2.5 2.5 0 0 1 16 19.5H8.5A3 3 0 0 1 8 17z"
+        fill={SMOKE}
+        opacity="0.6"
+      />
     </svg>
   )
 }
@@ -46,7 +50,10 @@ function PartlyCloudy({ size = 22, style }: IconProps) {
 function Cloudy({ size = 22, style }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" style={style}>
-      <path d="M7 14.5a4.5 4.5 0 0 1 4-4.5 3.5 3.5 0 0 1 6.2 1.5A3.5 3.5 0 0 1 18 18H7.5A4 4 0 0 1 7 14.5z" fill={SMOKE} />
+      <path
+        d="M7 14.5a4.5 4.5 0 0 1 4-4.5 3.5 3.5 0 0 1 6.2 1.5A3.5 3.5 0 0 1 18 18H7.5A4 4 0 0 1 7 14.5z"
+        fill={SMOKE}
+      />
     </svg>
   )
 }
@@ -66,7 +73,14 @@ function Thunderstorm({ size = 22, style }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" style={style}>
       <path d="M7 11a4 4 0 0 1 3.5-4 3 3 0 0 1 5.5 1.5A3 3 0 0 1 17 14H7.5A3.5 3.5 0 0 1 7 11z" fill={DARK_CLOUD} />
-      <polyline points="12,15 10,19 13,19 11,23" stroke={AMBER} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <polyline
+        points="12,15 10,19 13,19 11,23"
+        stroke={AMBER}
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      />
     </svg>
   )
 }
@@ -96,16 +110,24 @@ export function WeatherIcon({ icon, size = 22, style }: { icon: string } & IconP
   const code = icon.replace(/[dn]$/, '')
   const props = { size, style }
   switch (code) {
-    case '01': return <Sun {...props} />
-    case '02': return <PartlyCloudy {...props} />
+    case '01':
+      return <Sun {...props} />
+    case '02':
+      return <PartlyCloudy {...props} />
     case '03':
-    case '04': return <Cloudy {...props} />
+    case '04':
+      return <Cloudy {...props} />
     case '09':
-    case '10': return <Rain {...props} />
-    case '11': return <Thunderstorm {...props} />
-    case '13': return <Snow {...props} />
-    case '50': return <Mist {...props} />
-    default: return <PartlyCloudy {...props} />
+    case '10':
+      return <Rain {...props} />
+    case '11':
+      return <Thunderstorm {...props} />
+    case '13':
+      return <Snow {...props} />
+    case '50':
+      return <Mist {...props} />
+    default:
+      return <PartlyCloudy {...props} />
   }
 }
 
@@ -113,10 +135,13 @@ export function weatherRibbonColor(icon: string): string {
   const code = icon.replace(/[dn]$/, '')
   switch (code) {
     case '01':
-    case '02': return `linear-gradient(90deg, ${AMBER}, #F5D99A, ${AMBER})`
+    case '02':
+      return `linear-gradient(90deg, ${AMBER}, #F5D99A, ${AMBER})`
     case '09':
     case '10':
-    case '11': return `linear-gradient(90deg, ${SKY}, #8DC4D1, ${SKY})`
-    default: return `linear-gradient(90deg, ${SMOKE}, #D4D0C8, ${SMOKE})`
+    case '11':
+      return `linear-gradient(90deg, ${SKY}, #8DC4D1, ${SKY})`
+    default:
+      return `linear-gradient(90deg, ${SMOKE}, #D4D0C8, ${SMOKE})`
   }
 }

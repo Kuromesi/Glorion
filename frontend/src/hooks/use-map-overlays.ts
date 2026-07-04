@@ -45,12 +45,13 @@ interface PendingAiMapPoint extends PendingAiPoint {
   clientId: string
 }
 
-const escapeHtml = (value: string) => value
-  .replaceAll('&', '&amp;')
-  .replaceAll('<', '&lt;')
-  .replaceAll('>', '&gt;')
-  .replaceAll('"', '&quot;')
-  .replaceAll("'", '&#39;')
+const escapeHtml = (value: string) =>
+  value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
 
 interface UseMapOverlaysOptions {
   map: React.MutableRefObject<any>
@@ -89,7 +90,17 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
   const prevPreviewIdRef = useRef<string | null>(null)
   const hasFittedRef = useRef(false)
 
-  const { map, AMap, ready, points, connections, connectingFrom, pointTypes, pendingAiPoints = [], previewPlanOption = null } = opts
+  const {
+    map,
+    AMap,
+    ready,
+    points,
+    connections,
+    connectingFrom,
+    pointTypes,
+    pendingAiPoints = [],
+    previewPlanOption = null,
+  } = opts
 
   useEffect(() => {
     if (!ready || !map.current || !AMap.current) return
@@ -123,7 +134,7 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
     const pendingMarkers: any[] = []
     const previewMarkers: any[] = []
 
-    pendingAiPoints.forEach((pt) => {
+    pendingAiPoints.forEach(pt => {
       const title = escapeHtml(pt.name)
       const subtitle = escapeHtml(pt.address || pt.city || 'AI 推荐地点')
       const html = `<div style="position:relative;width:190px;height:112px;pointer-events:auto;user-select:none;-webkit-user-drag:none;">
@@ -158,7 +169,7 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
       const clientId = pt.clientId
       bindOverlayEventGuards(marker)
       m.add(marker)
-      bindOverlayDomEventGuards(marker, (event) => {
+      bindOverlayDomEventGuards(marker, event => {
         consumeOverlayEvent(event)
         const target = event.target as HTMLElement | null
         const actionNode = target?.closest?.('[data-action]') as HTMLElement | null
@@ -170,8 +181,9 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
       overlaysRef.current.push(marker)
     })
 
-    const previewPoints = (previewPlanOption?.points ?? [])
-      .filter(pt => Number.isFinite(pt.longitude) && Number.isFinite(pt.latitude))
+    const previewPoints = (previewPlanOption?.points ?? []).filter(
+      pt => Number.isFinite(pt.longitude) && Number.isFinite(pt.latitude),
+    )
 
     if (previewPoints.length >= 2) {
       const line = new M.Polyline({
@@ -215,7 +227,7 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
     })
 
     // --- pin markers ---
-    points.forEach((pt) => {
+    points.forEach(pt => {
       const isSource = connectingFrom === pt.id
       const typeKey = pointTypes[pt.id] ?? pt.point_type
       const tm = typeMeta(typeKey)
@@ -248,7 +260,9 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
         bubble: false,
       })
 
-      const ptId = pt.id, ptLng = Number(pt.longitude), ptLat = Number(pt.latitude)
+      const ptId = pt.id,
+        ptLng = Number(pt.longitude),
+        ptLat = Number(pt.latitude)
       bindOverlayEventGuards(marker)
       const handleClick = createGuardedClickHandler(() => {
         const pos = m.lngLatToContainer(new M.LngLat(ptLng, ptLat))
@@ -263,10 +277,17 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
     })
 
     // --- connection polylines ---
-    interface ConnLabel { from: PlanPoint; to: PlanPoint; midLng: number; midLat: number; mode: string; connId: string }
+    interface ConnLabel {
+      from: PlanPoint
+      to: PlanPoint
+      midLng: number
+      midLat: number
+      mode: string
+      connId: string
+    }
     const connLabels: ConnLabel[] = []
 
-    connections.forEach((conn) => {
+    connections.forEach(conn => {
       const from = points.find(p => p.id === conn.fromId)
       const to = points.find(p => p.id === conn.toId)
       if (!from || !to) return
@@ -276,16 +297,22 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
 
       const line = new M.Polyline({
         path: [fromLL, toLL],
-        strokeColor: '#1A5C4C', strokeWeight: 2.5, strokeOpacity: 0.5,
-        strokeStyle: 'dashed', strokeDasharray: [6, 4],
-        lineJoin: 'round', lineCap: 'round',
+        strokeColor: '#1A5C4C',
+        strokeWeight: 2.5,
+        strokeOpacity: 0.5,
+        strokeStyle: 'dashed',
+        strokeDasharray: [6, 4],
+        lineJoin: 'round',
+        lineCap: 'round',
       })
       m.add(line)
       overlaysRef.current.push(line)
 
       const hitLine = new M.Polyline({
         path: [fromLL, toLL],
-        strokeWeight: 20, strokeOpacity: 0, cursor: 'pointer',
+        strokeWeight: 20,
+        strokeOpacity: 0,
+        cursor: 'pointer',
         zIndex: 5,
         bubble: false,
       })
@@ -318,7 +345,10 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
       overlaysRef.current.push(hitLine)
 
       connLabels.push({
-        from, to, mode: conn.mode, connId: conn.id,
+        from,
+        to,
+        mode: conn.mode,
+        connId: conn.id,
         midLng: (Number(from.longitude) + Number(to.longitude)) / 2,
         midLat: (Number(from.latitude) + Number(to.latitude)) / 2,
       })
@@ -336,17 +366,33 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
         const screenDist = Math.hypot(pxA.x - pxB.x, pxA.y - pxB.y)
         if (screenDist < 40) return
 
-        const dist = haversineDistance(Number(from.latitude), Number(from.longitude), Number(to.latitude), Number(to.longitude))
+        const dist = haversineDistance(
+          Number(from.latitude),
+          Number(from.longitude),
+          Number(to.latitude),
+          Number(to.longitude),
+        )
         const icon = MODE_ICONS[mode] || ''
 
-        const content = screenDist > 80
-          ? `<div style="background:rgba(255,255,255,.92);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:10px;padding:3px 8px;display:flex;align-items:center;gap:4px;box-shadow:0 2px 8px rgba(0,0,0,.06);white-space:nowrap;cursor:pointer;user-select:none;-webkit-user-drag:none;"><span style="font-size:10px;">${icon}</span><span style="font-size:10px;color:#6b6860;">~${formatDistance(dist)}</span></div>`
-          : `<div style="background:rgba(255,255,255,.9);border-radius:6px;padding:1px 5px;box-shadow:0 1px 4px rgba(0,0,0,.04);cursor:pointer;user-select:none;-webkit-user-drag:none;"><span style="font-size:9px;color:#6b6860;">~${formatDistance(dist)}</span></div>`
+        const content =
+          screenDist > 80
+            ? `<div style="background:rgba(255,255,255,.92);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:10px;padding:3px 8px;display:flex;align-items:center;gap:4px;box-shadow:0 2px 8px rgba(0,0,0,.06);white-space:nowrap;cursor:pointer;user-select:none;-webkit-user-drag:none;"><span style="font-size:10px;">${icon}</span><span style="font-size:10px;color:#6b6860;">~${formatDistance(dist)}</span></div>`
+            : `<div style="background:rgba(255,255,255,.9);border-radius:6px;padding:1px 5px;box-shadow:0 1px 4px rgba(0,0,0,.04);cursor:pointer;user-select:none;-webkit-user-drag:none;"><span style="font-size:9px;color:#6b6860;">~${formatDistance(dist)}</span></div>`
 
-        const label = new M.Marker({ position: [midLng, midLat], content, offset: new M.Pixel(0, 0), anchor: 'center', zIndex: 10, draggable: false, cursor: 'pointer', bubble: false })
+        const label = new M.Marker({
+          position: [midLng, midLat],
+          content,
+          offset: new M.Pixel(0, 0),
+          anchor: 'center',
+          zIndex: 10,
+          draggable: false,
+          cursor: 'pointer',
+          bubble: false,
+        })
         label.setDraggable(false)
         const labelCid = cid
-        const labelMidLng = midLng, labelMidLat = midLat
+        const labelMidLng = midLng,
+          labelMidLat = midLat
         bindOverlayEventGuards(label)
         const handleClick = createGuardedClickHandler(() => {
           const pos = m.lngLatToContainer(new M.LngLat(labelMidLng, labelMidLat))
@@ -362,8 +408,10 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
       for (let i = 0; i < previewPoints.length - 1; i++) {
         const from = previewPoints[i]
         const to = previewPoints[i + 1]
-        const fromLat = Number(from.latitude), fromLng = Number(from.longitude)
-        const toLat = Number(to.latitude), toLng = Number(to.longitude)
+        const fromLat = Number(from.latitude),
+          fromLng = Number(from.longitude)
+        const toLat = Number(to.latitude),
+          toLng = Number(to.longitude)
 
         const pxA = m.lngLatToContainer(new M.LngLat(fromLng, fromLat))
         const pxB = m.lngLatToContainer(new M.LngLat(toLng, toLat))
@@ -376,11 +424,19 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
 
         const content = `<div style="background:rgba(255,255,255,.94);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(232,111,90,.3);border-radius:10px;padding:2px 8px;box-shadow:0 2px 8px rgba(43,45,46,.1);white-space:nowrap;pointer-events:none;user-select:none;-webkit-user-drag:none;"><span style="font-size:10px;font-weight:700;color:#B24A38;">~${formatDistance(dist)}</span></div>`
 
-        const label = new M.Marker({ position: [midLng, midLat], content, offset: new M.Pixel(0, 0), anchor: 'center', zIndex: 11, draggable: false, cursor: 'default', bubble: false })
+        const label = new M.Marker({
+          position: [midLng, midLat],
+          content,
+          offset: new M.Pixel(0, 0),
+          anchor: 'center',
+          zIndex: 11,
+          draggable: false,
+          cursor: 'default',
+          bubble: false,
+        })
         m.add(label)
         labelsRef.current.push(label)
       }
-
     }
 
     renderLabels()

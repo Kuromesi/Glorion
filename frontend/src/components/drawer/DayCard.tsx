@@ -7,7 +7,7 @@ import PointRow from './PointRow'
 import PointEditor from './PointEditor'
 
 interface Props {
-  dayIndex: number            // 1-based
+  dayIndex: number // 1-based
   date?: string | null
   points: PlanPoint[]
   editingId: string | null
@@ -55,9 +55,19 @@ const emptyHintStyle: CSSProperties = {
 }
 
 export default function DayCard({
-  dayIndex, date, points, editingId, dayCount, collapsed,
-  onToggleCollapse, onDeleteDay, onToggleEdit,
-  onPatch, onAddPhotos, onRemovePhoto, onDeletePoint,
+  dayIndex,
+  date,
+  points,
+  editingId,
+  dayCount,
+  collapsed,
+  onToggleCollapse,
+  onDeleteDay,
+  onToggleEdit,
+  onPatch,
+  onAddPhotos,
+  onRemovePhoto,
+  onDeletePoint,
 }: Props) {
   const dc = dayColor(dayIndex)
   const droppableId = `day-${dayIndex}`
@@ -78,20 +88,39 @@ export default function DayCard({
     <div style={cardStyle}>
       {/* ---- header ---- */}
       <div style={headStyle} onClick={handleHeaderClick}>
-        <span style={{
-          width: 14, height: 14, borderRadius: '50%', flexShrink: 0,
-          background: dc, boxShadow: '0 0 0 3px rgba(0,0,0,0.04)',
-        }} />
+        <span
+          style={{
+            width: 14,
+            height: 14,
+            borderRadius: '50%',
+            flexShrink: 0,
+            background: dc,
+            boxShadow: '0 0 0 3px rgba(0,0,0,0.04)',
+          }}
+        />
         <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--ink)' }}>Day {dayIndex}</span>
         {date && <span style={{ fontSize: 11, color: 'var(--smoke)', fontWeight: 500 }}>{date}</span>}
-        <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--pencil)', display: 'flex', gap: 8, alignItems: 'center' }}>
+        <span
+          style={{
+            marginLeft: 'auto',
+            fontSize: 11,
+            color: 'var(--pencil)',
+            display: 'flex',
+            gap: 8,
+            alignItems: 'center',
+          }}
+        >
           <span>{points.length} 标点</span>
-          <span style={{
-            transition: 'transform 0.2s',
-            color: 'var(--smoke)',
-            fontSize: 12,
-            transform: collapsed ? 'rotate(-90deg)' : 'none',
-          }}>▾</span>
+          <span
+            style={{
+              transition: 'transform 0.2s',
+              color: 'var(--smoke)',
+              fontSize: 12,
+              transform: collapsed ? 'rotate(-90deg)' : 'none',
+            }}
+          >
+            ▾
+          </span>
         </span>
         <button
           type="button"
@@ -111,7 +140,16 @@ export default function DayCard({
           }}
           onClick={handleDeleteDay}
         >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--smoke)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="var(--smoke)"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
             <polyline points="3 6 5 6 21 6" />
             <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
           </svg>
@@ -127,18 +165,14 @@ export default function DayCard({
             <SortableContext items={points.map(p => p.id)} strategy={verticalListSortingStrategy}>
               {points.map(pt => (
                 <div key={pt.id}>
-                  <PointRow
-                    point={pt}
-                    editing={editingId === pt.id}
-                    onToggle={() => onToggleEdit(pt.id)}
-                  />
+                  <PointRow point={pt} editing={editingId === pt.id} onToggle={() => onToggleEdit(pt.id)} />
                   {editingId === pt.id && (
                     <PointEditor
                       point={pt}
                       dayCount={dayCount}
-                      onPatch={(patch) => onPatch(pt.id, patch)}
-                      onAddPhotos={(files) => onAddPhotos(pt.id, files)}
-                      onRemovePhoto={(idx) => onRemovePhoto(pt.id, idx)}
+                      onPatch={patch => onPatch(pt.id, patch)}
+                      onAddPhotos={files => onAddPhotos(pt.id, files)}
+                      onRemovePhoto={idx => onRemovePhoto(pt.id, idx)}
                       onDelete={() => onDeletePoint(pt.id)}
                       onDone={() => onToggleEdit(pt.id)}
                     />

@@ -54,23 +54,25 @@ function chip(on: boolean, color: string): CSSProperties {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div style={{ marginBottom: 12 }}>
-      <label style={{
-        display: 'block',
-        fontSize: 10,
-        fontWeight: 700,
-        letterSpacing: '0.08em',
-        textTransform: 'uppercase',
-        color: 'var(--smoke)',
-        marginBottom: 6,
-      }}>{label}</label>
+      <label
+        style={{
+          display: 'block',
+          fontSize: 10,
+          fontWeight: 700,
+          letterSpacing: '0.08em',
+          textTransform: 'uppercase',
+          color: 'var(--smoke)',
+          marginBottom: 6,
+        }}
+      >
+        {label}
+      </label>
       {children}
     </div>
   )
 }
 
-export default function PointEditor({
-  point, dayCount, onPatch, onAddPhotos, onRemovePhoto, onDelete, onDone,
-}: Props) {
+export default function PointEditor({ point, dayCount, onPatch, onAddPhotos, onRemovePhoto, onDelete, onDone }: Props) {
   // local drafts so we only commit onBlur when changed
   const [nameDraft, setNameDraft] = useState(point.name)
   const [noteDraft, setNoteDraft] = useState(point.note ?? '')
@@ -87,19 +89,25 @@ export default function PointEditor({
   const typeEntries = Object.entries(TYPE_META) as [string, { label: string; icon: string; color: string }][]
 
   return (
-    <div style={{
-      padding: '4px 12px 14px 46px',
-      animation: 'drawerEditorDrop 0.22s ease',
-    }}>
+    <div
+      style={{
+        padding: '4px 12px 14px 46px',
+        animation: 'drawerEditorDrop 0.22s ease',
+      }}
+    >
       <Field label="名称">
         <input
           className="txt"
           style={inputStyle}
           value={nameDraft}
-          onChange={(e) => setNameDraft(e.target.value)}
+          onChange={e => setNameDraft(e.target.value)}
           onBlur={handleNameBlur}
-          onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--forest)' }}
-          onBlurCapture={(e) => { e.currentTarget.style.borderColor = 'var(--border)' }}
+          onFocus={e => {
+            e.currentTarget.style.borderColor = 'var(--forest)'
+          }}
+          onBlurCapture={e => {
+            e.currentTarget.style.borderColor = 'var(--border)'
+          }}
         />
       </Field>
 
@@ -108,12 +116,9 @@ export default function PointEditor({
           {typeEntries.map(([key, meta]) => {
             const on = point.point_type === key
             return (
-              <button
-                key={key}
-                type="button"
-                style={chip(on, meta.color)}
-                onClick={() => onPatch({ point_type: key })}
-              >{meta.icon} {meta.label}</button>
+              <button key={key} type="button" style={chip(on, meta.color)} onClick={() => onPatch({ point_type: key })}>
+                {meta.icon} {meta.label}
+              </button>
             )
           })}
         </div>
@@ -125,23 +130,16 @@ export default function PointEditor({
             const d = i + 1
             const on = point.day_index === d
             return (
-              <button
-                key={d}
-                type="button"
-                style={chip(on, dayColor(d))}
-                onClick={() => onPatch({ day_index: d })}
-              >Day {d}</button>
+              <button key={d} type="button" style={chip(on, dayColor(d))} onClick={() => onPatch({ day_index: d })}>
+                Day {d}
+              </button>
             )
           })}
         </div>
       </Field>
 
       <Field label="照片">
-        <PhotoField
-          photos={point.photos}
-          onAdd={onAddPhotos}
-          onRemove={onRemovePhoto}
-        />
+        <PhotoField photos={point.photos} onAdd={onAddPhotos} onRemove={onRemovePhoto} />
       </Field>
 
       <Field label="备注">
@@ -150,10 +148,14 @@ export default function PointEditor({
           style={{ ...inputStyle, resize: 'none', minHeight: 52 }}
           placeholder="加点想法…"
           value={noteDraft}
-          onChange={(e) => setNoteDraft(e.target.value)}
+          onChange={e => setNoteDraft(e.target.value)}
           onBlur={handleNoteBlur}
-          onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--forest)' }}
-          onBlurCapture={(e) => { e.currentTarget.style.borderColor = 'var(--border)' }}
+          onFocus={e => {
+            e.currentTarget.style.borderColor = 'var(--forest)'
+          }}
+          onBlurCapture={e => {
+            e.currentTarget.style.borderColor = 'var(--border)'
+          }}
         />
       </Field>
 
@@ -170,7 +172,9 @@ export default function PointEditor({
             padding: '6px 4px',
           }}
           onClick={onDelete}
-        >删除标点</button>
+        >
+          删除标点
+        </button>
         <button
           type="button"
           style={{
@@ -184,7 +188,9 @@ export default function PointEditor({
             cursor: 'pointer',
           }}
           onClick={onDone}
-        >完成</button>
+        >
+          完成
+        </button>
       </div>
     </div>
   )

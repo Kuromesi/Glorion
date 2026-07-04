@@ -102,9 +102,7 @@ describe('toPanelMessages', () => {
   })
 
   it('leaves plain assistant messages without question or plan options', () => {
-    const panel = toPanelMessages([
-      msg({ role: 'assistant', content: '好的，已经帮你安排好了。' }),
-    ])
+    const panel = toPanelMessages([msg({ role: 'assistant', content: '好的，已经帮你安排好了。' })])
 
     expect(panel[0]).toEqual({ role: 'ai', text: '好的，已经帮你安排好了。' })
   })

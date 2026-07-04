@@ -71,34 +71,34 @@ export default function PhotoField({ photos, onAdd, onRemove }: Props) {
             type="button"
             aria-label={`删除照片 ${i + 1}`}
             style={rmStyle}
-            onClick={(e) => { e.stopPropagation(); onRemove(i) }}
-          >×</button>
+            onClick={e => {
+              e.stopPropagation()
+              onRemove(i)
+            }}
+          >
+            ×
+          </button>
         </div>
       ))}
       <button
         type="button"
         title="上传照片（可多张）"
         style={addStyle}
-        onMouseEnter={(e) => {
+        onMouseEnter={e => {
           e.currentTarget.style.borderColor = 'var(--forest)'
           e.currentTarget.style.color = 'var(--forest)'
           e.currentTarget.style.background = 'rgba(26,92,76,0.03)'
         }}
-        onMouseLeave={(e) => {
+        onMouseLeave={e => {
           e.currentTarget.style.borderColor = 'var(--smoke)'
           e.currentTarget.style.color = 'var(--smoke)'
           e.currentTarget.style.background = 'none'
         }}
         onClick={() => inputRef.current?.click()}
-      >＋</button>
-      <input
-        ref={inputRef}
-        type="file"
-        multiple
-        accept="image/*"
-        style={{ display: 'none' }}
-        onChange={handleChange}
-      />
+      >
+        ＋
+      </button>
+      <input ref={inputRef} type="file" multiple accept="image/*" style={{ display: 'none' }} onChange={handleChange} />
     </div>
   )
 }

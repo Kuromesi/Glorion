@@ -22,15 +22,21 @@ export default function SharePanel({ planId, onClose }: Props) {
   const [removeTarget, setRemoveTarget] = useState<PlanMember | null>(null)
   const { showToast } = useToast()
 
-  useGSAP(() => {
-    if (overlayRef.current) gsap.from(overlayRef.current, { autoAlpha: 0, duration: 0.25 })
-    if (panelRef.current) gsap.from(panelRef.current, { y: 60, autoAlpha: 0, duration: 0.3, ease: 'power2.out' })
-  }, { scope: overlayRef })
+  useGSAP(
+    () => {
+      if (overlayRef.current) gsap.from(overlayRef.current, { autoAlpha: 0, duration: 0.25 })
+      if (panelRef.current) gsap.from(panelRef.current, { y: 60, autoAlpha: 0, duration: 0.3, ease: 'power2.out' })
+    },
+    { scope: overlayRef },
+  )
 
   useEffect(() => {
-    membersApi.list(planId).then(({ data }) => setMembers(data.data)).catch(() => {
-      showToast('共享成员加载失败', 'error')
-    })
+    membersApi
+      .list(planId)
+      .then(({ data }) => setMembers(data.data))
+      .catch(() => {
+        showToast('共享成员加载失败', 'error')
+      })
   }, [planId, showToast])
 
   const handleInvite = async () => {
@@ -39,7 +45,7 @@ export default function SharePanel({ planId, onClose }: Props) {
     setLoading(true)
     try {
       const { data } = await membersApi.invite(planId, { email, role: 'editor' })
-      setMembers((prev) => [...prev, data.data])
+      setMembers(prev => [...prev, data.data])
       setEmail('')
     } catch (err: any) {
       setError(err.response?.data?.error?.message || '邀请失败')
@@ -52,7 +58,7 @@ export default function SharePanel({ planId, onClose }: Props) {
     if (!removeTarget) return
     try {
       await membersApi.remove(planId, removeTarget.id)
-      setMembers((prev) => prev.filter((m) => m.id !== removeTarget.id))
+      setMembers(prev => prev.filter(m => m.id !== removeTarget.id))
       setRemoveTarget(null)
       showToast('已移除成员', 'success')
     } catch {
@@ -62,32 +68,60 @@ export default function SharePanel({ planId, onClose }: Props) {
 
   const statusLabel = (s: string) => {
     switch (s) {
-      case 'pending': return { text: '待接受', bg: '#FFF3CD', color: '#856404' }
-      case 'accepted': return { text: '已加入', bg: 'rgba(26,92,76,0.1)', color: 'var(--forest)' }
-      case 'declined': return { text: '已拒绝', bg: 'var(--paper)', color: 'var(--pencil)' }
-      case 'revoked': return { text: '已撤销', bg: 'var(--paper)', color: 'var(--pencil)' }
-      default: return { text: s, bg: 'var(--paper)', color: 'var(--pencil)' }
+      case 'pending':
+        return { text: '待接受', bg: '#FFF3CD', color: '#856404' }
+      case 'accepted':
+        return { text: '已加入', bg: 'rgba(26,92,76,0.1)', color: 'var(--forest)' }
+      case 'declined':
+        return { text: '已拒绝', bg: 'var(--paper)', color: 'var(--pencil)' }
+      case 'revoked':
+        return { text: '已撤销', bg: 'var(--paper)', color: 'var(--pencil)' }
+      default:
+        return { text: s, bg: 'var(--paper)', color: 'var(--pencil)' }
     }
   }
 
   return (
-    <div ref={overlayRef} style={{
-      position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 1000,
-      display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
-    }}>
-      <div ref={panelRef} style={{
-        background: 'var(--cream)', borderRadius: '20px 20px 0 0', width: '100%', maxWidth: 500,
-        maxHeight: '70vh', display: 'flex', flexDirection: 'column',
-      }}>
+    <div
+      ref={overlayRef}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(0,0,0,0.4)',
+        zIndex: 1000,
+        display: 'flex',
+        alignItems: 'flex-end',
+        justifyContent: 'center',
+      }}
+    >
+      <div
+        ref={panelRef}
+        style={{
+          background: 'var(--cream)',
+          borderRadius: '20px 20px 0 0',
+          width: '100%',
+          maxWidth: 500,
+          maxHeight: '70vh',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
         {/* Header */}
-        <div style={{ padding: '20px 20px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div
+          style={{ padding: '20px 20px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+        >
           <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--ink)' }}>搭子共享</h3>
           <button
             aria-label="关闭共享面板"
             onClick={onClose}
             style={{
-              minWidth: 44, minHeight: 44, background: 'none', border: 'none', fontSize: 20,
-              cursor: 'pointer', color: 'var(--pencil)',
+              minWidth: 44,
+              minHeight: 44,
+              background: 'none',
+              border: 'none',
+              fontSize: 20,
+              cursor: 'pointer',
+              color: 'var(--pencil)',
             }}
           >
             ×
@@ -98,49 +132,69 @@ export default function SharePanel({ planId, onClose }: Props) {
         <div style={{ padding: '0 20px 16px', display: 'flex', gap: 8 }}>
           <input
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={e => setEmail(e.target.value)}
             placeholder="输入搭子的邮箱"
-            onKeyDown={(e) => e.key === 'Enter' && handleInvite()}
+            onKeyDown={e => e.key === 'Enter' && handleInvite()}
             className="input-field"
             style={{
-              flex: 1, height: 42, borderRadius: 10,
+              flex: 1,
+              height: 42,
+              borderRadius: 10,
             }}
           />
           <button
             onClick={handleInvite}
             disabled={loading}
             style={{
-              padding: '0 18px', background: 'var(--forest)', color: '#fff',
-              border: 'none', borderRadius: 10, fontWeight: 600, fontSize: 14, cursor: 'pointer',
+              padding: '0 18px',
+              background: 'var(--forest)',
+              color: '#fff',
+              border: 'none',
+              borderRadius: 10,
+              fontWeight: 600,
+              fontSize: 14,
+              cursor: 'pointer',
             }}
           >
             {loading ? '...' : '邀请'}
           </button>
         </div>
-        {error && (
-          <p style={{ padding: '0 20px', color: 'var(--coral)', fontSize: 13, margin: 0 }}>
-            {error}
-          </p>
-        )}
+        {error && <p style={{ padding: '0 20px', color: 'var(--coral)', fontSize: 13, margin: 0 }}>{error}</p>}
 
         {/* Member list */}
         <div style={{ flex: 1, overflow: 'auto', padding: '0 20px 20px' }}>
           {members.length === 0 ? (
             <p style={{ textAlign: 'center', color: 'var(--smoke)', padding: 20 }}>还没有邀请搭子</p>
           ) : (
-            members.map((m) => {
+            members.map(m => {
               const badge = statusLabel(m.status)
               return (
-                <div key={m.id} style={{
-                  display: 'flex', alignItems: 'center', gap: 12,
-                  padding: '12px 0', borderBottom: '1px solid var(--border)',
-                }}>
+                <div
+                  key={m.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    padding: '12px 0',
+                    borderBottom: '1px solid var(--border)',
+                  }}
+                >
                   {/* Avatar */}
-                  <div style={{
-                    width: 36, height: 36, borderRadius: '50%', background: 'var(--sky)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    color: '#fff', fontWeight: 700, fontSize: 14, flexShrink: 0,
-                  }}>
+                  <div
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: '50%',
+                      background: 'var(--sky)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: '#fff',
+                      fontWeight: 700,
+                      fontSize: 14,
+                      flexShrink: 0,
+                    }}
+                  >
                     {(m.user_display_name || m.user_email || '?')[0].toUpperCase()}
                   </div>
                   {/* Info */}
@@ -153,10 +207,17 @@ export default function SharePanel({ planId, onClose }: Props) {
                     </div>
                   </div>
                   {/* Status badge */}
-                  <span style={{
-                    fontSize: 11, fontWeight: 600, padding: '3px 8px', borderRadius: 12,
-                    background: badge.bg, color: badge.color, whiteSpace: 'nowrap',
-                  }}>
+                  <span
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 600,
+                      padding: '3px 8px',
+                      borderRadius: 12,
+                      background: badge.bg,
+                      color: badge.color,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
                     {badge.text}
                   </span>
                   {/* Remove button */}
@@ -165,8 +226,13 @@ export default function SharePanel({ planId, onClose }: Props) {
                       onClick={() => setRemoveTarget(m)}
                       aria-label={`移除 ${m.user_display_name || m.user_email}`}
                       style={{
-                        background: 'none', border: 'none', color: 'var(--smoke)',
-                        fontSize: 16, cursor: 'pointer', minWidth: 44, minHeight: 44,
+                        background: 'none',
+                        border: 'none',
+                        color: 'var(--smoke)',
+                        fontSize: 16,
+                        cursor: 'pointer',
+                        minWidth: 44,
+                        minHeight: 44,
                       }}
                     >
                       ×

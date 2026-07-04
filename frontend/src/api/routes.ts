@@ -15,7 +15,7 @@ export interface PlanRoute {
   provider: string
   distance_meters: number
   duration_seconds: number
-  polyline: [number, number][]  // [lng, lat][]
+  polyline: [number, number][] // [lng, lat][]
   steps: RouteStep[]
   created_at: string
 }
@@ -23,6 +23,5 @@ export interface PlanRoute {
 export const routesApi = {
   calculate: (planId: string, data: { day_index: number; mode: string }) =>
     client.post<ApiResponse<PlanRoute>>(`/plans/${planId}/routes/calculate`, data),
-  get: (planId: string) =>
-    client.get<ApiResponse<PlanRoute[]>>(`/plans/${planId}/routes`),
+  get: (planId: string) => client.get<ApiResponse<PlanRoute[]>>(`/plans/${planId}/routes`),
 }

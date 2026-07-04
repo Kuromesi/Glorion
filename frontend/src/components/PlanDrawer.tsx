@@ -1,12 +1,5 @@
 import { useState, useEffect } from 'react'
-import {
-  DndContext,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  closestCenter,
-  type DragEndEvent,
-} from '@dnd-kit/core'
+import { DndContext, PointerSensor, useSensor, useSensors, closestCenter, type DragEndEvent } from '@dnd-kit/core'
 import { arrayMove } from '@dnd-kit/sortable'
 import type { PlanPoint, UpdatePointRequest } from '../api/points'
 import type { TripPlan } from '../types/api'
@@ -39,20 +32,26 @@ function addDaysLabel(startISO: string | null, offset: number): string | null {
 }
 
 export default function PlanDrawer({
-  points, plan,
-  onPatchPoint, onReorder, onMovePointToDay,
-  onAddPhotos, onRemovePhoto, onDeletePoint,
-  onAddDay, onDeleteDay,
+  points,
+  plan,
+  onPatchPoint,
+  onReorder,
+  onMovePointToDay,
+  onAddPhotos,
+  onRemovePhoto,
+  onDeletePoint,
+  onAddDay,
+  onDeleteDay,
 }: Props) {
   const [expanded, setExpanded] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [collapsedDays, setCollapsedDays] = useState<Set<number>>(new Set())
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-  )
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
 
-  useEffect(() => { setCollapsedDays(new Set()) }, [plan.day_count])
+  useEffect(() => {
+    setCollapsedDays(new Set())
+  }, [plan.day_count])
 
   const days = groupByDay(points, plan.day_count)
 
@@ -106,24 +105,26 @@ export default function PlanDrawer({
   }
 
   const toggleEdit = (id: string) => {
-    setEditingId(prev => prev === id ? null : id)
+    setEditingId(prev => (prev === id ? null : id))
   }
 
   return (
-    <div style={{
-      background: 'var(--cream)',
-      borderRadius: '24px 24px 0 0',
-      marginTop: -16,
-      position: 'relative',
-      zIndex: 15,
-      boxShadow: '0 -8px 30px rgba(0,0,0,0.06)',
-      flex: expanded ? '0 1 auto' : '0 0 auto',
-      maxHeight: expanded ? '62vh' : undefined,
-      overflow: expanded ? 'auto' : 'hidden',
-      transition: 'flex 0.3s ease',
-      display: 'flex',
-      flexDirection: 'column',
-    }}>
+    <div
+      style={{
+        background: 'var(--cream)',
+        borderRadius: '24px 24px 0 0',
+        marginTop: -16,
+        position: 'relative',
+        zIndex: 15,
+        boxShadow: '0 -8px 30px rgba(0,0,0,0.06)',
+        flex: expanded ? '0 1 auto' : '0 0 auto',
+        maxHeight: expanded ? '62vh' : undefined,
+        overflow: expanded ? 'auto' : 'hidden',
+        transition: 'flex 0.3s ease',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
       {/* Grip */}
       <div style={{ width: 36, height: 4, background: '#c4bfb4', borderRadius: 2, margin: '10px auto 0' }} />
 
@@ -134,8 +135,12 @@ export default function PlanDrawer({
           aria-label="展开行程"
           onClick={() => setExpanded(true)}
           style={{
-            width: '100%', padding: '14px 20px 18px',
-            cursor: 'pointer', border: 'none', background: 'transparent', textAlign: 'left',
+            width: '100%',
+            padding: '14px 20px 18px',
+            cursor: 'pointer',
+            border: 'none',
+            background: 'transparent',
+            textAlign: 'left',
           }}
         >
           {points.length === 0 ? (
@@ -155,26 +160,44 @@ export default function PlanDrawer({
       {expanded && (
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
           {/* Header */}
-          <div style={{
-            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-            padding: '6px 18px 10px', flexShrink: 0,
-          }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              padding: '6px 18px 10px',
+              flexShrink: 0,
+            }}
+          >
             <span style={{ fontFamily: 'var(--font-display, serif)', fontSize: 18, fontWeight: 700 }}>
               行程
-              <small style={{
-                fontFamily: 'var(--font-body, sans-serif)',
-                fontWeight: 600, fontSize: 11, color: 'var(--smoke)',
-                marginLeft: 8, letterSpacing: '0.04em',
-              }}>{plan.day_count} 天 · {points.length} 标点</small>
+              <small
+                style={{
+                  fontFamily: 'var(--font-body, sans-serif)',
+                  fontWeight: 600,
+                  fontSize: 11,
+                  color: 'var(--smoke)',
+                  marginLeft: 8,
+                  letterSpacing: '0.04em',
+                }}
+              >
+                {plan.day_count} 天 · {points.length} 标点
+              </small>
             </span>
             <button
               aria-label="收起行程"
               onClick={() => setExpanded(false)}
               style={{
-                fontSize: 12, color: 'var(--pencil)', background: 'none',
-                border: 'none', cursor: 'pointer', padding: 6,
+                fontSize: 12,
+                color: 'var(--pencil)',
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                padding: 6,
               }}
-            >收起 ↓</button>
+            >
+              收起 ↓
+            </button>
           </div>
 
           {/* Scrollable day cards */}
@@ -198,7 +221,7 @@ export default function PlanDrawer({
                     onPatch={(pid, patch) => onPatchPoint(pid, patch)}
                     onAddPhotos={(pid, files) => onAddPhotos(pid, files)}
                     onRemovePhoto={(pid, idx) => onRemovePhoto(pid, idx)}
-                    onDeletePoint={(pid) => onDeletePoint(pid)}
+                    onDeletePoint={pid => onDeletePoint(pid)}
                   />
                 )
               })}
@@ -221,15 +244,17 @@ export default function PlanDrawer({
                 cursor: 'pointer',
                 transition: '0.15s',
               }}
-              onMouseEnter={(e) => {
+              onMouseEnter={e => {
                 e.currentTarget.style.borderColor = 'var(--forest)'
                 e.currentTarget.style.color = 'var(--forest)'
               }}
-              onMouseLeave={(e) => {
+              onMouseLeave={e => {
                 e.currentTarget.style.borderColor = 'var(--border)'
                 e.currentTarget.style.color = 'var(--smoke)'
               }}
-            >+ 添加一天</button>
+            >
+              + 添加一天
+            </button>
           </div>
         </div>
       )}

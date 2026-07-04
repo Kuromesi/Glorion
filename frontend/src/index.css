@@ -1,18 +1,18 @@
 @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700&family=Inter:wght@400;500;600;700&display=swap');
 
 :root {
-  --forest: #1A5C4C;
-  --forest-light: #2A7A66;
-  --coral: #E86F5A;
-  --coral-light: #F09383;
-  --sky: #5BA4B5;
-  --sky-light: #8DC4D1;
-  --paper: #F6F3EE;
-  --cream: #FFFCF5;
-  --ink: #2B2D2E;
-  --pencil: #6B6860;
-  --smoke: #C4BFB4;
-  --border: #E8E4DC;
+  --forest: #1a5c4c;
+  --forest-light: #2a7a66;
+  --coral: #e86f5a;
+  --coral-light: #f09383;
+  --sky: #5ba4b5;
+  --sky-light: #8dc4d1;
+  --paper: #f6f3ee;
+  --cream: #fffcf5;
+  --ink: #2b2d2e;
+  --pencil: #6b6860;
+  --smoke: #c4bfb4;
+  --border: #e8e4dc;
   --shadow: rgba(43, 45, 46, 0.08);
   --font-display: 'Noto Serif SC', 'Georgia', serif;
   --font-body: 'Inter', -apple-system, system-ui, sans-serif;
@@ -22,22 +22,26 @@
   --radius-xl: 20px;
 }
 
-[data-theme="dark"] {
-  --forest: #3DAF8E;
-  --forest-light: #4CC9A3;
-  --coral: #F0927F;
-  --coral-light: #F5AFA0;
-  --sky: #7EC8D8;
-  --paper: #1A1B1E;
+[data-theme='dark'] {
+  --forest: #3daf8e;
+  --forest-light: #4cc9a3;
+  --coral: #f0927f;
+  --coral-light: #f5afa0;
+  --sky: #7ec8d8;
+  --paper: #1a1b1e;
   --cream: #222326;
-  --ink: #E8E6E1;
-  --pencil: #9B9890;
-  --smoke: #55534D;
-  --border: #3A3830;
+  --ink: #e8e6e1;
+  --pencil: #9b9890;
+  --smoke: #55534d;
+  --border: #3a3830;
   --shadow: rgba(0, 0, 0, 0.3);
 }
 
-* { margin: 0; padding: 0; box-sizing: border-box; }
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
 
 body {
   font-family: var(--font-body);
@@ -45,22 +49,30 @@ body {
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  transition: background 0.3s, color 0.3s;
+  transition:
+    background 0.3s,
+    color 0.3s;
 }
 
-input, button, textarea, select {
+input,
+button,
+textarea,
+select {
   font-family: var(--font-body);
 }
 
 button:focus-visible,
 a:focus-visible,
-[role="button"]:focus-visible,
+[role='button']:focus-visible,
 .input-field:focus-visible {
   outline: 2px solid var(--forest);
   outline-offset: 2px;
 }
 
-a { color: var(--forest); text-decoration: none; }
+a {
+  color: var(--forest);
+  text-decoration: none;
+}
 
 /* Shared components */
 .btn-primary {
@@ -74,8 +86,13 @@ a { color: var(--forest); text-decoration: none; }
   cursor: pointer;
   transition: opacity 0.2s;
 }
-.btn-primary:hover { opacity: 0.9; }
-.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-primary:hover {
+  opacity: 0.9;
+}
+.btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 
 .input-field {
   width: 100%;
@@ -87,16 +104,24 @@ a { color: var(--forest); text-decoration: none; }
   color: var(--ink);
   background: var(--cream);
   outline: none;
-  transition: border-color 0.2s, background 0.3s;
+  transition:
+    border-color 0.2s,
+    background 0.3s;
 }
-.input-field::placeholder { color: var(--smoke); }
-.input-field:focus { border-color: var(--forest); }
+.input-field::placeholder {
+  color: var(--smoke);
+}
+.input-field:focus {
+  border-color: var(--forest);
+}
 
 .card {
   background: var(--cream);
   border-radius: var(--radius-lg);
   border: 1px solid var(--border);
-  transition: background 0.3s, border-color 0.3s;
+  transition:
+    background 0.3s,
+    border-color 0.3s;
 }
 
 .badge {
@@ -105,10 +130,22 @@ a { color: var(--forest); text-decoration: none; }
   padding: 4px 10px;
   border-radius: 20px;
 }
-.badge-active { background: #DCEBE6; color: #174D40; }
-.badge-draft { background: rgba(196,191,180,0.3); color: var(--pencil); }
-.badge-public { background: #F8D8D1; color: #9E2F1E; }
-.badge-ai { background: #D8EEF3; color: #245F6A; }
+.badge-active {
+  background: #dcebe6;
+  color: #174d40;
+}
+.badge-draft {
+  background: rgba(196, 191, 180, 0.3);
+  color: var(--pencil);
+}
+.badge-public {
+  background: #f8d8d1;
+  color: #9e2f1e;
+}
+.badge-ai {
+  background: #d8eef3;
+  color: #245f6a;
+}
 
 .chip {
   padding: 8px 16px;
@@ -129,8 +166,13 @@ a { color: var(--forest); text-decoration: none; }
 }
 
 @keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.3; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
 }
 
 .amap-marker-content {
@@ -151,7 +193,7 @@ a { color: var(--forest); text-decoration: none; }
   border-radius: 50%;
   background: var(--forest);
   border: 3px solid #fff;
-  box-shadow: 0 2px 8px rgba(26,92,76,0.4);
+  box-shadow: 0 2px 8px rgba(26, 92, 76, 0.4);
   position: relative;
 }
 .locate-dot::after {
@@ -159,23 +201,41 @@ a { color: var(--forest); text-decoration: none; }
   position: absolute;
   inset: -3px;
   border-radius: 50%;
-  background: rgba(26,92,76,0.25);
+  background: rgba(26, 92, 76, 0.25);
   animation: locate-pulse 2s ease-out infinite;
 }
 @keyframes locate-pulse {
-  0% { transform: scale(1); opacity: 0.6; }
-  100% { transform: scale(2.8); opacity: 0; }
+  0% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(2.8);
+    opacity: 0;
+  }
 }
 
 @keyframes drawerEditorDrop {
-  from { opacity: 0; transform: translateY(-6px); }
-  to { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* Preview mode: top pill slides down into view, live dot pulses a coral ring */
 @keyframes previewPillIn {
-  from { opacity: 0; transform: translateY(-10px); }
-  to { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 .preview-live-dot {
   position: relative;
@@ -186,7 +246,7 @@ a { color: var(--forest); text-decoration: none; }
   flex-shrink: 0;
 }
 .preview-live-dot::after {
-  content: "";
+  content: '';
   position: absolute;
   inset: -4px;
   border-radius: 50%;
@@ -194,11 +254,23 @@ a { color: var(--forest); text-decoration: none; }
   animation: previewLiveRing 1.8s ease-out infinite;
 }
 @keyframes previewLiveRing {
-  0% { transform: scale(0.55); opacity: 0.6; }
-  100% { transform: scale(1.5); opacity: 0; }
+  0% {
+    transform: scale(0.55);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
 }
 
 @keyframes drawerListIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }

@@ -28,14 +28,25 @@ const components: Components = {
     )
   },
   pre: ({ children }) => (
-    <pre style={{ background: 'rgba(0,0,0,0.06)', borderRadius: 6, padding: 8, overflowX: 'auto', fontSize: 11, margin: '4px 0' }}>
+    <pre
+      style={{
+        background: 'rgba(0,0,0,0.06)',
+        borderRadius: 6,
+        padding: 8,
+        overflowX: 'auto',
+        fontSize: 11,
+        margin: '4px 0',
+      }}
+    >
       {children}
     </pre>
   ),
   table: ({ children }) => (
     <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 11, margin: '4px 0' }}>{children}</table>
   ),
-  th: ({ children }) => <th style={{ border: '1px solid #d8d3c8', padding: '2px 6px', textAlign: 'left' }}>{children}</th>,
+  th: ({ children }) => (
+    <th style={{ border: '1px solid #d8d3c8', padding: '2px 6px', textAlign: 'left' }}>{children}</th>
+  ),
   td: ({ children }) => <td style={{ border: '1px solid #d8d3c8', padding: '2px 6px' }}>{children}</td>,
 }
 

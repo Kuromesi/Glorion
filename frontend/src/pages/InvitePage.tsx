@@ -6,14 +6,15 @@ import { useAuthStore } from '../stores/auth-store'
 export default function InvitePage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const token = useAuthStore((s) => s.token)
+  const token = useAuthStore(s => s.token)
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading')
   const [message, setMessage] = useState('')
 
   useEffect(() => {
     if (!id || !token) return
     // Auto-accept: update member status to accepted
-    membersApi.update(id, id, { status: 'accepted' })
+    membersApi
+      .update(id, id, { status: 'accepted' })
       .then(() => {
         setStatus('success')
         setMessage('已成功加入规划！')
@@ -32,7 +33,16 @@ export default function InvitePage() {
         <button
           aria-label="前往我的规划"
           onClick={() => navigate('/plans')}
-          style={{ marginTop: 24, minHeight: 44, padding: '0 24px', background: '#1A5C4C', color: '#fff', border: 'none', borderRadius: 10, cursor: 'pointer' }}
+          style={{
+            marginTop: 24,
+            minHeight: 44,
+            padding: '0 24px',
+            background: '#1A5C4C',
+            color: '#fff',
+            border: 'none',
+            borderRadius: 10,
+            cursor: 'pointer',
+          }}
         >
           前往我的规划
         </button>

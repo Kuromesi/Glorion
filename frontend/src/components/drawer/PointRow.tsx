@@ -12,9 +12,7 @@ interface Props {
 }
 
 export default function PointRow({ point, editing, onToggle }: Props) {
-  const {
-    attributes, listeners, setNodeRef, transform, transition, isDragging,
-  } = useSortable({ id: point.id })
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: point.id })
 
   const meta = typeMeta(point.point_type)
   const color = meta?.color ?? TYPE_UNSET.color
@@ -71,7 +69,9 @@ export default function PointRow({ point, editing, onToggle }: Props) {
     <div ref={setNodeRef} style={rootStyle} {...attributes}>
       <div style={rowStyle}>
         {/* drag handle — spread listeners here only, NOT on the row body */}
-        <span style={dragStyle} {...listeners}>⠿</span>
+        <span style={dragStyle} {...listeners}>
+          ⠿
+        </span>
 
         <span style={glyphStyle}>{icon}</span>
 
@@ -92,20 +92,26 @@ export default function PointRow({ point, editing, onToggle }: Props) {
             gap: 1,
           }}
         >
-          <span style={{
-            fontSize: 14,
-            fontWeight: 600,
-            color: 'var(--ink)',
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-          }}>{point.name}</span>
-          <span style={{
-            fontSize: 11,
-            color: 'var(--pencil)',
-            display: 'flex',
-            gap: 8,
-          }}>
+          <span
+            style={{
+              fontSize: 14,
+              fontWeight: 600,
+              color: 'var(--ink)',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {point.name}
+          </span>
+          <span
+            style={{
+              fontSize: 11,
+              color: 'var(--pencil)',
+              display: 'flex',
+              gap: 8,
+            }}
+          >
             {label && <span style={{ fontWeight: 600, color }}>{label}</span>}
             {point.photos.length > 0 && <span>📷 {point.photos.length}</span>}
             {point.amap_poi_id && <PoiRatingTag poiId={point.amap_poi_id} />}

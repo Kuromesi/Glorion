@@ -19,12 +19,40 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/plans" element={<ProtectedRoute><PlansPage /></ProtectedRoute>} />
-            <Route path="/plans/:id/edit" element={<ProtectedRoute><PlanEditPage /></ProtectedRoute>} />
+            <Route
+              path="/plans"
+              element={
+                <ProtectedRoute>
+                  <PlansPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/plans/:id/edit"
+              element={
+                <ProtectedRoute>
+                  <PlanEditPage />
+                </ProtectedRoute>
+              }
+            />
             <Route path="/explore" element={<ExplorePage />} />
             <Route path="/explore/:id" element={<ExploreDetailPage />} />
-            <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
-            <Route path="/invites/:id" element={<ProtectedRoute><InvitePage /></ProtectedRoute>} />
+            <Route
+              path="/settings"
+              element={
+                <ProtectedRoute>
+                  <SettingsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/invites/:id"
+              element={
+                <ProtectedRoute>
+                  <InvitePage />
+                </ProtectedRoute>
+              }
+            />
             <Route path="*" element={<Navigate to="/plans" replace />} />
           </Routes>
         </BrowserRouter>

@@ -21,8 +21,16 @@ interface Props {
 const typeEntries = Object.entries(TYPE_META) as Array<[PointTypeKey, { label: string; icon: string; color: string }]>
 
 export default function POIAddBubble({
-  name, category, address, guessedType,
-  x, y, dayCount, defaultDay, onConfirm, onClose,
+  name,
+  category,
+  address,
+  guessedType,
+  x,
+  y,
+  dayCount,
+  defaultDay,
+  onConfirm,
+  onClose,
 }: Props) {
   const innerRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
@@ -32,7 +40,9 @@ export default function POIAddBubble({
   const clampedDefault = Math.min(Math.max(1, defaultDay ?? 1), Math.max(1, dayCount))
   const [selectedDay, setSelectedDay] = useState<number>(clampedDefault)
 
-  useEffect(() => { setAbove(y > 140) }, [y])
+  useEffect(() => {
+    setAbove(y > 140)
+  }, [y])
 
   // Sync when enrichment updates guessedType after mount
   useEffect(() => {
@@ -41,15 +51,20 @@ export default function POIAddBubble({
 
   // Animate only the INNER element so GSAP's transform doesn't clobber
   // the outer wrapper's positioning translate(-50%, -100%).
-  useGSAP(() => {
-    if (innerRef.current) {
-      gsap.from(innerRef.current, { scale: 0.85, autoAlpha: 0, duration: 0.2, ease: 'back.out(1.7)' })
-    }
-  }, { scope: innerRef })
+  useGSAP(
+    () => {
+      if (innerRef.current) {
+        gsap.from(innerRef.current, { scale: 0.85, autoAlpha: 0, duration: 0.2, ease: 'back.out(1.7)' })
+      }
+    },
+    { scope: innerRef },
+  )
 
   useEffect(() => {
     const skipRef = { current: true }
-    requestAnimationFrame(() => { skipRef.current = false })
+    requestAnimationFrame(() => {
+      skipRef.current = false
+    })
     const handler = (e: MouseEvent) => {
       if (skipRef.current) return
       if (innerRef.current && !innerRef.current.contains(e.target as Node)) onCloseRef.current()
@@ -105,14 +120,14 @@ export default function POIAddBubble({
 
   return (
     <div style={shell}>
-      <div ref={innerRef} style={panel} onClick={(e) => e.stopPropagation()}>
+      <div ref={innerRef} style={panel} onClick={e => e.stopPropagation()}>
         <div style={caret} />
 
-        <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: '-0.01em', color: 'var(--ink)' }}>
-          {name}
-        </div>
+        <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: '-0.01em', color: 'var(--ink)' }}>{name}</div>
 
-        <div style={{ fontSize: 12, fontWeight: 600, margin: '2px 0 1px', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div
+          style={{ fontSize: 12, fontWeight: 600, margin: '2px 0 1px', display: 'flex', alignItems: 'center', gap: 6 }}
+        >
           {selectedMeta ? (
             <span style={{ color: selectedMeta.color, fontWeight: 700 }}>
               {selectedMeta.icon} {selectedMeta.label}
@@ -120,9 +135,7 @@ export default function POIAddBubble({
           ) : (
             <span style={{ color: 'var(--smoke)' }}>—</span>
           )}
-          {category && (
-            <span style={{ color: 'var(--smoke)', fontWeight: 500 }}>{category}</span>
-          )}
+          {category && <span style={{ color: 'var(--smoke)', fontWeight: 500 }}>{category}</span>}
         </div>
 
         {address && (
@@ -132,7 +145,16 @@ export default function POIAddBubble({
           </div>
         )}
 
-        <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--smoke)', marginBottom: 6 }}>
+        <div
+          style={{
+            fontSize: 10,
+            fontWeight: 700,
+            letterSpacing: '0.06em',
+            textTransform: 'uppercase',
+            color: 'var(--smoke)',
+            marginBottom: 6,
+          }}
+        >
           类型
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
@@ -144,10 +166,15 @@ export default function POIAddBubble({
                 type="button"
                 onClick={() => setSelectedType(key)}
                 style={{
-                  fontSize: 12, fontWeight: 600,
+                  fontSize: 12,
+                  fontWeight: 600,
                   border: '1px solid var(--border)',
-                  borderRadius: 999, padding: '5px 10px',
-                  cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4,
+                  borderRadius: 999,
+                  padding: '5px 10px',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
                   background: on ? meta.color : '#fff',
                   color: on ? '#fff' : 'var(--pencil)',
                   borderColor: on ? 'transparent' : 'var(--border)',
@@ -160,11 +187,20 @@ export default function POIAddBubble({
           })}
         </div>
 
-        <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--smoke)', marginBottom: 6 }}>
+        <div
+          style={{
+            fontSize: 10,
+            fontWeight: 700,
+            letterSpacing: '0.06em',
+            textTransform: 'uppercase',
+            color: 'var(--smoke)',
+            marginBottom: 6,
+          }}
+        >
           所属天
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
-          {days.map((d) => {
+          {days.map(d => {
             const on = selectedDay === d
             return (
               <button
@@ -172,9 +208,11 @@ export default function POIAddBubble({
                 type="button"
                 onClick={() => setSelectedDay(d)}
                 style={{
-                  fontSize: 12, fontWeight: 600,
+                  fontSize: 12,
+                  fontWeight: 600,
                   border: '1px solid var(--border)',
-                  borderRadius: 999, padding: '5px 10px',
+                  borderRadius: 999,
+                  padding: '5px 10px',
                   cursor: 'pointer',
                   background: on ? 'var(--forest)' : '#fff',
                   color: on ? '#fff' : 'var(--pencil)',
@@ -193,9 +231,15 @@ export default function POIAddBubble({
             type="button"
             onClick={() => onConfirm(selectedType, selectedDay)}
             style={{
-              flex: 1, background: 'var(--forest)', color: '#fff',
-              border: 'none', borderRadius: 10, padding: 10,
-              fontSize: 13.5, fontWeight: 700, cursor: 'pointer',
+              flex: 1,
+              background: 'var(--forest)',
+              color: '#fff',
+              border: 'none',
+              borderRadius: 10,
+              padding: 10,
+              fontSize: 13.5,
+              fontWeight: 700,
+              cursor: 'pointer',
               fontFamily: 'var(--font-body)',
             }}
           >
@@ -205,9 +249,13 @@ export default function POIAddBubble({
             type="button"
             onClick={onClose}
             style={{
-              background: 'none', border: 'none',
-              color: 'var(--pencil)', fontSize: 12, fontWeight: 600,
-              cursor: 'pointer', padding: '8px 6px',
+              background: 'none',
+              border: 'none',
+              color: 'var(--pencil)',
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: 'pointer',
+              padding: '8px 6px',
             }}
           >
             取消

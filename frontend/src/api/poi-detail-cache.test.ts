@@ -5,10 +5,27 @@ vi.mock('./map', () => ({ mapApi: { poiDetail: (id: string) => poiDetail(id) } }
 
 import { fetchPoiDetail, getCachedPoiDetail, __resetPoiCache } from './poi-detail-cache'
 
-const sample = { poi_id: 'p1', name: 'A', address: '', longitude: 0, latitude: 0, city: '', type_name: '', tel: null, rating: 4.6, cost: 85, open_time: null, photos: [] }
+const sample = {
+  poi_id: 'p1',
+  name: 'A',
+  address: '',
+  longitude: 0,
+  latitude: 0,
+  city: '',
+  type_name: '',
+  tel: null,
+  rating: 4.6,
+  cost: 85,
+  open_time: null,
+  photos: [],
+}
 
 describe('poi-detail-cache', () => {
-  beforeEach(() => { __resetPoiCache(); poiDetail.mockReset(); poiDetail.mockResolvedValue({ data: { data: sample } }) })
+  beforeEach(() => {
+    __resetPoiCache()
+    poiDetail.mockReset()
+    poiDetail.mockResolvedValue({ data: { data: sample } })
+  })
 
   it('caches after first fetch', async () => {
     await fetchPoiDetail('p1')

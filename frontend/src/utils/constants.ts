@@ -43,7 +43,18 @@ export const TYPE_META = {
 
 export type PointTypeKey = keyof typeof TYPE_META
 
-export const DAY_COLORS = ['#7C3AED', '#0891B2', '#DB2777', '#16A34A', '#F59E0B', '#2563EB', '#DC2626', '#0D9488', '#9333EA', '#EA580C']
+export const DAY_COLORS = [
+  '#7C3AED',
+  '#0891B2',
+  '#DB2777',
+  '#16A34A',
+  '#F59E0B',
+  '#2563EB',
+  '#DC2626',
+  '#0D9488',
+  '#9333EA',
+  '#EA580C',
+]
 
 export function dayColor(dayIndex: number): string {
   return DAY_COLORS[(Math.max(1, dayIndex) - 1) % DAY_COLORS.length]
@@ -52,9 +63,7 @@ export function dayColor(dayIndex: number): string {
 // Neutral presentation when no type is set.
 export const TYPE_UNSET = { icon: '?', color: '#9B9890' } as const
 
-export function typeMeta(
-  key: string | null | undefined,
-): { label: string; icon: string; color: string } | null {
+export function typeMeta(key: string | null | undefined): { label: string; icon: string; color: string } | null {
   if (!key) return null
   return (TYPE_META as Record<string, { label: string; icon: string; color: string }>)[key] ?? null
 }

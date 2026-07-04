@@ -31,25 +31,27 @@ export function useAMap({ center = [121.4737, 31.2304], zoom = 13 }: UseAMapOpti
       key: import.meta.env.VITE_AMAP_JS_KEY || '',
       version: '2.0',
       plugins: ['AMap.Scale', 'AMap.Geolocation'],
-    }).then((AMap: any) => {
-      if (destroyed || !container) return
-      AMapRef.current = AMap
-
-      const map = new AMap.Map(container, {
-        viewMode: '2D',
-        zoom: initialZoomRef.current,
-        center: initialCenterRef.current,
-        isHotspot: true,
-      })
-
-      // Scale defaults to left-bottom, colliding with the AMap logo/copyright there.
-      // Lift it above the copyright row (which sits at bottom:24 via index.css).
-      map.addControl(new AMap.Scale({ position: { bottom: '48px', left: '10px' } }))
-      mapRef.current = map
-      setReady(true)
-    }).catch((e: any) => {
-      console.error('AMap load failed:', e)
     })
+      .then((AMap: any) => {
+        if (destroyed || !container) return
+        AMapRef.current = AMap
+
+        const map = new AMap.Map(container, {
+          viewMode: '2D',
+          zoom: initialZoomRef.current,
+          center: initialCenterRef.current,
+          isHotspot: true,
+        })
+
+        // Scale defaults to left-bottom, colliding with the AMap logo/copyright there.
+        // Lift it above the copyright row (which sits at bottom:24 via index.css).
+        map.addControl(new AMap.Scale({ position: { bottom: '48px', left: '10px' } }))
+        mapRef.current = map
+        setReady(true)
+      })
+      .catch((e: any) => {
+        console.error('AMap load failed:', e)
+      })
 
     return () => {
       destroyed = true

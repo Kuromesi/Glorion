@@ -27,7 +27,9 @@ export default function Dropdown<T extends string>({ value, options, onChange }:
 
   useEffect(() => {
     if (!open) return
-    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
     document.addEventListener('keydown', handler)
     return () => document.removeEventListener('keydown', handler)
   }, [open])
@@ -40,9 +42,16 @@ export default function Dropdown<T extends string>({ value, options, onChange }:
         aria-label={current ? `当前类型：${current.label}` : '选择类型'}
         onClick={() => setOpen(!open)}
         style={{
-          display: 'inline-flex', alignItems: 'center', gap: 4,
-          minHeight: 44, padding: '0 10px', borderRadius: 10, border: 'none', cursor: 'pointer',
-          fontSize: 11, fontWeight: current ? 600 : 500,
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 4,
+          minHeight: 44,
+          padding: '0 10px',
+          borderRadius: 10,
+          border: 'none',
+          cursor: 'pointer',
+          fontSize: 11,
+          fontWeight: current ? 600 : 500,
           background: current ? 'rgba(26,92,76,0.1)' : 'rgba(26,92,76,0.06)',
           color: current ? '#1A5C4C' : '#6b6860',
         }}
@@ -52,22 +61,39 @@ export default function Dropdown<T extends string>({ value, options, onChange }:
       </button>
 
       {open && (
-        <div style={{
-          position: 'absolute', left: 0, top: '100%', marginTop: 4, zIndex: 20,
-          background: 'rgba(255,255,255,0.97)', backdropFilter: 'blur(10px)',
-          WebkitBackdropFilter: 'blur(10px)',
-          borderRadius: 10, padding: 4, minWidth: 120,
-          boxShadow: '0 4px 16px rgba(0,0,0,0.1)',
-        }}>
+        <div
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: '100%',
+            marginTop: 4,
+            zIndex: 20,
+            background: 'rgba(255,255,255,0.97)',
+            backdropFilter: 'blur(10px)',
+            WebkitBackdropFilter: 'blur(10px)',
+            borderRadius: 10,
+            padding: 4,
+            minWidth: 120,
+            boxShadow: '0 4px 16px rgba(0,0,0,0.1)',
+          }}
+        >
           {options.map(o => (
             <button
               type="button"
               key={o.key}
-              onClick={() => { onChange(o.key === value ? null : o.key); setOpen(false) }}
+              onClick={() => {
+                onChange(o.key === value ? null : o.key)
+                setOpen(false)
+              }}
               style={{
                 width: '100%',
-                display: 'flex', alignItems: 'center', gap: 6,
-                minHeight: 44, padding: '0 8px', borderRadius: 8, cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                minHeight: 44,
+                padding: '0 8px',
+                borderRadius: 8,
+                cursor: 'pointer',
                 fontSize: 11,
                 background: o.key === value ? 'rgba(26,92,76,0.08)' : 'transparent',
                 color: o.key === value ? '#1A5C4C' : '#6b6860',
