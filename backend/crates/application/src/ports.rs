@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use domain::{
     ai_conversation::{AiConversation, AiMessage},
     error::DomainError,
-    map::{GeocodeResult, PlaceResult, ReverseGeocodeResult},
+    map::{GeocodeResult, PlaceResult, PoiDetail, ReverseGeocodeResult},
     pagination::{PaginatedResult, PaginationParams},
     plan_connection::{CreateConnectionRequest, PlanConnection},
     plan_member::{MemberRole, MemberStatus, PlanMember},
@@ -92,7 +92,7 @@ pub trait MapProvider: Send + Sync {
         keyword: &str,
         city: &str,
     ) -> Result<Vec<PlaceResult>, DomainError>;
-    async fn poi_detail(&self, poi_id: &str) -> Result<PlaceResult, DomainError>;
+    async fn poi_detail(&self, poi_id: &str) -> Result<PoiDetail, DomainError>;
     async fn geocode(&self, address: &str) -> Result<Vec<GeocodeResult>, DomainError>;
     async fn reverse_geocode(
         &self,
