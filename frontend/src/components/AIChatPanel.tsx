@@ -6,6 +6,7 @@ import type { AvailableModel } from '../types/settings'
 import { aiApi } from '../api/ai'
 import ModelChip from './ModelChip'
 import MarkdownMessage from './MarkdownMessage'
+import PoiRatingTag from './PoiRatingTag'
 import { useToast } from './toast-context'
 import { haversineDistance, formatDistance } from '../utils/geo-utils'
 import {
@@ -500,7 +501,8 @@ export default function AIChatPanel({
                                     display: 'grid', placeItems: 'center', fontSize: 11, fontWeight: 800,
                                     boxShadow: '0 0 0 3px #fff', zIndex: 1,
                                   }}>{pointIndex + 1}</span>
-                                  <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink)' }}>{point.name}</span>
+                                  <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink)', flex: 1, minWidth: 0 }}>{point.name}</span>
+                                  <PoiRatingTag poiId={point.amap_poi_id} />
                                 </div>
                               ))}
                             </div>

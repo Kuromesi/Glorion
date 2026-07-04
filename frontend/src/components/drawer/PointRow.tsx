@@ -3,6 +3,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { PlanPoint } from '../../api/points'
 import { typeMeta, TYPE_UNSET } from '../../utils/constants'
+import PoiRatingTag from '../PoiRatingTag'
 
 interface Props {
   point: PlanPoint
@@ -107,6 +108,7 @@ export default function PointRow({ point, editing, onToggle }: Props) {
           }}>
             {label && <span style={{ fontWeight: 600, color }}>{label}</span>}
             {point.photos.length > 0 && <span>📷 {point.photos.length}</span>}
+            {point.amap_poi_id && <PoiRatingTag poiId={point.amap_poi_id} />}
           </span>
         </button>
 
