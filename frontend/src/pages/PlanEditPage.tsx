@@ -721,10 +721,13 @@ export default function PlanEditPage() {
 
   return (
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', position: 'relative', background: '#f6f3ee' }}>
-      {/* Top bar */}
+      {/* Top bar — slides up out of view while previewing a plan, so the preview pill owns the top edge */}
       <div style={{
         position: 'absolute', top: 0, left: 12, right: 12, zIndex: 20,
         paddingTop: 48, pointerEvents: 'none',
+        transition: 'transform 0.28s ease, opacity 0.28s ease',
+        transform: previewPlanOption ? 'translateY(-140%)' : 'none',
+        opacity: previewPlanOption ? 0 : 1,
       }}>
         <div style={{
           display: 'flex', alignItems: 'center', pointerEvents: 'auto',
