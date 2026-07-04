@@ -1,7 +1,7 @@
 use application::ports::MapProvider;
 use async_trait::async_trait;
 use domain::error::DomainError;
-use domain::map::{GeocodeResult, PlaceResult, ReverseGeocodeResult};
+use domain::map::{GeocodeResult, PlaceResult, PoiDetail, ReverseGeocodeResult};
 use domain::plan_route::{RouteCalculationResult, RouteMode, RouteStep};
 use serde::Deserialize;
 
@@ -41,6 +41,30 @@ struct AMapPoiDetail {
     cityname: serde_json::Value,
     #[serde(rename = "type")]
     type_name: serde_json::Value,
+    #[serde(default)]
+    business: Option<AMapBusiness>,
+    #[serde(default)]
+    photos: Option<Vec<AMapPhoto>>,
+}
+
+#[derive(Deserialize, Default)]
+struct AMapBusiness {
+    #[serde(default)]
+    rating: String,
+    #[serde(default)]
+    cost: String,
+    #[serde(default)]
+    tel: String,
+    #[serde(default)]
+    opentime_today: String,
+    #[serde(default)]
+    opentime_week: String,
+}
+
+#[derive(Deserialize)]
+struct AMapPhoto {
+    #[serde(default)]
+    url: String,
 }
 
 #[derive(Deserialize)]
@@ -109,6 +133,17 @@ fn json_value_to_string(v: &serde_json::Value) -> String {
         serde_json::Value::String(s) => s.clone(),
         _ => String::new(),
     }
+}
+
+/// 空串 / 纯空白 归一为 None
+fn str_opt(s: &str) -> Option<String> {
+    let t = s.trim();
+    if t.is_empty() { None } else { Some(t.to_string()) }
+}
+
+/// 可解析为 f64 的非空串才返回 Some
+fn f64_opt(s: &str) -> Option<f64> {
+    s.trim().parse::<f64>().ok()
 }
 
 fn parse_polyline(encoded: &str) -> Vec<[f64; 2]> {
@@ -248,11 +283,15 @@ impl MapProvider for AMapProvider {
         Ok(results)
     }
 
-    async fn poi_detail(&self, poi_id: &str) -> Result<PlaceResult, DomainError> {
+    async fn poi_detail(&self, poi_id: &str) -> Result<PoiDetail, DomainError> {
         let resp = self
             .client
-            .get("https://restapi.amap.com/v3/place/detail")
-            .query(&[("key", self.api_key.as_str()), ("id", poi_id)])
+            .get("https://restapi.amap.com/v5/place/detail")
+            .query(&[
+                ("key", self.api_key.as_str()),
+                ("id", poi_id),
+                ("show_fields", "business,photos"),
+            ])
             .send()
             .await
             .map_err(|e| DomainError::Internal(format!("amap request failed: {e}")))?
@@ -266,18 +305,20 @@ impl MapProvider for AMapProvider {
 
         let poi = resp
             .pois
-            .and_then(|mut v| {
-                if v.is_empty() {
-                    None
-                } else {
-                    Some(v.remove(0))
-                }
-            })
+            .and_then(|mut v| if v.is_empty() { None } else { Some(v.remove(0)) })
             .ok_or_else(|| DomainError::NotFound("poi not found".into()))?;
 
         let (lng, lat) = parse_location(&poi.location)?;
+        let business = poi.business.unwrap_or_default();
+        let open_time = str_opt(&business.opentime_today).or_else(|| str_opt(&business.opentime_week));
+        let photos = poi
+            .photos
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|p| str_opt(&p.url))
+            .collect();
 
-        Ok(PlaceResult {
+        Ok(PoiDetail {
             name: json_value_to_string(&poi.name),
             address: json_value_to_string(&poi.address),
             poi_id: poi.id,
@@ -285,6 +326,11 @@ impl MapProvider for AMapProvider {
             latitude: lat,
             city: json_value_to_string(&poi.cityname),
             type_name: json_value_to_string(&poi.type_name),
+            tel: str_opt(&business.tel),
+            rating: f64_opt(&business.rating),
+            cost: f64_opt(&business.cost),
+            open_time,
+            photos,
         })
     }
 
@@ -533,5 +579,24 @@ impl AMapProvider {
             polyline,
             steps,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn str_opt_blank_is_none() {
+        assert_eq!(str_opt(""), None);
+        assert_eq!(str_opt("  "), None);
+        assert_eq!(str_opt("0879-2158888"), Some("0879-2158888".to_string()));
+    }
+
+    #[test]
+    fn f64_opt_parses_and_rejects_blank() {
+        assert_eq!(f64_opt(""), None);
+        assert_eq!(f64_opt("abc"), None);
+        assert_eq!(f64_opt("4.6"), Some(4.6));
     }
 }
