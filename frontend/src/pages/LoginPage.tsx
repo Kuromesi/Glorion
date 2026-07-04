@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { authApi } from '../api/auth'
 import { useAuthStore } from '../stores/auth-store'
+import Button from '../components/ui/Button'
+import Input from '../components/ui/Input'
 
 export default function LoginPage() {
   const [email, setEmail] = useState('')
@@ -114,11 +116,8 @@ export default function LoginPage() {
       {/* Form Section */}
       <div style={{ flex: 1, padding: 32, maxWidth: 420, width: '100%', margin: '0 auto' }}>
         <form onSubmit={handleSubmit}>
-          <label style={{ display: 'block', fontSize: 14, fontWeight: 500, color: 'var(--ink)', marginBottom: 8 }}>
-            邮箱
-          </label>
-          <input
-            className="input-field"
+          <Input
+            label="邮箱"
             type="email"
             value={email}
             onChange={e => setEmail(e.target.value)}
@@ -127,11 +126,8 @@ export default function LoginPage() {
             style={{ marginBottom: 20 }}
           />
 
-          <label style={{ display: 'block', fontSize: 14, fontWeight: 500, color: 'var(--ink)', marginBottom: 8 }}>
-            密码
-          </label>
-          <input
-            className="input-field"
+          <Input
+            label="密码"
             type="password"
             value={password}
             onChange={e => setPassword(e.target.value)}
@@ -142,45 +138,33 @@ export default function LoginPage() {
           />
 
           {isRegister && (
-            <>
-              <label style={{ display: 'block', fontSize: 14, fontWeight: 500, color: 'var(--ink)', marginBottom: 8 }}>
-                昵称
-              </label>
-              <input
-                className="input-field"
-                value={displayName}
-                onChange={e => setDisplayName(e.target.value)}
-                required
-                placeholder="你的昵称"
-                style={{ marginBottom: 20 }}
-              />
-            </>
+            <Input
+              label="昵称"
+              value={displayName}
+              onChange={e => setDisplayName(e.target.value)}
+              required
+              placeholder="你的昵称"
+              style={{ marginBottom: 20 }}
+            />
           )}
 
           {error && <p style={{ color: 'var(--coral)', fontSize: 14, marginBottom: 16 }}>{error}</p>}
 
-          <button type="submit" disabled={loading} className="btn-primary" style={{ width: '100%' }}>
+          <Button type="submit" disabled={loading} style={{ width: '100%' }}>
             {loading ? '处理中...' : isRegister ? '注册' : '登录'}
-          </button>
+          </Button>
         </form>
 
         <p style={{ textAlign: 'center', marginTop: 20 }}>
-          <button
+          <Button
+            variant="ghost"
             onClick={() => {
               setIsRegister(!isRegister)
               setError('')
             }}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: 'var(--forest)',
-              cursor: 'pointer',
-              fontSize: 14,
-              fontWeight: 500,
-            }}
           >
             {isRegister ? '已有账号？登录' : '没有账号？注册'}
-          </button>
+          </Button>
         </p>
 
         <p

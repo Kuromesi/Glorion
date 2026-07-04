@@ -1,0 +1,29 @@
+/* Input wrapper, label, helper text, and error state.
+ * .input-field itself is defined globally in index.css for backwards compat. */
+
+.input-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+}
+
+.input-label {
+  font-size: var(--text-base);
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.input-field--error {
+  border-color: var(--coral);
+}
+
+.input-helper {
+  font-size: var(--text-sm);
+  color: var(--pencil);
+}
+
+.input-error {
+  font-size: var(--text-sm);
+  color: var(--coral);
+}
