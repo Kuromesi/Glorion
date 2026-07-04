@@ -18,13 +18,16 @@ import type { WeatherData } from '../api/weather'
 import { type MapConnection, type RouteMode, type PointTypeKey } from '../utils/constants'
 import { groupByDay } from '../utils/group-by-day'
 import { amapTypeToPointType } from '../utils/poi-type'
+import { optionalText, optionalNumber } from '../utils/optional-helpers'
+import { isDuplicateSavedPoint } from '../utils/point-dedup'
 import SearchPanel from '../components/SearchPanel'
 import SharePanel from '../components/SharePanel'
 import AIChatPanel from '../components/AIChatPanel'
 import PlanDrawer from '../components/PlanDrawer'
 import LocateButton from '../components/LocateButton'
-import Modal from '../components/Modal'
+import { ConfirmModals } from '../components/plan-edit/ConfirmModals'
 import { useToast } from '../components/toast-context'
+import { usePlanData } from '../hooks/use-plan-data'
 
 interface PendingMapPoint {
   longitude: number
@@ -32,26 +35,26 @@ interface PendingMapPoint {
   city?: string
 }
 
-const optionalText = (value: string | null | undefined) => value || undefined
-const optionalNumber = (value: number | null | undefined) => value ?? undefined
-const normalizePointName = (value: string) => value.replace(/\s+/g, '').toLowerCase()
-
-const isDuplicateSavedPoint = (candidate: PendingAiPoint, savedPoint: PlanPoint) => {
-  const candidatePoiId = candidate.amap_poi_id?.trim()
-  const savedPoiId = savedPoint.amap_poi_id?.trim()
-  if (candidatePoiId && savedPoiId && candidatePoiId === savedPoiId) return true
-  return normalizePointName(candidate.name) === normalizePointName(savedPoint.name)
-}
-
 export default function PlanEditPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const [plan, setPlan] = useState<TripPlan | null>(null)
+  const {
+    plan,
+    setPlan,
+    points,
+    setPoints,
+    connections,
+    setConnections,
+    pointTypes,
+    setPointTypes,
+    reloadPoints,
+  } = usePlanData(id)
+
   const planRef = useRef<TripPlan | null>(plan)
   useEffect(() => {
     planRef.current = plan
   }, [plan])
-  const [points, setPoints] = useState<PlanPoint[]>([])
+
   const [showSearch, setShowSearch] = useState(false)
   const [showShare, setShowShare] = useState(false)
   const [showAI, setShowAI] = useState(false)
@@ -75,10 +78,8 @@ export default function PlanEditPage() {
     setSaving(true)
     setTimeout(() => setSaving(false), 500)
   }
-  const [connections, setConnections] = useState<MapConnection[]>([])
   const [, setHasEditedConnections] = useState(false)
   const [connectingFrom, setConnectingFrom] = useState<string | null>(null)
-  const [pointTypes, setPointTypes] = useState<Record<string, string>>({})
   const [popover, setPopover] = useState<(PopoverContent & { x: number; y: number }) | null>(null)
   const [weatherPopover, setWeatherPopover] = useState<{
     point: PlanPoint
@@ -278,40 +279,6 @@ export default function PlanEditPage() {
     onCityCard: setCityCard,
     onError: message => showToast(message, 'error'),
   })
-
-  useEffect(() => {
-    if (!id) return
-    plansApi
-      .get(id)
-      .then(({ data }) => setPlan(data.data))
-      .catch(() => {
-        showToast('规划加载失败', 'error')
-        navigate('/plans')
-      })
-    pointsApi
-      .list(id)
-      .then(({ data }) => applyLoadedPoints(data.data))
-      .catch(() => {
-        showToast('标点加载失败', 'error')
-      })
-    connectionsApi
-      .list(id)
-      .then(({ data }) => {
-        const loaded: MapConnection[] = data.data.map(c => ({
-          id: c.id,
-          fromId: c.from_point_id,
-          toId: c.to_point_id,
-          mode: c.mode,
-        }))
-        if (loaded.length > 0) {
-          setConnections(loaded)
-          setHasEditedConnections(true)
-        }
-      })
-      .catch(() => {
-        showToast('连线加载失败', 'error')
-      })
-  }, [id, applyLoadedPoints, navigate, showToast])
 
   useEffect(() => {
     const m = map.current
@@ -1376,93 +1343,30 @@ export default function PlanEditPage() {
       {showSearch && <SearchPanel onSelect={handleSearchSelect} onClose={() => setShowSearch(false)} />}
       {showShare && id && <SharePanel planId={id} onClose={() => setShowShare(false)} />}
 
-      {pendingMapPoint && (
-        <Modal
-          title="添加标点"
-          confirmText="添加"
-          confirmDisabled={!newPointName.trim()}
-          onConfirm={handleCreateMapPoint}
-          onCancel={() => {
-            setPendingMapPoint(null)
-            setNewPointName('')
-          }}
-        >
-          <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>
-            标点名称
-            <input
-              className="input-field"
-              value={newPointName}
-              onChange={e => setNewPointName(e.target.value)}
-              placeholder="例如：外滩"
-              autoFocus
-            />
-          </label>
-        </Modal>
-      )}
-
-      {deletePointTarget && (
-        <Modal
-          title="删除标点"
-          confirmText="删除"
-          destructive
-          onConfirm={handleDeletePoint}
-          onCancel={() => setDeletePointTarget(null)}
-        >
-          <p style={{ color: 'var(--pencil)', fontSize: 14, lineHeight: 1.7 }}>
-            将删除「{deletePointTarget.name}」以及相关连线。
-          </p>
-        </Modal>
-      )}
-
-      {deleteDayTarget !== null &&
-        plan &&
-        (() => {
-          const dayPoints = groupByDay(points, plan.day_count)[deleteDayTarget - 1] ?? []
-          const count = dayPoints.length
-          return (
-            <Modal
-              title={`删除第 ${deleteDayTarget} 天？`}
-              confirmText="删除"
-              destructive
-              onConfirm={() => {
-                confirmDeleteDay(deleteDayTarget)
-                setDeleteDayTarget(null)
-              }}
-              onCancel={() => setDeleteDayTarget(null)}
-            >
-              <p style={{ color: 'var(--pencil)', fontSize: 14, lineHeight: 1.7 }}>
-                {count > 0
-                  ? `该天的 ${count} 个标点将并入相邻天，操作不可撤销。`
-                  : `确定删除第 ${deleteDayTarget} 天？`}
-              </p>
-            </Modal>
-          )
-        })()}
-
-      {deleteConnectionTarget && (
-        <Modal
-          title="删除连线"
-          confirmText="删除"
-          destructive
-          onConfirm={handleDeleteConnection}
-          onCancel={() => setDeleteConnectionTarget(null)}
-        >
-          <p style={{ color: 'var(--pencil)', fontSize: 14, lineHeight: 1.7 }}>删除后可以重新选择两个标点建立连线。</p>
-        </Modal>
-      )}
-
-      {adoptTarget && (
-        <Modal
-          title="采用整套方案"
-          confirmText={`采用 · 写入 ${adoptTarget.points.length} 个点`}
-          onConfirm={confirmAdoptPlan}
-          onCancel={() => setAdoptTarget(null)}
-        >
-          <p style={{ color: 'var(--pencil)', fontSize: 14, lineHeight: 1.7 }}>
-            将「{adoptTarget.title}」的 {adoptTarget.points.length} 个点位写入行程，已在行程中的重复地点会自动跳过。
-          </p>
-        </Modal>
-      )}
+      <ConfirmModals
+        plan={plan}
+        points={points}
+        pendingMapPoint={pendingMapPoint}
+        newPointName={newPointName}
+        deletePointTarget={deletePointTarget}
+        deleteDayTarget={deleteDayTarget}
+        deleteConnectionTarget={deleteConnectionTarget}
+        adoptTarget={adoptTarget}
+        onAddPoint={handleCreateMapPoint}
+        onDeletePoint={handleDeletePoint}
+        onDeleteDay={confirmDeleteDay}
+        onDeleteConnection={handleDeleteConnection}
+        onAdoptPlan={confirmAdoptPlan}
+        onCancelAddPoint={() => {
+          setPendingMapPoint(null)
+          setNewPointName('')
+        }}
+        onCancelDeletePoint={() => setDeletePointTarget(null)}
+        onCancelDeleteDay={() => setDeleteDayTarget(null)}
+        onCancelDeleteConnection={() => setDeleteConnectionTarget(null)}
+        onCancelAdoptPlan={() => setAdoptTarget(null)}
+        onNewPointNameChange={setNewPointName}
+      />
     </div>
   )
 }
