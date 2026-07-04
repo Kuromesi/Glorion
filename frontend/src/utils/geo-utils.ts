@@ -1,3 +1,5 @@
+import type { PendingAiPoint } from '../api/ai'
+
 const R = 6_371_000 // Earth radius in meters
 
 export function haversineDistance(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -11,4 +13,18 @@ export function haversineDistance(lat1: number, lng1: number, lat2: number, lng2
 export function formatDistance(meters: number): string {
   if (meters < 1000) return `${Math.round(meters)} m`
   return `${(meters / 1000).toFixed(1)} km`
+}
+
+// Total great-circle distance along an ordered list of points (metres). Segments
+// with a non-finite coordinate are skipped.
+export function planWalkingMeters(points: PendingAiPoint[]): number {
+  let total = 0
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]
+    const b = points[i]
+    if ([a.longitude, a.latitude, b.longitude, b.latitude].every(Number.isFinite)) {
+      total += haversineDistance(a.latitude, a.longitude, b.latitude, b.longitude)
+    }
+  }
+  return total
 }

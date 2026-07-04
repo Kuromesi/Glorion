@@ -7,7 +7,7 @@ import type { AiPlanOption, PendingAiPoint } from '../api/ai'
 import { mapApi, type PlaceResult } from '../api/map'
 import type { TripPlan } from '../types/api'
 import { useAMap } from '../hooks/use-amap'
-import { useMapOverlays } from '../hooks/use-map-overlays'
+import { useMapOverlays, type PendingAiMapPoint } from '../hooks/use-map-overlays'
 import { useWeatherOverlays } from '../hooks/use-weather-overlays'
 import MapPopover, { type PopoverContent } from '../components/MapPopover'
 import PointDetailSheet from '../components/PointDetailSheet'
@@ -30,10 +30,6 @@ interface PendingMapPoint {
   longitude: number
   latitude: number
   city?: string
-}
-
-interface PendingAiMapPoint extends PendingAiPoint {
-  clientId: string
 }
 
 const optionalText = (value: string | null | undefined) => value || undefined

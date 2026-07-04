@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { publicApi } from '../api/public'
 import type { TripPlan } from '../types/api'
+import { getPlanDayCount } from '../utils/plan-utils'
 import TabBar from '../components/TabBar'
 import { useToast } from '../components/toast-context'
 
@@ -96,13 +97,6 @@ function MiniMap({ index }: { index: number }) {
       ))}
     </div>
   )
-}
-
-function getDays(p: TripPlan) {
-  if (p.start_date && p.end_date) {
-    return Math.max(1, Math.ceil((new Date(p.end_date).getTime() - new Date(p.start_date).getTime()) / 86400000) + 1)
-  }
-  return null
 }
 
 export default function ExplorePage() {
@@ -209,7 +203,7 @@ export default function ExplorePage() {
           </div>
         ) : (
           filteredPlans.map((p, idx) => {
-            const days = getDays(p)
+            const days = getPlanDayCount(p)
             return (
               <div
                 key={p.id}

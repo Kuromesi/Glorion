@@ -23,16 +23,6 @@ export const POINT_TYPES = [
   { key: 'transit', label: '交通', icon: '🚉' },
 ] as const
 
-export function getModeLabelWithIcon(mode: RouteMode): string {
-  const opt = MODE_OPTIONS.find(m => m.key === mode)
-  return opt ? `${opt.icon} ${opt.label}` : mode
-}
-
-export function getPointTypeLabel(typeKey: string): string {
-  const t = POINT_TYPES.find(p => p.key === typeKey)
-  return t ? `${t.icon} ${t.label}` : typeKey
-}
-
 // ---- Shared type/day color system for map marker direction D and the drawer ----
 export const TYPE_META = {
   scenic: { label: '景点', icon: '🏛', color: '#1A5C4C' },

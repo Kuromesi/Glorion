@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { PlanPoint } from '../api/points'
 import type { AiPlanOption, PendingAiPoint } from '../api/ai'
 import { haversineDistance, formatDistance } from '../utils/geo-utils'
+import { escapeHtml } from '../utils/html'
 import { MODE_OPTIONS, dayColor, typeMeta, TYPE_UNSET, type MapConnection } from '../utils/constants'
 
 const MODE_ICONS = Object.fromEntries(MODE_OPTIONS.map(m => [m.key, m.icon]))
@@ -41,17 +42,9 @@ const bindOverlayDomEventGuards = (overlay: any, onClick?: (e: Event) => void) =
   })
 }
 
-interface PendingAiMapPoint extends PendingAiPoint {
+export interface PendingAiMapPoint extends PendingAiPoint {
   clientId: string
 }
-
-const escapeHtml = (value: string) =>
-  value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;')
 
 interface UseMapOverlaysOptions {
   map: React.MutableRefObject<any>

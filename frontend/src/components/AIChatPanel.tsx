@@ -8,7 +8,7 @@ import ModelChip from './ModelChip'
 import MarkdownMessage from './MarkdownMessage'
 import PoiRatingTag from './PoiRatingTag'
 import { useToast } from './toast-context'
-import { haversineDistance, formatDistance } from '../utils/geo-utils'
+import { formatDistance, planWalkingMeters } from '../utils/geo-utils'
 import {
   PLAN_OPTIONS_FALLBACK_TEXT,
   initialAiMessage,
@@ -26,19 +26,6 @@ const optionLabel = (index: number) => `方案${CJK_NUMERALS[index] ?? index + 1
 const isOtherOption = (label: string): boolean => {
   const s = label.trim()
   return /^其[他它]/.test(s) || /^以上都不/.test(s) || /^(都行|都可以|随便|自定义|other)$/i.test(s)
-}
-
-// Sum haversine distance along an option's ordered points (metres).
-function planWalkingMeters(points: PendingAiPoint[]): number {
-  let total = 0
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]
-    const b = points[i]
-    if ([a.longitude, a.latitude, b.longitude, b.latitude].every(Number.isFinite)) {
-      total += haversineDistance(a.latitude, a.longitude, b.latitude, b.longitude)
-    }
-  }
-  return total
 }
 
 interface Props {

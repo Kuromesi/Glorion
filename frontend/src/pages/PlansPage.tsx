@@ -4,6 +4,7 @@ import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
 import { plansApi } from '../api/plans'
 import type { TripPlan } from '../types/api'
+import { getPlanDayCount } from '../utils/plan-utils'
 import { useAuthStore } from '../stores/auth-store'
 import TabBar from '../components/TabBar'
 import Modal from '../components/Modal'
@@ -167,13 +168,6 @@ export default function PlansPage() {
 
   const initial = (user?.display_name || '用')[0]
 
-  const getDays = (p: TripPlan) => {
-    if (p.start_date && p.end_date) {
-      return Math.max(1, Math.ceil((new Date(p.end_date).getTime() - new Date(p.start_date).getTime()) / 86400000) + 1)
-    }
-    return null
-  }
-
   return (
     <div style={{ minHeight: '100vh', background: 'var(--paper)' }}>
       {/* Header */}
@@ -232,7 +226,7 @@ export default function PlansPage() {
         ) : (
           <div ref={cardsRef}>
             {plans.map((p, idx) => {
-              const days = getDays(p)
+              const days = getPlanDayCount(p)
               const badgeClass =
                 p.visibility === 'public' ? 'badge-public' : p.visibility === 'shared' ? 'badge-ai' : 'badge-active'
               const badgeText = p.visibility === 'public' ? '已公开' : p.visibility === 'shared' ? '已共享' : '编辑中'
