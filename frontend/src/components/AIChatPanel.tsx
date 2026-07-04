@@ -1,14 +1,19 @@
 import { useState, useEffect, useRef } from 'react'
 import type { TripPlan } from '../types/api'
 import type { PlanPoint } from '../api/points'
-import type { AiPlanOption, ChatMessage, PendingAiPoint } from '../api/ai'
+import type { AiPlanOption, PendingAiPoint } from '../api/ai'
 import type { AvailableModel } from '../types/settings'
 import { aiApi } from '../api/ai'
-import type { AiQuestion } from '../api/ai'
 import ModelChip from './ModelChip'
 import MarkdownMessage from './MarkdownMessage'
 import { useToast } from './toast-context'
 import { haversineDistance, formatDistance } from '../utils/geo-utils'
+import {
+  PLAN_OPTIONS_FALLBACK_TEXT,
+  initialAiMessage,
+  toPanelMessages,
+  type ChatPanelMessage,
+} from './ai-chat-messages'
 
 const CJK_NUMERALS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
 const optionLabel = (index: number) => `方案${CJK_NUMERALS[index] ?? index + 1}`
@@ -44,32 +49,7 @@ interface Props {
   onPreviewPlanOption?: (option: AiPlanOption) => void
   onAdoptPlanOption?: (option: AiPlanOption) => void
   activePreviewPlanOptionId?: string | null
-}
-
-interface ChatPanelMessage {
-  role: 'ai' | 'user'
-  text: string
-  streaming?: boolean
-  question?: AiQuestion
-  planOptions?: AiPlanOption[]
-  answeredValue?: string
-  customAnswerOpen?: boolean
-  customAnswerDraft?: string
-}
-
-const initialAiMessage: ChatPanelMessage = {
-  role: 'ai',
-  text: '你好！我是你的 AI 旅行助手。有什么可以帮你的吗？',
-}
-
-function toPanelMessages(history: ChatMessage[]): ChatPanelMessage[] {
-  const messages = history
-    .filter(message => message.role === 'user' || message.role === 'assistant')
-    .map<ChatPanelMessage>(message => ({
-      role: message.role === 'assistant' ? 'ai' : 'user',
-      text: message.content,
-    }))
-  return messages.length > 0 ? messages : [initialAiMessage]
+  adoptedPlanOptionId?: string | null
 }
 
 export default function AIChatPanel({
@@ -81,6 +61,7 @@ export default function AIChatPanel({
   onPreviewPlanOption,
   onAdoptPlanOption,
   activePreviewPlanOptionId,
+  adoptedPlanOptionId,
 }: Props) {
   const [messages, setMessages] = useState<ChatPanelMessage[]>([initialAiMessage])
   const [input, setInput] = useState('')
@@ -236,16 +217,15 @@ export default function AIChatPanel({
             setMessages(prev => {
               const next = [...prev]
               const lastIndex = next.length - 1
-              const previewText = '我准备了几个可预览的方案。点击任意方案，地图会显示临时点位和路线。'
               if (lastIndex >= 0 && next[lastIndex].role === 'ai' && next[lastIndex].streaming) {
                 next[lastIndex] = {
                   ...next[lastIndex],
-                  text: next[lastIndex].text || previewText,
+                  text: next[lastIndex].text || PLAN_OPTIONS_FALLBACK_TEXT,
                   planOptions: options,
                 }
                 return next
               }
-              return [...next, { role: 'ai', text: previewText, planOptions: options }]
+              return [...next, { role: 'ai', text: PLAN_OPTIONS_FALLBACK_TEXT, planOptions: options }]
             })
           },
           onPendingPoints: (points) => {
@@ -415,7 +395,8 @@ export default function AIChatPanel({
         )}
         {messages.map((msg, i) => {
           // Hide empty AI message bubbles; loading and tool states are rendered separately below.
-          if (msg.role === 'ai' && !msg.text) return null
+          // Keep bubbles that carry a question or plan options even when text is empty.
+          if (msg.role === 'ai' && !msg.text && !msg.question && !msg.planOptions?.length) return null
           return (
           <div key={i} style={{
             marginBottom: 8, display: 'flex',
@@ -442,6 +423,10 @@ export default function AIChatPanel({
                       const option = options.find(o => o.id === selectedId) ?? options[0]
                       const previewing = activePreviewPlanOptionId === option.id
                       const meters = planWalkingMeters(option.points)
+                      // Once a plan from this group is adopted, the whole group locks: the chosen
+                      // one shows 已采用, siblings can still be previewed but not re-adopted.
+                      const adoptedInGroup = options.some(o => o.id === adoptedPlanOptionId)
+                      const optionAdopted = option.id === adoptedPlanOptionId
                       return (
                         <div style={{ display: 'grid', gap: 10, marginTop: 9 }}>
                           {/* Segmented tabs — switching previews that option on the map */}
@@ -479,7 +464,11 @@ export default function AIChatPanel({
                               <strong style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-display)', fontSize: 15, fontWeight: 700, color: 'var(--ink)' }}>
                                 {option.title}
                               </strong>
-                              {previewing && (
+                              {optionAdopted ? (
+                                <span style={{ flexShrink: 0, borderRadius: 999, padding: '2px 8px', fontSize: 10, fontWeight: 800, color: 'var(--forest)', background: 'rgba(26,92,76,0.12)' }}>
+                                  ✓ 已采用
+                                </span>
+                              ) : previewing && (
                                 <span style={{ flexShrink: 0, borderRadius: 999, padding: '2px 8px', fontSize: 10, fontWeight: 800, color: 'var(--coral)', background: 'rgba(232,111,90,0.12)' }}>
                                   地图预览中
                                 </span>
@@ -533,28 +522,35 @@ export default function AIChatPanel({
                             {/* Actions */}
                             <button
                               type="button"
-                              onClick={() => onAdoptPlanOption?.(option)}
+                              disabled={adoptedInGroup}
+                              onClick={() => { if (!adoptedInGroup) onAdoptPlanOption?.(option) }}
                               style={{
                                 width: '100%',
                                 minHeight: 44,
                                 border: 'none',
                                 borderRadius: 11,
-                                background: 'var(--forest)',
-                                color: '#fff',
+                                background: optionAdopted
+                                  ? 'rgba(26,92,76,0.12)'
+                                  : adoptedInGroup ? 'rgba(43,45,46,0.06)' : 'var(--forest)',
+                                color: optionAdopted ? 'var(--forest)' : adoptedInGroup ? 'var(--pencil)' : '#fff',
                                 fontSize: 12.5,
                                 fontWeight: 800,
-                                cursor: 'pointer',
+                                cursor: adoptedInGroup ? 'default' : 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
                                 gap: 6,
-                                boxShadow: '0 6px 16px rgba(26,92,76,0.22)',
+                                boxShadow: optionAdopted || adoptedInGroup ? 'none' : '0 6px 16px rgba(26,92,76,0.22)',
                               }}
                             >
-                              ✓ 采用整套 · 写入 {option.points.length} 个点
+                              {optionAdopted
+                                ? `✓ 已采用 · ${option.points.length} 个点已写入`
+                                : `✓ 采用整套 · 写入 ${option.points.length} 个点`}
                             </button>
                             <div style={{ fontSize: 10, color: 'var(--pencil)', textAlign: 'center', marginTop: 7 }}>
-                              切换标签可在地图逐个预览；采用后写入行程
+                              {adoptedInGroup
+                                ? '已采用本组方案；如需更换请先删除已写入的点位'
+                                : '切换标签可在地图逐个预览；采用后写入行程'}
                             </div>
                           </div>
                         </div>

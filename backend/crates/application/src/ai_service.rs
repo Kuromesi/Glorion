@@ -297,7 +297,7 @@ impl AiService {
             let chat_history = compact_chat_history(&db_messages, history_summary.as_deref());
 
             // ── Stream driving ──
-            let result: Result<String, String> = match svc.api_format {
+            let result: Result<StreamOutcome, String> = match svc.api_format {
                 LlmApiFormat::Anthropic => match svc.build_anthropic_client() {
                     Ok(client) => {
                         let agent = svc.build_agent(
@@ -328,13 +328,15 @@ impl AiService {
                 },
             };
 
-            let content = match result {
+            let outcome = match result {
                 Ok(c) => c,
                 Err(e) => {
                     let _ = tx.send(SseEvent::Error(e)).await;
                     return;
                 }
             };
+            let content = outcome.content.clone();
+            let assistant_tool_calls = assistant_tool_calls(&outcome);
 
             // ── Persistence, only after success to match the non-streaming path ──
             if let Err(e) = svc
@@ -347,7 +349,13 @@ impl AiService {
             }
             if let Err(e) = svc
                 .message_repo
-                .create(conversation_id, "assistant", &content, None, None)
+                .create(
+                    conversation_id,
+                    "assistant",
+                    &content,
+                    assistant_tool_calls.as_ref(),
+                    None,
+                )
                 .await
             {
                 let _ = tx.send(SseEvent::Error(format!("{e}"))).await;
@@ -717,16 +725,49 @@ fn truncate_chars(value: &str, max_chars: usize) -> String {
     }
 }
 
-/// Consumes Rig's multi-turn stream, sends text deltas and tool calls through tx, and returns the final text.
+/// Structured result of driving one agent stream: the final assistant text plus
+/// any UI payloads (a question or plan options) that must be persisted so the
+/// chat can be rebuilt after a page refresh.
+struct StreamOutcome {
+    content: String,
+    question: Option<SseQuestion>,
+    plan_options: Option<Vec<AiPlanOption>>,
+}
+
+/// Builds the assistant message's `tool_calls` JSONB from a stream outcome so the
+/// frontend can reconstruct question / plan-option buttons on reload. Returns
+/// `None` when there is nothing structured to persist.
+fn assistant_tool_calls(outcome: &StreamOutcome) -> Option<serde_json::Value> {
+    let mut meta = serde_json::Map::new();
+    if let Some(question) = &outcome.question {
+        if let Ok(value) = serde_json::to_value(question) {
+            meta.insert("question".to_string(), value);
+        }
+    }
+    if let Some(plan_options) = &outcome.plan_options {
+        if let Ok(value) = serde_json::to_value(plan_options) {
+            meta.insert("plan_options".to_string(), value);
+        }
+    }
+    if meta.is_empty() {
+        None
+    } else {
+        Some(serde_json::Value::Object(meta))
+    }
+}
+
+/// Consumes Rig's multi-turn stream, sends text deltas and tool calls through tx,
+/// and returns the final text alongside any structured UI payloads to persist.
 async fn drive_agent_stream<R>(
     mut stream: StreamingResult<R>,
     tx: &tokio::sync::mpsc::Sender<SseEvent>,
-) -> Result<String, String>
+) -> Result<StreamOutcome, String>
 where
     R: Clone + Unpin + Send,
 {
     let mut acc = String::new();
     let mut final_text: Option<String> = None;
+    let mut plan_options: Option<Vec<AiPlanOption>> = None;
 
     while let Some(item) = stream.next().await {
         match item {
@@ -741,15 +782,20 @@ where
                             question_from_tool_args(&tool_call.function.arguments)
                         {
                             let content = question.question.clone();
-                            let _ = tx.send(SseEvent::Question(question)).await;
-                            return Ok(content);
+                            let _ = tx.send(SseEvent::Question(question.clone())).await;
+                            return Ok(StreamOutcome {
+                                content,
+                                question: Some(question),
+                                plan_options,
+                            });
                         }
                     }
                     if tool_call.function.name == "preview_plan_options" {
                         if let Some(options) =
                             plan_options_from_tool_args(&tool_call.function.arguments)
                         {
-                            let _ = tx.send(SseEvent::PlanOptions(options)).await;
+                            let _ = tx.send(SseEvent::PlanOptions(options.clone())).await;
+                            plan_options = Some(options);
                         }
                     }
                     let label =
@@ -771,7 +817,12 @@ where
         }
     }
 
-    Ok(final_text.filter(|s| !s.is_empty()).unwrap_or(acc))
+    let content = final_text.filter(|s| !s.is_empty()).unwrap_or(acc);
+    Ok(StreamOutcome {
+        content,
+        question: None,
+        plan_options,
+    })
 }
 
 fn tool_status_label(name: &str, args: &serde_json::Value) -> String {
@@ -953,9 +1004,9 @@ fn question_from_tool_args(args: &serde_json::Value) -> Option<SseQuestion> {
 #[cfg(test)]
 mod tests {
     use super::{
-        LLM_TOOL_MAX_TURNS, RECENT_HISTORY_MESSAGE_LIMIT, build_history_summary,
-        compact_chat_history, plan_options_from_tool_args, question_from_tool_args,
-        tool_status_label,
+        LLM_TOOL_MAX_TURNS, RECENT_HISTORY_MESSAGE_LIMIT, SseQuestion, SseQuestionOption,
+        StreamOutcome, assistant_tool_calls, build_history_summary, compact_chat_history,
+        plan_options_from_tool_args, question_from_tool_args, tool_status_label,
     };
     use chrono::Utc;
     use domain::ai_conversation::AiMessage;
@@ -1190,5 +1241,71 @@ mod tests {
     #[test]
     fn label_for_unknown_tool_falls_back() {
         assert_eq!(tool_status_label("foo_bar", &json!({})), "正在调用 foo_bar");
+    }
+
+    #[test]
+    fn assistant_tool_calls_serializes_question() {
+        let outcome = StreamOutcome {
+            content: "您计划去几天？".to_string(),
+            question: Some(SseQuestion {
+                question: "您计划去几天？".to_string(),
+                options: vec![
+                    SseQuestionOption {
+                        label: "3天".to_string(),
+                        value: "3天".to_string(),
+                    },
+                    SseQuestionOption {
+                        label: "5天".to_string(),
+                        value: "5天".to_string(),
+                    },
+                ],
+                allow_free_text: true,
+            }),
+            plan_options: None,
+        };
+
+        let value = assistant_tool_calls(&outcome).expect("question payload persisted");
+        let question = value.get("question").expect("question key");
+        assert_eq!(question.get("question").unwrap(), "您计划去几天？");
+        assert_eq!(question.get("options").unwrap().as_array().unwrap().len(), 2);
+        assert!(value.get("plan_options").is_none());
+    }
+
+    #[test]
+    fn assistant_tool_calls_serializes_plan_options() {
+        let plan_options = plan_options_from_tool_args(&json!({
+            "options": [
+                {
+                    "id": "classic",
+                    "title": "经典线",
+                    "points": [
+                        {"day_index": 1, "name": "外滩", "longitude": 121.492, "latitude": 31.233}
+                    ]
+                }
+            ]
+        }))
+        .expect("valid options");
+
+        let outcome = StreamOutcome {
+            content: String::new(),
+            question: None,
+            plan_options: Some(plan_options),
+        };
+
+        let value = assistant_tool_calls(&outcome).expect("plan options persisted");
+        assert!(value.get("question").is_none());
+        let options = value.get("plan_options").unwrap().as_array().unwrap();
+        assert_eq!(options.len(), 1);
+        assert_eq!(options[0].get("id").unwrap(), "classic");
+    }
+
+    #[test]
+    fn assistant_tool_calls_none_when_empty() {
+        let outcome = StreamOutcome {
+            content: "普通回复".to_string(),
+            question: None,
+            plan_options: None,
+        };
+        assert!(assistant_tool_calls(&outcome).is_none());
     }
 }

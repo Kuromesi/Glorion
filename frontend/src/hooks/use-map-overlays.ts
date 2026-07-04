@@ -358,6 +358,29 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
         labelsRef.current.push(label)
       })
 
+      // Preview route: show the straight-line distance between consecutive stops.
+      for (let i = 0; i < previewPoints.length - 1; i++) {
+        const from = previewPoints[i]
+        const to = previewPoints[i + 1]
+        const fromLat = Number(from.latitude), fromLng = Number(from.longitude)
+        const toLat = Number(to.latitude), toLng = Number(to.longitude)
+
+        const pxA = m.lngLatToContainer(new M.LngLat(fromLng, fromLat))
+        const pxB = m.lngLatToContainer(new M.LngLat(toLng, toLat))
+        const screenDist = Math.hypot(pxA.x - pxB.x, pxA.y - pxB.y)
+        if (screenDist < 36) continue
+
+        const dist = haversineDistance(fromLat, fromLng, toLat, toLng)
+        const midLng = (fromLng + toLng) / 2
+        const midLat = (fromLat + toLat) / 2
+
+        const content = `<div style="background:rgba(255,255,255,.94);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(232,111,90,.3);border-radius:10px;padding:2px 8px;box-shadow:0 2px 8px rgba(43,45,46,.1);white-space:nowrap;pointer-events:none;user-select:none;-webkit-user-drag:none;"><span style="font-size:10px;font-weight:700;color:#B24A38;">~${formatDistance(dist)}</span></div>`
+
+        const label = new M.Marker({ position: [midLng, midLat], content, offset: new M.Pixel(0, 0), anchor: 'center', zIndex: 11, draggable: false, cursor: 'default', bubble: false })
+        m.add(label)
+        labelsRef.current.push(label)
+      }
+
     }
 
     renderLabels()

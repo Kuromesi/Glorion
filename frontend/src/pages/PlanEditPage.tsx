@@ -61,6 +61,7 @@ export default function PlanEditPage() {
   const [pendingAiPoints, setPendingAiPoints] = useState<PendingAiMapPoint[]>([])
   const [previewPlanOption, setPreviewPlanOption] = useState<AiPlanOption | null>(null)
   const [adoptTarget, setAdoptTarget] = useState<AiPlanOption | null>(null)
+  const [adoptedPlanOptionId, setAdoptedPlanOptionId] = useState<string | null>(null)
   const [newPointName, setNewPointName] = useState('')
   const [deletePointTarget, setDeletePointTarget] = useState<PlanPoint | null>(null)
   const [deleteDayTarget, setDeleteDayTarget] = useState<number | null>(null)
@@ -386,8 +387,7 @@ export default function PlanEditPage() {
     openPopover(null)
     closeWeatherPopover()
     setPreviewPlanOption(option)
-    showToast(`正在预览：${option.title}`, 'success')
-  }, [closeWeatherPopover, openPopover, showToast])
+  }, [closeWeatherPopover, openPopover])
 
   const handleAdoptPlanOption = useCallback((option: AiPlanOption) => {
     setAdoptTarget(option)
@@ -411,6 +411,7 @@ export default function PlanEditPage() {
       const { data } = await pointsApi.createBatch(id, reqs)
       const { created, skipped_duplicates: skipped } = data.data
       setPoints(prev => [...prev, ...created])
+      setAdoptedPlanOptionId(adoptTarget.id)
       setPreviewPlanOption(null)
       setAdoptTarget(null)
       showToast(
@@ -1058,6 +1059,7 @@ export default function PlanEditPage() {
             onPreviewPlanOption={handlePreviewPlanOption}
             onAdoptPlanOption={handleAdoptPlanOption}
             activePreviewPlanOptionId={previewPlanOption?.id ?? null}
+            adoptedPlanOptionId={adoptedPlanOptionId}
             onRefreshPoints={() => {
               if (id) pointsApi.list(id).then(({ data }) => applyLoadedPoints(data.data)).catch(() => {
                 showToast('刷新标点失败', 'error')
