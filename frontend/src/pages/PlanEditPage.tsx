@@ -10,6 +10,7 @@ import { useAMap } from '../hooks/use-amap'
 import { useMapOverlays } from '../hooks/use-map-overlays'
 import { useWeatherOverlays } from '../hooks/use-weather-overlays'
 import MapPopover, { type PopoverContent } from '../components/MapPopover'
+import PointDetailSheet from '../components/PointDetailSheet'
 import WeatherPopover from '../components/WeatherPopover'
 import CityWeatherCard from '../components/CityWeatherCard'
 import POIAddBubble from '../components/POIAddBubble'
@@ -61,6 +62,7 @@ export default function PlanEditPage() {
   const [pendingAiPoints, setPendingAiPoints] = useState<PendingAiMapPoint[]>([])
   const [previewPlanOption, setPreviewPlanOption] = useState<AiPlanOption | null>(null)
   const [adoptTarget, setAdoptTarget] = useState<AiPlanOption | null>(null)
+  const [detailPoint, setDetailPoint] = useState<PlanPoint | null>(null)
   const [adoptedPlanOptionId, setAdoptedPlanOptionId] = useState<string | null>(null)
   const [newPointName, setNewPointName] = useState('')
   const [deletePointTarget, setDeletePointTarget] = useState<PlanPoint | null>(null)
@@ -818,12 +820,21 @@ export default function PlanEditPage() {
             content={popover}
             x={popover.x}
             y={popover.y}
-            onSetPointType={handleSetPointType}
-            onDeletePoint={requestDeletePoint}
-            onStartConnect={handleStartConnect}
+            onOpenDetail={(point) => { setDetailPoint(point); openPopover(null) }}
             onSetConnectionMode={handleSetConnectionMode}
             onDeleteConnection={requestDeleteConnection}
             onClose={() => openPopover(null)}
+          />
+        )}
+
+        {detailPoint && (
+          <PointDetailSheet
+            point={detailPoint}
+            pointType={pointTypes[detailPoint.id] ?? detailPoint.point_type ?? null}
+            onSetPointType={handleSetPointType}
+            onStartConnect={handleStartConnect}
+            onDeletePoint={requestDeletePoint}
+            onClose={() => setDetailPoint(null)}
           />
         )}
 
