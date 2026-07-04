@@ -61,6 +61,9 @@ export default function PlanEditPage() {
   const [pendingMapPoint, setPendingMapPoint] = useState<PendingMapPoint | null>(null)
   const [pendingAiPoints, setPendingAiPoints] = useState<PendingAiMapPoint[]>([])
   const [previewPlanOption, setPreviewPlanOption] = useState<AiPlanOption | null>(null)
+  // Whether the currently-previewed plan group is locked (already adopted / conversation moved on),
+  // reported by AIChatPanel so the top-bar adopt button can't bypass the in-chat lock.
+  const [previewLocked, setPreviewLocked] = useState(false)
   const [adoptTarget, setAdoptTarget] = useState<AiPlanOption | null>(null)
   const [detailPoint, setDetailPoint] = useState<PlanPoint | null>(null)
   const [adoptedPlanOptionId, setAdoptedPlanOptionId] = useState<string | null>(null)
@@ -385,10 +388,11 @@ export default function PlanEditPage() {
     showToast('AI 已在地图上标出候选地点', 'success')
   }, [closeWeatherPopover, openPopover, showToast])
 
-  const handlePreviewPlanOption = useCallback((option: AiPlanOption) => {
+  const handlePreviewPlanOption = useCallback((option: AiPlanOption, locked: boolean) => {
     openPopover(null)
     closeWeatherPopover()
     setPreviewPlanOption(option)
+    setPreviewLocked(locked)
   }, [closeWeatherPopover, openPopover])
 
   const handleAdoptPlanOption = useCallback((option: AiPlanOption) => {
@@ -963,22 +967,23 @@ export default function PlanEditPage() {
             <button
               type="button"
               aria-label="采用整套方案"
-              onClick={() => handleAdoptPlanOption(previewPlanOption)}
+              disabled={previewLocked}
+              onClick={() => { if (!previewLocked) handleAdoptPlanOption(previewPlanOption) }}
               style={{
                 minHeight: 32,
                 padding: '0 13px',
                 borderRadius: 11,
                 border: 'none',
-                background: 'var(--forest)',
-                color: '#fff',
+                background: previewLocked ? 'rgba(43,45,46,0.10)' : 'var(--forest)',
+                color: previewLocked ? 'var(--pencil)' : '#fff',
                 fontSize: 11,
                 fontWeight: 800,
-                cursor: 'pointer',
+                cursor: previewLocked ? 'default' : 'pointer',
                 flexShrink: 0,
-                boxShadow: '0 4px 12px rgba(26,92,76,0.28)',
+                boxShadow: previewLocked ? 'none' : '0 4px 12px rgba(26,92,76,0.28)',
               }}
             >
-              采用整套
+              {previewLocked ? '已锁定' : '采用整套'}
             </button>
           </div>
         )}

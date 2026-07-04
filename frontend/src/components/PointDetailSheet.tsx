@@ -18,7 +18,7 @@ export default function PointDetailSheet({ point, pointType, onSetPointType, onS
   const [lightbox, setLightbox] = useState<string | null>(null)
 
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
+    <div style={{ position: 'fixed', inset: 0, zIndex: 200, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
       <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(43,45,46,0.28)' }} />
       <div style={{ position: 'relative', background: 'var(--cream)', borderRadius: '22px 22px 0 0', boxShadow: '0 -12px 34px rgba(43,45,46,0.24)', padding: '8px 15px 16px', maxHeight: '88%', overflowY: 'auto' }}>
         <div style={{ width: 36, height: 4, background: '#c4bfb4', borderRadius: 2, margin: '2px auto 12px' }} />

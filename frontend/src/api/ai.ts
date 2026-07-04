@@ -66,6 +66,19 @@ export type AiStreamEvent =
   | { type: 'done'; content: string }
   | { type: 'error'; message: string }
 
+// Keep only points with a non-empty name and finite coordinates. Applied to both
+// live stream events and (via reconstruction) persisted history, so malformed
+// points from either source never reach the map layer.
+function validPoints(raw: unknown): PendingAiPoint[] {
+  if (!Array.isArray(raw)) return []
+  return (raw as PendingAiPoint[]).filter(point =>
+    typeof point?.name === 'string' &&
+    point.name.trim().length > 0 &&
+    Number.isFinite(point.longitude) &&
+    Number.isFinite(point.latitude),
+  )
+}
+
 export function parseAiStreamEvent(event: string, rawData: string): AiStreamEvent | null {
   let data: any = {}
   try {
@@ -111,22 +124,18 @@ export function parseAiStreamEvent(event: string, rawData: string): AiStreamEven
               id: typeof option?.id === 'string' ? option.id : '',
               title: typeof option?.title === 'string' ? option.title : '',
               summary: typeof option?.summary === 'string' ? option.summary : null,
-              points: Array.isArray(option?.points) ? option.points as PendingAiPoint[] : [],
+              points: validPoints(option?.points),
             }))
             .filter((option: AiPlanOption) =>
               option.id.trim().length > 0 &&
               option.title.trim().length > 0 &&
-              option.points.some(point =>
-                point.name?.trim?.().length > 0 &&
-                Number.isFinite(point.longitude) &&
-                Number.isFinite(point.latitude),
-              ),
+              option.points.length > 0,
             )
         : []
       return options.length > 0 ? { type: 'plan_options', options } : null
     }
     case 'pending_points':
-      return { type: 'pending_points', points: (data.points ?? []) as PendingAiPoint[] }
+      return { type: 'pending_points', points: validPoints(data.points) }
     case 'done':
       return { type: 'done', content: data.content ?? '' }
     case 'error':

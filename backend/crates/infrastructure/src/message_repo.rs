@@ -47,27 +47,56 @@ fn map_message(row: &PgRow) -> Result<AiMessage, DomainError> {
 
 #[async_trait]
 impl MessageRepository for PgMessageRepository {
-    async fn create(
+    async fn record_turn(
         &self,
         conversation_id: Uuid,
-        role: &str,
-        content: &str,
-        tool_calls: Option<&serde_json::Value>,
-        tool_results: Option<&serde_json::Value>,
-    ) -> Result<AiMessage, DomainError> {
-        let row = sqlx::query(
-            "INSERT INTO ai_messages (conversation_id, role, content, tool_calls, tool_results) \
-             VALUES ($1, $2, $3, $4, $5) RETURNING *",
+        user_content: &str,
+        assistant_content: &str,
+        assistant_tool_calls: Option<&serde_json::Value>,
+    ) -> Result<(), DomainError> {
+        // One transaction so a turn is all-or-nothing: no orphaned user message,
+        // no message_count drift. clock_timestamp() (not now(), which is fixed per
+        // transaction) guarantees the user row sorts before the assistant row.
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| DomainError::Internal(e.to_string()))?;
+
+        sqlx::query(
+            "INSERT INTO ai_messages (conversation_id, role, content, created_at) \
+             VALUES ($1, 'user', $2, clock_timestamp())",
         )
         .bind(conversation_id)
-        .bind(role)
-        .bind(content)
-        .bind(tool_calls)
-        .bind(tool_results)
-        .fetch_one(&self.pool)
+        .bind(user_content)
+        .execute(&mut *tx)
         .await
         .map_err(|e| DomainError::Internal(e.to_string()))?;
-        map_message(&row)
+
+        sqlx::query(
+            "INSERT INTO ai_messages (conversation_id, role, content, tool_calls, created_at) \
+             VALUES ($1, 'assistant', $2, $3, clock_timestamp())",
+        )
+        .bind(conversation_id)
+        .bind(assistant_content)
+        .bind(assistant_tool_calls)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| DomainError::Internal(e.to_string()))?;
+
+        sqlx::query(
+            "UPDATE ai_conversations \
+             SET message_count = message_count + 2, updated_at = NOW() WHERE id = $1",
+        )
+        .bind(conversation_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| DomainError::Internal(e.to_string()))?;
+
+        tx.commit()
+            .await
+            .map_err(|e| DomainError::Internal(e.to_string()))?;
+        Ok(())
     }
 
     async fn list_by_conversation(

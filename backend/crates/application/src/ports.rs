@@ -212,20 +212,21 @@ pub trait ConversationRepository: Send + Sync {
         conv_type: &str,
     ) -> Result<Option<AiConversation>, DomainError>;
     async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
-    async fn increment_message_count(&self, id: Uuid) -> Result<(), DomainError>;
     async fn update_summary(&self, id: Uuid, summary: Option<&str>) -> Result<(), DomainError>;
 }
 
 #[async_trait]
 pub trait MessageRepository: Send + Sync {
-    async fn create(
+    /// Persist one conversation turn (user message + assistant reply) atomically,
+    /// bumping the conversation's message_count. All-or-nothing to avoid orphaned
+    /// messages and count drift.
+    async fn record_turn(
         &self,
         conversation_id: Uuid,
-        role: &str,
-        content: &str,
-        tool_calls: Option<&serde_json::Value>,
-        tool_results: Option<&serde_json::Value>,
-    ) -> Result<AiMessage, DomainError>;
+        user_content: &str,
+        assistant_content: &str,
+        assistant_tool_calls: Option<&serde_json::Value>,
+    ) -> Result<(), DomainError>;
     async fn list_by_conversation(
         &self,
         conversation_id: Uuid,

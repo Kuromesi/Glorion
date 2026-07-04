@@ -95,9 +95,16 @@ impl Tool for AskUserTool {
         if args.question.trim().is_empty() {
             return Err(AiToolError("question is required".to_string()));
         }
-        if args.options.is_empty() && args.allow_free_text != Some(true) {
+        // The app always renders a built-in free-text entry, so `allow_free_text`
+        // is ignored; concrete options are always required (and must be non-empty
+        // once trimmed) or the client would render a question with no choices.
+        let has_usable_option = args.options.iter().any(|option| match option {
+            AskUserOptionArg::Text(label) => !label.trim().is_empty(),
+            AskUserOptionArg::Object { label, .. } => !label.trim().is_empty(),
+        });
+        if !has_usable_option {
             return Err(AiToolError(
-                "options are required unless allow_free_text is true".to_string(),
+                "at least one non-empty option label is required".to_string(),
             ));
         }
 
@@ -135,7 +142,7 @@ impl Tool for PreviewPlanOptionsTool {
                 "properties": {
                     "options": {
                         "type": "array",
-                        "minItems": 1,
+                        "minItems": 2,
                         "maxItems": 4,
                         "items": {
                             "type": "object",
@@ -339,7 +346,7 @@ pub struct AddPointArgs {
     pub longitude: f64,
     /// Latitude
     pub latitude: f64,
-    /// Which day in the itinerary (0-indexed). Defaults to 0.
+    /// Which day in the itinerary (1-indexed). Defaults to 1.
     pub day_index: Option<i32>,
     /// Street address (optional)
     pub address: Option<String>,
@@ -382,6 +389,7 @@ impl Tool for AddPointTool {
                     },
                     "day_index": {
                         "type": "integer",
+                        "minimum": 1,
                         "description": "Which itinerary day this candidate belongs to (1-indexed). Defaults to 1."
                     },
                     "address": {

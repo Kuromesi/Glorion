@@ -158,18 +158,6 @@ impl ConversationRepository for PgConversationRepository {
         Ok(())
     }
 
-    async fn increment_message_count(&self, id: Uuid) -> Result<(), DomainError> {
-        sqlx::query(
-            "UPDATE ai_conversations SET message_count = message_count + 1, updated_at = NOW() \
-             WHERE id = $1",
-        )
-        .bind(id)
-        .execute(&self.pool)
-        .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
-        Ok(())
-    }
-
     async fn update_summary(&self, id: Uuid, summary: Option<&str>) -> Result<(), DomainError> {
         sqlx::query("UPDATE ai_conversations SET summary = $2, updated_at = NOW() WHERE id = $1")
             .bind(id)

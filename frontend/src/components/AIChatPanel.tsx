@@ -47,7 +47,7 @@ interface Props {
   onClose: () => void
   onRefreshPoints?: () => void
   onPendingPoints?: (points: PendingAiPoint[]) => void
-  onPreviewPlanOption?: (option: AiPlanOption) => void
+  onPreviewPlanOption?: (option: AiPlanOption, locked: boolean) => void
   onAdoptPlanOption?: (option: AiPlanOption) => void
   activePreviewPlanOptionId?: string | null
   adoptedPlanOptionId?: string | null
@@ -71,6 +71,9 @@ export default function AIChatPanel({
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [toolStatus, setToolStatus] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
+  // Synchronous re-entrancy lock: `loading` state updates asynchronously, so a
+  // rapid double-click can pass the loading guard twice before React re-renders.
+  const sendingRef = useRef(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const { showToast } = useToast()
 
@@ -129,7 +132,12 @@ export default function AIChatPanel({
     return () => {
       cancelled = true
     }
-  }, [settingsLoaded, plan.id, currentModel, showToast])
+    // Intentionally excludes currentModel: the conversation is one-per-plan and the
+    // model is sent per-message (model_override), so switching models must NOT
+    // reload history or recreate the conversation. currentModel here only stamps
+    // the initial model at first creation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsLoaded, plan.id, showToast])
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -151,7 +159,8 @@ export default function AIChatPanel({
 
   const sendText = async (text: string) => {
     const userMsg = text.trim()
-    if (!userMsg || loading || historyLoading) return
+    if (!userMsg || sendingRef.current || loading || historyLoading) return
+    sendingRef.current = true
     setMessages(prev => [
       ...prev,
       { role: 'user', text: userMsg },
@@ -178,6 +187,7 @@ export default function AIChatPanel({
       })
     }
 
+    abortRef.current?.abort()
     const controller = new AbortController()
     abortRef.current = controller
 
@@ -244,12 +254,14 @@ export default function AIChatPanel({
                   return [...prev, { role: 'ai', text }]
                 })
               }
-              return
+            } else {
+              const finalText = fullContent && fullContent.trim().length > 0
+                ? fullContent
+                : '已处理，请查看地图上的候选标点。'
+              appendToLastAi(() => finalText, true)
             }
-            const finalText = fullContent && fullContent.trim().length > 0
-              ? fullContent
-              : '已处理，请查看地图上的候选标点。'
-            appendToLastAi(() => finalText, true)
+            // Refresh saved points unless we already streamed pending candidates,
+            // regardless of whether the turn also ended with a question.
             if (!gotPending) onRefreshPoints?.()
           },
           onError: (message) => {
@@ -264,6 +276,7 @@ export default function AIChatPanel({
       appendToLastAi(prev => (prev ? `${prev}\n\n⚠️ ${err.message ?? '请求失败'}` : `⚠️ ${err.message ?? '请求失败'}`), true)
     } finally {
       setLoading(false)
+      sendingRef.current = false
       abortRef.current = null
     }
   }
@@ -273,15 +286,15 @@ export default function AIChatPanel({
   }
 
   const handleQuestionOption = (messageIndex: number, value: string) => {
-    if (loading) return
+    if (loading || sendingRef.current || messages[messageIndex]?.answeredValue) return
     setMessages(prev => prev.map((msg, i) => (
       i === messageIndex ? { ...msg, answeredValue: value } : msg
     )))
     void sendText(value)
   }
 
-  const handlePreviewPlanOption = (option: AiPlanOption) => {
-    onPreviewPlanOption?.(option)
+  const handlePreviewPlanOption = (option: AiPlanOption, locked: boolean) => {
+    onPreviewPlanOption?.(option, locked)
   }
 
   const openCustomQuestionAnswer = (messageIndex: number) => {
@@ -298,7 +311,7 @@ export default function AIChatPanel({
   }
 
   const submitCustomQuestionAnswer = (messageIndex: number) => {
-    if (loading) return
+    if (loading || sendingRef.current || messages[messageIndex]?.answeredValue) return
     const answer = messages[messageIndex]?.customAnswerDraft?.trim() ?? ''
     if (!answer) return
     setMessages(prev => prev.map((msg, i) => (
@@ -424,9 +437,16 @@ export default function AIChatPanel({
                       const option = options.find(o => o.id === selectedId) ?? options[0]
                       const previewing = activePreviewPlanOptionId === option.id
                       const meters = planWalkingMeters(option.points)
-                      // Once a plan from this group is adopted, the whole group locks: the chosen
-                      // one shows 已采用, siblings can still be previewed but not re-adopted.
-                      const adoptedInGroup = options.some(o => o.id === adoptedPlanOptionId)
+                      // A plan group locks in two cases: (1) a plan was just adopted this session
+                      // (adoptedPlanOptionId — ephemeral, lost on refresh), or (2) the conversation
+                      // has moved on past this bubble (a later message exists). Case (2) is derived
+                      // from the persisted history, so the lock survives a refresh — mirroring how
+                      // ask_user options stay answered/locked (see ai-chat-messages.ts:59-63).
+                      const hasLaterMessage = messages.slice(i + 1).some(m =>
+                        (m.role === 'user' && !!m.text) ||
+                        (m.role === 'ai' && (!!m.text || !!m.question || !!m.planOptions?.length)),
+                      )
+                      const groupLocked = options.some(o => o.id === adoptedPlanOptionId) || hasLaterMessage
                       const optionAdopted = option.id === adoptedPlanOptionId
                       return (
                         <div style={{ display: 'grid', gap: 10, marginTop: 9 }}>
@@ -438,7 +458,7 @@ export default function AIChatPanel({
                                 <button
                                   key={opt.id}
                                   type="button"
-                                  onClick={() => handlePreviewPlanOption(opt)}
+                                  onClick={() => handlePreviewPlanOption(opt, groupLocked)}
                                   style={{
                                     flex: 1,
                                     minHeight: 34,
@@ -524,8 +544,8 @@ export default function AIChatPanel({
                             {/* Actions */}
                             <button
                               type="button"
-                              disabled={adoptedInGroup}
-                              onClick={() => { if (!adoptedInGroup) onAdoptPlanOption?.(option) }}
+                              disabled={groupLocked}
+                              onClick={() => { if (!groupLocked) onAdoptPlanOption?.(option) }}
                               style={{
                                 width: '100%',
                                 minHeight: 44,
@@ -533,24 +553,26 @@ export default function AIChatPanel({
                                 borderRadius: 11,
                                 background: optionAdopted
                                   ? 'rgba(26,92,76,0.12)'
-                                  : adoptedInGroup ? 'rgba(43,45,46,0.06)' : 'var(--forest)',
-                                color: optionAdopted ? 'var(--forest)' : adoptedInGroup ? 'var(--pencil)' : '#fff',
+                                  : groupLocked ? 'rgba(43,45,46,0.06)' : 'var(--forest)',
+                                color: optionAdopted ? 'var(--forest)' : groupLocked ? 'var(--pencil)' : '#fff',
                                 fontSize: 12.5,
                                 fontWeight: 800,
-                                cursor: adoptedInGroup ? 'default' : 'pointer',
+                                cursor: groupLocked ? 'default' : 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
                                 gap: 6,
-                                boxShadow: optionAdopted || adoptedInGroup ? 'none' : '0 6px 16px rgba(26,92,76,0.22)',
+                                boxShadow: optionAdopted || groupLocked ? 'none' : '0 6px 16px rgba(26,92,76,0.22)',
                               }}
                             >
                               {optionAdopted
                                 ? `✓ 已采用 · ${option.points.length} 个点已写入`
-                                : `✓ 采用整套 · 写入 ${option.points.length} 个点`}
+                                : groupLocked
+                                  ? '本组方案已锁定'
+                                  : `✓ 采用整套 · 写入 ${option.points.length} 个点`}
                             </button>
                             <div style={{ fontSize: 10, color: 'var(--pencil)', textAlign: 'center', marginTop: 7 }}>
-                              {adoptedInGroup
+                              {groupLocked
                                 ? '已采用本组方案；如需更换请先删除已写入的点位'
                                 : '切换标签可在地图逐个预览；采用后写入行程'}
                             </div>
@@ -565,7 +587,10 @@ export default function AIChatPanel({
                             const answered = Boolean(msg.answeredValue)
                             // A model catch-all option opens the free-text input instead of sending its canned value.
                             const asFreeText = isOtherOption(option.label)
-                            const selected = !asFreeText && msg.answeredValue === option.value
+                            // Match value OR label: restored answers come from the
+                            // following user message, whose text may equal either.
+                            const selected = !asFreeText && !!msg.answeredValue &&
+                              (msg.answeredValue === option.value || msg.answeredValue === option.label)
                             return (
                               <button
                                 key={option.value}

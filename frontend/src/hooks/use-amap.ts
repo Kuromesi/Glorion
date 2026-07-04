@@ -42,7 +42,9 @@ export function useAMap({ center = [121.4737, 31.2304], zoom = 13 }: UseAMapOpti
         isHotspot: true,
       })
 
-      map.addControl(new AMap.Scale())
+      // Scale defaults to left-bottom, colliding with the AMap logo/copyright there.
+      // Lift it above the copyright row (which sits at bottom:24 via index.css).
+      map.addControl(new AMap.Scale({ position: { bottom: '48px', left: '10px' } }))
       mapRef.current = map
       setReady(true)
     }).catch((e: any) => {
