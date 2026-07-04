@@ -11,6 +11,21 @@ export interface PlaceResult {
   type_name: string
 }
 
+export interface PoiDetail {
+  name: string
+  address: string
+  poi_id: string
+  longitude: number
+  latitude: number
+  city: string
+  type_name: string
+  tel: string | null
+  rating: number | null
+  cost: number | null
+  open_time: string | null
+  photos: string[]
+}
+
 export interface GeocodeResult {
   formatted_address: string
   longitude: number
@@ -40,5 +55,5 @@ export const mapApi = {
       params: { longitude, latitude },
     }),
   poiDetail: (poiId: string) =>
-    client.get<ApiResponse<PlaceResult>>(`/map/poi/${encodeURIComponent(poiId)}`),
+    client.get<ApiResponse<PoiDetail>>(`/map/poi/${encodeURIComponent(poiId)}`),
 }
