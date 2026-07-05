@@ -9,7 +9,8 @@ import { useAMap } from '../hooks/use-amap'
 import { useMapOverlays } from '../hooks/use-map-overlays'
 import { useWeatherOverlays } from '../hooks/use-weather-overlays'
 import { useAiPlanWorkflow } from '../hooks/use-ai-plan-workflow'
-import MapPopover, { type PopoverContent } from '../components/MapPopover'
+import { usePopoverState } from '../hooks/use-popover-state'
+import MapPopover from '../components/MapPopover'
 import PointDetailSheet from '../components/PointDetailSheet'
 import WeatherPopover from '../components/WeatherPopover'
 import CityWeatherCard from '../components/CityWeatherCard'
@@ -71,19 +72,7 @@ export default function PlanEditPage() {
   }
   const [, setHasEditedConnections] = useState(false)
   const [connectingFrom, setConnectingFrom] = useState<string | null>(null)
-  const [popover, setPopover] = useState<(PopoverContent & { x: number; y: number }) | null>(null)
-  const [weatherPopover, setWeatherPopover] = useState<{
-    point: PlanPoint
-    data: WeatherData
-    x: number
-    y: number
-  } | null>(null)
   const [cityCard, setCityCard] = useState<{ city: string; weather: WeatherData } | null>(null)
-  const popoverRef = useRef(popover)
-  popoverRef.current = popover
-  const weatherPopoverRef = useRef(weatherPopover)
-  weatherPopoverRef.current = weatherPopover
-  const overlayClickedAt = useRef(0)
   const hotspotClickedAt = useRef(0)
   const [pendingHotspot, setPendingHotspot] = useState<{
     name: string
@@ -99,12 +88,6 @@ export default function PlanEditPage() {
   } | null>(null)
   const { showToast } = useToast()
 
-  const openPopover = useCallback((p: (PopoverContent & { x: number; y: number }) | null) => {
-    if (!p && popoverRef.current) overlayClickedAt.current = Date.now()
-    popoverRef.current = p
-    setPopover(p)
-  }, [])
-
   const applyLoadedPoints = useCallback((loadedPoints: PlanPoint[]) => {
     setPoints(loadedPoints)
     setPointTypes(
@@ -119,11 +102,16 @@ export default function PlanEditPage() {
     setShowGuide(false)
   }, [])
 
-  const closeWeatherPopover = useCallback(() => {
-    if (weatherPopoverRef.current) overlayClickedAt.current = Date.now()
-    weatherPopoverRef.current = null
-    setWeatherPopover(null)
-  }, [])
+  const {
+    popover,
+    weatherPopover,
+    setWeatherPopover,
+    openPopover,
+    updatePopover,
+    closeWeatherPopover,
+    markOverlayClicked,
+    isOverlayRecentlyClicked,
+  } = usePopoverState()
 
   const {
     pendingAiPoints,
@@ -156,7 +144,7 @@ export default function PlanEditPage() {
 
   const handlePinClick = useCallback(
     (pointId: string, cx: number, cy: number) => {
-      overlayClickedAt.current = Date.now()
+      markOverlayClicked()
       if (connectingFrom) {
         if (pointId !== connectingFrom && id) {
           const exists = connections.some(
@@ -203,7 +191,7 @@ export default function PlanEditPage() {
 
   const handleConnClick = useCallback(
     (connId: string, cx: number, cy: number) => {
-      overlayClickedAt.current = Date.now()
+      markOverlayClicked()
       const conn = connections.find(c => c.id === connId)
       if (!conn) return
       const from = points.find(p => p.id === conn.fromId)
@@ -299,14 +287,14 @@ export default function PlanEditPage() {
     const m = map.current
     if (!m || !AMap.current || !ready) return
     const handler = async (e: any) => {
-      if (Date.now() - overlayClickedAt.current < 300) return
+      if (isOverlayRecentlyClicked(300)) return
       if (Date.now() - hotspotClickedAt.current < 400) return
       setPendingHotspot(null)
-      if (weatherPopoverRef.current) {
+      if (weatherPopover) {
         closeWeatherPopover()
         return
       }
-      if (popoverRef.current) {
+      if (popover) {
         openPopover(null)
         return
       }
@@ -380,7 +368,7 @@ export default function PlanEditPage() {
     const m = map.current
     if (!m || !ready) return
     const dismiss = () => {
-      if (popoverRef.current) openPopover(null)
+      if (popover) openPopover(null)
       setWeatherPopover(null)
       setPendingHotspot(null)
     }
@@ -512,7 +500,7 @@ export default function PlanEditPage() {
         return { ...prev, [pointId]: typeKey }
       })
       setPoints(prev => prev.map(point => (point.id === pointId ? { ...point, point_type: typeKey } : point)))
-      setPopover(prev => {
+      updatePopover(prev => {
         if (!prev || prev.type !== 'point' || prev.point.id !== pointId) return prev
         return { ...prev, pointType: typeKey }
       })
@@ -734,7 +722,7 @@ export default function PlanEditPage() {
           showToast('保存连线方式失败', 'error')
         })
       setConnections(prev => prev.map(c => (c.id === connId ? { ...c, mode } : c)))
-      setPopover(prev => {
+      updatePopover(prev => {
         if (!prev || prev.type !== 'connection' || prev.connId !== connId) return prev
         return { ...prev, connection: { ...prev.connection, mode } }
       })
