@@ -339,9 +339,11 @@ export default function PlanEditPage() {
     const M = AMap.current
     if (!m || !M || !ready) return
     const handler = (e: any) => {
+      // A just-closed bubble/popover (which calls markOverlayClicked on outside-dismiss) suppresses
+      // this tap, so closing a bubble by tapping another POI won't immediately open a new one.
+      if (isOverlayRecentlyClicked(300)) return
       hotspotClickedAt.current = Date.now()
-      // A bubble/popover is already open: this tap dismisses it — it does not open a new bubble.
-      // (Set hotspotClickedAt above so the paired 'click' event is suppressed either way.)
+      // Fallback guard: if a bubble/popover is still open, this tap only dismisses it.
       if (pendingHotspotRef.current) {
         setPendingHotspot(null)
         return
@@ -400,7 +402,7 @@ export default function PlanEditPage() {
     return () => {
       m.off('hotspotclick', handler)
     }
-  }, [AMap, map, ready, openPopover, closeWeatherPopover])
+  }, [AMap, map, ready, openPopover, closeWeatherPopover, isOverlayRecentlyClicked])
 
   useEffect(() => {
     const m = map.current
@@ -1057,7 +1059,12 @@ export default function PlanEditPage() {
             dayCount={plan.day_count ?? 1}
             defaultDay={Math.min(Math.max(1, defaultDayIndex), plan.day_count ?? 1)}
             onConfirm={handleAddHotspot}
-            onClose={() => setPendingHotspot(null)}
+            // markOverlayClicked so the outside-click that closes this bubble doesn't also
+            // fire the map handler and immediately open a new bubble at the tapped spot.
+            onClose={() => {
+              markOverlayClicked()
+              setPendingHotspot(null)
+            }}
           />
         )}
 
@@ -1071,7 +1078,10 @@ export default function PlanEditPage() {
             dayCount={plan.day_count ?? 1}
             defaultDay={Math.min(Math.max(1, defaultDayIndex), plan.day_count ?? 1)}
             onConfirm={handleAddBlankPoint}
-            onClose={() => setPendingBlankClick(null)}
+            onClose={() => {
+              markOverlayClicked()
+              setPendingBlankClick(null)
+            }}
           />
         )}
 
