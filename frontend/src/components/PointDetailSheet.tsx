@@ -31,7 +31,7 @@ export default function PointDetailSheet({ point, onClose }: Props) {
         className="sheet-up"
         style={{
           position: 'relative',
-          background: 'var(--cream)',
+          background: 'var(--surface)',
           borderRadius: '22px 22px 0 0',
           boxShadow: '0 -12px 34px rgba(43,45,46,0.24)',
           padding: '8px 15px 16px',
@@ -39,7 +39,7 @@ export default function PointDetailSheet({ point, onClose }: Props) {
           overflowY: 'auto',
         }}
       >
-        <div style={{ width: 36, height: 4, background: 'var(--smoke)', borderRadius: 2, margin: '2px auto 12px' }} />
+        <div style={{ width: 36, height: 4, background: 'var(--text-faint)', borderRadius: 2, margin: '2px auto 12px' }} />
 
         {detail?.photos && detail.photos.length > 0 && (
           <div style={{ display: 'flex', gap: 6, marginBottom: 12, overflowX: 'auto' }}>
@@ -72,8 +72,8 @@ export default function PointDetailSheet({ point, onClose }: Props) {
                 flexShrink: 0,
                 fontSize: 10,
                 fontWeight: 800,
-                color: 'var(--coral)',
-                background: 'rgba(232,111,90,0.12)',
+                color: 'var(--accent)',
+                background: 'color-mix(in srgb, var(--accent) 12%, transparent)',
                 padding: '3px 9px',
                 borderRadius: 99,
               }}
@@ -95,9 +95,9 @@ export default function PointDetailSheet({ point, onClose }: Props) {
             )}
             {detail?.cost != null && (
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
-                <span style={{ fontSize: 11, color: 'var(--pencil)' }}>人均</span>
+                <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>人均</span>
                 <span
-                  style={{ fontFamily: 'var(--font-display)', fontSize: 18, fontWeight: 900, color: 'var(--forest)' }}
+                  style={{ fontFamily: 'var(--font-display)', fontSize: 18, fontWeight: 900, color: 'var(--primary)' }}
                 >
                   ¥{detail.cost}
                 </span>
@@ -117,7 +117,7 @@ export default function PointDetailSheet({ point, onClose }: Props) {
                   border: 'none',
                   background: 'none',
                   fontSize: 11,
-                  color: 'var(--forest)',
+                  color: 'var(--primary)',
                   fontWeight: 700,
                   cursor: 'pointer',
                 }}
@@ -132,7 +132,7 @@ export default function PointDetailSheet({ point, onClose }: Props) {
               <span style={{ flex: 1 }}>{detail.tel}</span>
               <a
                 href={`tel:${detail.tel.split(';')[0]}`}
-                style={{ fontSize: 11, color: 'var(--forest)', fontWeight: 700 }}
+                style={{ fontSize: 11, color: 'var(--primary)', fontWeight: 700 }}
               >
                 呼叫
               </a>
@@ -144,7 +144,7 @@ export default function PointDetailSheet({ point, onClose }: Props) {
               <span style={{ flex: 1 }}>{detail.open_time}</span>
             </div>
           )}
-          {loading && !detail && <div style={{ fontSize: 11, color: 'var(--pencil)' }}>加载详情…</div>}
+          {loading && !detail && <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>加载详情…</div>}
         </div>
       </div>
 

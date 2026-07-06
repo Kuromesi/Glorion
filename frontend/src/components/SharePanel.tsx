@@ -71,13 +71,13 @@ export default function SharePanel({ planId, onClose }: Props) {
       case 'pending':
         return { text: '待接受', bg: '#FFF3CD', color: '#856404' }
       case 'accepted':
-        return { text: '已加入', bg: 'rgba(26,92,76,0.1)', color: 'var(--forest)' }
+        return { text: '已加入', bg: 'color-mix(in srgb, var(--primary) 10%, transparent)', color: 'var(--primary)' }
       case 'declined':
-        return { text: '已拒绝', bg: 'var(--paper)', color: 'var(--pencil)' }
+        return { text: '已拒绝', bg: 'var(--bg)', color: 'var(--text-muted)' }
       case 'revoked':
-        return { text: '已撤销', bg: 'var(--paper)', color: 'var(--pencil)' }
+        return { text: '已撤销', bg: 'var(--bg)', color: 'var(--text-muted)' }
       default:
-        return { text: s, bg: 'var(--paper)', color: 'var(--pencil)' }
+        return { text: s, bg: 'var(--bg)', color: 'var(--text-muted)' }
     }
   }
 
@@ -97,7 +97,7 @@ export default function SharePanel({ planId, onClose }: Props) {
       <div
         ref={panelRef}
         style={{
-          background: 'var(--cream)',
+          background: 'var(--surface)',
           borderRadius: '20px 20px 0 0',
           width: '100%',
           maxWidth: 500,
@@ -110,7 +110,7 @@ export default function SharePanel({ planId, onClose }: Props) {
         <div
           style={{ padding: '20px 20px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
         >
-          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--ink)' }}>搭子共享</h3>
+          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text)' }}>搭子共享</h3>
           <button
             aria-label="关闭共享面板"
             onClick={onClose}
@@ -121,7 +121,7 @@ export default function SharePanel({ planId, onClose }: Props) {
               border: 'none',
               fontSize: 20,
               cursor: 'pointer',
-              color: 'var(--pencil)',
+              color: 'var(--text-muted)',
             }}
           >
             ×
@@ -147,7 +147,7 @@ export default function SharePanel({ planId, onClose }: Props) {
             disabled={loading}
             style={{
               padding: '0 18px',
-              background: 'var(--forest)',
+              background: 'var(--primary)',
               color: '#fff',
               border: 'none',
               borderRadius: 10,
@@ -159,12 +159,12 @@ export default function SharePanel({ planId, onClose }: Props) {
             {loading ? '...' : '邀请'}
           </button>
         </div>
-        {error && <p style={{ padding: '0 20px', color: 'var(--coral)', fontSize: 13, margin: 0 }}>{error}</p>}
+        {error && <p style={{ padding: '0 20px', color: 'var(--accent)', fontSize: 13, margin: 0 }}>{error}</p>}
 
         {/* Member list */}
         <div style={{ flex: 1, overflow: 'auto', padding: '0 20px 20px' }}>
           {members.length === 0 ? (
-            <p style={{ textAlign: 'center', color: 'var(--smoke)', padding: 20 }}>还没有邀请搭子</p>
+            <p style={{ textAlign: 'center', color: 'var(--text-faint)', padding: 20 }}>还没有邀请搭子</p>
           ) : (
             members.map(m => {
               const badge = statusLabel(m.status)
@@ -185,7 +185,7 @@ export default function SharePanel({ planId, onClose }: Props) {
                       width: 36,
                       height: 36,
                       borderRadius: '50%',
-                      background: 'var(--sky)',
+                      background: 'var(--info)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -199,10 +199,10 @@ export default function SharePanel({ planId, onClose }: Props) {
                   </div>
                   {/* Info */}
                   <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--ink)' }}>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>
                       {m.user_display_name || m.user_email}
                     </div>
-                    <div style={{ fontSize: 12, color: 'var(--pencil)' }}>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                       {m.user_email} · {m.role === 'editor' ? '可编辑' : '拥有者'}
                     </div>
                   </div>
@@ -228,7 +228,7 @@ export default function SharePanel({ planId, onClose }: Props) {
                       style={{
                         background: 'none',
                         border: 'none',
-                        color: 'var(--smoke)',
+                        color: 'var(--text-faint)',
                         fontSize: 16,
                         cursor: 'pointer',
                         minWidth: 44,
@@ -252,7 +252,7 @@ export default function SharePanel({ planId, onClose }: Props) {
           onConfirm={handleRemove}
           onCancel={() => setRemoveTarget(null)}
         >
-          <p style={{ color: 'var(--pencil)', fontSize: 14, lineHeight: 1.7 }}>
+          <p style={{ color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.7 }}>
             将移除 {removeTarget.user_display_name || removeTarget.user_email} 的共享权限。
           </p>
         </Modal>

@@ -15,7 +15,7 @@ interface Props<T extends string> {
 export default function Segmented<T extends string>({ value, options, onChange }: Props<T>) {
   const track: CSSProperties = {
     display: 'flex',
-    background: 'var(--ink-05)',
+    background: 'var(--text-05)',
     borderRadius: 10,
     padding: 3,
     gap: 2,
@@ -35,8 +35,8 @@ export default function Segmented<T extends string>({ value, options, onChange }
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          background: active ? 'var(--cream)' : 'transparent',
-          color: active ? opt.color : 'var(--pencil)',
+          background: active ? 'var(--surface)' : 'transparent',
+          color: active ? opt.color : 'var(--text-muted)',
           fontWeight: active ? 700 : 500,
           boxShadow: active ? '0 1px 4px rgba(0,0,0,0.1)' : 'none',
           transition: 'all 0.12s',

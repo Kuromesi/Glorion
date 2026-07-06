@@ -3,10 +3,19 @@ import type { PlanPoint } from '../api/points'
 import type { AiPlanOption, PendingAiPoint } from '../api/ai'
 import { haversineDistance, formatDistance } from '../utils/geo-utils'
 import { escapeHtml } from '../utils/html'
-import { getStoredTheme } from '../utils/theme'
+import { getActiveColors } from '../utils/theme'
+import { hexToRgba } from '../utils/color'
+import { pointAlongPath, screenAngleDeg, type GlidePoint } from '../utils/path-glide'
 import { MODE_OPTIONS, dayColor, typeMeta, TYPE_UNSET, type MapConnection } from '../utils/constants'
 
 const MODE_ICONS = Object.fromEntries(MODE_OPTIONS.map(m => [m.key, m.icon]))
+
+// One glide cycle per path, fixed regardless of length so every comet looks
+// visually unified; pointAlongPath distance-weights within the path for even speed.
+const COMET_PERIOD_MS = 2600
+
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 const consumeOverlayEvent = (e: any) => {
   const originEvent = e?.originEvent ?? e
@@ -80,6 +89,7 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
   const overlaysRef = useRef<any[]>([])
   const labelsRef = useRef<any[]>([])
   const zoomRef = useRef<any>(null)
+  const rafRef = useRef<number | null>(null)
   const prevPendingLenRef = useRef(0)
   const prevPreviewIdRef = useRef<string | null>(null)
   const hasFittedRef = useRef(false)
@@ -109,6 +119,10 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
       overlays.forEach(removeOverlay)
     }
 
+    if (rafRef.current != null) {
+      cancelAnimationFrame(rafRef.current)
+      rafRef.current = null
+    }
     clearOverlayList(overlaysRef.current)
     overlaysRef.current = []
     clearOverlayList(labelsRef.current)
@@ -127,7 +141,32 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
     const pinMarkers: any[] = []
     const pendingMarkers: any[] = []
     const previewMarkers: any[] = []
-    const previewCoral = getStoredTheme() === 'dark' ? '#f0927f' : '#e86f5a'
+    const previewCoral = getActiveColors().accent
+
+    // Comets: native markers that glide along the (also-native) dashed polylines,
+    // so both are reprojected by AMap every frame and stay glued through pan/zoom.
+    const comets: { marker: any; path: GlidePoint[]; tail: HTMLElement | null }[] = []
+    const reduceMotion = prefersReducedMotion()
+    const addComet = (path: GlidePoint[], color: string) => {
+      if (reduceMotion || path.length < 2) return
+      const html = `<div style="position:relative;width:0;height:0;pointer-events:none;">
+        <div class="comet-tail" style="position:absolute;left:0;top:-2px;width:30px;height:4px;border-radius:2px;transform-origin:0 50%;background:linear-gradient(90deg, ${hexToRgba(color, 0.7)} 0%, ${hexToRgba(color, 0)} 100%);"></div>
+        <div style="position:absolute;left:-4px;top:-4px;width:8px;height:8px;border-radius:50%;background:radial-gradient(circle, #fff 0%, ${color} 45%, ${hexToRgba(color, 0)} 72%);box-shadow:0 0 7px 1px ${hexToRgba(color, 0.7)};"></div>
+      </div>`
+      const marker = new M.Marker({
+        position: [path[0].lng, path[0].lat],
+        content: html,
+        offset: new M.Pixel(0, 0),
+        anchor: 'center',
+        zIndex: 14,
+        draggable: false,
+        cursor: 'default',
+        bubble: false,
+      })
+      m.add(marker)
+      comets.push({ marker, path, tail: null })
+      overlaysRef.current.push(marker)
+    }
 
     pendingAiPoints.forEach(pt => {
       const title = escapeHtml(pt.name)
@@ -147,8 +186,8 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
             <div style="font-size:12px;color:#2B2D2E;font-weight:800;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${title}</div>
             <div style="font-size:10px;color:#6B6860;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${subtitle}</div>
           </div>
-          <button data-action="accept" aria-label="接受 AI 推荐地点" style="width:34px;height:34px;border-radius:50%;border:none;background:#1A5C4C;color:#fff;font-size:18px;font-weight:800;line-height:34px;cursor:pointer;">✓</button>
-          <button data-action="reject" aria-label="拒绝 AI 推荐地点" style="width:34px;height:34px;border-radius:50%;border:none;background:#E86F5A;color:#fff;font-size:18px;font-weight:800;line-height:34px;cursor:pointer;">×</button>
+          <button data-action="accept" aria-label="接受 AI 推荐地点" style="width:34px;height:34px;border-radius:50%;border:none;background:var(--primary);color:#fff;font-size:18px;font-weight:800;line-height:34px;cursor:pointer;">✓</button>
+          <button data-action="reject" aria-label="拒绝 AI 推荐地点" style="width:34px;height:34px;border-radius:50%;border:none;background:var(--accent);color:#fff;font-size:18px;font-weight:800;line-height:34px;cursor:pointer;">×</button>
         </div>
       </div>`
 
@@ -191,23 +230,26 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
         strokeOpacity: 0.9,
         strokeStyle: 'dashed',
         strokeDasharray: [8, 6],
-        showDir: true,
         lineJoin: 'round',
         lineCap: 'round',
         zIndex: 18,
       })
       m.add(previewLine)
       overlaysRef.current.push(previewLine)
+      addComet(
+        previewPoints.map(pt => ({ lng: Number(pt.longitude), lat: Number(pt.latitude) })),
+        previewCoral,
+      )
     }
 
     previewPoints.forEach((pt, index) => {
       const title = escapeHtml(pt.name)
       const html = `<div style="position:relative;width:118px;height:72px;pointer-events:none;user-select:none;-webkit-user-drag:none;">
-        <div style="position:absolute;left:42px;top:0;width:34px;height:34px;border-radius:50% 50% 50% 0;background:rgba(232,111,90,.88);transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;border:2px solid rgba(255,255,255,.96);box-shadow:0 8px 18px rgba(43,45,46,.2);outline:7px solid rgba(232,111,90,.18);">
+        <div style="position:absolute;left:42px;top:0;width:34px;height:34px;border-radius:50% 50% 50% 0;background:color-mix(in srgb, var(--accent) 88%, transparent);transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;border:2px solid rgba(255,255,255,.96);box-shadow:0 8px 18px rgba(43,45,46,.2);outline:7px solid color-mix(in srgb, var(--accent) 18%, transparent);">
           <span style="transform:rotate(45deg);color:#fff;font-weight:900;font-size:11px;letter-spacing:0;">${index + 1}</span>
         </div>
         <div style="position:absolute;left:0;right:0;top:42px;text-align:center;">
-          <span style="display:inline-block;max-width:118px;background:rgba(255,255,255,.92);border:1px solid rgba(232,111,90,.28);border-radius:9px;padding:3px 7px;color:#7A3328;font-size:11px;font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 6px 14px rgba(43,45,46,.12);">${title}</span>
+          <span style="display:inline-block;max-width:118px;background:rgba(255,255,255,.92);border:1px solid color-mix(in srgb, var(--accent) 28%, transparent);border-radius:9px;padding:3px 7px;color:#7A3328;font-size:11px;font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 6px 14px rgba(43,45,46,.12);">${title}</span>
         </div>
       </div>`
 
@@ -241,7 +283,7 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
       if (isSource) {
         html = `<div style="position:relative;display:inline-flex;align-items:center;justify-content:center;user-select:none;-webkit-user-drag:none;">
           <style>@keyframes cpulse{0%,100%{transform:scale(1);opacity:.35}50%{transform:scale(1.7);opacity:0}}</style>
-          <div style="position:absolute;width:48px;height:48px;border-radius:50%;background:#E86F5A;animation:cpulse 1.2s ease-out infinite;"></div>
+          <div style="position:absolute;width:48px;height:48px;border-radius:50%;background:var(--accent);animation:cpulse 1.2s ease-out infinite;"></div>
           <div style="position:relative;z-index:1;">${halo}</div>
         </div>`
       } else {
@@ -303,13 +345,19 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
         strokeOpacity: 0.85,
         strokeStyle: 'dashed',
         strokeDasharray: [6, 5],
-        showDir: true,
         lineJoin: 'round',
         lineCap: 'round',
         zIndex: 12,
       })
       m.add(line)
       overlaysRef.current.push(line)
+      addComet(
+        [
+          { lng: Number(from.longitude), lat: Number(from.latitude) },
+          { lng: Number(to.longitude), lat: Number(to.latitude) },
+        ],
+        connColor,
+      )
 
       const hitLine = new M.Polyline({
         path: [fromLL, toLL],
@@ -381,8 +429,8 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
 
         const content =
           screenDist > 80
-            ? `<div style="background:var(--glass-bg);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--glass-border);border-radius:10px;padding:3px 8px;display:flex;align-items:center;gap:5px;box-shadow:0 3px 10px rgba(0,0,0,.10);white-space:nowrap;cursor:pointer;user-select:none;-webkit-user-drag:none;">${dot}<span style="font-size:10px;line-height:1;">${icon}</span><span style="font-size:10px;font-weight:600;color:var(--pencil);">~${formatDistance(dist)}</span></div>`
-            : `<div style="background:var(--glass-bg);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--glass-border);border-radius:8px;padding:2px 6px;display:flex;align-items:center;gap:4px;box-shadow:0 2px 6px rgba(0,0,0,.08);cursor:pointer;user-select:none;-webkit-user-drag:none;">${dot}<span style="font-size:9px;font-weight:600;color:var(--pencil);">~${formatDistance(dist)}</span></div>`
+            ? `<div style="background:var(--glass-bg);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--glass-border);border-radius:10px;padding:3px 8px;display:flex;align-items:center;gap:5px;box-shadow:0 3px 10px rgba(0,0,0,.10);white-space:nowrap;cursor:pointer;user-select:none;-webkit-user-drag:none;">${dot}<span style="font-size:10px;line-height:1;">${icon}</span><span style="font-size:10px;font-weight:600;color:var(--text-muted);">~${formatDistance(dist)}</span></div>`
+            : `<div style="background:var(--glass-bg);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--glass-border);border-radius:8px;padding:2px 6px;display:flex;align-items:center;gap:4px;box-shadow:0 2px 6px rgba(0,0,0,.08);cursor:pointer;user-select:none;-webkit-user-drag:none;">${dot}<span style="font-size:9px;font-weight:600;color:var(--text-muted);">~${formatDistance(dist)}</span></div>`
 
         const label = new M.Marker({
           position: [midLng, midLat],
@@ -427,7 +475,7 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
         const midLng = (fromLng + toLng) / 2
         const midLat = (fromLat + toLat) / 2
 
-        const content = `<div style="background:var(--glass-bg);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid color-mix(in srgb, var(--coral) 32%, var(--glass-border));border-radius:10px;padding:2px 8px;display:flex;align-items:center;gap:5px;box-shadow:0 3px 10px rgba(43,45,46,.10);white-space:nowrap;pointer-events:none;user-select:none;-webkit-user-drag:none;"><span style="width:6px;height:6px;border-radius:50%;background:var(--coral);flex-shrink:0;"></span><span style="font-size:10px;font-weight:700;color:var(--coral);">~${formatDistance(dist)}</span></div>`
+        const content = `<div style="background:var(--glass-bg);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid color-mix(in srgb, var(--accent) 32%, var(--glass-border));border-radius:10px;padding:2px 8px;display:flex;align-items:center;gap:5px;box-shadow:0 3px 10px rgba(43,45,46,.10);white-space:nowrap;pointer-events:none;user-select:none;-webkit-user-drag:none;"><span style="width:6px;height:6px;border-radius:50%;background:var(--accent);flex-shrink:0;"></span><span style="font-size:10px;font-weight:700;color:var(--accent);">~${formatDistance(dist)}</span></div>`
 
         const label = new M.Marker({
           position: [midLng, midLat],
@@ -462,7 +510,39 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
       m.setFitView(fitMarkers, false, [140, 80, 200, 80], 16)
     }
 
+    // Single rAF loop drives every comet: advance each along its path by the shared
+    // period and rotate its tail to the projected screen direction of the current segment.
+    if (comets.length > 0) {
+      const tick = (now: number) => {
+        if (map.current !== m) return // map torn down; stop scheduling
+        const t = (now % COMET_PERIOD_MS) / COMET_PERIOD_MS
+        for (const c of comets) {
+          const res = pointAlongPath(c.path, t)
+          if (!res) continue
+          c.marker.setPosition([res.lng, res.lat])
+          if (!c.tail) {
+            const dom = c.marker.getContentDom?.()
+            c.tail = dom?.querySelector?.('.comet-tail') ?? null
+          }
+          if (c.tail) {
+            const a = c.path[res.segIndex]
+            const b = c.path[res.segIndex + 1] ?? a
+            const pa = m.lngLatToContainer(new M.LngLat(a.lng, a.lat))
+            const pb = m.lngLatToContainer(new M.LngLat(b.lng, b.lat))
+            // Tail trails behind the head, i.e. opposite the travel direction.
+            c.tail.style.transform = `rotate(${screenAngleDeg(pa, pb) + 180}deg)`
+          }
+        }
+        rafRef.current = requestAnimationFrame(tick)
+      }
+      rafRef.current = requestAnimationFrame(tick)
+    }
+
     return () => {
+      if (rafRef.current != null) {
+        cancelAnimationFrame(rafRef.current)
+        rafRef.current = null
+      }
       clearOverlayList(overlaysRef.current)
       clearOverlayList(labelsRef.current)
       overlaysRef.current = []

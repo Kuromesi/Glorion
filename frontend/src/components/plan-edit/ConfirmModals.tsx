@@ -47,7 +47,7 @@ export function ConfirmModals({
           onConfirm={onDeletePoint}
           onCancel={onCancelDeletePoint}
         >
-          <p style={{ color: 'var(--pencil)', fontSize: 14, lineHeight: 1.7 }}>
+          <p style={{ color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.7 }}>
             将删除「{deletePointTarget.name}」以及相关连线。
           </p>
         </Modal>
@@ -69,7 +69,7 @@ export function ConfirmModals({
               }}
               onCancel={onCancelDeleteDay}
             >
-              <p style={{ color: 'var(--pencil)', fontSize: 14, lineHeight: 1.7 }}>
+              <p style={{ color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.7 }}>
                 {count > 0
                   ? `该天的 ${count} 个标点将并入相邻天，操作不可撤销。`
                   : `确定删除第 ${deleteDayTarget} 天？`}
@@ -86,7 +86,7 @@ export function ConfirmModals({
           onConfirm={onDeleteConnection}
           onCancel={onCancelDeleteConnection}
         >
-          <p style={{ color: 'var(--pencil)', fontSize: 14, lineHeight: 1.7 }}>删除后可以重新选择两个标点建立连线。</p>
+          <p style={{ color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.7 }}>删除后可以重新选择两个标点建立连线。</p>
         </Modal>
       )}
 
@@ -97,7 +97,7 @@ export function ConfirmModals({
           onConfirm={onAdoptPlan}
           onCancel={onCancelAdoptPlan}
         >
-          <p style={{ color: 'var(--pencil)', fontSize: 14, lineHeight: 1.7 }}>
+          <p style={{ color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.7 }}>
             将「{adoptTarget.title}」的 {adoptTarget.points.length} 个点位写入行程，已在行程中的重复地点会自动跳过。
           </p>
         </Modal>

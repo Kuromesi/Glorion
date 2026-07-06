@@ -52,8 +52,8 @@ const closeBtn: CSSProperties = {
   borderRadius: '50%',
   border: 'none',
   cursor: 'pointer',
-  background: 'var(--ink-05)',
-  color: 'var(--smoke)',
+  background: 'var(--text-05)',
+  color: 'var(--text-faint)',
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
@@ -178,7 +178,7 @@ export default function MapPopover({
                 style={{
                   fontSize: 13,
                   fontWeight: 700,
-                  color: 'var(--ink)',
+                  color: 'var(--text)',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
@@ -194,7 +194,7 @@ export default function MapPopover({
                     </span>
                   )}
                   {detail?.cost != null && (
-                    <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--forest)' }}>人均 ¥{detail.cost}</span>
+                    <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--primary)' }}>人均 ¥{detail.cost}</span>
                   )}
                 </div>
               )}
@@ -204,7 +204,7 @@ export default function MapPopover({
             </button>
           </div>
           {(detail?.address || point.address) && (
-            <div style={{ display: 'flex', gap: 5, marginTop: 8, fontSize: 11, color: 'var(--pencil)', lineHeight: 1.4 }}>
+            <div style={{ display: 'flex', gap: 5, marginTop: 8, fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.4 }}>
               <span>📍</span>
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {detail?.address || point.address}
@@ -215,7 +215,7 @@ export default function MapPopover({
           {/* Type selector */}
           <div style={{ height: 1, background: 'var(--border)', margin: '10px 0 12px' }} />
           <div
-            style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--smoke)', marginBottom: 6 }}
+            style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-faint)', marginBottom: 6 }}
           >
             类型
           </div>
@@ -226,7 +226,7 @@ export default function MapPopover({
 
           {/* Day selector */}
           <div
-            style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--smoke)', margin: '12px 0 6px' }}
+            style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-faint)', margin: '12px 0 6px' }}
           >
             所属天
           </div>
@@ -254,7 +254,7 @@ export default function MapPopover({
               minHeight: 42,
               border: 'none',
               borderRadius: 10,
-              background: 'var(--forest)',
+              background: 'var(--primary)',
               color: '#fff',
               fontSize: 12,
               fontWeight: 800,
@@ -278,8 +278,8 @@ export default function MapPopover({
                 minHeight: 38,
                 borderRadius: 10,
                 border: '1.5px solid var(--border)',
-                background: 'var(--cream)',
-                color: 'var(--ink)',
+                background: 'var(--surface)',
+                color: 'var(--text)',
                 fontSize: 11.5,
                 fontWeight: 700,
                 cursor: 'pointer',
@@ -298,9 +298,9 @@ export default function MapPopover({
                 flex: 1,
                 minHeight: 38,
                 borderRadius: 10,
-                border: '1.5px solid var(--coral-20)',
-                background: 'var(--coral-10)',
-                color: 'var(--coral)',
+                border: '1.5px solid var(--accent-20)',
+                background: 'var(--accent-10)',
+                color: 'var(--accent)',
                 fontSize: 11.5,
                 fontWeight: 700,
                 cursor: 'pointer',
@@ -343,7 +343,7 @@ export default function MapPopover({
           >
             {fromIndex + 1}
           </div>
-          <span style={{ fontSize: 11, color: 'var(--smoke)' }}>→</span>
+          <span style={{ fontSize: 11, color: 'var(--text-faint)' }}>→</span>
           <div
             style={{
               width: 18,
@@ -360,7 +360,7 @@ export default function MapPopover({
           >
             {toIndex + 1}
           </div>
-          <span style={{ fontSize: 11, color: 'var(--pencil)', marginLeft: 'auto' }}>~{formatDistance(dist)}</span>
+          <span style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 'auto' }}>~{formatDistance(dist)}</span>
           <button aria-label="关闭连线菜单" onClick={onClose} style={closeBtn}>
             ×
           </button>
@@ -389,8 +389,8 @@ export default function MapPopover({
             borderRadius: 10,
             border: 'none',
             cursor: 'pointer',
-            background: 'var(--coral-10)',
-            color: 'var(--coral)',
+            background: 'var(--accent-10)',
+            color: 'var(--accent)',
             fontSize: 11,
             fontWeight: 600,
           }}

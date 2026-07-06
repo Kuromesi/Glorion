@@ -32,9 +32,9 @@ export default function ModelChip({ models, currentModel, defaultModel, onChange
   const isOverridden = currentModel !== defaultModel
 
   const dotColor = (model: AvailableModel) => {
-    if (model.provider === 'Anthropic') return 'var(--forest)'
-    if (model.provider === 'OpenAI') return 'var(--sky)'
-    return 'var(--coral)'
+    if (model.provider === 'Anthropic') return 'var(--primary)'
+    if (model.provider === 'OpenAI') return 'var(--info)'
+    return 'var(--accent)'
   }
 
   return (
@@ -50,18 +50,18 @@ export default function ModelChip({ models, currentModel, defaultModel, onChange
           minHeight: 44,
           padding: '0 10px',
           borderRadius: 8,
-          background: 'rgba(26,92,76,0.06)',
+          background: 'color-mix(in srgb, var(--primary) 6%, transparent)',
           cursor: 'pointer',
           border: 'none',
         }}
       >
-        <span style={{ fontSize: 10, fontWeight: 500, color: 'var(--forest)' }}>{currentName}</span>
+        <span style={{ fontSize: 10, fontWeight: 500, color: 'var(--primary)' }}>{currentName}</span>
         {isOverridden && (
           <span
             style={{
               fontSize: 8,
               fontWeight: 600,
-              color: 'var(--sky)',
+              color: 'var(--info)',
               background: 'rgba(91,164,181,0.1)',
               padding: '2px 6px',
               borderRadius: 4,
@@ -70,7 +70,7 @@ export default function ModelChip({ models, currentModel, defaultModel, onChange
             已覆盖
           </span>
         )}
-        <span style={{ fontSize: 7, color: 'var(--forest)' }}>▼</span>
+        <span style={{ fontSize: 7, color: 'var(--primary)' }}>▼</span>
       </button>
 
       {open && (
@@ -94,7 +94,7 @@ export default function ModelChip({ models, currentModel, defaultModel, onChange
             style={{
               fontSize: 9,
               fontWeight: 600,
-              color: 'var(--smoke)',
+              color: 'var(--text-faint)',
               textTransform: 'uppercase' as const,
               letterSpacing: 0.5,
               padding: '6px 10px 4px',
@@ -124,7 +124,7 @@ export default function ModelChip({ models, currentModel, defaultModel, onChange
                   padding: '0 10px',
                   borderRadius: 8,
                   cursor: 'pointer',
-                  background: isActive ? 'rgba(26,92,76,0.08)' : 'transparent',
+                  background: isActive ? 'color-mix(in srgb, var(--primary) 8%, transparent)' : 'transparent',
                   transition: 'background 0.15s',
                   border: 'none',
                   textAlign: 'left',
@@ -143,16 +143,16 @@ export default function ModelChip({ models, currentModel, defaultModel, onChange
                   style={{
                     fontSize: 11,
                     fontWeight: isActive ? 600 : 500,
-                    color: isActive ? 'var(--forest)' : 'var(--ink)',
+                    color: isActive ? 'var(--primary)' : 'var(--text)',
                   }}
                 >
                   {model.name}
                 </span>
                 {isDefault && !isActive && (
-                  <span style={{ fontSize: 9, color: 'var(--smoke)', marginLeft: 'auto' }}>默认</span>
+                  <span style={{ fontSize: 9, color: 'var(--text-faint)', marginLeft: 'auto' }}>默认</span>
                 )}
                 {isActive && (
-                  <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--forest)', fontWeight: 700 }}>✓</span>
+                  <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--primary)', fontWeight: 700 }}>✓</span>
                 )}
               </button>
             )
@@ -166,7 +166,7 @@ export default function ModelChip({ models, currentModel, defaultModel, onChange
               gap: 5,
               padding: '8px 10px 6px',
               fontSize: 9,
-              color: 'var(--smoke)',
+              color: 'var(--text-faint)',
             }}
           >
             <span>💡</span>

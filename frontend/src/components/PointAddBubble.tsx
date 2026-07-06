@@ -134,19 +134,19 @@ export default function PointAddBubble({
             background: 'transparent',
             fontSize: 14,
             fontWeight: 700,
-            color: 'var(--ink)',
+            color: 'var(--text)',
             letterSpacing: '-0.01em',
             padding: '2px 0 5px',
             outline: 'none',
             fontFamily: 'var(--font-body)',
             transition: 'border-color 0.15s',
           }}
-          onFocus={e => (e.currentTarget.style.borderBottomColor = 'var(--forest)')}
+          onFocus={e => (e.currentTarget.style.borderBottomColor = 'var(--primary)')}
           onBlur={e => (e.currentTarget.style.borderBottomColor = 'var(--border)')}
         />
 
         {geoLabel && (
-          <div style={{ fontSize: 11, color: 'var(--pencil)', marginTop: 4, display: 'flex', gap: 4, lineHeight: 1.35 }}>
+          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4, display: 'flex', gap: 4, lineHeight: 1.35 }}>
             <span aria-hidden>📍</span>
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{geoLabel}</span>
           </div>
@@ -160,7 +160,7 @@ export default function PointAddBubble({
             fontWeight: 700,
             letterSpacing: '0.06em',
             textTransform: 'uppercase',
-            color: 'var(--smoke)',
+            color: 'var(--text-faint)',
             marginBottom: 6,
           }}
         >
@@ -174,7 +174,7 @@ export default function PointAddBubble({
             fontWeight: 700,
             letterSpacing: '0.06em',
             textTransform: 'uppercase',
-            color: 'var(--smoke)',
+            color: 'var(--text-faint)',
             margin: '12px 0 6px',
           }}
         >
@@ -200,7 +200,7 @@ export default function PointAddBubble({
             onClick={() => canSubmit && onConfirm(name.trim(), selectedType, selectedDay)}
             style={{
               flex: 1,
-              background: canSubmit ? 'var(--forest)' : 'var(--smoke)',
+              background: canSubmit ? 'var(--primary)' : 'var(--text-faint)',
               color: '#fff',
               border: 'none',
               borderRadius: 10,
@@ -209,7 +209,7 @@ export default function PointAddBubble({
               fontWeight: 700,
               cursor: canSubmit ? 'pointer' : 'not-allowed',
               fontFamily: 'var(--font-body)',
-              boxShadow: canSubmit ? '0 2px 8px rgba(26,92,76,0.22)' : 'none',
+              boxShadow: canSubmit ? '0 2px 8px color-mix(in srgb, var(--primary) 22%, transparent)' : 'none',
               transition: 'all 0.14s',
             }}
           >
@@ -221,7 +221,7 @@ export default function PointAddBubble({
             style={{
               background: 'none',
               border: 'none',
-              color: 'var(--pencil)',
+              color: 'var(--text-muted)',
               fontSize: 12,
               fontWeight: 600,
               cursor: 'pointer',

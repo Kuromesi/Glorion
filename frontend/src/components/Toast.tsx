@@ -12,7 +12,7 @@ const VISIBLE_MS = 3200
 const LEAVE_MS = 300
 
 const KIND_STYLE: Record<ToastKind, { bg: string; icon: string }> = {
-  success: { bg: '#1A5C4C', icon: '✓' },
+  success: { bg: 'var(--primary)', icon: '✓' },
   error: { bg: '#8F2A1D', icon: '✕' },
   info: { bg: '#2B2D2E', icon: 'ℹ' },
 }

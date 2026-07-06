@@ -18,7 +18,7 @@ export function bubbleCaret(above: boolean, left: number | 'center' = 'center'):
     transform: `translateX(-50%) rotate(45deg)`,
     width: CARET_SIZE,
     height: CARET_SIZE,
-    background: 'var(--cream)',
+    background: 'var(--surface)',
   }
   return above
     ? { ...base, bottom: -7, borderRight: '1px solid var(--glass-border)', borderBottom: '1px solid var(--glass-border)' }

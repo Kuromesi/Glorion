@@ -104,7 +104,7 @@ export default function POIAddBubble({
         <div style={caret} />
 
         {/* Name + type tag */}
-        <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: '-0.01em', color: 'var(--ink)', lineHeight: 1.35 }}>
+        <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: '-0.01em', color: 'var(--text)', lineHeight: 1.35 }}>
           {name}
         </div>
         <div
@@ -124,13 +124,13 @@ export default function POIAddBubble({
               <span style={{ color: selectedMeta.color }}>{selectedMeta.label}</span>
             </span>
           ) : (
-            <span style={{ color: 'var(--smoke)' }}>—</span>
+            <span style={{ color: 'var(--text-faint)' }}>—</span>
           )}
-          {category && <span style={{ color: 'var(--smoke)', fontWeight: 500 }}>{category}</span>}
+          {category && <span style={{ color: 'var(--text-faint)', fontWeight: 500 }}>{category}</span>}
         </div>
 
         {address && (
-          <div style={{ fontSize: 11, color: 'var(--pencil)', marginTop: 3, display: 'flex', gap: 4, lineHeight: 1.35 }}>
+          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3, display: 'flex', gap: 4, lineHeight: 1.35 }}>
             <span aria-hidden>📍</span>
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{address}</span>
           </div>
@@ -145,7 +145,7 @@ export default function POIAddBubble({
             fontWeight: 700,
             letterSpacing: '0.06em',
             textTransform: 'uppercase',
-            color: 'var(--smoke)',
+            color: 'var(--text-faint)',
             marginBottom: 6,
           }}
         >
@@ -160,7 +160,7 @@ export default function POIAddBubble({
             fontWeight: 700,
             letterSpacing: '0.06em',
             textTransform: 'uppercase',
-            color: 'var(--smoke)',
+            color: 'var(--text-faint)',
             margin: '12px 0 6px',
           }}
         >
@@ -186,7 +186,7 @@ export default function POIAddBubble({
             onClick={() => onConfirm(selectedType, selectedDay)}
             style={{
               flex: 1,
-              background: 'var(--forest)',
+              background: 'var(--primary)',
               color: '#fff',
               border: 'none',
               borderRadius: 10,
@@ -195,7 +195,7 @@ export default function POIAddBubble({
               fontWeight: 700,
               cursor: 'pointer',
               fontFamily: 'var(--font-body)',
-              boxShadow: '0 2px 8px rgba(26,92,76,0.22)',
+              boxShadow: '0 2px 8px color-mix(in srgb, var(--primary) 22%, transparent)',
             }}
           >
             添加到行程
@@ -206,7 +206,7 @@ export default function POIAddBubble({
             style={{
               background: 'none',
               border: 'none',
-              color: 'var(--pencil)',
+              color: 'var(--text-muted)',
               fontSize: 12,
               fontWeight: 600,
               cursor: 'pointer',

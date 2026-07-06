@@ -57,7 +57,7 @@ export default function SearchPanel({ onSelect, onClose }: Props) {
       style={{
         position: 'fixed',
         inset: 0,
-        background: 'var(--cream)',
+        background: 'var(--surface)',
         zIndex: 1000,
         display: 'flex',
         flexDirection: 'column',
@@ -75,7 +75,7 @@ export default function SearchPanel({ onSelect, onClose }: Props) {
             border: 'none',
             fontSize: 20,
             cursor: 'pointer',
-            color: 'var(--ink)',
+            color: 'var(--text)',
           }}
         >
           ←
@@ -100,7 +100,7 @@ export default function SearchPanel({ onSelect, onClose }: Props) {
           style={{
             minHeight: 44,
             padding: '0 18px',
-            background: 'var(--forest)',
+            background: 'var(--primary)',
             color: '#fff',
             border: 'none',
             borderRadius: 10,
@@ -114,9 +114,9 @@ export default function SearchPanel({ onSelect, onClose }: Props) {
 
       {/* Results list */}
       <div ref={resultsRef} style={{ flex: 1, overflow: 'auto', padding: '0 16px' }}>
-        {loading && <p style={{ textAlign: 'center', color: 'var(--pencil)', padding: 20 }}>搜索中...</p>}
+        {loading && <p style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 20 }}>搜索中...</p>}
         {!loading && results.length === 0 && keyword && (
-          <p style={{ textAlign: 'center', color: 'var(--pencil)', padding: 20 }}>未找到相关地点</p>
+          <p style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 20 }}>未找到相关地点</p>
         )}
         {results.map(r => (
           <button
@@ -133,8 +133,8 @@ export default function SearchPanel({ onSelect, onClose }: Props) {
               textAlign: 'left',
             }}
           >
-            <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--ink)', marginBottom: 4 }}>{r.name}</div>
-            <div style={{ fontSize: 13, color: 'var(--pencil)' }}>
+            <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--text)', marginBottom: 4 }}>{r.name}</div>
+            <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
               {r.address} · {r.type_name}
             </div>
           </button>

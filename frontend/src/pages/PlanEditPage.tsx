@@ -829,8 +829,8 @@ export default function PlanEditPage() {
           alignItems: 'center',
           justifyContent: 'center',
           gap: 14,
-          background: 'var(--paper)',
-          color: 'var(--pencil)',
+          background: 'var(--bg)',
+          color: 'var(--text-muted)',
         }}
       >
         <span className="locate-dot" aria-hidden="true" />
@@ -840,7 +840,7 @@ export default function PlanEditPage() {
 
   return (
     <div
-      style={{ height: '100vh', display: 'flex', flexDirection: 'column', position: 'relative', background: 'var(--paper)' }}
+      style={{ height: '100vh', display: 'flex', flexDirection: 'column', position: 'relative', background: 'var(--bg)' }}
     >
       {/* Top bar — slides up out of view while previewing a plan, so the preview pill owns the top edge */}
       <div
@@ -878,7 +878,7 @@ export default function PlanEditPage() {
               width: 44,
               height: 44,
               borderRadius: '50%',
-              background: 'var(--paper)',
+              background: 'var(--bg)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -886,7 +886,7 @@ export default function PlanEditPage() {
               fontSize: 14,
               border: 'none',
               cursor: 'pointer',
-              color: 'var(--ink)',
+              color: 'var(--text)',
             }}
           >
             ←
@@ -896,7 +896,7 @@ export default function PlanEditPage() {
               style={{
                 fontSize: 13,
                 fontWeight: 700,
-                color: 'var(--ink)',
+                color: 'var(--text)',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -904,7 +904,7 @@ export default function PlanEditPage() {
             >
               {plan.title}
             </div>
-            <div style={{ fontSize: 10, color: 'var(--pencil)', display: 'flex', alignItems: 'center', gap: 4 }}>
+            <div style={{ fontSize: 10, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
               <span
                 style={{
                   display: 'inline-block',
@@ -916,7 +916,7 @@ export default function PlanEditPage() {
                 }}
               />
               {saving ? '保存中…' : '已保存'} · {points.length} 标点 ·
-              <span style={{ color: plan.visibility === 'public' ? 'var(--coral)' : 'var(--forest)', fontWeight: 600 }}>
+              <span style={{ color: plan.visibility === 'public' ? 'var(--accent)' : 'var(--primary)', fontWeight: 600 }}>
                 {plan.visibility === 'public' ? '公开' : '私密'}
               </span>
             </div>
@@ -941,7 +941,7 @@ export default function PlanEditPage() {
                 width: 44,
                 height: 44,
                 borderRadius: '50%',
-                background: plan.visibility === 'public' ? 'rgba(232,111,90,0.1)' : 'rgba(136,136,136,0.1)',
+                background: plan.visibility === 'public' ? 'color-mix(in srgb, var(--accent) 10%, transparent)' : 'rgba(136,136,136,0.1)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -950,12 +950,12 @@ export default function PlanEditPage() {
               }}
             >
               {plan.visibility === 'public' ? (
-                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="var(--coral)" strokeWidth="1.6">
+                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="var(--accent)" strokeWidth="1.6">
                   <circle cx="10" cy="10" r="8" />
                   <path d="M2 10h16M10 2c2.5 2.5 3.5 5 3.5 8s-1 5.5-3.5 8c-2.5-2.5-3.5-5-3.5-8s1-5.5 3.5-8z" />
                 </svg>
               ) : (
-                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="var(--pencil)" strokeWidth="1.6">
+                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="var(--text-muted)" strokeWidth="1.6">
                   <rect x="4" y="9" width="12" height="9" rx="1" />
                   <path d="M7 9V6a3 3 0 016 0v3" />
                 </svg>
@@ -976,7 +976,7 @@ export default function PlanEditPage() {
                 cursor: 'pointer',
               }}
             >
-              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="var(--pencil)" strokeWidth="1.6">
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="var(--text-muted)" strokeWidth="1.6">
                 <path d="M16 11c0 3-2.7 5.5-6 5.5a6.6 6.6 0 01-2.3-.4L4 17.5l1.2-3A5.1 5.1 0 014 11c0-3 2.7-5.5 6-5.5s6 2.5 6 5.5z" />
               </svg>
             </button>
@@ -987,13 +987,13 @@ export default function PlanEditPage() {
                 minHeight: 44,
                 padding: '0 14px',
                 borderRadius: 16,
-                background: 'var(--forest)',
+                background: 'var(--primary)',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 5,
                 border: 'none',
                 cursor: 'pointer',
-                boxShadow: '0 2px 8px rgba(26,92,76,0.25)',
+                boxShadow: '0 2px 8px color-mix(in srgb, var(--primary) 25%, transparent)',
               }}
             >
               <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="#fff" strokeWidth="2.5">
@@ -1124,13 +1124,13 @@ export default function PlanEditPage() {
               width: 44,
               height: 44,
               borderRadius: '50%',
-              background: 'var(--forest)',
+              background: 'var(--primary)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               border: 'none',
               cursor: 'pointer',
-              boxShadow: '0 6px 20px rgba(26,92,76,0.35)',
+              boxShadow: '0 6px 20px color-mix(in srgb, var(--primary) 35%, transparent)',
             }}
           >
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#fff" strokeWidth="1.8">
@@ -1151,7 +1151,7 @@ export default function PlanEditPage() {
               background: 'var(--glass-bg)',
               backdropFilter: 'blur(12px)',
               WebkitBackdropFilter: 'blur(12px)',
-              border: '1px solid var(--coral-20)',
+              border: '1px solid var(--accent-20)',
               borderRadius: 14,
               boxShadow: '0 10px 26px var(--shadow)',
               padding: '9px 10px 9px 12px',
@@ -1167,7 +1167,7 @@ export default function PlanEditPage() {
                 style={{
                   fontSize: 12,
                   fontWeight: 800,
-                  color: 'var(--coral)',
+                  color: 'var(--accent)',
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
@@ -1178,7 +1178,7 @@ export default function PlanEditPage() {
               <div
                 style={{
                   fontSize: 10,
-                  color: 'var(--pencil)',
+                  color: 'var(--text-muted)',
                   marginTop: 2,
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
@@ -1197,8 +1197,8 @@ export default function PlanEditPage() {
                 padding: '0 11px',
                 borderRadius: 11,
                 border: 'none',
-                background: 'var(--ink-10)',
-                color: 'var(--ink)',
+                background: 'var(--text-10)',
+                color: 'var(--text)',
                 fontSize: 11,
                 fontWeight: 700,
                 cursor: 'pointer',
@@ -1219,13 +1219,13 @@ export default function PlanEditPage() {
                 padding: '0 13px',
                 borderRadius: 11,
                 border: 'none',
-                background: previewLocked ? 'var(--ink-10)' : 'var(--forest)',
-                color: previewLocked ? 'var(--pencil)' : '#fff',
+                background: previewLocked ? 'var(--text-10)' : 'var(--primary)',
+                color: previewLocked ? 'var(--text-muted)' : '#fff',
                 fontSize: 11,
                 fontWeight: 800,
                 cursor: previewLocked ? 'default' : 'pointer',
                 flexShrink: 0,
-                boxShadow: previewLocked ? 'none' : '0 4px 12px rgba(26,92,76,0.28)',
+                boxShadow: previewLocked ? 'none' : '0 4px 12px color-mix(in srgb, var(--primary) 28%, transparent)',
               }}
             >
               {previewLocked ? '已锁定' : '采用整套'}
@@ -1258,7 +1258,7 @@ export default function PlanEditPage() {
                 width: 24,
                 height: 24,
                 borderRadius: '50%',
-                background: '#E86F5A',
+                background: 'var(--accent)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1267,7 +1267,7 @@ export default function PlanEditPage() {
             >
               <span style={{ fontSize: 12 }}>🔗</span>
             </div>
-            <div style={{ flex: 1, fontSize: 11, color: 'var(--ink)' }}>点击另一个标点完成连线</div>
+            <div style={{ flex: 1, fontSize: 11, color: 'var(--text)' }}>点击另一个标点完成连线</div>
             <button
               aria-label="取消连线"
               onClick={() => setConnectingFrom(null)}
@@ -1275,9 +1275,9 @@ export default function PlanEditPage() {
                 minHeight: 44,
                 padding: '0 14px',
                 borderRadius: 10,
-                background: 'var(--ink-10)',
+                background: 'var(--text-10)',
                 fontSize: 11,
-                color: 'var(--pencil)',
+                color: 'var(--text-muted)',
                 fontWeight: 600,
                 border: 'none',
                 cursor: 'pointer',
@@ -1309,8 +1309,8 @@ export default function PlanEditPage() {
             }}
           >
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)', marginBottom: 4 }}>开始编辑行程</div>
-              <div style={{ fontSize: 11, color: 'var(--pencil)', lineHeight: 1.5 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>开始编辑行程</div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.5 }}>
                 点击地图添加标点，点标点可分类或连线，右下角可打开 AI 助手。
               </div>
             </div>
@@ -1322,7 +1322,7 @@ export default function PlanEditPage() {
                 minHeight: 44,
                 borderRadius: 12,
                 border: 'none',
-                background: 'var(--forest)',
+                background: 'var(--primary)',
                 color: '#fff',
                 fontSize: 12,
                 fontWeight: 700,

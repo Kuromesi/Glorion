@@ -50,13 +50,13 @@ export default function CityWeatherCard({ city, weather, onClick }: CityWeatherC
       <div style={{ height: 4, background: ribbon }} />
       <div style={{ padding: '10px 12px 12px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-          <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink)' }}>{city}</span>
+          <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text)' }}>{city}</span>
           <span
             style={{
               fontSize: 8,
               fontWeight: 600,
-              color: 'var(--forest)',
-              background: 'var(--forest-10)',
+              color: 'var(--primary)',
+              background: 'var(--primary-10)',
               padding: '2px 6px',
               borderRadius: 8,
             }}
@@ -67,10 +67,10 @@ export default function CityWeatherCard({ city, weather, onClick }: CityWeatherC
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
           <WeatherIcon icon={current.icon} size={30} />
           <div>
-            <div style={{ fontSize: 26, fontWeight: 700, color: 'var(--ink)', lineHeight: 1 }}>
+            <div style={{ fontSize: 26, fontWeight: 700, color: 'var(--text)', lineHeight: 1 }}>
               {Math.round(current.temp)}°
             </div>
-            <div style={{ fontSize: 10, color: 'var(--pencil)', fontWeight: 600 }}>{current.condition}</div>
+            <div style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 600 }}>{current.condition}</div>
           </div>
         </div>
         <div
@@ -78,7 +78,7 @@ export default function CityWeatherCard({ city, weather, onClick }: CityWeatherC
             display: 'flex',
             gap: 10,
             fontSize: 9,
-            color: 'var(--pencil)',
+            color: 'var(--text-muted)',
             fontWeight: 500,
             borderTop: '1px solid var(--border)',
             paddingTop: 6,

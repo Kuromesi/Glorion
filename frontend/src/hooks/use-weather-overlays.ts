@@ -122,7 +122,7 @@ function fullClusterHtml(count: number, weather?: WeatherData): string {
     box-shadow:0 2px 8px rgba(0,0,0,0.12),0 0 0 0.5px rgba(0,0,0,0.04);
     cursor:pointer;white-space:nowrap;user-select:none;
   ">
-    <div style="width:20px;height:20px;border-radius:50%;background:#1A5C4C;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0">${count}</div>
+    <div style="width:20px;height:20px;border-radius:50%;background:var(--primary);color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0">${count}</div>
     <span style="font-size:10px;font-weight:600;color:#6B6860">${wx}</span>
   </div>`
 }
@@ -139,7 +139,7 @@ function clusterHtml(count: number, weather?: WeatherData): string {
     box-shadow:0 3px 12px rgba(0,0,0,0.18),0 0 0 0.5px rgba(0,0,0,0.05);
     cursor:pointer;white-space:nowrap;user-select:none;
   ">
-    <div style="width:24px;height:24px;border-radius:50%;background:#1A5C4C;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0">${count}</div>
+    <div style="width:24px;height:24px;border-radius:50%;background:var(--primary);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0">${count}</div>
     <span style="font-size:11px;font-weight:700;color:#2B2D2E">${wx}</span>
   </div>`
 }

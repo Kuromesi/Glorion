@@ -6,7 +6,7 @@ const CalendarIcon = ({ active }: { active: boolean }) => (
     height="22"
     viewBox="0 0 24 24"
     fill="none"
-    stroke={active ? 'var(--forest)' : 'var(--smoke)'}
+    stroke={active ? 'var(--primary)' : 'var(--text-faint)'}
     strokeWidth="1.8"
     strokeLinecap="round"
     strokeLinejoin="round"
@@ -24,7 +24,7 @@ const UserIcon = ({ active }: { active: boolean }) => (
     height="22"
     viewBox="0 0 24 24"
     fill="none"
-    stroke={active ? 'var(--forest)' : 'var(--smoke)'}
+    stroke={active ? 'var(--primary)' : 'var(--text-faint)'}
     strokeWidth="1.8"
     strokeLinecap="round"
     strokeLinejoin="round"
@@ -62,7 +62,7 @@ export default function TabBar() {
       <div
         style={{
           height: 56,
-          background: 'var(--cream)',
+          background: 'var(--surface)',
           borderRadius: 28,
           display: 'flex',
           alignItems: 'center',
@@ -82,7 +82,7 @@ export default function TabBar() {
             width: `calc((100% - 12px) / ${tabs.length})`,
             height: 'calc(100% - 12px)',
             borderRadius: 22,
-            background: 'color-mix(in srgb, var(--forest) 12%, transparent)',
+            background: 'color-mix(in srgb, var(--primary) 12%, transparent)',
             transform: `translateX(${activeIndex * 100}%)`,
             // ease-out (not spring): the spring curve overshoots ~13% and, on a horizontal
             // slide, the pill would shoot past the bar's edge before settling.
@@ -128,7 +128,7 @@ export default function TabBar() {
                 style={{
                   fontSize: 10,
                   fontWeight: isActive ? 700 : 500,
-                  color: isActive ? 'var(--forest)' : 'var(--smoke)',
+                  color: isActive ? 'var(--primary)' : 'var(--text-faint)',
                   transition: 'color 0.3s',
                 }}
               >

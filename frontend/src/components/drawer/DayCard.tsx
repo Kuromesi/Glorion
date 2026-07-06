@@ -25,7 +25,7 @@ interface Props {
 const cardStyle: CSSProperties = {
   margin: '0 0 10px',
   borderRadius: 16,
-  background: 'var(--cream)',
+  background: 'var(--surface)',
   border: '1px solid var(--border)',
   overflow: 'hidden',
 }
@@ -51,7 +51,7 @@ const emptyHintStyle: CSSProperties = {
   borderRadius: 12,
   textAlign: 'center',
   fontSize: 12,
-  color: 'var(--smoke)',
+  color: 'var(--text-faint)',
 }
 
 export default function DayCard({
@@ -98,13 +98,13 @@ export default function DayCard({
             boxShadow: '0 0 0 3px rgba(0,0,0,0.04)',
           }}
         />
-        <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--ink)' }}>Day {dayIndex}</span>
-        {date && <span style={{ fontSize: 11, color: 'var(--smoke)', fontWeight: 500 }}>{date}</span>}
+        <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>Day {dayIndex}</span>
+        {date && <span style={{ fontSize: 11, color: 'var(--text-faint)', fontWeight: 500 }}>{date}</span>}
         <span
           style={{
             marginLeft: 'auto',
             fontSize: 11,
-            color: 'var(--pencil)',
+            color: 'var(--text-muted)',
             display: 'flex',
             gap: 8,
             alignItems: 'center',
@@ -114,7 +114,7 @@ export default function DayCard({
           <span
             style={{
               transition: 'transform 0.2s',
-              color: 'var(--smoke)',
+              color: 'var(--text-faint)',
               fontSize: 12,
               transform: collapsed ? 'rotate(-90deg)' : 'none',
             }}
@@ -131,7 +131,7 @@ export default function DayCard({
             border: 'none',
             background: 'none',
             cursor: 'pointer',
-            color: 'var(--smoke)',
+            color: 'var(--text-faint)',
             minWidth: 40,
             minHeight: 40,
             display: 'grid',
@@ -145,7 +145,7 @@ export default function DayCard({
             height="15"
             viewBox="0 0 24 24"
             fill="none"
-            stroke="var(--smoke)"
+            stroke="var(--text-faint)"
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"

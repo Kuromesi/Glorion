@@ -10,10 +10,10 @@ import { PlanListSkeleton } from '../components/Skeleton'
 const CITIES = ['全部', '上海', '杭州', '成都', '北京', '广州']
 
 const MAP_COLORS = [
-  { bg: '#D4E4D0', pins: ['var(--coral)', 'var(--forest)', 'var(--sky)'], route: 'var(--forest)' },
-  { bg: '#C8DEC5', pins: ['var(--sky)', 'var(--forest)', 'var(--coral)'], route: 'var(--sky)' },
-  { bg: '#D9E0C8', pins: ['var(--coral)', 'var(--forest)', 'var(--sky)', 'var(--coral)'], route: 'var(--coral)' },
-  { bg: '#D0DDE4', pins: ['var(--forest)', 'var(--sky)', 'var(--coral)'], route: 'var(--forest)' },
+  { bg: '#D4E4D0', pins: ['var(--accent)', 'var(--primary)', 'var(--info)'], route: 'var(--primary)' },
+  { bg: '#C8DEC5', pins: ['var(--info)', 'var(--primary)', 'var(--accent)'], route: 'var(--info)' },
+  { bg: '#D9E0C8', pins: ['var(--accent)', 'var(--primary)', 'var(--info)', 'var(--accent)'], route: 'var(--accent)' },
+  { bg: '#D0DDE4', pins: ['var(--primary)', 'var(--info)', 'var(--accent)'], route: 'var(--primary)' },
 ]
 
 function MiniMap({ index }: { index: number }) {
@@ -63,7 +63,7 @@ function MiniMap({ index }: { index: number }) {
           position: 'absolute',
           inset: 0,
           backgroundImage:
-            'linear-gradient(rgba(26,92,76,0.05) 1px,transparent 1px),linear-gradient(90deg,rgba(26,92,76,0.05) 1px,transparent 1px)',
+            'linear-gradient(color-mix(in srgb, var(--primary) 5%, transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb, var(--primary) 5%, transparent) 1px,transparent 1px)',
           backgroundSize: '28px 28px',
         }}
       />
@@ -129,16 +129,16 @@ export default function ExplorePage() {
     : plans
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--paper)' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--bg)' }}>
       {/* Header */}
-      <div style={{ background: 'var(--cream)', padding: '40px 24px 16px' }}>
+      <div style={{ background: 'var(--surface)', padding: '40px 24px 16px' }}>
         <div style={{ maxWidth: 600, margin: '0 auto' }}>
           <h1
             style={{
               fontFamily: 'var(--font-display)',
               fontSize: 28,
               fontWeight: 700,
-              color: 'var(--ink)',
+              color: 'var(--text)',
               marginBottom: 16,
             }}
           >
@@ -153,7 +153,7 @@ export default function ExplorePage() {
                 left: 16,
                 top: '50%',
                 transform: 'translateY(-50%)',
-                color: 'var(--smoke)',
+                color: 'var(--text-faint)',
               }}
               width="18"
               height="18"
@@ -201,7 +201,7 @@ export default function ExplorePage() {
         ) : filteredPlans.length === 0 ? (
           <div style={{ textAlign: 'center', marginTop: 60 }}>
             <p style={{ fontSize: 40, marginBottom: 12 }}>🧭</p>
-            <p style={{ color: 'var(--smoke)' }}>{keyword ? '没有匹配的公开规划' : '暂无公开规划'}</p>
+            <p style={{ color: 'var(--text-faint)' }}>{keyword ? '没有匹配的公开规划' : '暂无公开规划'}</p>
           </div>
         ) : (
           filteredPlans.map((p, idx) => {
@@ -212,7 +212,7 @@ export default function ExplorePage() {
                 className="plan-card"
                 onClick={() => navigate(`/explore/${p.id}`)}
                 style={{
-                  background: 'var(--cream)',
+                  background: 'var(--surface)',
                   border: '1px solid var(--border)',
                   borderRadius: 16,
                   overflow: 'hidden',
@@ -221,22 +221,22 @@ export default function ExplorePage() {
               >
                 <MiniMap index={idx} />
                 <div style={{ padding: '14px 16px' }}>
-                  <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--ink)', marginBottom: 3 }}>{p.title}</div>
-                  <div style={{ fontSize: 12, color: 'var(--pencil)', marginBottom: 10 }}>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text)', marginBottom: 3 }}>{p.title}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 10 }}>
                     {p.destination_city} · {p.start_date || '日期待定'}
                     {p.end_date && ` - ${p.end_date}`}
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div style={{ display: 'flex', gap: 14 }}>
                       <span
-                        style={{ fontSize: 11, color: 'var(--pencil)', display: 'flex', alignItems: 'center', gap: 3 }}
+                        style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 3 }}
                       >
                         <svg
                           width="12"
                           height="12"
                           viewBox="0 0 12 12"
                           fill="none"
-                          stroke="var(--smoke)"
+                          stroke="var(--text-faint)"
                           strokeWidth="1.5"
                         >
                           <circle cx="6" cy="5" r="2.5" />
@@ -248,7 +248,7 @@ export default function ExplorePage() {
                         <span
                           style={{
                             fontSize: 11,
-                            color: 'var(--pencil)',
+                            color: 'var(--text-muted)',
                             display: 'flex',
                             alignItems: 'center',
                             gap: 3,
@@ -259,7 +259,7 @@ export default function ExplorePage() {
                             height="12"
                             viewBox="0 0 12 12"
                             fill="none"
-                            stroke="var(--smoke)"
+                            stroke="var(--text-faint)"
                             strokeWidth="1.5"
                           >
                             <rect x="1.5" y="2.5" width="9" height="7" rx="1.5" />
@@ -273,7 +273,7 @@ export default function ExplorePage() {
                       style={{
                         fontSize: 13,
                         fontWeight: 700,
-                        color: 'var(--coral)',
+                        color: 'var(--accent)',
                         display: 'flex',
                         alignItems: 'center',
                         gap: 3,

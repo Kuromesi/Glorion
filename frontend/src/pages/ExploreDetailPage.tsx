@@ -76,7 +76,7 @@ export default function ExploreDetailPage() {
     }
   }
 
-  if (!plan) return <div style={{ padding: 40, textAlign: 'center', color: 'var(--smoke)' }}>加载中...</div>
+  if (!plan) return <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-faint)' }}>加载中...</div>
 
   return (
     <div style={{ maxWidth: 600, margin: '0 auto', padding: '40px 20px' }}>
@@ -88,7 +88,7 @@ export default function ExploreDetailPage() {
           background: 'none',
           border: 'none',
           cursor: 'pointer',
-          color: 'var(--forest)',
+          color: 'var(--primary)',
           fontSize: 14,
           fontWeight: 500,
           marginBottom: 20,
@@ -105,24 +105,24 @@ export default function ExploreDetailPage() {
         style={{
           fontSize: 24,
           fontWeight: 700,
-          color: 'var(--ink)',
+          color: 'var(--text)',
           marginBottom: 8,
           fontFamily: 'var(--font-display)',
         }}
       >
         {plan.title}
       </h1>
-      <p style={{ color: 'var(--pencil)', fontSize: 14, marginBottom: 4 }}>
+      <p style={{ color: 'var(--text-muted)', fontSize: 14, marginBottom: 4 }}>
         {plan.destination_city} · {plan.start_date || '日期待定'}
         {plan.end_date ? ` - ${plan.end_date}` : ''}
       </p>
       {plan.description && (
-        <p style={{ color: 'var(--pencil)', fontSize: 14, marginBottom: 24, lineHeight: 1.6 }}>{plan.description}</p>
+        <p style={{ color: 'var(--text-muted)', fontSize: 14, marginBottom: 24, lineHeight: 1.6 }}>{plan.description}</p>
       )}
 
       {/* Rating section */}
       <div style={{ marginBottom: 32 }}>
-        <h3 style={{ fontSize: 16, fontWeight: 700, color: 'var(--ink)', marginBottom: 12 }}>评分</h3>
+        <h3 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)', marginBottom: 12 }}>评分</h3>
         <div style={{ display: 'flex', gap: 8 }}>
           {[1, 2, 3, 4, 5].map(s => (
             <button
@@ -136,8 +136,8 @@ export default function ExploreDetailPage() {
                 border: 'none',
                 cursor: 'pointer',
                 fontSize: 18,
-                background: s <= myRating ? 'var(--coral)' : 'var(--paper)',
-                color: s <= myRating ? '#fff' : 'var(--smoke)',
+                background: s <= myRating ? 'var(--accent)' : 'var(--bg)',
+                color: s <= myRating ? '#fff' : 'var(--text-faint)',
                 transition: 'background 0.2s, color 0.2s',
               }}
             >
@@ -145,10 +145,10 @@ export default function ExploreDetailPage() {
             </button>
           ))}
         </div>
-        {!token && <p style={{ fontSize: 12, color: 'var(--smoke)', marginTop: 8 }}>登录后可评分</p>}
+        {!token && <p style={{ fontSize: 12, color: 'var(--text-faint)', marginTop: 8 }}>登录后可评分</p>}
         {ratingMsg && (
           <p
-            style={{ fontSize: 12, color: ratingMsg.includes('已评') ? 'var(--forest)' : 'var(--coral)', marginTop: 8 }}
+            style={{ fontSize: 12, color: ratingMsg.includes('已评') ? 'var(--primary)' : 'var(--accent)', marginTop: 8 }}
           >
             {ratingMsg}
           </p>
@@ -157,7 +157,7 @@ export default function ExploreDetailPage() {
 
       {/* Comments section */}
       <div>
-        <h3 style={{ fontSize: 16, fontWeight: 700, color: 'var(--ink)', marginBottom: 16 }}>
+        <h3 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)', marginBottom: 16 }}>
           评论 ({comments.length})
         </h3>
 
@@ -186,7 +186,7 @@ export default function ExploreDetailPage() {
               style={{
                 minHeight: 44,
                 padding: '0 20px',
-                background: 'var(--forest)',
+                background: 'var(--primary)',
                 color: '#fff',
                 border: 'none',
                 borderRadius: 10,
@@ -203,7 +203,7 @@ export default function ExploreDetailPage() {
         )}
 
         {comments.length === 0 ? (
-          <p style={{ textAlign: 'center', color: 'var(--smoke)', padding: 20, fontSize: 14 }}>暂无评论</p>
+          <p style={{ textAlign: 'center', color: 'var(--text-faint)', padding: 20, fontSize: 14 }}>暂无评论</p>
         ) : (
           comments.map(c => (
             <div
@@ -216,7 +216,7 @@ export default function ExploreDetailPage() {
                   width: 36,
                   height: 36,
                   borderRadius: '50%',
-                  background: 'var(--sky)',
+                  background: 'var(--info)',
                   color: '#fff',
                   display: 'flex',
                   alignItems: 'center',
@@ -232,11 +232,11 @@ export default function ExploreDetailPage() {
                 <div
                   style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}
                 >
-                  <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
                     {c.user_display_name || '用户'}
                   </span>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <span style={{ fontSize: 11, color: 'var(--smoke)' }}>
+                    <span style={{ fontSize: 11, color: 'var(--text-faint)' }}>
                       {new Date(c.created_at).toLocaleDateString()}
                     </span>
                     {token && (
@@ -246,7 +246,7 @@ export default function ExploreDetailPage() {
                         style={{
                           background: 'none',
                           border: 'none',
-                          color: 'var(--smoke)',
+                          color: 'var(--text-faint)',
                           cursor: 'pointer',
                           fontSize: 16,
                           lineHeight: 1,
@@ -260,7 +260,7 @@ export default function ExploreDetailPage() {
                     )}
                   </div>
                 </div>
-                <p style={{ fontSize: 14, color: 'var(--ink)', margin: 0, lineHeight: 1.5 }}>{c.content}</p>
+                <p style={{ fontSize: 14, color: 'var(--text)', margin: 0, lineHeight: 1.5 }}>{c.content}</p>
               </div>
             </div>
           ))

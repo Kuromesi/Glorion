@@ -335,7 +335,7 @@ export default function AIChatPanel({
     <div
       style={{
         flex: 1,
-        background: 'var(--cream)',
+        background: 'var(--surface)',
         borderRadius: '18px 18px 0 0',
         marginTop: -16,
         position: 'relative',
@@ -346,7 +346,7 @@ export default function AIChatPanel({
         overflow: 'hidden',
       }}
     >
-      <div style={{ width: 36, height: 4, background: 'var(--smoke)', borderRadius: 2, margin: '10px auto 0' }} />
+      <div style={{ width: 36, height: 4, background: 'var(--text-faint)', borderRadius: 2, margin: '10px auto 0' }} />
 
       <div
         style={{
@@ -362,7 +362,7 @@ export default function AIChatPanel({
             width: 24,
             height: 24,
             borderRadius: '50%',
-            background: 'var(--forest)',
+            background: 'var(--primary)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -374,8 +374,8 @@ export default function AIChatPanel({
           </svg>
         </div>
         <div>
-          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--forest)' }}>AI 旅行助手</div>
-          <div style={{ fontSize: 9, color: 'var(--pencil)' }}>{contextLabel}</div>
+          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--primary)' }}>AI 旅行助手</div>
+          <div style={{ fontSize: 9, color: 'var(--text-muted)' }}>{contextLabel}</div>
         </div>
         {models.length > 0 && (
           <ModelChip
@@ -394,7 +394,7 @@ export default function AIChatPanel({
             border: 'none',
             cursor: conversationId && !loading && !historyLoading ? 'pointer' : 'default',
             fontSize: 12,
-            color: 'var(--pencil)',
+            color: 'var(--text-muted)',
             padding: '0 6px',
             minHeight: 44,
             opacity: conversationId && !loading && !historyLoading ? 1 : 0.45,
@@ -410,7 +410,7 @@ export default function AIChatPanel({
             border: 'none',
             cursor: 'pointer',
             fontSize: 13,
-            color: 'var(--pencil)',
+            color: 'var(--text-muted)',
             padding: '0 10px',
             minHeight: 44,
           }}
@@ -426,9 +426,9 @@ export default function AIChatPanel({
               style={{
                 padding: '8px 12px',
                 borderRadius: '12px 12px 12px 2px',
-                background: 'rgba(26,92,76,0.07)',
+                background: 'color-mix(in srgb, var(--primary) 7%, transparent)',
                 fontSize: 12,
-                color: 'var(--forest)',
+                color: 'var(--primary)',
               }}
             >
               正在加载对话历史…
@@ -456,9 +456,9 @@ export default function AIChatPanel({
                   lineHeight: 1.6,
                   whiteSpace: msg.role === 'user' ? 'pre-wrap' : 'normal',
                   borderRadius: msg.role === 'user' ? '12px 12px 2px 12px' : '12px 12px 12px 2px',
-                  background: msg.role === 'user' ? 'var(--cream)' : 'var(--forest-05)',
+                  background: msg.role === 'user' ? 'var(--surface)' : 'var(--primary-05)',
                   border: msg.role === 'user' ? '1px solid var(--border)' : 'none',
-                  color: msg.role === 'user' ? 'var(--ink)' : 'var(--forest)',
+                  color: msg.role === 'user' ? 'var(--text)' : 'var(--primary)',
                 }}
               >
                 {msg.role === 'user' ? (
@@ -525,12 +525,12 @@ export default function AIChatPanel({
                                   padding: '10px 12px',
                                   borderRadius: 12,
                                   border: asFreeText
-                                    ? '1.5px dashed var(--forest-20)'
+                                    ? '1.5px dashed var(--primary-20)'
                                     : selected
-                                      ? '1.5px solid var(--forest)'
+                                      ? '1.5px solid var(--primary)'
                                       : '1.5px solid var(--border)',
-                                  background: selected ? 'var(--forest-10)' : 'var(--cream)',
-                                  color: asFreeText ? 'var(--pencil)' : 'var(--ink)',
+                                  background: selected ? 'var(--primary-10)' : 'var(--surface)',
+                                  color: asFreeText ? 'var(--text-muted)' : 'var(--text)',
                                   fontSize: 12.5,
                                   fontWeight: 700,
                                   cursor: loading || answered ? 'default' : 'pointer',
@@ -548,8 +548,8 @@ export default function AIChatPanel({
                                       height: 20,
                                       borderRadius: '50%',
                                       flexShrink: 0,
-                                      border: selected ? '2px solid var(--forest)' : '2px solid var(--smoke)',
-                                      background: selected ? 'var(--forest)' : 'transparent',
+                                      border: selected ? '2px solid var(--primary)' : '2px solid var(--text-faint)',
+                                      background: selected ? 'var(--primary)' : 'transparent',
                                       display: 'grid',
                                       placeItems: 'center',
                                       transition: 'border-color .16s, background .16s',
@@ -581,9 +581,9 @@ export default function AIChatPanel({
                                   minHeight: 44,
                                   padding: '10px 12px',
                                   borderRadius: 12,
-                                  border: '1.5px dashed var(--forest-20)',
-                                  background: 'var(--cream)',
-                                  color: 'var(--pencil)',
+                                  border: '1.5px dashed var(--primary-20)',
+                                  background: 'var(--surface)',
+                                  color: 'var(--text-muted)',
                                   fontSize: 12.5,
                                   fontWeight: 700,
                                   cursor: loading ? 'default' : 'pointer',
@@ -609,12 +609,12 @@ export default function AIChatPanel({
                               style={{
                                 minWidth: 0,
                                 flex: 1,
-                                background: 'var(--cream)',
-                                border: '1.5px solid var(--forest-20)',
+                                background: 'var(--surface)',
+                                border: '1.5px solid var(--primary-20)',
                                 borderRadius: 10,
                                 padding: '9px 11px',
                                 fontSize: 12.5,
-                                color: 'var(--ink)',
+                                color: 'var(--text)',
                                 outline: 'none',
                               }}
                             />
@@ -627,7 +627,7 @@ export default function AIChatPanel({
                                 padding: '0 15px',
                                 borderRadius: 10,
                                 border: 'none',
-                                background: msg.customAnswerDraft?.trim() ? 'var(--forest)' : 'var(--border)',
+                                background: msg.customAnswerDraft?.trim() ? 'var(--primary)' : 'var(--border)',
                                 color: '#fff',
                                 fontSize: 12,
                                 fontWeight: 800,
@@ -653,9 +653,9 @@ export default function AIChatPanel({
               style={{
                 padding: '8px 12px',
                 borderRadius: '12px 12px 12px 2px',
-                background: 'rgba(26,92,76,0.07)',
+                background: 'color-mix(in srgb, var(--primary) 7%, transparent)',
                 fontSize: 12,
-                color: 'var(--forest)',
+                color: 'var(--primary)',
               }}
             >
               {toolStatus ? (
@@ -689,13 +689,13 @@ export default function AIChatPanel({
           placeholder="问 AI 任何问题…"
           style={{
             flex: 1,
-            background: 'var(--cream)',
+            background: 'var(--surface)',
             border: '1px solid var(--border)',
             borderRadius: 16,
             padding: '8px 14px',
             fontSize: 12,
             outline: 'none',
-            color: 'var(--ink)',
+            color: 'var(--text)',
           }}
         />
         <button
@@ -705,7 +705,7 @@ export default function AIChatPanel({
             width: 44,
             height: 44,
             borderRadius: '50%',
-            background: input.trim() && !loading && !historyLoading ? 'var(--forest)' : 'var(--border)',
+            background: input.trim() && !loading && !historyLoading ? 'var(--primary)' : 'var(--border)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',

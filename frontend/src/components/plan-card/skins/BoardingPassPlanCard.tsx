@@ -37,7 +37,7 @@ export default function BoardingPassPlanCard({ view }: { view: PlanCardView }) {
     <div style={{ display: 'grid', gap: 10, marginTop: 9 }}>
       <div
         style={{
-          background: 'var(--cream)',
+          background: 'var(--surface)',
           border: '1px solid var(--border)',
           borderRadius: 14,
           boxShadow: 'var(--shadow-sm)',
@@ -46,7 +46,7 @@ export default function BoardingPassPlanCard({ view }: { view: PlanCardView }) {
         {/* Ticket header — title + city, with a status chip on the right */}
         <div
           style={{
-            background: 'var(--forest)',
+            background: 'var(--primary)',
             color: '#fff',
             padding: '11px 14px 10px',
             borderRadius: '13px 13px 0 0',
@@ -92,7 +92,7 @@ export default function BoardingPassPlanCard({ view }: { view: PlanCardView }) {
                 padding: '3px 8px',
                 fontSize: 10,
                 fontWeight: 800,
-                color: 'var(--forest)',
+                color: 'var(--primary)',
                 background: 'rgba(255,255,255,0.92)',
               }}
             >
@@ -107,7 +107,7 @@ export default function BoardingPassPlanCard({ view }: { view: PlanCardView }) {
                 fontSize: 10,
                 fontWeight: 800,
                 color: '#fff',
-                background: 'var(--coral)',
+                background: 'var(--accent)',
               }}
             >
               地图预览中
@@ -136,7 +136,7 @@ export default function BoardingPassPlanCard({ view }: { view: PlanCardView }) {
             gap: 4,
             padding: 4,
             margin: '10px 12px 0',
-            background: 'var(--ink-05)',
+            background: 'var(--text-05)',
             borderRadius: 12,
           }}
         >
@@ -152,12 +152,12 @@ export default function BoardingPassPlanCard({ view }: { view: PlanCardView }) {
                   minHeight: 34,
                   border: 'none',
                   borderRadius: 9,
-                  background: active ? 'var(--forest)' : 'transparent',
-                  color: active ? '#fff' : 'var(--pencil)',
+                  background: active ? 'var(--primary)' : 'transparent',
+                  color: active ? '#fff' : 'var(--text-muted)',
                   fontSize: 11.5,
                   fontWeight: 700,
                   cursor: 'pointer',
-                  boxShadow: active ? '0 4px 12px var(--forest-20)' : 'none',
+                  boxShadow: active ? '0 4px 12px var(--primary-20)' : 'none',
                   transition: 'background .16s, color .16s',
                 }}
               >
@@ -170,7 +170,7 @@ export default function BoardingPassPlanCard({ view }: { view: PlanCardView }) {
         {/* Body */}
         <div style={{ padding: '11px 14px 14px' }}>
           {option.summary && (
-            <div style={{ fontSize: 11.5, lineHeight: 1.5, color: 'var(--pencil)', marginBottom: 11 }}>
+            <div style={{ fontSize: 11.5, lineHeight: 1.5, color: 'var(--text-muted)', marginBottom: 11 }}>
               {option.summary}
             </div>
           )}
@@ -185,7 +185,7 @@ export default function BoardingPassPlanCard({ view }: { view: PlanCardView }) {
                   top: 11,
                   bottom: 11,
                   width: 2,
-                  background: 'var(--forest-20)',
+                  background: 'var(--primary-20)',
                   transformOrigin: 'top',
                   animation: 'planLineGrow .8s .2s var(--ease-out) both',
                 }}
@@ -210,19 +210,19 @@ export default function BoardingPassPlanCard({ view }: { view: PlanCardView }) {
                     height: 22,
                     borderRadius: 7,
                     flexShrink: 0,
-                    background: 'var(--forest)',
+                    background: 'var(--primary)',
                     color: '#fff',
                     display: 'grid',
                     placeItems: 'center',
                     fontSize: 11,
                     fontWeight: 800,
-                    boxShadow: '0 0 0 3px var(--cream)',
+                    boxShadow: '0 0 0 3px var(--surface)',
                     zIndex: 1,
                   }}
                 >
                   {pointIndex + 1}
                 </span>
-                <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink)', flex: 1, minWidth: 0 }}>
+                <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text)', flex: 1, minWidth: 0 }}>
                   {point.name}
                 </span>
                 <PoiRatingTag poiId={point.amap_poi_id} />
@@ -247,7 +247,7 @@ export default function BoardingPassPlanCard({ view }: { view: PlanCardView }) {
                 width: 14,
                 height: 14,
                 borderRadius: '50%',
-                background: 'var(--cream)',
+                background: 'var(--surface)',
                 border: '1px solid var(--border)',
               }}
             />
@@ -259,7 +259,7 @@ export default function BoardingPassPlanCard({ view }: { view: PlanCardView }) {
                 width: 14,
                 height: 14,
                 borderRadius: '50%',
-                background: 'var(--cream)',
+                background: 'var(--surface)',
                 border: '1px solid var(--border)',
               }}
             />
@@ -267,26 +267,26 @@ export default function BoardingPassPlanCard({ view }: { view: PlanCardView }) {
 
           {/* Stats strip — point count, walking distance, and (when known) duration */}
           <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-            <div style={{ flex: 1, textAlign: 'center', background: 'var(--paper)', borderRadius: 10, padding: '7px 4px' }}>
-              <div style={{ fontFamily: 'var(--font-display)', fontSize: 14, fontWeight: 800, color: 'var(--ink)' }}>
+            <div style={{ flex: 1, textAlign: 'center', background: 'var(--bg)', borderRadius: 10, padding: '7px 4px' }}>
+              <div style={{ fontFamily: 'var(--font-display)', fontSize: 14, fontWeight: 800, color: 'var(--text)' }}>
                 {option.points.length}
               </div>
-              <div style={{ fontSize: 9, color: 'var(--pencil)', marginTop: 1 }}>点位</div>
+              <div style={{ fontSize: 9, color: 'var(--text-muted)', marginTop: 1 }}>点位</div>
             </div>
             {option.points.length > 1 && (
-              <div style={{ flex: 1, textAlign: 'center', background: 'var(--paper)', borderRadius: 10, padding: '7px 4px' }}>
-                <div style={{ fontFamily: 'var(--font-display)', fontSize: 14, fontWeight: 800, color: 'var(--ink)' }}>
+              <div style={{ flex: 1, textAlign: 'center', background: 'var(--bg)', borderRadius: 10, padding: '7px 4px' }}>
+                <div style={{ fontFamily: 'var(--font-display)', fontSize: 14, fontWeight: 800, color: 'var(--text)' }}>
                   {formatDistance(meters)}
                 </div>
-                <div style={{ fontSize: 9, color: 'var(--pencil)', marginTop: 1 }}>步行距离</div>
+                <div style={{ fontSize: 9, color: 'var(--text-muted)', marginTop: 1 }}>步行距离</div>
               </div>
             )}
             {totalMinutes > 0 && (
-              <div style={{ flex: 1, textAlign: 'center', background: 'var(--paper)', borderRadius: 10, padding: '7px 4px' }}>
-                <div style={{ fontFamily: 'var(--font-display)', fontSize: 14, fontWeight: 800, color: 'var(--ink)' }}>
+              <div style={{ flex: 1, textAlign: 'center', background: 'var(--bg)', borderRadius: 10, padding: '7px 4px' }}>
+                <div style={{ fontFamily: 'var(--font-display)', fontSize: 14, fontWeight: 800, color: 'var(--text)' }}>
                   {formatDuration(totalMinutes)}
                 </div>
-                <div style={{ fontSize: 9, color: 'var(--pencil)', marginTop: 1 }}>预计用时</div>
+                <div style={{ fontSize: 9, color: 'var(--text-muted)', marginTop: 1 }}>预计用时</div>
               </div>
             )}
           </div>
@@ -303,8 +303,8 @@ export default function BoardingPassPlanCard({ view }: { view: PlanCardView }) {
               minHeight: 44,
               border: 'none',
               borderRadius: 11,
-              background: optionAdopted ? 'var(--forest-10)' : groupLocked ? 'var(--ink-05)' : 'var(--forest)',
-              color: optionAdopted ? 'var(--forest)' : groupLocked ? 'var(--pencil)' : '#fff',
+              background: optionAdopted ? 'var(--primary-10)' : groupLocked ? 'var(--text-05)' : 'var(--primary)',
+              color: optionAdopted ? 'var(--primary)' : groupLocked ? 'var(--text-muted)' : '#fff',
               fontSize: 12.5,
               fontWeight: 800,
               cursor: groupLocked ? 'default' : 'pointer',
@@ -312,7 +312,7 @@ export default function BoardingPassPlanCard({ view }: { view: PlanCardView }) {
               alignItems: 'center',
               justifyContent: 'center',
               gap: 6,
-              boxShadow: optionAdopted || groupLocked ? 'none' : '0 6px 16px var(--forest-20)',
+              boxShadow: optionAdopted || groupLocked ? 'none' : '0 6px 16px var(--primary-20)',
             }}
           >
             {optionAdopted
@@ -321,7 +321,7 @@ export default function BoardingPassPlanCard({ view }: { view: PlanCardView }) {
                 ? '本组方案已锁定'
                 : `✦ 采用整套 · 写入 ${option.points.length} 个点`}
           </button>
-          <div style={{ fontSize: 10, color: 'var(--pencil)', textAlign: 'center', marginTop: 7 }}>
+          <div style={{ fontSize: 10, color: 'var(--text-muted)', textAlign: 'center', marginTop: 7 }}>
             {groupLocked
               ? '已采用本组方案；如需更换请先删除已写入的点位'
               : '切换标签可在地图逐个预览；采用后写入行程'}

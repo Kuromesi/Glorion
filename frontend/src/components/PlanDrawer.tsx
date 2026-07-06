@@ -111,7 +111,7 @@ export default function PlanDrawer({
   return (
     <div
       style={{
-        background: 'var(--cream)',
+        background: 'var(--surface)',
         borderRadius: '24px 24px 0 0',
         marginTop: -16,
         position: 'relative',
@@ -126,7 +126,7 @@ export default function PlanDrawer({
       }}
     >
       {/* Grip */}
-      <div style={{ width: 36, height: 4, background: 'var(--smoke)', borderRadius: 2, margin: '10px auto 0' }} />
+      <div style={{ width: 36, height: 4, background: 'var(--text-faint)', borderRadius: 2, margin: '10px auto 0' }} />
 
       {/* ---- PEEK ---- */}
       {!expanded && (
@@ -144,13 +144,13 @@ export default function PlanDrawer({
           }}
         >
           {points.length === 0 ? (
-            <div style={{ textAlign: 'center', color: 'var(--smoke)', padding: '8px 0' }}>
+            <div style={{ textAlign: 'center', color: 'var(--text-faint)', padding: '8px 0' }}>
               点击地图添加标点，或搜索地点
             </div>
           ) : (
-            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
               {plan.day_count} 天 · {points.length} 标点
-              <span style={{ color: 'var(--smoke)', fontWeight: 400 }}> · 点击展开</span>
+              <span style={{ color: 'var(--text-faint)', fontWeight: 400 }}> · 点击展开</span>
             </div>
           )}
         </button>
@@ -176,7 +176,7 @@ export default function PlanDrawer({
                   fontFamily: 'var(--font-body, sans-serif)',
                   fontWeight: 600,
                   fontSize: 11,
-                  color: 'var(--smoke)',
+                  color: 'var(--text-faint)',
                   marginLeft: 8,
                   letterSpacing: '0.04em',
                 }}
@@ -189,7 +189,7 @@ export default function PlanDrawer({
               onClick={() => setExpanded(false)}
               style={{
                 fontSize: 12,
-                color: 'var(--pencil)',
+                color: 'var(--text-muted)',
                 background: 'none',
                 border: 'none',
                 cursor: 'pointer',
@@ -238,19 +238,19 @@ export default function PlanDrawer({
                 border: '1.5px dashed var(--border)',
                 borderRadius: 14,
                 background: 'none',
-                color: 'var(--smoke)',
+                color: 'var(--text-faint)',
                 fontSize: 13,
                 fontWeight: 600,
                 cursor: 'pointer',
                 transition: '0.15s',
               }}
               onMouseEnter={e => {
-                e.currentTarget.style.borderColor = 'var(--forest)'
-                e.currentTarget.style.color = 'var(--forest)'
+                e.currentTarget.style.borderColor = 'var(--primary)'
+                e.currentTarget.style.color = 'var(--primary)'
               }}
               onMouseLeave={e => {
                 e.currentTarget.style.borderColor = 'var(--border)'
-                e.currentTarget.style.color = 'var(--smoke)'
+                e.currentTarget.style.color = 'var(--text-faint)'
               }}
             >
               + 添加一天

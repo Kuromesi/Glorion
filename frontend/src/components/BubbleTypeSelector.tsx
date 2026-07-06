@@ -30,7 +30,7 @@ export default function BubbleTypeSelector({ value, onChange }: Props) {
 
   const trackStyle: CSSProperties = {
     display: 'flex',
-    background: 'var(--ink-05)',
+    background: 'var(--text-05)',
     borderRadius: 10,
     padding: 3,
     gap: 2,
@@ -51,8 +51,8 @@ export default function BubbleTypeSelector({ value, onChange }: Props) {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            background: active ? 'var(--cream)' : 'transparent',
-            color: active ? opt.color : 'var(--pencil)',
+            background: active ? 'var(--surface)' : 'transparent',
+            color: active ? opt.color : 'var(--text-muted)',
             fontWeight: active ? 700 : 500,
             boxShadow: active ? '0 1px 4px rgba(0,0,0,0.1)' : 'none',
             transition: 'all 0.12s',
@@ -76,11 +76,11 @@ export default function BubbleTypeSelector({ value, onChange }: Props) {
               cursor: 'pointer',
               fontSize: 13,
               fontWeight: 700,
-              color: 'var(--pencil)',
+              color: 'var(--text-muted)',
               letterSpacing: '-1px',
               transition: 'background 0.12s',
             }}
-            onMouseEnter={e => (e.currentTarget.style.background = 'var(--ink-08)')}
+            onMouseEnter={e => (e.currentTarget.style.background = 'var(--text-08)')}
             onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
             aria-label="展开更多类型"
           >
@@ -96,7 +96,7 @@ export default function BubbleTypeSelector({ value, onChange }: Props) {
     display: 'grid',
     gridTemplateColumns: 'repeat(3, 1fr)',
     gap: 3,
-    background: 'var(--ink-05)',
+    background: 'var(--text-05)',
     borderRadius: 10,
     padding: 3,
   }
@@ -110,7 +110,7 @@ export default function BubbleTypeSelector({ value, onChange }: Props) {
             height: 34,
             borderRadius: 7,
             border: 'none',
-            background: active ? 'var(--cream)' : 'transparent',
+            background: active ? 'var(--surface)' : 'transparent',
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
@@ -118,7 +118,7 @@ export default function BubbleTypeSelector({ value, onChange }: Props) {
             gap: 3,
             fontSize: 12,
             fontWeight: active ? 600 : 500,
-            color: active ? opt.color : 'var(--pencil)',
+            color: active ? opt.color : 'var(--text-muted)',
             boxShadow: active ? '0 1px 4px rgba(0,0,0,0.1)' : 'none',
             transition: 'all 0.12s',
             fontFamily: 'var(--font-body)',
@@ -142,13 +142,13 @@ export default function BubbleTypeSelector({ value, onChange }: Props) {
           cursor: 'pointer',
           fontSize: 10,
           fontWeight: 600,
-          color: 'var(--smoke)',
+          color: 'var(--text-faint)',
           marginTop: 4,
           fontFamily: 'var(--font-body)',
           transition: 'color 0.12s',
         }}
-        onMouseEnter={e => (e.currentTarget.style.color = 'var(--pencil)')}
-        onMouseLeave={e => (e.currentTarget.style.color = 'var(--smoke)')}
+        onMouseEnter={e => (e.currentTarget.style.color = 'var(--text-muted)')}
+        onMouseLeave={e => (e.currentTarget.style.color = 'var(--text-faint)')}
         aria-label="收起类型"
       >
         收起 ▲

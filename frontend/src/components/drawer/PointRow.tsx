@@ -21,7 +21,7 @@ export default function PointRow({ point, editing, onToggle }: Props) {
 
   const rootStyle: CSSProperties = {
     borderRadius: 12,
-    background: editing ? 'rgba(26,92,76,0.035)' : 'transparent',
+    background: editing ? 'color-mix(in srgb, var(--primary) 3.5%, transparent)' : 'transparent',
     transform: CSS.Transform.toString(transform),
     transition,
     opacity: isDragging ? 0.4 : 1,
@@ -36,7 +36,7 @@ export default function PointRow({ point, editing, onToggle }: Props) {
 
   const dragStyle: CSSProperties = {
     cursor: 'grab',
-    color: 'var(--smoke)',
+    color: 'var(--text-faint)',
     fontSize: 15,
     flexShrink: 0,
     touchAction: 'none',
@@ -51,14 +51,14 @@ export default function PointRow({ point, editing, onToggle }: Props) {
     display: 'grid',
     placeItems: 'center',
     fontSize: 15,
-    border: '2px solid var(--cream)',
-    boxShadow: `0 3px 8px -2px ${color}55, 0 0 0 2px var(--cream) inset`,
+    border: '2px solid var(--surface)',
+    boxShadow: `0 3px 8px -2px ${color}55, 0 0 0 2px var(--surface) inset`,
     background: `${color}1f`,
     color,
   }
 
   const chevronStyle: CSSProperties = {
-    color: 'var(--smoke)',
+    color: 'var(--text-faint)',
     fontSize: 13,
     transition: 'transform 0.2s',
     transform: editing ? 'rotate(90deg)' : 'none',
@@ -96,7 +96,7 @@ export default function PointRow({ point, editing, onToggle }: Props) {
             style={{
               fontSize: 14,
               fontWeight: 600,
-              color: 'var(--ink)',
+              color: 'var(--text)',
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
@@ -107,7 +107,7 @@ export default function PointRow({ point, editing, onToggle }: Props) {
           <span
             style={{
               fontSize: 11,
-              color: 'var(--pencil)',
+              color: 'var(--text-muted)',
               display: 'flex',
               gap: 8,
             }}

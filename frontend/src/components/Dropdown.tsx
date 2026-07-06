@@ -56,8 +56,8 @@ export default function Dropdown<T extends string>({ value, options, onChange, w
           cursor: 'pointer',
           fontSize: 12,
           fontWeight: current ? 500 : 500,
-          background: 'var(--ink-05)',
-          color: 'var(--ink)',
+          background: 'var(--text-05)',
+          color: 'var(--text)',
           justifyContent: 'space-between',
           fontFamily: 'var(--font-body)',
           transition: 'border-color 0.14s ease',
@@ -79,7 +79,7 @@ export default function Dropdown<T extends string>({ value, options, onChange, w
           {!hasColorDot && current?.icon && <span style={{ fontSize: 12 }}>{current.icon}</span>}
           <span>{current ? current.label : '选择'}</span>
         </span>
-        <span style={{ fontSize: 9, color: 'var(--smoke)', marginLeft: 4 }}>{open ? '▲' : '▼'}</span>
+        <span style={{ fontSize: 9, color: 'var(--text-faint)', marginLeft: 4 }}>{open ? '▲' : '▼'}</span>
       </button>
 
       {open && (
@@ -120,8 +120,8 @@ export default function Dropdown<T extends string>({ value, options, onChange, w
                   borderRadius: 8,
                   cursor: 'pointer',
                   fontSize: 12,
-                  background: active ? 'color-mix(in srgb, var(--forest) 8%, transparent)' : 'transparent',
-                  color: active ? 'var(--forest)' : 'var(--pencil)',
+                  background: active ? 'color-mix(in srgb, var(--primary) 8%, transparent)' : 'transparent',
+                  color: active ? 'var(--primary)' : 'var(--text-muted)',
                   fontWeight: active ? 600 : 500,
                   border: 'none',
                   textAlign: 'left',
@@ -143,7 +143,7 @@ export default function Dropdown<T extends string>({ value, options, onChange, w
                 )}
                 {!hasColorDot && o.icon && <span style={{ fontSize: 12 }}>{o.icon}</span>}
                 <span style={{ flex: 1 }}>{o.label}</span>
-                {active && <span style={{ fontSize: 11, color: 'var(--forest)', fontWeight: 700 }}>✓</span>}
+                {active && <span style={{ fontSize: 11, color: 'var(--primary)', fontWeight: 700 }}>✓</span>}
               </button>
             )
           })}

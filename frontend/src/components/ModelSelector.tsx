@@ -40,25 +40,25 @@ export default function ModelSelector({ models, selected, onSelect, loading }: P
             width: 36,
             height: 36,
             borderRadius: 10,
-            background: 'rgba(26,92,76,0.1)',
+            background: 'color-mix(in srgb, var(--primary) 10%, transparent)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             fontSize: 14,
             flexShrink: 0,
-            color: 'var(--forest)',
+            color: 'var(--primary)',
             fontWeight: 600,
           }}
         >
           ✦
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 11, color: 'var(--pencil)', fontWeight: 500 }}>AI 规划搭档</div>
-          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink)', marginTop: 1 }}>
+          <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 500 }}>AI 规划搭档</div>
+          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', marginTop: 1 }}>
             {current?.name ?? '选择模型'}
           </div>
         </div>
-        <span style={{ fontSize: 16, color: 'var(--smoke)' }}>›</span>
+        <span style={{ fontSize: 16, color: 'var(--text-faint)' }}>›</span>
       </button>
 
       {/* Full-screen selection panel */}
@@ -67,7 +67,7 @@ export default function ModelSelector({ models, selected, onSelect, loading }: P
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'var(--paper)',
+            background: 'var(--bg)',
             zIndex: 1000,
             display: 'flex',
             flexDirection: 'column',
@@ -85,7 +85,7 @@ export default function ModelSelector({ models, selected, onSelect, loading }: P
                 border: 'none',
                 fontSize: 20,
                 cursor: 'pointer',
-                color: 'var(--ink)',
+                color: 'var(--text)',
               }}
             >
               ←
@@ -94,7 +94,7 @@ export default function ModelSelector({ models, selected, onSelect, loading }: P
               style={{
                 fontSize: 18,
                 fontWeight: 700,
-                color: 'var(--ink)',
+                color: 'var(--text)',
                 fontFamily: 'var(--font-display)',
                 margin: 0,
               }}
@@ -105,7 +105,7 @@ export default function ModelSelector({ models, selected, onSelect, loading }: P
 
           {/* Model list */}
           <div style={{ flex: 1, overflow: 'auto', padding: '8px 16px 32px' }}>
-            <div style={{ fontSize: 11, color: 'var(--pencil)', marginBottom: 14, lineHeight: 1.5 }}>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 14, lineHeight: 1.5 }}>
               选择一个默认模型，新对话都会使用它。你也可以在聊天中临时切换。
             </div>
 
@@ -121,8 +121,8 @@ export default function ModelSelector({ models, selected, onSelect, loading }: P
                     width: '100%',
                     padding: 14,
                     borderRadius: 12,
-                    border: `1.5px solid ${isActive ? 'var(--forest)' : 'var(--border)'}`,
-                    background: isActive ? 'rgba(26,92,76,0.04)' : 'var(--cream)',
+                    border: `1.5px solid ${isActive ? 'var(--primary)' : 'var(--border)'}`,
+                    background: isActive ? 'color-mix(in srgb, var(--primary) 4%, transparent)' : 'var(--surface)',
                     marginBottom: 10,
                     cursor: loading ? 'default' : 'pointer',
                     transition: 'all 0.2s',
@@ -136,21 +136,21 @@ export default function ModelSelector({ models, selected, onSelect, loading }: P
                         width: 32,
                         height: 32,
                         borderRadius: 10,
-                        background: isActive ? 'rgba(26,92,76,0.1)' : 'var(--paper)',
+                        background: isActive ? 'color-mix(in srgb, var(--primary) 10%, transparent)' : 'var(--bg)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         fontSize: 12,
                         fontWeight: 700,
                         flexShrink: 0,
-                        color: isActive ? 'var(--forest)' : 'var(--pencil)',
+                        color: isActive ? 'var(--primary)' : 'var(--text-muted)',
                       }}
                     >
                       {model.provider[0]}
                     </div>
                     <div>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>{model.name}</div>
-                      <div style={{ fontSize: 10, color: 'var(--smoke)', marginTop: 1 }}>{model.provider}</div>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>{model.name}</div>
+                      <div style={{ fontSize: 10, color: 'var(--text-faint)', marginTop: 1 }}>{model.provider}</div>
                     </div>
                     <div
                       style={{
@@ -158,8 +158,8 @@ export default function ModelSelector({ models, selected, onSelect, loading }: P
                         width: 20,
                         height: 20,
                         borderRadius: '50%',
-                        border: `1.5px solid ${isActive ? 'var(--forest)' : 'var(--border)'}`,
-                        background: isActive ? 'var(--forest)' : 'transparent',
+                        border: `1.5px solid ${isActive ? 'var(--primary)' : 'var(--border)'}`,
+                        background: isActive ? 'var(--primary)' : 'transparent',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -170,7 +170,7 @@ export default function ModelSelector({ models, selected, onSelect, loading }: P
                       {isActive && <span style={{ color: '#fff', fontSize: 11, fontWeight: 700 }}>✓</span>}
                     </div>
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--pencil)', lineHeight: 1.5, paddingLeft: 42 }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.5, paddingLeft: 42 }}>
                     {model.description}
                   </div>
                   <div style={{ display: 'flex', gap: 4, paddingLeft: 42, marginTop: 6, flexWrap: 'wrap' as const }}>
@@ -182,8 +182,8 @@ export default function ModelSelector({ models, selected, onSelect, loading }: P
                           padding: '2px 7px',
                           borderRadius: 5,
                           background:
-                            tag === '推荐' ? 'rgba(232,111,90,0.1)' : isActive ? 'rgba(26,92,76,0.08)' : 'var(--paper)',
-                          color: tag === '推荐' ? 'var(--coral)' : isActive ? 'var(--forest)' : 'var(--pencil)',
+                            tag === '推荐' ? 'color-mix(in srgb, var(--accent) 10%, transparent)' : isActive ? 'color-mix(in srgb, var(--primary) 8%, transparent)' : 'var(--bg)',
+                          color: tag === '推荐' ? 'var(--accent)' : isActive ? 'var(--primary)' : 'var(--text-muted)',
                           fontWeight: tag === '推荐' ? 600 : 500,
                         }}
                       >

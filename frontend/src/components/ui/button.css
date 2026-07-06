@@ -18,7 +18,7 @@
 }
 
 .button:focus-visible {
-  outline: 2px solid var(--forest);
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
@@ -52,40 +52,40 @@
 
 /* Variants */
 .button--primary {
-  background: var(--forest);
+  background: var(--primary);
   color: #fff;
   box-shadow: var(--shadow-sm);
 }
 .button--primary:hover:not(:disabled) {
-  background: var(--forest-light);
+  background: var(--primary-hover);
 }
 
 .button--secondary {
-  background: var(--cream);
-  color: var(--ink);
+  background: var(--surface);
+  color: var(--text);
   border: 1.5px solid var(--border);
 }
 .button--secondary:hover:not(:disabled) {
-  background: var(--ink-05);
-  border-color: var(--smoke);
+  background: var(--text-05);
+  border-color: var(--text-faint);
 }
 
 .button--ghost {
   background: transparent;
-  color: var(--pencil);
+  color: var(--text-muted);
 }
 .button--ghost:hover:not(:disabled) {
-  background: var(--ink-05);
-  color: var(--ink);
+  background: var(--text-05);
+  color: var(--text);
 }
 
 .button--destructive {
-  background: var(--coral);
+  background: var(--accent);
   color: #fff;
   box-shadow: var(--shadow-sm);
 }
 .button--destructive:hover:not(:disabled) {
-  background: var(--coral-light);
+  background: var(--accent-hover);
 }
 
 /* Icon-only sizing */

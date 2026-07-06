@@ -109,13 +109,13 @@ export default function WeatherPopover({ data, pointName, x, y, onClose }: Weath
       <div style={{ padding: '14px 16px 10px' }}>
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 12 }}>
-          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>{pointName}</span>
+          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>{pointName}</span>
           <span
             style={{
               fontSize: 9,
               fontWeight: 600,
-              color: 'var(--forest)',
-              background: 'rgba(26,92,76,0.08)',
+              color: 'var(--primary)',
+              background: 'color-mix(in srgb, var(--primary) 8%, transparent)',
               padding: '2px 6px',
               borderRadius: 4,
               letterSpacing: 0.3,
@@ -133,7 +133,7 @@ export default function WeatherPopover({ data, pointName, x, y, onClose }: Weath
               borderRadius: 8,
               border: 'none',
               background: 'rgba(0,0,0,0.04)',
-              color: 'var(--smoke)',
+              color: 'var(--text-faint)',
               fontSize: 13,
               cursor: 'pointer',
               display: 'flex',
@@ -149,11 +149,11 @@ export default function WeatherPopover({ data, pointName, x, y, onClose }: Weath
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 14 }}>
           <WeatherIcon icon={cur.icon} size={48} />
           <div>
-            <div style={{ fontSize: 36, fontWeight: 700, color: 'var(--ink)', lineHeight: 1, letterSpacing: 0 }}>
+            <div style={{ fontSize: 36, fontWeight: 700, color: 'var(--text)', lineHeight: 1, letterSpacing: 0 }}>
               {Math.round(cur.temp)}
-              <span style={{ fontSize: 16, fontWeight: 500, color: 'var(--pencil)', letterSpacing: 0 }}>°C</span>
+              <span style={{ fontSize: 16, fontWeight: 500, color: 'var(--text-muted)', letterSpacing: 0 }}>°C</span>
             </div>
-            <div style={{ fontSize: 12, color: 'var(--pencil)', marginTop: 3 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
               {cur.condition} · 体感 {Math.round(cur.feels_like)}°
             </div>
           </div>
@@ -176,8 +176,8 @@ export default function WeatherPopover({ data, pointName, x, y, onClose }: Weath
                 textAlign: 'center',
               }}
             >
-              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink)', lineHeight: 1 }}>{d.val}</div>
-              <div style={{ fontSize: 9, color: 'var(--smoke)', marginTop: 3, fontWeight: 500 }}>{d.label}</div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)', lineHeight: 1 }}>{d.val}</div>
+              <div style={{ fontSize: 9, color: 'var(--text-faint)', marginTop: 3, fontWeight: 500 }}>{d.label}</div>
             </div>
           ))}
         </div>
@@ -185,7 +185,7 @@ export default function WeatherPopover({ data, pointName, x, y, onClose }: Weath
         <div style={{ height: 1, background: 'var(--border)', marginBottom: 12 }} />
 
         {/* 5-day strip */}
-        <div style={{ fontSize: 10, fontWeight: 600, color: 'var(--smoke)', letterSpacing: 0.3, marginBottom: 8 }}>
+        <div style={{ fontSize: 10, fontWeight: 600, color: 'var(--text-faint)', letterSpacing: 0.3, marginBottom: 8 }}>
           未来 {forecast.length} 天
         </div>
         <div style={{ display: 'flex' }}>
@@ -197,24 +197,24 @@ export default function WeatherPopover({ data, pointName, x, y, onClose }: Weath
                 textAlign: 'center',
                 padding: '6px 2px 4px',
                 borderRadius: 8,
-                background: i === 0 ? 'rgba(26,92,76,0.05)' : 'transparent',
+                background: i === 0 ? 'color-mix(in srgb, var(--primary) 5%, transparent)' : 'transparent',
               }}
             >
               <div
                 style={{
                   fontSize: 10,
                   fontWeight: i === 0 ? 600 : 500,
-                  color: i === 0 ? 'var(--forest)' : 'var(--pencil)',
+                  color: i === 0 ? 'var(--primary)' : 'var(--text-muted)',
                   marginBottom: 5,
                 }}
               >
                 {day.day_name}
               </div>
               <WeatherIcon icon={day.icon} size={20} style={{ margin: '0 auto 4px', display: 'block' }} />
-              <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--ink)', lineHeight: 1 }}>
+              <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text)', lineHeight: 1 }}>
                 {Math.round(day.temp_high)}°
               </div>
-              <div style={{ fontSize: 10, color: 'var(--smoke)', marginTop: 2, lineHeight: 1 }}>
+              <div style={{ fontSize: 10, color: 'var(--text-faint)', marginTop: 2, lineHeight: 1 }}>
                 {Math.round(day.temp_low)}°
               </div>
             </div>
@@ -235,8 +235,8 @@ export default function WeatherPopover({ data, pointName, x, y, onClose }: Weath
               minHeight: 44,
               padding: 8,
               border: 'none',
-              background: 'rgba(26,92,76,0.05)',
-              color: 'var(--forest)',
+              background: 'color-mix(in srgb, var(--primary) 5%, transparent)',
+              color: 'var(--primary)',
               fontSize: 11,
               fontWeight: 600,
               fontFamily: 'var(--font-body)',
@@ -285,16 +285,16 @@ export default function WeatherPopover({ data, pointName, x, y, onClose }: Weath
                       width: 42,
                       fontSize: 11,
                       fontWeight: i === 0 ? 600 : 500,
-                      color: i === 0 ? 'var(--forest)' : 'var(--pencil)',
+                      color: i === 0 ? 'var(--primary)' : 'var(--text-muted)',
                       flexShrink: 0,
                     }}
                   >
                     {day.day_name}
                   </div>
                   <WeatherIcon icon={day.icon} size={20} />
-                  <div style={{ flex: 1, fontSize: 11, color: 'var(--pencil)', minWidth: 0 }}>{day.condition}</div>
+                  <div style={{ flex: 1, fontSize: 11, color: 'var(--text-muted)', minWidth: 0 }}>{day.condition}</div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-                    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink)', width: 26, textAlign: 'right' }}>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)', width: 26, textAlign: 'right' }}>
                       {Math.round(day.temp_high)}°
                     </span>
                     <div
@@ -312,20 +312,20 @@ export default function WeatherPopover({ data, pointName, x, y, onClose }: Weath
                           top: 0,
                           height: 4,
                           borderRadius: 2,
-                          background: 'linear-gradient(90deg, var(--sky), #F0C27F)',
+                          background: 'linear-gradient(90deg, var(--info), #F0C27F)',
                           left: `${barLeft}%`,
                           width: `${Math.max(barWidth, 10)}%`,
                         }}
                       />
                     </div>
-                    <span style={{ fontSize: 11, color: 'var(--smoke)', width: 26, textAlign: 'right' }}>
+                    <span style={{ fontSize: 11, color: 'var(--text-faint)', width: 26, textAlign: 'right' }}>
                       {Math.round(day.temp_low)}°
                     </span>
                   </div>
                   <div
                     style={{
                       fontSize: 10,
-                      color: 'var(--sky)',
+                      color: 'var(--info)',
                       width: 28,
                       textAlign: 'right',
                       flexShrink: 0,

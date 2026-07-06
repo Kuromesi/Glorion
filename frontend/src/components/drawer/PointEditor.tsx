@@ -19,11 +19,11 @@ const inputStyle: CSSProperties = {
   width: '100%',
   fontFamily: 'var(--font-body)',
   fontSize: 13.5,
-  color: 'var(--ink)',
+  color: 'var(--text)',
   border: '1px solid var(--border)',
   borderRadius: 9,
   padding: '8px 10px',
-  background: 'var(--cream)',
+  background: 'var(--surface)',
   outline: 'none',
   boxSizing: 'border-box',
 }
@@ -39,8 +39,8 @@ function chip(on: boolean, color: string): CSSProperties {
     fontSize: 12,
     fontWeight: 600,
     border: on ? '1px solid transparent' : '1px solid var(--border)',
-    background: on ? color : 'var(--cream)',
-    color: on ? '#fff' : 'var(--pencil)',
+    background: on ? color : 'var(--surface)',
+    color: on ? '#fff' : 'var(--text-muted)',
     borderRadius: 999,
     padding: '5px 11px',
     cursor: 'pointer',
@@ -61,7 +61,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
           fontWeight: 700,
           letterSpacing: '0.08em',
           textTransform: 'uppercase',
-          color: 'var(--smoke)',
+          color: 'var(--text-faint)',
           marginBottom: 6,
         }}
       >
@@ -103,7 +103,7 @@ export default function PointEditor({ point, dayCount, onPatch, onAddPhotos, onR
           onChange={e => setNameDraft(e.target.value)}
           onBlur={handleNameBlur}
           onFocus={e => {
-            e.currentTarget.style.borderColor = 'var(--forest)'
+            e.currentTarget.style.borderColor = 'var(--primary)'
           }}
           onBlurCapture={e => {
             e.currentTarget.style.borderColor = 'var(--border)'
@@ -151,7 +151,7 @@ export default function PointEditor({ point, dayCount, onPatch, onAddPhotos, onR
           onChange={e => setNoteDraft(e.target.value)}
           onBlur={handleNoteBlur}
           onFocus={e => {
-            e.currentTarget.style.borderColor = 'var(--forest)'
+            e.currentTarget.style.borderColor = 'var(--primary)'
           }}
           onBlurCapture={e => {
             e.currentTarget.style.borderColor = 'var(--border)'
@@ -165,7 +165,7 @@ export default function PointEditor({ point, dayCount, onPatch, onAddPhotos, onR
           style={{
             fontSize: 12,
             fontWeight: 600,
-            color: 'var(--coral)',
+            color: 'var(--accent)',
             background: 'none',
             border: 'none',
             cursor: 'pointer',
@@ -181,7 +181,7 @@ export default function PointEditor({ point, dayCount, onPatch, onAddPhotos, onR
             fontSize: 12,
             fontWeight: 700,
             color: '#fff',
-            background: 'var(--forest)',
+            background: 'var(--primary)',
             border: 'none',
             borderRadius: 8,
             padding: '7px 16px',

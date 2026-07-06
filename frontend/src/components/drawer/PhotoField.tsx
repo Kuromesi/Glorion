@@ -15,7 +15,7 @@ const thumbStyle: CSSProperties = {
   backgroundSize: 'cover',
   backgroundPosition: 'center',
   boxShadow: '0 2px 6px -2px rgba(43,45,46,0.35)',
-  border: '2px solid var(--cream)',
+  border: '2px solid var(--surface)',
   flexShrink: 0,
 }
 
@@ -26,9 +26,9 @@ const rmStyle: CSSProperties = {
   width: 26,
   height: 26,
   borderRadius: '50%',
-  background: 'var(--ink)',
-  color: 'var(--cream)',
-  border: '2px solid var(--cream)',
+  background: 'var(--text)',
+  color: 'var(--surface)',
+  border: '2px solid var(--surface)',
   fontSize: 13,
   lineHeight: 1,
   cursor: 'pointer',
@@ -41,9 +41,9 @@ const addStyle: CSSProperties = {
   width: 60,
   height: 60,
   borderRadius: 10,
-  border: '1.5px dashed var(--smoke)',
+  border: '1.5px dashed var(--text-faint)',
   background: 'none',
-  color: 'var(--smoke)',
+  color: 'var(--text-faint)',
   fontSize: 22,
   cursor: 'pointer',
   display: 'grid',
@@ -85,13 +85,13 @@ export default function PhotoField({ photos, onAdd, onRemove }: Props) {
         title="上传照片（可多张）"
         style={addStyle}
         onMouseEnter={e => {
-          e.currentTarget.style.borderColor = 'var(--forest)'
-          e.currentTarget.style.color = 'var(--forest)'
-          e.currentTarget.style.background = 'rgba(26,92,76,0.03)'
+          e.currentTarget.style.borderColor = 'var(--primary)'
+          e.currentTarget.style.color = 'var(--primary)'
+          e.currentTarget.style.background = 'color-mix(in srgb, var(--primary) 3%, transparent)'
         }}
         onMouseLeave={e => {
-          e.currentTarget.style.borderColor = 'var(--smoke)'
-          e.currentTarget.style.color = 'var(--smoke)'
+          e.currentTarget.style.borderColor = 'var(--text-faint)'
+          e.currentTarget.style.color = 'var(--text-faint)'
           e.currentTarget.style.background = 'none'
         }}
         onClick={() => inputRef.current?.click()}

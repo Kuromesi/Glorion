@@ -11,7 +11,7 @@ const components: Components = {
   h2: ({ children }) => <div style={{ fontSize: 13, fontWeight: 700, margin: '6px 0 2px' }}>{children}</div>,
   h3: ({ children }) => <div style={{ fontSize: 12, fontWeight: 700, margin: '6px 0 2px' }}>{children}</div>,
   a: ({ href, children }) => (
-    <a href={href} target="_blank" rel="noreferrer" style={{ color: 'var(--forest)', textDecoration: 'underline' }}>
+    <a href={href} target="_blank" rel="noreferrer" style={{ color: 'var(--primary)', textDecoration: 'underline' }}>
       {children}
     </a>
   ),
@@ -52,7 +52,7 @@ const components: Components = {
 
 export default function MarkdownMessage({ content }: { content: string }) {
   return (
-    <div style={{ fontSize: 12, lineHeight: 1.6, color: 'var(--forest)', wordBreak: 'break-word' }}>
+    <div style={{ fontSize: 12, lineHeight: 1.6, color: 'var(--primary)', wordBreak: 'break-word' }}>
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
         {content}
       </ReactMarkdown>

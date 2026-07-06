@@ -46,14 +46,14 @@ export default function Modal({
         style={{
           width: '100%',
           maxWidth: 380,
-          background: 'var(--cream)',
+          background: 'var(--surface)',
           border: '1px solid var(--border)',
           borderRadius: 16,
           boxShadow: '0 18px 48px rgba(43,45,46,0.18)',
           padding: 20,
         }}
       >
-        <h2 id="modal-title" style={{ margin: '0 0 14px', fontSize: 18, color: 'var(--ink)' }}>
+        <h2 id="modal-title" style={{ margin: '0 0 14px', fontSize: 18, color: 'var(--text)' }}>
           {title}
         </h2>
         <div>{children}</div>
@@ -67,8 +67,8 @@ export default function Modal({
               padding: '0 16px',
               borderRadius: 12,
               border: '1px solid var(--border)',
-              background: 'var(--paper)',
-              color: 'var(--pencil)',
+              background: 'var(--bg)',
+              color: 'var(--text-muted)',
               fontWeight: 600,
               cursor: 'pointer',
             }}
@@ -86,7 +86,7 @@ export default function Modal({
                 padding: '0 16px',
                 borderRadius: 12,
                 border: 'none',
-                background: destructive ? 'var(--coral)' : 'var(--forest)',
+                background: destructive ? 'var(--accent)' : 'var(--primary)',
                 color: '#fff',
                 fontWeight: 700,
                 cursor: confirmDisabled ? 'not-allowed' : 'pointer',

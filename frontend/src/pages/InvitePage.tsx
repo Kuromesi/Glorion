@@ -28,7 +28,7 @@ export default function InvitePage() {
   return (
     <div style={{ maxWidth: 400, margin: '100px auto', padding: 20, textAlign: 'center' }}>
       <h2>{status === 'loading' ? '处理中...' : status === 'success' ? '🎉' : '❌'}</h2>
-      <p style={{ color: status === 'error' ? '#E86F5A' : '#1A5C4C', marginTop: 12 }}>{message}</p>
+      <p style={{ color: status === 'error' ? 'var(--accent)' : 'var(--primary)', marginTop: 12 }}>{message}</p>
       {status !== 'loading' && (
         <button
           aria-label="前往我的规划"
@@ -37,7 +37,7 @@ export default function InvitePage() {
             marginTop: 24,
             minHeight: 44,
             padding: '0 24px',
-            background: '#1A5C4C',
+            background: 'var(--primary)',
             color: '#fff',
             border: 'none',
             borderRadius: 10,

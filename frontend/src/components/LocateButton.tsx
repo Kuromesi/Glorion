@@ -1,5 +1,6 @@
 import { useRef, useState, useEffect, useCallback, type CSSProperties } from 'react'
 import gsap from 'gsap'
+import { getActiveColors } from '../utils/theme'
 
 interface Props {
   map: React.MutableRefObject<any>
@@ -65,12 +66,13 @@ export default function LocateButton({ map, AMap, ready }: Props) {
           circleRef.current.setCenter(pos)
           circleRef.current.setRadius(result.accuracy || 100)
         } else {
+          const primary = getActiveColors().primary
           circleRef.current = new A.Circle({
             center: pos,
             radius: result.accuracy || 100,
-            fillColor: '#1A5C4C',
+            fillColor: primary,
             fillOpacity: 0.06,
-            strokeColor: '#1A5C4C',
+            strokeColor: primary,
             strokeOpacity: 0.15,
             strokeWeight: 1,
             zIndex: 50,
@@ -102,7 +104,7 @@ export default function LocateButton({ map, AMap, ready }: Props) {
     width: 44,
     height: 44,
     borderRadius: '50%',
-    background: locating ? 'var(--forest-05)' : 'var(--glass-bg)',
+    background: locating ? 'var(--primary-05)' : 'var(--glass-bg)',
     backdropFilter: 'blur(12px)',
     WebkitBackdropFilter: 'blur(12px)',
     display: 'flex',
@@ -138,8 +140,8 @@ export default function LocateButton({ map, AMap, ready }: Props) {
         <svg ref={arrowRef} width="20" height="20" viewBox="0 0 24 24" fill="none">
           <path
             d="M12 3L4.5 20.5L12 17L19.5 20.5L12 3Z"
-            fill="var(--forest)"
-            stroke="var(--forest)"
+            fill="var(--primary)"
+            stroke="var(--primary)"
             strokeWidth="0.5"
             strokeLinejoin="round"
           />

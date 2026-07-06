@@ -50,13 +50,13 @@ export default function LoginPage() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--cream)', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--surface)', display: 'flex', flexDirection: 'column' }}>
       {/* Hero Section */}
       <div
         style={{
           position: 'relative',
           height: '40vh',
-          background: 'var(--forest)',
+          background: 'var(--primary)',
           display: 'flex',
           alignItems: 'flex-end',
           padding: '0 32px 32px',
@@ -85,8 +85,8 @@ export default function LoginPage() {
             strokeWidth="1.5"
             fill="none"
           />
-          <circle cx="120" cy="140" r="3" fill="rgba(232,111,90,.5)" />
-          <circle cx="260" cy="180" r="3" fill="rgba(232,111,90,.5)" />
+          <circle cx="120" cy="140" r="3" fill="color-mix(in srgb, var(--accent) 50%, transparent)" />
+          <circle cx="260" cy="180" r="3" fill="color-mix(in srgb, var(--accent) 50%, transparent)" />
         </svg>
         <div style={{ position: 'relative', zIndex: 1 }}>
           <h1
@@ -148,7 +148,7 @@ export default function LoginPage() {
             />
           )}
 
-          {error && <p style={{ color: 'var(--coral)', fontSize: 14, marginBottom: 16 }}>{error}</p>}
+          {error && <p style={{ color: 'var(--accent)', fontSize: 14, marginBottom: 16 }}>{error}</p>}
 
           <Button type="submit" disabled={loading} style={{ width: '100%' }}>
             {loading ? '处理中...' : isRegister ? '注册' : '登录'}
@@ -171,16 +171,16 @@ export default function LoginPage() {
           style={{
             textAlign: 'center',
             fontSize: 12,
-            color: 'var(--pencil)',
+            color: 'var(--text-muted)',
             marginTop: 32,
           }}
         >
           登录即表示同意{' '}
-          <a href="/terms" style={{ color: 'var(--forest)' }}>
+          <a href="/terms" style={{ color: 'var(--primary)' }}>
             服务条款
           </a>{' '}
           和{' '}
-          <a href="/privacy" style={{ color: 'var(--forest)' }}>
+          <a href="/privacy" style={{ color: 'var(--primary)' }}>
             隐私政策
           </a>
         </p>

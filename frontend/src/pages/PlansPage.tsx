@@ -11,9 +11,9 @@ import { spawnRipple } from '../utils/ripple'
 import { PlanListSkeleton } from '../components/Skeleton'
 
 const MAP_COLORS = [
-  { bg: '#D4E4D0', pins: ['var(--coral)', 'var(--forest)', 'var(--sky)'], route: 'var(--forest)' },
-  { bg: '#C8DEC5', pins: ['var(--sky)', 'var(--forest)', 'var(--coral)'], route: 'var(--sky)' },
-  { bg: '#D9E0C8', pins: ['var(--coral)', 'var(--forest)', 'var(--sky)', 'var(--coral)'], route: 'var(--coral)' },
+  { bg: '#D4E4D0', pins: ['var(--accent)', 'var(--primary)', 'var(--info)'], route: 'var(--primary)' },
+  { bg: '#C8DEC5', pins: ['var(--info)', 'var(--primary)', 'var(--accent)'], route: 'var(--info)' },
+  { bg: '#D9E0C8', pins: ['var(--accent)', 'var(--primary)', 'var(--info)', 'var(--accent)'], route: 'var(--accent)' },
 ]
 
 function MiniMap({ index }: { index: number }) {
@@ -57,7 +57,7 @@ function MiniMap({ index }: { index: number }) {
           position: 'absolute',
           inset: 0,
           backgroundImage:
-            'linear-gradient(rgba(26,92,76,0.05) 1px,transparent 1px),linear-gradient(90deg,rgba(26,92,76,0.05) 1px,transparent 1px)',
+            'linear-gradient(color-mix(in srgb, var(--primary) 5%, transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb, var(--primary) 5%, transparent) 1px,transparent 1px)',
           backgroundSize: '28px 28px',
         }}
       />
@@ -158,19 +158,19 @@ export default function PlansPage() {
   const initial = (user?.display_name || '用')[0]
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--paper)' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--bg)' }}>
       {/* Header */}
-      <div style={{ background: 'var(--cream)', padding: '40px 24px 24px' }}>
+      <div style={{ background: 'var(--surface)', padding: '40px 24px 24px' }}>
         <div style={{ maxWidth: 600, margin: '0 auto' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
             <div>
-              <p style={{ fontSize: 14, color: 'var(--pencil)', margin: '0 0 4px' }}>{greeting()} 👋</p>
+              <p style={{ fontSize: 14, color: 'var(--text-muted)', margin: '0 0 4px' }}>{greeting()} 👋</p>
               <h1
                 style={{
                   fontFamily: 'var(--font-display)',
                   fontSize: 28,
                   fontWeight: 700,
-                  color: 'var(--ink)',
+                  color: 'var(--text)',
                   margin: 0,
                 }}
               >
@@ -182,7 +182,7 @@ export default function PlansPage() {
                 width: 40,
                 height: 40,
                 borderRadius: '50%',
-                background: 'var(--forest)',
+                background: 'var(--primary)',
                 color: '#fff',
                 display: 'flex',
                 alignItems: 'center',
@@ -196,13 +196,13 @@ export default function PlansPage() {
             </div>
           </div>
           <div style={{ display: 'flex', gap: 20 }}>
-            <span style={{ fontSize: 14, color: 'var(--pencil)' }}>
+            <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>
               <strong
                 style={{
                   fontFamily: 'var(--font-display)',
                   fontSize: 26,
                   fontWeight: 700,
-                  color: 'var(--ink)',
+                  color: 'var(--text)',
                   marginRight: 2,
                 }}
               >
@@ -221,7 +221,7 @@ export default function PlansPage() {
         ) : plans.length === 0 ? (
           <div style={{ textAlign: 'center', marginTop: 60 }}>
             <p style={{ fontSize: 40, marginBottom: 12 }}>🗺️</p>
-            <p style={{ color: 'var(--smoke)' }}>还没有规划，点击右下角创建第一个</p>
+            <p style={{ color: 'var(--text-faint)' }}>还没有规划，点击右下角创建第一个</p>
           </div>
         ) : (
           <div>
@@ -236,7 +236,7 @@ export default function PlansPage() {
                   className="plan-card"
                   onClick={() => navigate(`/plans/${p.id}/edit`)}
                   style={{
-                    background: 'var(--cream)',
+                    background: 'var(--surface)',
                     border: '1px solid var(--border)',
                     borderRadius: 16,
                     overflow: 'hidden',
@@ -251,10 +251,10 @@ export default function PlansPage() {
                   <div style={{ padding: '14px 16px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--ink)', marginBottom: 3 }}>
+                        <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text)', marginBottom: 3 }}>
                           {p.title}
                         </div>
-                        <div style={{ fontSize: 12, color: 'var(--pencil)' }}>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                           {p.destination_city} · {p.start_date || '日期待定'}
                           {p.end_date && ` - ${p.end_date}`}
                         </div>
@@ -267,7 +267,7 @@ export default function PlansPage() {
                           style={{
                             background: 'none',
                             border: 'none',
-                            color: 'var(--smoke)',
+                            color: 'var(--text-faint)',
                             cursor: 'pointer',
                             fontSize: 16,
                             lineHeight: 1,
@@ -281,14 +281,14 @@ export default function PlansPage() {
                     </div>
                     <div style={{ display: 'flex', gap: 14, marginTop: 10 }}>
                       <span
-                        style={{ fontSize: 11, color: 'var(--pencil)', display: 'flex', alignItems: 'center', gap: 3 }}
+                        style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 3 }}
                       >
                         <svg
                           width="12"
                           height="12"
                           viewBox="0 0 12 12"
                           fill="none"
-                          stroke="var(--smoke)"
+                          stroke="var(--text-faint)"
                           strokeWidth="1.5"
                         >
                           <circle cx="6" cy="5" r="2.5" />
@@ -300,7 +300,7 @@ export default function PlansPage() {
                         <span
                           style={{
                             fontSize: 11,
-                            color: 'var(--pencil)',
+                            color: 'var(--text-muted)',
                             display: 'flex',
                             alignItems: 'center',
                             gap: 3,
@@ -311,7 +311,7 @@ export default function PlansPage() {
                             height="12"
                             viewBox="0 0 12 12"
                             fill="none"
-                            stroke="var(--smoke)"
+                            stroke="var(--text-faint)"
                             strokeWidth="1.5"
                           >
                             <rect x="1.5" y="2.5" width="9" height="7" rx="1.5" />
@@ -344,7 +344,7 @@ export default function PlansPage() {
           width: 52,
           height: 52,
           borderRadius: 16,
-          background: 'var(--coral)',
+          background: 'var(--accent)',
           color: '#fff',
           border: 'none',
           fontSize: 24,
@@ -352,7 +352,7 @@ export default function PlansPage() {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          boxShadow: '0 6px 20px rgba(232,111,90,0.35)',
+          boxShadow: '0 6px 20px color-mix(in srgb, var(--accent) 35%, transparent)',
         }}
       >
         <span className="fab-glyph">+</span>
@@ -367,7 +367,7 @@ export default function PlansPage() {
           onCancel={() => setShowCreateModal(false)}
         >
           <div style={{ display: 'grid', gap: 12 }}>
-            <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>
+            <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
               规划标题
               <input
                 className="input-field"
@@ -377,7 +377,7 @@ export default function PlansPage() {
                 autoFocus
               />
             </label>
-            <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>
+            <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
               目的地城市
               <input
                 className="input-field"
@@ -398,7 +398,7 @@ export default function PlansPage() {
           onConfirm={confirmDelete}
           onCancel={() => setDeleteTarget(null)}
         >
-          <p style={{ color: 'var(--pencil)', fontSize: 14, lineHeight: 1.7 }}>删除后无法恢复：{deleteTarget.title}</p>
+          <p style={{ color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.7 }}>删除后无法恢复：{deleteTarget.title}</p>
         </Modal>
       )}
     </div>
