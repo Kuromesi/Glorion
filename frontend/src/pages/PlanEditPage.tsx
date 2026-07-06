@@ -22,7 +22,8 @@ import { amapTypeToPointType } from '../utils/poi-type'
 import { optionalText, optionalNumber } from '../utils/optional-helpers'
 import { isDuplicateSavedPoint } from '../utils/point-dedup'
 import SearchPanel from '../components/SearchPanel'
-import SharePanel from '../components/SharePanel'
+// TODO: re-enable once polished
+// import SharePanel from '../components/SharePanel'
 import AIChatPanel from '../components/AIChatPanel'
 import PlanDrawer from '../components/PlanDrawer'
 import LocateButton from '../components/LocateButton'
@@ -42,7 +43,8 @@ export default function PlanEditPage() {
   }, [plan])
 
   const [showSearch, setShowSearch] = useState(false)
-  const [showShare, setShowShare] = useState(false)
+  // TODO: re-enable once polished
+  // const [showShare, setShowShare] = useState(false)
   const [showAI, setShowAI] = useState(false)
   const [showGuide, setShowGuide] = useState(() => localStorage.getItem('plan_edit_guide_seen') !== '1')
   const [detailPoint, setDetailPoint] = useState<PlanPoint | null>(null)
@@ -961,7 +963,8 @@ export default function PlanEditPage() {
                 </svg>
               )}
             </button>
-            <button
+            {/* TODO: re-enable once polished */}
+            {/* <button
               aria-label="打开共享面板"
               onClick={() => setShowShare(true)}
               style={{
@@ -979,7 +982,7 @@ export default function PlanEditPage() {
               <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="var(--text-muted)" strokeWidth="1.6">
                 <path d="M16 11c0 3-2.7 5.5-6 5.5a6.6 6.6 0 01-2.3-.4L4 17.5l1.2-3A5.1 5.1 0 014 11c0-3 2.7-5.5 6-5.5s6 2.5 6 5.5z" />
               </svg>
-            </button>
+            </button> */}
             <button
               aria-label="添加地点"
               onClick={() => setShowSearch(true)}
@@ -1375,7 +1378,8 @@ export default function PlanEditPage() {
       )}
 
       {showSearch && <SearchPanel onSelect={handleSearchSelect} onClose={() => setShowSearch(false)} />}
-      {showShare && id && <SharePanel planId={id} onClose={() => setShowShare(false)} />}
+      {/* TODO: re-enable once polished */}
+      {/* {showShare && id && <SharePanel planId={id} onClose={() => setShowShare(false)} />} */}
 
       <ConfirmModals
         plan={plan}

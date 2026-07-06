@@ -36,7 +36,7 @@ const UserIcon = ({ active }: { active: boolean }) => (
 
 const tabs = [
   { path: '/plans', label: '规划', Icon: CalendarIcon },
-  // { path: '/explore', label: '发现', Icon: CompassIcon }, // TODO: 完善后再透出（重新加入 CompassIcon）
+  // { path: '/explore', label: '发现', Icon: CompassIcon }, // TODO: re-enable once polished (re-add CompassIcon)
   { path: '/settings', label: '我的', Icon: UserIcon },
 ]
 

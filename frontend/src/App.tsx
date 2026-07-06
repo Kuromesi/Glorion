@@ -4,8 +4,9 @@ import LoginPage from './pages/LoginPage'
 import PlansPage from './pages/PlansPage'
 import PlanEditPage from './pages/PlanEditPage'
 import InvitePage from './pages/InvitePage'
-import ExplorePage from './pages/ExplorePage'
-import ExploreDetailPage from './pages/ExploreDetailPage'
+// TODO: re-enable once polished
+// import ExplorePage from './pages/ExplorePage'
+// import ExploreDetailPage from './pages/ExploreDetailPage'
 import SettingsPage from './pages/SettingsPage'
 import ProtectedRoute from './components/ProtectedRoute'
 import TabLayout from './components/TabLayout'
@@ -39,8 +40,9 @@ export default function App() {
                 </ProtectedRoute>
               }
             />
-            <Route path="/explore" element={<ExplorePage />} />
-            <Route path="/explore/:id" element={<ExploreDetailPage />} />
+            {/* TODO: re-enable once polished */}
+            {/* <Route path="/explore" element={<ExplorePage />} /> */}
+            {/* <Route path="/explore/:id" element={<ExploreDetailPage />} /> */}
             <Route
               path="/invites/:id"
               element={
