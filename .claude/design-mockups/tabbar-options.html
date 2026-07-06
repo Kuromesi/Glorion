@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>底部菜单栏方案对比</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+:root{--forest:#1A5C4C;--coral:#E86F5A;--sky:#5BA4B5;--paper:#F6F3EE;--cream:#FFFCF5;--ink:#2B2D2E;--pencil:#6B6860;--smoke:#C4BFB4;--border:#E8E4DC;--font-body:'Inter',-apple-system,system-ui,sans-serif}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:var(--font-body);background:#E8E4DC;min-height:100vh;padding:24px}
+h1{text-align:center;font-size:22px;font-weight:700;color:var(--ink);margin-bottom:8px}
+.sub{text-align:center;font-size:14px;color:var(--pencil);margin-bottom:32px}
+.grid{display:flex;justify-content:center;flex-wrap:wrap;gap:32px}
+.col{display:flex;flex-direction:column;align-items:center;gap:16px}
+.tag{font-size:14px;font-weight:700;color:var(--forest);background:rgba(26,92,76,0.08);padding:6px 16px;border-radius:20px}
+.phone{width:390px;height:300px;background:var(--paper);border-radius:24px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,0.1);position:relative;flex-shrink:0}
+.content{padding:24px;height:230px;display:flex;flex-direction:column;justify-content:flex-end}
+.content p{color:var(--pencil);font-size:13px;text-align:center}
+.desc{max-width:390px;text-align:center;font-size:13px;color:var(--pencil);line-height:1.6;padding:0 8px}
+.desc strong{color:var(--ink);font-weight:600}
+
+/* Fake content cards */
+.fake-card{background:var(--cream);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:10px}
+.fake-title{width:140px;height:14px;background:var(--border);border-radius:4px;margin-bottom:6px}
+.fake-sub{width:100px;height:10px;background:var(--border);border-radius:4px;opacity:0.5}
+
+/* ===== OPTION A: Minimal dots ===== */
+.tab-a{position:absolute;bottom:0;left:0;right:0;height:64px;background:var(--cream);border-top:1px solid var(--border);display:flex;align-items:center;padding:0 20px}
+.tab-a-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;position:relative;padding:8px 0}
+.tab-a-item svg{width:22px;height:22px}
+.tab-a-item span{font-size:10px;font-weight:500;letter-spacing:0.02em}
+.tab-a-item .dot{width:4px;height:4px;border-radius:50%;background:transparent;margin-top:2px}
+.tab-a-item.on svg{color:var(--forest)}
+.tab-a-item.on span{color:var(--forest);font-weight:600}
+.tab-a-item.on .dot{background:var(--forest)}
+.tab-a-item:not(.on) svg{color:var(--smoke)}
+.tab-a-item:not(.on) span{color:var(--smoke)}
+
+/* ===== OPTION B: Pill highlight ===== */
+.tab-b{position:absolute;bottom:0;left:0;right:0;height:64px;background:var(--cream);border-top:1px solid var(--border);display:flex;align-items:center;padding:0 16px;gap:4px}
+.tab-b-item{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;height:40px;border-radius:20px;cursor:pointer;transition:all 0.3s}
+.tab-b-item svg{width:20px;height:20px}
+.tab-b-item span{font-size:12px;font-weight:600;display:none}
+.tab-b-item.on{background:rgba(26,92,76,0.08)}
+.tab-b-item.on svg{color:var(--forest)}
+.tab-b-item.on span{display:inline;color:var(--forest)}
+.tab-b-item:not(.on) svg{color:var(--smoke)}
+
+/* ===== OPTION C: Floating island ===== */
+.tab-c-wrap{position:absolute;bottom:12px;left:16px;right:16px}
+.tab-c{height:56px;background:var(--cream);border-radius:28px;display:flex;align-items:center;padding:0 8px;gap:4px;box-shadow:0 4px 20px rgba(0,0,0,0.08),0 0 0 1px rgba(0,0,0,0.04)}
+.tab-c-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;padding:6px 0;border-radius:20px;transition:all 0.3s}
+.tab-c-item svg{width:22px;height:22px}
+.tab-c-item span{font-size:10px;font-weight:500}
+.tab-c-item.on svg{color:var(--forest)}
+.tab-c-item.on span{color:var(--forest);font-weight:700}
+.tab-c-item:not(.on) svg{color:var(--smoke)}
+.tab-c-item:not(.on) span{color:var(--smoke)}
+</style>
+</head>
+<body>
+
+<h1>底部菜单栏 — 三个方案</h1>
+<p class="sub">每个方案中「发现」为选中态</p>
+
+<div class="grid">
+
+<!-- ===== A: Minimal dots ===== -->
+<div class="col">
+<span class="tag">A：极简圆点</span>
+<div class="phone">
+  <div class="content">
+    <div class="fake-card"><div class="fake-title"></div><div class="fake-sub"></div></div>
+    <div class="fake-card"><div class="fake-title"></div><div class="fake-sub"></div></div>
+  </div>
+  <div class="tab-a">
+    <div class="tab-a-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18"/><path d="M8 2v4"/><path d="M16 2v4"/></svg>
+      <span>规划</span>
+      <div class="dot"></div>
+    </div>
+    <div class="tab-a-item on">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88"/></svg>
+      <span>发现</span>
+      <div class="dot"></div>
+    </div>
+    <div class="tab-a-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      <span>我的</span>
+      <div class="dot"></div>
+    </div>
+  </div>
+</div>
+<p class="desc"><strong>细线 SVG 图标</strong>，选中态用森林绿 + 底部小圆点指示器。极简克制，不抢内容注意力。</p>
+</div>
+
+<!-- ===== B: Pill highlight ===== -->
+<div class="col">
+<span class="tag">B：药丸高亮</span>
+<div class="phone">
+  <div class="content">
+    <div class="fake-card"><div class="fake-title"></div><div class="fake-sub"></div></div>
+    <div class="fake-card"><div class="fake-title"></div><div class="fake-sub"></div></div>
+  </div>
+  <div class="tab-b">
+    <div class="tab-b-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18"/><path d="M8 2v4"/><path d="M16 2v4"/></svg>
+    </div>
+    <div class="tab-b-item on">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88"/></svg>
+      <span>发现</span>
+    </div>
+    <div class="tab-b-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+    </div>
+  </div>
+</div>
+<p class="desc"><strong>选中项</strong>展开为药丸形背景（森林绿浅底），显示图标+文字。未选中只显示灰色图标。选中区域感明确。</p>
+</div>
+
+<!-- ===== C: Floating island ===== -->
+<div class="col">
+<span class="tag">C：浮岛式</span>
+<div class="phone">
+  <div class="content">
+    <div class="fake-card"><div class="fake-title"></div><div class="fake-sub"></div></div>
+    <div class="fake-card"><div class="fake-title"></div><div class="fake-sub"></div></div>
+  </div>
+  <div class="tab-c-wrap">
+    <div class="tab-c">
+      <div class="tab-c-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18"/><path d="M8 2v4"/><path d="M16 2v4"/></svg>
+        <span>规划</span>
+      </div>
+      <div class="tab-c-item on">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88"/></svg>
+        <span>发现</span>
+      </div>
+      <div class="tab-c-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span>我的</span>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="desc"><strong>不贴底边</strong>，悬浮胶囊造型，圆角 28px + 阴影。选中态图标变绿+文字加粗。更现代，像 iOS 灵动岛风格。</p>
+</div>
+
+</div>
+</body>
+</html>

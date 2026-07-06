@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>地点详情 · 设计方案</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Serif+SC:wght@600;700;900&display=swap');
+:root{--forest:#1A5C4C;--forest-light:#2A7A66;--coral:#E86F5A;--paper:#F6F3EE;--cream:#FFFCF5;--ink:#2B2D2E;--pencil:#6B6860;--border:#E8E4DC;--gold:#E8A13C;
+--font-display:'Noto Serif SC',Georgia,serif;--font-body:'Inter',-apple-system,system-ui,sans-serif;}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font-body);background:radial-gradient(1100px 560px at 12% -10%,rgba(232,111,90,.06),transparent 60%),radial-gradient(900px 480px at 100% 110%,rgba(26,92,76,.07),transparent 55%),var(--paper);color:var(--ink);padding:44px 30px 80px;-webkit-font-smoothing:antialiased}
+.head{max-width:1150px;margin:0 auto 36px}
+.eyebrow{font-size:11px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:var(--coral);margin-bottom:12px;display:flex;align-items:center;gap:10px}
+.eyebrow::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--border),transparent)}
+h1{font-family:var(--font-display);font-size:32px;font-weight:900;letter-spacing:-.01em;line-height:1.15}
+.lede{margin-top:13px;font-size:14px;line-height:1.7;color:var(--pencil);max-width:660px}
+.lede b{color:var(--ink);font-weight:700}
+.grid{max-width:1150px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:38px 34px}
+@media(max-width:980px){.grid{grid-template-columns:1fr}}
+.col{display:flex;flex-direction:column;gap:16px}
+.tier{display:flex;align-items:baseline;gap:11px}
+.tnum{font-family:var(--font-display);font-size:12px;font-weight:700;color:#fff;background:var(--forest);min-width:24px;height:24px;padding:0 7px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;transform:translateY(2px)}
+.ttl{font-size:15px;font-weight:800}
+.cap{font-size:12px;color:var(--pencil);line-height:1.6}
+.cap b{color:var(--forest);font-weight:700}
+/* phone */
+.phone{width:100%;max-width:320px;aspect-ratio:320/500;margin:0 auto;border-radius:30px;overflow:hidden;position:relative;background:#dfe6df;box-shadow:0 24px 56px -20px rgba(43,45,46,.4),0 4px 12px rgba(43,45,46,.14);border:1px solid rgba(255,255,255,.5)}
+.map{position:absolute;inset:0;background:linear-gradient(115deg,rgba(255,255,255,.5),transparent 40%),repeating-linear-gradient(60deg,rgba(180,196,180,.35) 0 1px,transparent 1px 44px),repeating-linear-gradient(-32deg,rgba(180,196,180,.3) 0 1px,transparent 1px 58px),radial-gradient(circle at 70% 26%,#cfe0cf,#e3ebe1 60%,#d7e2d6)}
+.road{position:absolute;background:#fff;opacity:.85;border-radius:20px}
+.r1{left:-10%;top:30%;width:130%;height:8px;transform:rotate(-11deg)}
+.r2{left:22%;top:-10%;width:7px;height:130%;transform:rotate(9deg);opacity:.7}
+.attr{position:absolute;left:8px;bottom:6px;font-size:8px;color:rgba(43,45,46,.5)}
+.pin{position:absolute;width:34px;height:34px;transform:translate(-50%,-100%)}
+.pin .body{width:34px;height:34px;border-radius:50%;background:var(--forest);display:flex;align-items:center;justify-content:center;box-shadow:0 5px 14px -3px rgba(43,45,46,.4)}
+.pin .inner{width:24px;height:24px;border-radius:50%;background:var(--coral);display:flex;align-items:center;justify-content:center;font-size:12px;border:2px solid rgba(255,255,255,.9)}
+/* stars */
+.stars{display:inline-flex;gap:1px;color:var(--gold);font-size:11px;letter-spacing:.5px}
+.stars .off{color:#dcd6ca}
+.ratenum{font-weight:800;color:var(--gold);font-size:12px}
+.cost{font-weight:800;color:var(--forest);font-size:12px}
+.muted{color:var(--pencil)}
+</style></head><body>
+
+<div class="head">
+  <div class="eyebrow">together · 地点详情设计</div>
+  <h1>点标点 → 快速气泡 → 完整详情</h1>
+  <p class="lede">数据全部来自高德 <b>poi_detail(poi_id)</b> 实时拉取(评分/人均/电话/照片/营业时间),按 poi_id 客户端缓存,评分/人均同一份数据复用到 AI 方案卡与行程抽屉。<b>不做假评论</b>——高德开放接口没有评论正文。</p>
+</div>
+
+<div class="grid">
+
+  <!-- TIER 1: bubble -->
+  <div class="col">
+    <div class="tier"><span class="tnum">1</span><span class="ttl">快速气泡</span></div>
+    <div class="cap" style="margin-top:-8px">点 marker 立即弹出,锚定在标点上方。只放<b>一眼信息</b> + 详情入口,评分异步补全。</div>
+    <div class="phone">
+      <div class="map"><div class="road r1"></div><div class="road r2"></div><div class="attr">高德·AMap © 2026 AutoNavi</div>
+        <div class="pin" style="left:50%;top:66%"><div class="body"><div class="inner">🍜</div></div></div>
+        <!-- bubble -->
+        <div style="position:absolute;left:50%;top:20%;transform:translateX(-50%);width:212px;background:var(--cream);border-radius:16px;box-shadow:0 14px 34px rgba(43,45,46,.22);border:1px solid var(--border);padding:12px 13px;z-index:5">
+          <div style="display:flex;align-items:flex-start;gap:8px">
+            <div style="flex:1;min-width:0">
+              <div style="font-family:var(--font-display);font-size:15px;font-weight:800;line-height:1.2">阿鹏茶马古道菜馆</div>
+              <div style="display:flex;align-items:center;gap:6px;margin-top:5px">
+                <span class="stars">★★★★<span class="off">★</span></span>
+                <span class="ratenum">4.6</span>
+                <span class="muted" style="font-size:11px">·</span>
+                <span class="cost">人均 ¥85</span>
+              </div>
+            </div>
+            <div style="width:22px;height:22px;border-radius:50%;background:rgba(43,45,46,.06);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--pencil);flex-shrink:0">✕</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:5px;margin-top:8px;font-size:11px;color:var(--pencil);line-height:1.4">
+            <span style="flex-shrink:0">📍</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">思茅区茶城大道128号</span>
+          </div>
+          <button style="width:100%;margin-top:11px;min-height:36px;border:none;border-radius:10px;background:var(--forest);color:#fff;font-size:12px;font-weight:800;font-family:var(--font-body);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:5px">查看详情 <span style="font-size:13px">→</span></button>
+          <!-- caret -->
+          <div style="position:absolute;left:50%;bottom:-7px;transform:translateX(-50%) rotate(45deg);width:14px;height:14px;background:var(--cream);border-right:1px solid var(--border);border-bottom:1px solid var(--border)"></div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><b>无 poi_id 的手动点:</b>气泡只显示名称+已存地址,不显示评分,详情里仅展示已有信息+操作。</div>
+  </div>
+
+  <!-- TIER 2: detail sheet -->
+  <div class="col">
+    <div class="tier"><span class="tnum">2</span><span class="ttl">完整详情(底部 sheet)</span></div>
+    <div class="cap" style="margin-top:-8px">照片 + 全部信息 + 编辑操作(分类/连接/删除从气泡搬到这里)。</div>
+    <div class="phone">
+      <div class="map" style="filter:brightness(.96)"><div class="road r1"></div><div class="road r2"></div></div>
+      <div style="position:absolute;inset:0;background:rgba(43,45,46,.28)"></div>
+      <!-- sheet -->
+      <div style="position:absolute;left:0;right:0;bottom:0;background:var(--cream);border-radius:22px 22px 0 0;box-shadow:0 -12px 34px rgba(43,45,46,.24);padding:8px 15px 16px;max-height:88%;overflow:hidden">
+        <div style="width:36px;height:4px;background:#c4bfb4;border-radius:2px;margin:2px auto 12px"></div>
+        <!-- photos -->
+        <div style="display:flex;gap:6px;margin-bottom:12px">
+          <div style="flex:1.6;height:82px;border-radius:12px;background:linear-gradient(135deg,#b9d0c4,#8fb3a2)"></div>
+          <div style="flex:1;height:82px;border-radius:12px;background:linear-gradient(135deg,#e3c9a0,#cb9f6d)"></div>
+          <div style="flex:1;height:82px;border-radius:12px;background:linear-gradient(135deg,#c9bcd8,#a58cc0);position:relative"><span style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:700;background:rgba(43,45,46,.32);border-radius:12px">+6</span></div>
+        </div>
+        <!-- title -->
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+          <div style="font-family:var(--font-display);font-size:18px;font-weight:800;flex:1;min-width:0">阿鹏茶马古道菜馆</div>
+          <span style="flex-shrink:0;font-size:10px;font-weight:800;color:var(--coral);background:rgba(232,111,90,.12);padding:3px 9px;border-radius:99px">餐饮</span>
+        </div>
+        <!-- rating + cost -->
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+          <div style="display:flex;align-items:baseline;gap:5px"><span style="font-family:var(--font-display);font-size:22px;font-weight:900;color:var(--gold)">4.6</span><span class="stars" style="font-size:12px">★★★★<span class="off">★</span></span></div>
+          <div style="width:1px;height:20px;background:var(--border)"></div>
+          <div style="display:flex;align-items:baseline;gap:4px"><span style="font-size:11px;color:var(--pencil)">人均</span><span style="font-family:var(--font-display);font-size:18px;font-weight:900;color:var(--forest)">¥85</span></div>
+        </div>
+        <!-- info rows -->
+        <div style="display:grid;gap:9px;margin-bottom:14px">
+          <div style="display:flex;align-items:center;gap:10px;font-size:12.5px"><span style="width:18px;text-align:center">📍</span><span style="flex:1;color:var(--ink)">思茅区茶城大道128号</span><span style="font-size:11px;color:var(--forest);font-weight:700">复制</span></div>
+          <div style="display:flex;align-items:center;gap:10px;font-size:12.5px"><span style="width:18px;text-align:center">📞</span><span style="flex:1;color:var(--ink)">0879-2158888</span><span style="font-size:11px;color:var(--forest);font-weight:700">呼叫</span></div>
+          <div style="display:flex;align-items:center;gap:10px;font-size:12.5px"><span style="width:18px;text-align:center">🕘</span><span style="flex:1;color:var(--ink)">10:00–22:00 <span style="color:#4caf50;font-weight:700">营业中</span></span></div>
+        </div>
+        <!-- actions -->
+        <div style="display:flex;gap:8px">
+          <button style="flex:1;min-height:42px;border:1.5px solid var(--border);border-radius:12px;background:#fff;font-size:12px;font-weight:700;color:var(--ink);font-family:var(--font-body);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px">🏷️<span>分类</span></button>
+          <button style="flex:1;min-height:42px;border:1.5px solid var(--border);border-radius:12px;background:#fff;font-size:12px;font-weight:700;color:var(--ink);font-family:var(--font-body);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px">🔗<span>连接</span></button>
+          <button style="flex:1;min-height:42px;border:1.5px solid rgba(232,111,90,.4);border-radius:12px;background:rgba(232,111,90,.06);font-size:12px;font-weight:700;color:var(--coral);font-family:var(--font-body);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px">🗑<span>删除</span></button>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><b>营业中/已打烊</b>由营业时间实时判断;照片来自高德,点开可放大;电话点击直接呼叫。</div>
+  </div>
+
+  <!-- TIER 3: reuse in lists -->
+  <div class="col">
+    <div class="tier"><span class="tnum">3</span><span class="ttl">评分复用到列表</span></div>
+    <div class="cap" style="margin-top:-8px">同一份缓存数据,在 AI 方案卡 & 行程抽屉里给有 poi_id 的点加评分小标签。</div>
+    <!-- AI card -->
+    <div style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:13px 14px;box-shadow:0 6px 16px rgba(43,45,46,.06)">
+      <div style="font-size:10px;font-weight:800;letter-spacing:.1em;color:var(--pencil);margin-bottom:9px">AI 方案预览卡</div>
+      <div style="font-family:var(--font-display);font-size:15px;font-weight:800;margin-bottom:10px">普洱茶文化一日</div>
+      <div style="position:relative">
+        <div style="position:absolute;left:10px;top:11px;bottom:11px;width:2px;background:rgba(26,92,76,.25)"></div>
+        <div style="display:flex;align-items:center;gap:10px;padding-bottom:10px;position:relative">
+          <span style="width:22px;height:22px;border-radius:50%;background:var(--forest);color:#fff;display:grid;place-items:center;font-size:11px;font-weight:800;box-shadow:0 0 0 3px #fff;z-index:1">1</span>
+          <span style="font-size:12.5px;font-weight:600;flex:1">阿鹏茶马古道菜馆</span>
+          <span style="display:inline-flex;align-items:center;gap:3px;background:rgba(232,161,60,.12);padding:2px 7px;border-radius:99px"><span style="font-size:9px;color:var(--gold)">★</span><span style="font-size:10px;font-weight:800;color:var(--gold)">4.6</span></span>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;position:relative">
+          <span style="width:22px;height:22px;border-radius:50%;background:var(--forest);color:#fff;display:grid;place-items:center;font-size:11px;font-weight:800;box-shadow:0 0 0 3px #fff;z-index:1">2</span>
+          <span style="font-size:12.5px;font-weight:600;flex:1">茶马古道遗址公园</span>
+          <span style="display:inline-flex;align-items:center;gap:3px;background:rgba(232,161,60,.12);padding:2px 7px;border-radius:99px"><span style="font-size:9px;color:var(--gold)">★</span><span style="font-size:10px;font-weight:800;color:var(--gold)">4.8</span></span>
+        </div>
+      </div>
+    </div>
+    <!-- drawer row -->
+    <div style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:11px 13px;box-shadow:0 6px 16px rgba(43,45,46,.06)">
+      <div style="font-size:10px;font-weight:800;letter-spacing:.1em;color:var(--pencil);margin-bottom:9px">行程抽屉行</div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <span style="width:26px;height:26px;border-radius:8px;background:var(--paper);display:grid;place-items:center;font-size:13px">🍜</span>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:13px;font-weight:700">阿鹏茶马古道菜馆</div>
+          <div style="display:flex;align-items:center;gap:6px;margin-top:2px">
+            <span style="font-size:10px;color:var(--gold);font-weight:800">★ 4.6</span>
+            <span style="font-size:10px;color:var(--pencil)">· 人均¥85 · 停留 90min</span>
+          </div>
+        </div>
+        <span style="color:var(--pencil);font-size:16px">⋮</span>
+      </div>
+    </div>
+    <div class="cap"><b>缓存 + 去重:</b>每个 poi 一次会话只拉一次;列表里评分「加载后出现」,没有就不显示,不占位、不闪。</div>
+  </div>
+
+</div>
+</body></html>

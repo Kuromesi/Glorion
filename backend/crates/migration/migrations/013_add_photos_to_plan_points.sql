@@ -1,0 +1,2 @@
+ALTER TABLE plan_points
+ADD COLUMN photos TEXT[] NOT NULL DEFAULT '{}';

@@ -1,0 +1,1469 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agent 聊天界面重设计 · 三个方向</title>
+  <link rel="icon" href="data:," />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --forest: #1A5C4C;
+      --forest-light: #2A7A66;
+      --coral: #E86F5A;
+      --sun: #F4A825;
+      --sky: #5BA4B5;
+      --paper: #F6F3EE;
+      --cream: #FFFCF5;
+      --ink: #2B2D2E;
+      --pencil: #6B6860;
+      --smoke: #C4BFB4;
+      --border: #E8E4DC;
+      --font-display: 'Noto Serif SC', Georgia, serif;
+      --font-body: 'Inter', -apple-system, system-ui, sans-serif;
+      --road: rgba(88, 102, 96, .16);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font-body);
+      color: var(--ink);
+      background:
+        radial-gradient(1200px 600px at 80% -10%, rgba(26,92,76,.06), transparent 60%),
+        radial-gradient(900px 500px at -10% 110%, rgba(232,111,90,.06), transparent 55%),
+        #ece7dd;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page {
+      width: min(1120px, 100%);
+      margin: 0 auto;
+      padding: 34px 20px 60px;
+    }
+
+    /* ---------- page header ---------- */
+    .masthead { margin-bottom: 22px; }
+    .eyebrow {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: .22em;
+      text-transform: uppercase;
+      color: var(--forest);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .eyebrow::before {
+      content: "";
+      width: 26px;
+      height: 2px;
+      background: var(--coral);
+      display: inline-block;
+    }
+    .masthead h1 {
+      font-family: var(--font-display);
+      font-weight: 900;
+      font-size: clamp(28px, 4vw, 40px);
+      line-height: 1.08;
+      margin: 12px 0 8px;
+      letter-spacing: -.01em;
+    }
+    .masthead p {
+      margin: 0;
+      max-width: 60ch;
+      color: var(--pencil);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    /* ---------- direction switcher ---------- */
+    .switcher {
+      display: inline-flex;
+      gap: 4px;
+      margin: 24px 0 8px;
+      padding: 5px;
+      background: rgba(255,255,255,.7);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 8px 24px rgba(38,48,45,.07);
+    }
+    .switcher button {
+      appearance: none;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      font-family: var(--font-body);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--pencil);
+      padding: 9px 16px;
+      border-radius: 12px;
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      transition: color .18s, background .18s, box-shadow .18s;
+    }
+    .switcher button .idx {
+      font-family: var(--font-display);
+      font-weight: 900;
+      font-size: 12px;
+      opacity: .55;
+    }
+    .switcher button[aria-selected="true"] {
+      background: var(--forest);
+      color: #fff;
+      box-shadow: 0 6px 16px rgba(26,92,76,.28);
+    }
+    .switcher button[aria-selected="true"] .idx { opacity: .8; }
+
+    .caption {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 14px;
+      align-items: start;
+      margin: 14px 0 26px;
+      padding: 14px 16px;
+      background: rgba(255,255,255,.6);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--coral);
+      border-radius: 12px;
+      max-width: 780px;
+    }
+    .caption .sig {
+      font-family: var(--font-display);
+      font-weight: 900;
+      font-size: 13px;
+      color: var(--forest);
+      white-space: nowrap;
+      padding-top: 1px;
+    }
+    .caption .body { font-size: 13px; line-height: 1.6; color: var(--pencil); }
+    .caption .body b { color: var(--ink); font-weight: 700; }
+
+    /* ---------- stage / phone ---------- */
+    .stages { position: relative; }
+    .stage { display: none; }
+    .stage.active { display: block; animation: fade .35s ease both; }
+    @keyframes fade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+    .stage-grid {
+      display: grid;
+      grid-template-columns: 392px 1fr;
+      gap: 30px;
+      align-items: start;
+    }
+
+    .phone {
+      width: 392px;
+      height: 780px;
+      background: var(--paper);
+      border-radius: 40px;
+      border: 10px solid #14100c;
+      box-shadow: 0 30px 70px rgba(20,16,12,.34), inset 0 0 0 2px rgba(255,255,255,.04);
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+    .notch {
+      position: absolute;
+      top: 0; left: 50%;
+      transform: translateX(-50%);
+      width: 128px; height: 24px;
+      background: #14100c;
+      border-radius: 0 0 16px 16px;
+      z-index: 60;
+    }
+
+    /* map area (top) */
+    .map {
+      position: relative;
+      flex: 0 0 44%;
+      background:
+        linear-gradient(90deg, transparent 0 47%, rgba(91,164,181,.16) 47% 53%, transparent 53%),
+        linear-gradient(24deg, transparent 0 43%, rgba(91,164,181,.22) 43% 49%, transparent 49%),
+        repeating-linear-gradient(0deg, transparent 0 46px, var(--road) 47px 48px),
+        repeating-linear-gradient(90deg, transparent 0 58px, var(--road) 59px 60px),
+        #e6e8dd;
+      transition: flex-basis .38s cubic-bezier(.4,0,.2,1);
+    }
+    .map .district {
+      position: absolute;
+      font-size: 11px; font-weight: 800;
+      color: rgba(38,48,45,.28);
+    }
+    .map .d1 { left: 9%; top: 30%; }
+    .map .d2 { right: 11%; top: 24%; }
+    .map .d3 { left: 15%; bottom: 16%; }
+    .map .d4 { right: 15%; bottom: 22%; }
+
+    .map .status-chip {
+      position: absolute;
+      top: 34px; left: 14px;
+      z-index: 8;
+      display: flex; gap: 6px;
+    }
+    .map .status-chip span {
+      background: rgba(255,255,255,.82);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(38,48,45,.1);
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 10.5px; font-weight: 600;
+      color: var(--pencil);
+      box-shadow: 0 6px 14px rgba(38,48,45,.08);
+    }
+
+    .route-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+    .route-layer svg { width: 100%; height: 100%; display: block; }
+    .marker-layer { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+
+    .mk {
+      position: absolute;
+      width: 30px; height: 30px;
+      border-radius: 50% 50% 50% 0;
+      transform: translate(-50%, -50%) rotate(-45deg);
+      display: grid; place-items: center;
+      border: 2px solid rgba(255,255,255,.96);
+      box-shadow: 0 8px 16px rgba(38,48,45,.24);
+      animation: pop .3s cubic-bezier(.34,1.56,.64,1) both;
+    }
+    .mk span { transform: rotate(45deg); color: #fff; font-size: 11px; font-weight: 900; }
+    .mk.real { background: var(--forest); width: 26px; height: 26px; box-shadow: 0 5px 12px rgba(26,92,76,.3); }
+    .mk.real span { font-size: 10px; }
+    .mk.preview { outline-offset: 0; }
+    @keyframes pop { from { opacity: 0; transform: translate(-50%, -30%) rotate(-45deg) scale(.4); } }
+
+    .mk-label {
+      position: absolute;
+      transform: translate(-50%, 15px);
+      white-space: nowrap;
+      z-index: 4;
+      padding: 3px 7px;
+      border-radius: 8px;
+      background: rgba(255,255,255,.92);
+      font-size: 10px; font-weight: 800;
+      color: var(--ink);
+      box-shadow: 0 5px 12px rgba(38,48,45,.12);
+      animation: fade .3s ease both;
+    }
+
+    /* chat sheet (bottom) */
+    .sheet {
+      flex: 1;
+      background: var(--cream);
+      border-radius: 22px 22px 0 0;
+      margin-top: -18px;
+      position: relative;
+      z-index: 15;
+      box-shadow: 0 -10px 34px rgba(38,48,45,.09);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .grab { width: 38px; height: 4px; background: var(--smoke); border-radius: 2px; margin: 9px auto 0; }
+
+    .sheet-head {
+      display: flex; align-items: center; gap: 9px;
+      padding: 9px 14px 9px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sheet-head .ai-dot {
+      width: 26px; height: 26px; border-radius: 50%;
+      background: var(--forest); color: #fff;
+      display: grid; place-items: center; flex-shrink: 0;
+    }
+    .sheet-head .ai-dot svg { width: 13px; height: 13px; }
+    .sheet-head .who { flex: 1; min-width: 0; }
+    .sheet-head .who strong { display: block; font-size: 12.5px; font-weight: 800; color: var(--forest); }
+    .sheet-head .who span { display: block; font-size: 9.5px; color: var(--pencil); margin-top: 1px; }
+    .model-chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      border: 1px solid var(--border); background: #fff;
+      border-radius: 999px; padding: 4px 8px;
+      font-size: 10px; font-weight: 700; color: var(--pencil);
+    }
+    .model-chip b { color: var(--forest); font-weight: 800; }
+    .sheet-head .collapse { border: none; background: none; color: var(--pencil); font-size: 12px; cursor: pointer; padding: 4px; }
+
+    .chat {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .chat::-webkit-scrollbar { width: 6px; }
+    .chat::-webkit-scrollbar-thumb { background: rgba(38,48,45,.14); border-radius: 3px; }
+
+    .row { display: flex; }
+    .row.user { justify-content: flex-end; }
+    .bubble {
+      max-width: 86%;
+      font-size: 12.5px; line-height: 1.6;
+      padding: 9px 12px;
+      border-radius: 14px 14px 14px 3px;
+      background: rgba(26,92,76,.07);
+      color: var(--forest);
+    }
+    .row.user .bubble {
+      border-radius: 14px 14px 3px 14px;
+      background: #fff; border: 1px solid var(--border); color: var(--ink);
+    }
+
+    /* ---------- beautified quick-reply question buttons ---------- */
+    .q-wrap { max-width: 92%; }
+    .q-lead { font-size: 12.5px; line-height: 1.55; color: var(--forest); margin-bottom: 9px; }
+    .q-lead b { font-weight: 800; }
+    .quick { display: flex; flex-wrap: wrap; gap: 7px; }
+    .chipbtn {
+      appearance: none;
+      display: inline-flex; align-items: center; gap: 7px;
+      border: 1.5px solid rgba(26,92,76,.2);
+      background: #fff;
+      color: var(--forest);
+      font-family: var(--font-body);
+      font-size: 12px; font-weight: 700;
+      padding: 8px 13px 8px 10px;
+      border-radius: 11px;
+      cursor: pointer;
+      transition: transform .16s, box-shadow .16s, border-color .16s, background .16s;
+    }
+    .chipbtn .glyph {
+      width: 20px; height: 20px; border-radius: 7px;
+      display: grid; place-items: center;
+      background: rgba(26,92,76,.09);
+      font-size: 12px;
+    }
+    .chipbtn:hover { transform: translateY(-2px); border-color: var(--forest); box-shadow: 0 8px 18px rgba(26,92,76,.16); }
+    .chipbtn[aria-pressed="true"] { background: var(--forest); color: #fff; border-color: var(--forest); }
+    .chipbtn[aria-pressed="true"] .glyph { background: rgba(255,255,255,.2); }
+    .chipbtn.other {
+      border-style: dashed;
+      border-color: rgba(26,92,76,.34);
+      color: var(--pencil);
+    }
+    .chipbtn.other .glyph { background: rgba(107,104,96,.12); }
+
+    /* ================= QUESTION-CONFIRM CARD ================= */
+    .qcard {
+      position: relative;
+      max-width: 92%;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 4px 16px 16px 16px;
+      padding: 13px 15px 13px;
+      box-shadow: 0 8px 22px rgba(38,48,45,.06);
+      animation: fade .25s ease both;
+    }
+    .qcard + .qcard { margin-top: 2px; }
+    .qa-eyebrow {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase;
+      color: var(--forest);
+      background: rgba(26,92,76,.08);
+      border-radius: 999px; padding: 4px 9px 4px 7px;
+      margin-bottom: 10px;
+    }
+    .qa-eyebrow svg { width: 12px; height: 12px; }
+    .qa-q { font-family: var(--font-display); font-size: 14.5px; font-weight: 700; line-height: 1.45; color: var(--ink); margin-bottom: 12px; }
+
+    /* --- chips variant --- */
+    .qa-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .opt {
+      appearance: none; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 8px;
+      border: 1.5px solid rgba(26,92,76,.2);
+      background: var(--cream);
+      color: var(--ink);
+      font-family: var(--font-body); font-size: 12.5px; font-weight: 700;
+      padding: 9px 13px 9px 9px; border-radius: 12px;
+      transition: transform .16s, box-shadow .16s, border-color .16s, background .16s, color .16s, opacity .16s;
+    }
+    .opt .ic { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; background: rgba(26,92,76,.09); font-size: 13px; transition: background .16s; }
+    .opt .ck { width: 15px; overflow: hidden; opacity: 0; margin-left: -21px; transition: opacity .16s, margin .18s; }
+    .opt:hover { transform: translateY(-2px); border-color: var(--forest); box-shadow: 0 8px 18px rgba(26,92,76,.16); }
+    .opt[aria-pressed="true"] { background: var(--forest); color: #fff; border-color: var(--forest); }
+    .opt[aria-pressed="true"] .ic { background: rgba(255,255,255,.2); }
+    .opt[aria-pressed="true"] .ck { opacity: 1; margin-left: 0; }
+    .qa-chips.answered .opt:not([aria-pressed="true"]) { opacity: .38; transform: none; box-shadow: none; }
+    .opt.other { border-style: dashed; border-color: rgba(26,92,76,.3); color: var(--pencil); background: #fff; }
+    .opt.other .ic { background: rgba(107,104,96,.12); }
+
+    /* --- list variant --- */
+    .qa-list { display: grid; gap: 8px; }
+    .optrow {
+      appearance: none; cursor: pointer; text-align: left; width: 100%;
+      display: flex; align-items: center; gap: 11px;
+      border: 1.5px solid var(--border);
+      background: var(--cream);
+      border-radius: 12px; padding: 10px 12px;
+      transition: transform .16s, box-shadow .16s, border-color .16s, background .16s, opacity .16s;
+    }
+    .optrow .ic { width: 30px; height: 30px; border-radius: 9px; flex-shrink: 0; display: grid; place-items: center; background: rgba(26,92,76,.08); font-size: 15px; }
+    .optrow .txt { flex: 1; min-width: 0; }
+    .optrow .txt b { display: block; font-size: 12.5px; font-weight: 800; color: var(--ink); }
+    .optrow .txt span { display: block; font-size: 10.5px; color: var(--pencil); margin-top: 1px; }
+    .optrow .radio { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--smoke); flex-shrink: 0; display: grid; place-items: center; transition: border-color .16s, background .16s; }
+    .optrow .radio::after { content: "✓"; color: #fff; font-size: 11px; font-weight: 900; opacity: 0; transition: opacity .14s; }
+    .optrow:hover { transform: translateY(-1px); border-color: var(--forest); box-shadow: 0 8px 18px rgba(26,92,76,.12); }
+    .optrow[aria-pressed="true"] { border-color: var(--forest); background: rgba(26,92,76,.06); }
+    .optrow[aria-pressed="true"] .radio { border-color: var(--forest); background: var(--forest); }
+    .optrow[aria-pressed="true"] .radio::after { opacity: 1; }
+    .qa-list.answered .optrow:not([aria-pressed="true"]) { opacity: .42; }
+    .optrow.other .ic { background: rgba(107,104,96,.12); }
+
+    /* --- footer + free text --- */
+    .qa-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 11px; min-height: 16px; }
+    .qa-hint { font-size: 10.5px; color: var(--pencil); }
+    .qa-answered { font-size: 11px; color: var(--forest); font-weight: 700; display: none; }
+    .qa-answered a { color: var(--pencil); text-decoration: underline; cursor: pointer; margin-left: 8px; font-weight: 600; }
+    .qa-other { display: none; gap: 7px; margin-top: 10px; }
+    .qa-other.open { display: flex; animation: fade .2s ease both; }
+    .qa-other input {
+      flex: 1; min-width: 0;
+      border: 1.5px solid rgba(26,92,76,.2); border-radius: 10px;
+      padding: 9px 11px; font-family: var(--font-body); font-size: 12.5px; color: var(--ink);
+      outline: none; background: #fff;
+    }
+    .qa-other input:focus { border-color: var(--forest); }
+    .qa-other button { border: none; background: var(--forest); color: #fff; border-radius: 10px; padding: 0 15px; font-family: var(--font-body); font-size: 12px; font-weight: 800; cursor: pointer; flex-shrink: 0; }
+
+    /* --- variant 3: grid tiles (visual choices) --- */
+    .qa-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .tile {
+      position: relative; appearance: none; cursor: pointer;
+      border: 1.5px solid var(--border); background: var(--cream);
+      border-radius: 14px; padding: 14px 10px 12px;
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+      transition: transform .16s, box-shadow .16s, border-color .16s, background .16s, opacity .16s;
+    }
+    .tile .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: rgba(26,92,76,.09); font-size: 20px; }
+    .tile b { font-size: 12.5px; font-weight: 800; color: var(--ink); }
+    .tile span { font-size: 10px; color: var(--pencil); }
+    .tile .badge {
+      position: absolute; top: 8px; right: 8px;
+      width: 18px; height: 18px; border-radius: 50%;
+      background: var(--forest); color: #fff;
+      display: grid; place-items: center; font-size: 10px; font-weight: 900;
+      opacity: 0; transform: scale(.4);
+      transition: opacity .16s, transform .18s cubic-bezier(.34,1.56,.64,1);
+    }
+    .tile:hover { transform: translateY(-2px); border-color: var(--forest); box-shadow: 0 8px 18px rgba(26,92,76,.14); }
+    .tile[aria-pressed="true"] { border-color: var(--forest); background: rgba(26,92,76,.06); }
+    .tile[aria-pressed="true"] .badge { opacity: 1; transform: none; }
+    .tile.other { grid-column: 1 / -1; flex-direction: row; justify-content: center; padding: 11px; border-style: dashed; border-color: rgba(26,92,76,.3); }
+    .tile.other .ic { width: 26px; height: 26px; border-radius: 8px; background: rgba(107,104,96,.12); font-size: 14px; }
+    .tile.other b { color: var(--pencil); }
+    .qa-grid.answered .tile:not([aria-pressed="true"]) { opacity: .4; }
+
+    /* --- variant 4: segmented scale (ordinal choices) --- */
+    .qa-scale .scale-track {
+      position: relative;
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      background: rgba(38,48,45,.05);
+      border-radius: 12px; padding: 4px;
+    }
+    .qa-scale .scale-thumb {
+      position: absolute; top: 4px; bottom: 4px; left: 4px;
+      width: calc((100% - 8px) / 3);
+      background: var(--forest); border-radius: 9px;
+      box-shadow: 0 5px 14px rgba(26,92,76,.28);
+      opacity: 0;
+      transition: transform .24s cubic-bezier(.4,0,.2,1), opacity .18s;
+    }
+    .qa-scale .scale-track button {
+      position: relative; z-index: 1;
+      appearance: none; border: none; background: transparent; cursor: pointer;
+      font-family: var(--font-body); font-size: 12px; font-weight: 700;
+      color: var(--pencil); padding: 10px 4px; border-radius: 9px;
+      transition: color .2s;
+    }
+    .qa-scale .scale-track button[aria-pressed="true"] { color: #fff; }
+    .qa-scale .scale-ends { display: flex; justify-content: space-between; margin-top: 7px; font-size: 10px; color: var(--pencil); }
+
+    /* --- variant 5: stamp tags (signature travel flavor) --- */
+    .qa-stamps { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 3px; }
+    .stamp {
+      position: relative; appearance: none; cursor: pointer;
+      font-family: var(--font-display); font-weight: 700; font-size: 13px;
+      color: var(--forest); background: #fff;
+      border: 1.5px dashed color-mix(in srgb, var(--forest) 42%, transparent);
+      border-radius: 10px; padding: 9px 14px;
+      transform: rotate(-1.6deg);
+      transition: transform .16s, box-shadow .16s, color .16s, border-color .16s, opacity .16s;
+    }
+    .stamp:nth-child(even) { transform: rotate(1.6deg); }
+    .stamp:hover { transform: rotate(0) translateY(-2px); box-shadow: 0 8px 16px rgba(38,48,45,.12); }
+    .stamp[aria-pressed="true"] {
+      color: var(--coral); border-color: var(--coral); border-style: solid;
+      transform: rotate(-3deg);
+      box-shadow: 0 6px 16px color-mix(in srgb, var(--coral) 22%, transparent);
+    }
+    .stamp[aria-pressed="true"]::after {
+      content: "OK";
+      position: absolute; top: -9px; right: -8px;
+      font-family: var(--font-display); font-weight: 900; font-size: 10px;
+      color: #fff; background: var(--coral);
+      border-radius: 6px; padding: 2px 5px;
+      transform: rotate(8deg);
+      box-shadow: 0 3px 8px color-mix(in srgb, var(--coral) 36%, transparent);
+    }
+    .stamp.other { color: var(--pencil); border-color: rgba(107,104,96,.34); }
+    .qa-stamps.answered .stamp:not([aria-pressed="true"]) { opacity: .4; }
+
+    /* --- gallery scaffolding (review only) --- */
+    .glabel {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 10.5px; font-weight: 800; color: var(--pencil);
+      margin: 4px 2px 7px;
+    }
+    .glabel .n {
+      width: 18px; height: 18px; border-radius: 6px;
+      background: var(--forest); color: #fff;
+      display: grid; place-items: center; font-size: 10px; font-family: var(--font-display); font-weight: 900;
+    }
+    .glabel em { font-style: normal; color: var(--smoke); font-weight: 600; }
+
+    /* ================= DIRECTION A · 票根 ================= */
+    .tickets {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      padding: 4px 2px 10px;
+      scroll-snap-type: x mandatory;
+      margin: 0 -2px;
+    }
+    .tickets::-webkit-scrollbar { height: 5px; }
+    .tickets::-webkit-scrollbar-thumb { background: rgba(38,48,45,.16); border-radius: 3px; }
+    .ticket {
+      scroll-snap-align: center;
+      flex: 0 0 236px;
+      position: relative;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 13px 14px 13px 20px;
+      cursor: pointer;
+      text-align: left;
+      color: var(--ink);
+      transition: transform .18s, box-shadow .18s, border-color .18s;
+    }
+    /* colored spine + perforation */
+    .ticket::before {
+      content: "";
+      position: absolute; left: 0; top: 0; bottom: 0;
+      width: 7px; border-radius: 16px 0 0 16px;
+      background: var(--opt-color, var(--coral));
+    }
+    .ticket::after {
+      content: "";
+      position: absolute; left: 11px; top: 10px; bottom: 10px;
+      width: 0; border-left: 2px dotted rgba(38,48,45,.16);
+    }
+    .ticket:hover { transform: translateY(-2px); box-shadow: 0 12px 26px rgba(38,48,45,.14); }
+    .ticket.active {
+      border-color: var(--opt-color);
+      box-shadow: 0 14px 30px color-mix(in srgb, var(--opt-color) 26%, transparent);
+    }
+    .ticket-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .ticket-no {
+      font-family: var(--font-display);
+      font-weight: 900; font-size: 20px; line-height: 1;
+      color: var(--opt-color);
+    }
+    .ticket-stamp {
+      font-size: 9.5px; font-weight: 800; letter-spacing: .04em;
+      color: var(--opt-color);
+      border: 1.5px solid color-mix(in srgb, var(--opt-color) 45%, transparent);
+      border-radius: 6px; padding: 3px 6px;
+      transform: rotate(3deg);
+      opacity: 0;
+      transition: opacity .18s;
+    }
+    .ticket.active .ticket-stamp { opacity: 1; }
+    .ticket h4 { font-family: var(--font-display); font-size: 15px; font-weight: 700; margin: 0 0 3px; }
+    .ticket .meta { font-size: 10.5px; color: var(--pencil); margin-bottom: 9px; }
+    .ticket .meta b { color: var(--ink); }
+    .spark { width: 100%; height: 42px; display: block; }
+    .ticket .adopt {
+      display: none;
+      width: 100%;
+      margin-top: 11px;
+      border: none; border-radius: 10px;
+      background: var(--opt-color); color: #fff;
+      font-family: var(--font-body); font-size: 11.5px; font-weight: 800;
+      padding: 9px; cursor: pointer;
+    }
+    .ticket.active .adopt { display: block; animation: fade .25s ease both; }
+    .ticket .adopt small { display: block; font-weight: 600; opacity: .82; font-size: 9px; margin-top: 2px; }
+
+    /* ================= DIRECTION B · 分段 + 时间线 ================= */
+    .seg {
+      display: flex; gap: 4px;
+      padding: 4px; margin-bottom: 12px;
+      background: rgba(38,48,45,.05);
+      border-radius: 12px;
+    }
+    .seg button {
+      flex: 1;
+      appearance: none; border: none; background: transparent; cursor: pointer;
+      font-family: var(--font-body); font-size: 11.5px; font-weight: 700;
+      color: var(--pencil);
+      padding: 8px 6px; border-radius: 9px;
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      transition: background .18s, color .18s, box-shadow .18s;
+    }
+    .seg button .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--opt-color); }
+    .seg button[aria-selected="true"] {
+      background: #fff; color: var(--ink);
+      box-shadow: 0 4px 12px rgba(38,48,45,.1);
+    }
+    .detail {
+      background: #fff; border: 1px solid var(--border);
+      border-radius: 16px; padding: 15px 15px 14px;
+      animation: fade .25s ease both;
+    }
+    .detail-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+    .detail-head .pv {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 9.5px; font-weight: 800; color: var(--opt-color);
+      background: color-mix(in srgb, var(--opt-color) 12%, transparent);
+      border-radius: 999px; padding: 3px 8px;
+    }
+    .detail-head .pv .live { width: 6px; height: 6px; border-radius: 50%; background: var(--opt-color); animation: blink 1.3s infinite; }
+    @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
+    .detail h4 { font-family: var(--font-display); font-size: 17px; font-weight: 700; margin: 0 0 5px; }
+    .detail .sum { font-size: 12px; color: var(--pencil); line-height: 1.5; margin-bottom: 12px; }
+
+    .timeline { list-style: none; margin: 0 0 13px; padding: 0; position: relative; }
+    .timeline::before {
+      content: ""; position: absolute; left: 10px; top: 6px; bottom: 12px;
+      width: 2px; background: color-mix(in srgb, var(--opt-color) 34%, transparent);
+    }
+    .timeline li { position: relative; padding: 0 0 14px 30px; min-height: 22px; display: flex; align-items: center; }
+    .timeline li:last-child { padding-bottom: 0; }
+    .timeline li .num {
+      position: absolute; left: 0; top: 0;
+      width: 22px; height: 22px; border-radius: 50%;
+      background: var(--opt-color); color: #fff;
+      display: grid; place-items: center;
+      font-size: 11px; font-weight: 800;
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--opt-color) 16%, transparent);
+    }
+    .timeline li .name { font-size: 12.5px; font-weight: 700; }
+    .timeline li .sub { font-size: 10.5px; color: var(--pencil); margin-top: 1px; }
+
+    .detail-stats { display: flex; gap: 8px; margin-bottom: 13px; }
+    .detail-stats .stat {
+      flex: 1; text-align: center;
+      background: var(--paper); border-radius: 10px; padding: 7px 4px;
+    }
+    .detail-stats .stat b { display: block; font-size: 13px; font-weight: 800; color: var(--ink); font-family: var(--font-display); }
+    .detail-stats .stat span { display: block; font-size: 9px; color: var(--pencil); margin-top: 1px; }
+
+    .detail-actions { display: grid; grid-template-columns: auto 1fr; gap: 8px; }
+    .btn {
+      appearance: none; border: none; cursor: pointer;
+      font-family: var(--font-body); font-weight: 800; font-size: 12px;
+      border-radius: 11px; padding: 11px 14px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: transform .16s, box-shadow .16s, background .16s;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn.ghost { background: rgba(38,48,45,.06); color: var(--ink); }
+    .btn.primary { background: var(--forest); color: #fff; box-shadow: 0 8px 18px rgba(26,92,76,.28); }
+    .btn.primary:hover { background: var(--forest-light); }
+
+    /* ================= DIRECTION C · 地图优先 ================= */
+    #stageC .map { flex-basis: 60%; }
+    .mini-invite {
+      background: rgba(26,92,76,.07);
+      border-radius: 14px 14px 14px 3px;
+      padding: 12px;
+      max-width: 92%;
+    }
+    .mini-invite .t { font-size: 12.5px; color: var(--forest); line-height: 1.55; margin-bottom: 10px; }
+    .mini-invite .t b { font-weight: 800; }
+    .mini-dots { display: flex; gap: 6px; margin-bottom: 11px; }
+    .mini-dots i {
+      width: 22px; height: 22px; border-radius: 7px;
+      display: grid; place-items: center;
+      font-size: 10px; font-weight: 800; color: #fff; font-style: normal;
+    }
+    .open-map {
+      appearance: none; border: none; cursor: pointer;
+      width: 100%;
+      background: var(--forest); color: #fff;
+      font-family: var(--font-body); font-weight: 800; font-size: 12px;
+      border-radius: 11px; padding: 11px;
+      display: flex; align-items: center; justify-content: center; gap: 7px;
+      box-shadow: 0 8px 18px rgba(26,92,76,.26);
+    }
+
+    /* floating map switcher (on map) */
+    .switch-card {
+      position: absolute;
+      left: 12px; right: 12px; bottom: 14px;
+      z-index: 20;
+      background: rgba(255,252,245,.92);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(38,48,45,.1);
+      border-radius: 18px;
+      box-shadow: 0 18px 40px rgba(38,48,45,.22);
+      padding: 12px;
+    }
+    .switch-dots { display: flex; gap: 6px; margin-bottom: 11px; }
+    .switch-dots button {
+      flex: 1;
+      appearance: none; cursor: pointer;
+      border: 1.5px solid transparent;
+      background: rgba(38,48,45,.05);
+      border-radius: 10px;
+      padding: 7px 6px;
+      font-family: var(--font-body); font-size: 10.5px; font-weight: 800;
+      color: var(--pencil);
+      display: flex; align-items: center; justify-content: center; gap: 5px;
+      transition: all .16s;
+    }
+    .switch-dots button .sw { width: 8px; height: 8px; border-radius: 50%; background: var(--opt-color); }
+    .switch-dots button[aria-selected="true"] {
+      background: #fff; color: var(--ink);
+      border-color: var(--opt-color);
+      box-shadow: 0 5px 14px color-mix(in srgb, var(--opt-color) 24%, transparent);
+    }
+    .switch-body { display: flex; align-items: center; gap: 10px; }
+    .switch-body .info { flex: 1; min-width: 0; }
+    .switch-body .info strong { display: block; font-family: var(--font-display); font-size: 14px; font-weight: 700; }
+    .switch-body .info span { display: block; font-size: 10.5px; color: var(--pencil); margin-top: 2px; }
+    .switch-body .btn { padding: 10px 14px; font-size: 11.5px; border-radius: 12px; }
+
+    /* input bar */
+    .inputbar {
+      display: flex; align-items: center; gap: 8px;
+      padding: 9px 12px 12px;
+      border-top: 1px solid var(--border);
+    }
+    .inputbar .fake-input {
+      flex: 1; background: #fff; border: 1px solid var(--border);
+      border-radius: 16px; padding: 9px 14px;
+      font-size: 12px; color: var(--pencil);
+    }
+    .inputbar .send {
+      width: 40px; height: 40px; border-radius: 50%;
+      background: var(--forest); border: none; flex-shrink: 0;
+      display: grid; place-items: center; cursor: pointer;
+    }
+    .inputbar .send svg { width: 15px; height: 15px; }
+
+    /* ---------- side notes ---------- */
+    .notes {
+      background: rgba(255,255,255,.62);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px 24px;
+    }
+    .notes h3 {
+      font-family: var(--font-display);
+      font-size: 18px; font-weight: 700; margin: 0 0 4px;
+    }
+    .notes .sub { font-size: 12.5px; color: var(--pencil); margin-bottom: 18px; }
+    .notes h4 {
+      font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase;
+      color: var(--forest); margin: 20px 0 10px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .notes h4::before { content: ""; width: 14px; height: 2px; background: var(--coral); }
+    .notes ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+    .notes li { font-size: 13px; line-height: 1.55; color: var(--pencil); padding-left: 18px; position: relative; }
+    .notes li::before { content: ""; position: absolute; left: 0; top: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--opt-color, var(--forest)); }
+    .notes li b { color: var(--ink); font-weight: 700; }
+    .notes .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
+    .notes .legend span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--pencil); }
+    .notes .legend i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+
+    @media (max-width: 900px) {
+      .stage-grid { grid-template-columns: 1fr; justify-items: center; }
+      .notes { max-width: 480px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="masthead">
+      <div class="eyebrow">Together · AI 旅行助手</div>
+      <h1>Agent 聊天界面重设计</h1>
+      <p>三个「单个切换」方向，都支持一键采用整套方案。手机端保持地图在上、聊天在下的布局。点上方切换方向，点方案卡片 / 分段 / 地图切换器实时预览路线。</p>
+    </div>
+
+    <div class="switcher" role="tablist" aria-label="设计方向">
+      <button role="tab" aria-selected="true" data-stage="A"><span class="idx">A</span>方案票根</button>
+      <button role="tab" aria-selected="false" data-stage="B"><span class="idx">B</span>分段 + 时间线</button>
+      <button role="tab" aria-selected="false" data-stage="C"><span class="idx">C</span>地图优先</button>
+      <button role="tab" aria-selected="false" data-stage="D"><span class="idx">?</span>问题确认选项</button>
+    </div>
+
+    <div class="caption" id="caption">
+      <div class="sig">签名元素</div>
+      <div class="body" id="captionBody"></div>
+    </div>
+
+    <div class="stages">
+      <!-- ========================= STAGE A ========================= -->
+      <section class="stage active" id="stageA">
+        <div class="stage-grid">
+          <div class="phone">
+            <div class="notch"></div>
+            <div class="map">
+              <span class="district d1">静安</span><span class="district d2">浦东</span>
+              <span class="district d3">徐汇</span><span class="district d4">黄浦</span>
+              <div class="status-chip">
+                <span>行程 · 3 个已存点</span>
+                <span id="A-pvchip" style="color:var(--forest)">预览：方案一</span>
+              </div>
+              <div class="route-layer" id="A-route"></div>
+              <div class="marker-layer" id="A-markers"></div>
+            </div>
+            <div class="sheet">
+              <div class="grab"></div>
+              <div class="sheet-head">
+                <div class="ai-dot"><svg viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="2"><path d="M4 4h12v10H8l-4 3V4z"/></svg></div>
+                <div class="who"><strong>AI 旅行助手</strong><span>上海 · 半日游</span></div>
+                <div class="model-chip">◇ <b>Opus 4.8</b></div>
+                <button class="collapse">收起 ↓</button>
+              </div>
+              <div class="chat">
+                <div class="row"><div class="bubble">上海第一次来，想看夜景还是慢慢逛老城？</div></div>
+                <!-- beautified quick replies -->
+                <div class="q-wrap">
+                  <div class="quick" data-qgroup>
+                    <button class="chipbtn" aria-pressed="true"><span class="glyph">🌆</span>看夜景</button>
+                    <button class="chipbtn"><span class="glyph">🏮</span>逛老城</button>
+                    <button class="chipbtn"><span class="glyph">☕</span>文艺松弛</button>
+                    <button class="chipbtn other"><span class="glyph">✎</span>其他</button>
+                  </div>
+                </div>
+                <div class="row"><div class="bubble">给你三张「方案票」。左右滑动，点开就在地图上预览，满意就撕下采用。</div></div>
+                <div class="tickets" id="A-tickets"></div>
+              </div>
+              <div class="inputbar">
+                <div class="fake-input">问 AI 任何问题…</div>
+                <button class="send"><svg viewBox="0 0 20 20"><path d="M3 10l14-6-6 14-2-6-6-2z" fill="#fff"/></svg></button>
+              </div>
+            </div>
+          </div>
+          <aside class="notes" style="--opt-color:var(--coral)">
+            <h3>A · 方案票根</h3>
+            <div class="sub">把每个方案做成一张可撕的车票，路线形状直接印在票面上。</div>
+            <h4>为什么</h4>
+            <ul>
+              <li><b>路线 sparkline</b> 印在票面 —— 不用抬头看地图就能比出三条线的形状差异。</li>
+              <li><b>横向滑动</b> 天然「一次聚焦一张」，符合你选的单切换，且不占垂直空间。</li>
+              <li><b>撕票 = 采用</b>：激活的票才露出采用按钮，避免误操作。</li>
+            </ul>
+            <h4>取舍</h4>
+            <ul>
+              <li>票面信息密度高，长标题需要截断；停靠点细节要点进地图或展开看。</li>
+            </ul>
+            <h4>路线色</h4>
+            <div class="legend">
+              <span><i style="background:var(--forest)"></i>已存点</span>
+              <span><i style="background:var(--coral)"></i>方案一</span>
+              <span><i style="background:var(--sun)"></i>方案二</span>
+              <span><i style="background:var(--sky)"></i>方案三</span>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ========================= STAGE B ========================= -->
+      <section class="stage" id="stageB">
+        <div class="stage-grid">
+          <div class="phone">
+            <div class="notch"></div>
+            <div class="map">
+              <span class="district d1">静安</span><span class="district d2">浦东</span>
+              <span class="district d3">徐汇</span><span class="district d4">黄浦</span>
+              <div class="status-chip">
+                <span>行程 · 3 个已存点</span>
+                <span id="B-pvchip" style="color:var(--forest)">预览：方案一</span>
+              </div>
+              <div class="route-layer" id="B-route"></div>
+              <div class="marker-layer" id="B-markers"></div>
+            </div>
+            <div class="sheet">
+              <div class="grab"></div>
+              <div class="sheet-head">
+                <div class="ai-dot"><svg viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="2"><path d="M4 4h12v10H8l-4 3V4z"/></svg></div>
+                <div class="who"><strong>AI 旅行助手</strong><span>上海 · 半日游</span></div>
+                <div class="model-chip">◇ <b>Opus 4.8</b></div>
+                <button class="collapse">收起 ↓</button>
+              </div>
+              <div class="chat">
+                <div class="row"><div class="bubble">三条半日线路，切换标签看每条的停靠顺序和路线。</div></div>
+                <div class="seg" id="B-seg" role="tablist"></div>
+                <div id="B-detail"></div>
+              </div>
+              <div class="inputbar">
+                <div class="fake-input">问 AI 任何问题…</div>
+                <button class="send"><svg viewBox="0 0 20 20"><path d="M3 10l14-6-6 14-2-6-6-2z" fill="#fff"/></svg></button>
+              </div>
+            </div>
+          </div>
+          <aside class="notes" style="--opt-color:var(--forest)">
+            <h3>B · 分段 + 时间线</h3>
+            <div class="sub">最「产品化」的一版：分段控件切换，下面是一条编号时间线。</div>
+            <h4>为什么</h4>
+            <ul>
+              <li><b>编号时间线</b> 与地图上的编号 pin 一一呼应 —— 卡片上的顺序 = 地图上的走法。</li>
+              <li><b>停靠点带停留时长</b>，比一排 pill 更能回答「这条线到底怎么走」。</li>
+              <li>采用 / 预览 两个动作并排，主次分明（采用是 primary）。</li>
+            </ul>
+            <h4>取舍</h4>
+            <ul>
+              <li>信息最全但也最高；方案很多时分段控件会拥挤，建议上限 4 条。</li>
+            </ul>
+            <h4>路线色</h4>
+            <div class="legend">
+              <span><i style="background:var(--forest)"></i>已存点</span>
+              <span><i style="background:var(--coral)"></i>方案一</span>
+              <span><i style="background:var(--sun)"></i>方案二</span>
+              <span><i style="background:var(--sky)"></i>方案三</span>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ========================= STAGE C ========================= -->
+      <section class="stage" id="stageC">
+        <div class="stage-grid">
+          <div class="phone">
+            <div class="notch"></div>
+            <div class="map">
+              <span class="district d1">静安</span><span class="district d2">浦东</span>
+              <span class="district d3">徐汇</span><span class="district d4">黄浦</span>
+              <div class="status-chip">
+                <span>行程 · 3 个已存点</span>
+              </div>
+              <div class="route-layer" id="C-route"></div>
+              <div class="marker-layer" id="C-markers"></div>
+              <div class="switch-card" id="C-switch"></div>
+            </div>
+            <div class="sheet">
+              <div class="grab"></div>
+              <div class="sheet-head">
+                <div class="ai-dot"><svg viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="2"><path d="M4 4h12v10H8l-4 3V4z"/></svg></div>
+                <div class="who"><strong>AI 旅行助手</strong><span>上海 · 半日游</span></div>
+                <div class="model-chip">◇ <b>Opus 4.8</b></div>
+                <button class="collapse">收起 ↓</button>
+              </div>
+              <div class="chat">
+                <div class="row"><div class="bubble">我准备了 3 个半日方案。它们更适合在地图上看，用下面的切换器逐个对比。</div></div>
+                <div class="mini-invite">
+                  <div class="t">路线差异一眼看不完，<b>去地图上切着看</b>更直观：</div>
+                  <div class="mini-dots">
+                    <i style="background:var(--coral)">一</i>
+                    <i style="background:var(--sun)">二</i>
+                    <i style="background:var(--sky)">三</i>
+                  </div>
+                  <button class="open-map">在地图上查看方案 →</button>
+                </div>
+              </div>
+              <div class="inputbar">
+                <div class="fake-input">问 AI 任何问题…</div>
+                <button class="send"><svg viewBox="0 0 20 20"><path d="M3 10l14-6-6 14-2-6-6-2z" fill="#fff"/></svg></button>
+              </div>
+            </div>
+          </div>
+          <aside class="notes" style="--opt-color:var(--sky)">
+            <h3>C · 地图优先</h3>
+            <div class="sub">聊天里几乎不放卡片，切换与决策都发生在地图上。</div>
+            <h4>为什么</h4>
+            <ul>
+              <li><b>空间决策放在空间里</b>：方案是「位置」问题，切换器直接浮在地图上，不用在小地图和长卡片之间来回跳。</li>
+              <li>切换器沿用地图控件的玻璃拟态风格，和已有的定位 / 天气控件同一语言。</li>
+              <li>聊天流保持干净，历史消息不被大段卡片淹没。</li>
+            </ul>
+            <h4>取舍</h4>
+            <ul>
+              <li>需要「展开地图」动作（这里默认展开演示）；方案细节比 B 少，重浏览轻阅读。</li>
+            </ul>
+            <h4>路线色</h4>
+            <div class="legend">
+              <span><i style="background:var(--forest)"></i>已存点</span>
+              <span><i style="background:var(--coral)"></i>方案一</span>
+              <span><i style="background:var(--sun)"></i>方案二</span>
+              <span><i style="background:var(--sky)"></i>方案三</span>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ========================= STAGE D · 问题确认选项 ========================= -->
+      <section class="stage" id="stageD">
+        <div class="stage-grid">
+          <div class="phone">
+            <div class="notch"></div>
+            <div class="map" style="flex-basis:30%">
+              <span class="district d1">静安</span><span class="district d2">浦东</span>
+              <span class="district d3">徐汇</span><span class="district d4">黄浦</span>
+              <div class="status-chip"><span>行程 · 3 个已存点</span></div>
+              <div class="marker-layer" id="D-markers"></div>
+            </div>
+            <div class="sheet">
+              <div class="grab"></div>
+              <div class="sheet-head">
+                <div class="ai-dot"><svg viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="2"><path d="M4 4h12v10H8l-4 3V4z"/></svg></div>
+                <div class="who"><strong>AI 旅行助手</strong><span>上海 · 半日游</span></div>
+                <div class="model-chip">◇ <b>Opus 4.8</b></div>
+                <button class="collapse">收起 ↓</button>
+              </div>
+              <div class="chat">
+                <div class="row"><div class="bubble">下面是 5 种「问题确认」样式，都在真实聊天里试一下手感。</div></div>
+
+                <!-- ① chips -->
+                <div class="glabel"><span class="n">1</span>Chips · <em>短选项，最省空间</em></div>
+                <div class="qcard">
+                  <div class="qa-eyebrow">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 8a3 3 0 116 0c0 2-3 2-3 4"/><circle cx="10" cy="16" r=".6" fill="currentColor" stroke="none"/></svg>
+                    帮我确认
+                  </div>
+                  <div class="qa-q">上海第一次来，想看夜景还是慢慢逛老城？</div>
+                  <div class="qa-chips" data-q>
+                    <button class="opt" data-opt data-label="看夜景"><span class="ic">🌆</span><span class="ck">✓</span>看夜景</button>
+                    <button class="opt" data-opt data-label="逛老城"><span class="ic">🏮</span><span class="ck">✓</span>逛老城</button>
+                    <button class="opt" data-opt data-label="文艺松弛"><span class="ic">☕</span><span class="ck">✓</span>文艺松弛</button>
+                    <button class="opt other" data-opt data-other><span class="ic">✎</span>其他</button>
+                  </div>
+                  <div class="qa-foot">
+                    <span class="qa-hint">单选 · 也可以直接打字</span>
+                    <span class="qa-answered">✓ 已选择：<b class="lbl"></b><a data-reset>修改</a></span>
+                  </div>
+                  <div class="qa-other">
+                    <input placeholder="想怎么玩，直接告诉我…" />
+                    <button data-send>发送</button>
+                  </div>
+                </div>
+
+                <!-- ② list rows -->
+                <div class="glabel"><span class="n">2</span>列表行 · <em>需要一句说明时</em></div>
+                <div class="qcard">
+                  <div class="qa-eyebrow">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 8a3 3 0 116 0c0 2-3 2-3 4"/><circle cx="10" cy="16" r=".6" fill="currentColor" stroke="none"/></svg>
+                    帮我确认
+                  </div>
+                  <div class="qa-q">预算大概什么档位？我按这个挑餐和景点。</div>
+                  <div class="qa-list" data-q>
+                    <button class="optrow" data-opt data-label="经济">
+                      <span class="ic">💴</span>
+                      <span class="txt"><b>经济优先</b><span>人均 300 以内，多逛少花</span></span>
+                      <span class="radio"></span>
+                    </button>
+                    <button class="optrow" data-opt data-label="舒适">
+                      <span class="ic">✨</span>
+                      <span class="txt"><b>舒适为主</b><span>人均 300–800，吃住体验好</span></span>
+                      <span class="radio"></span>
+                    </button>
+                    <button class="optrow" data-opt data-label="不限">
+                      <span class="ic">🌟</span>
+                      <span class="txt"><b>不太在意</b><span>好玩就行，价格随意</span></span>
+                      <span class="radio"></span>
+                    </button>
+                    <button class="optrow other" data-opt data-other>
+                      <span class="ic">✎</span>
+                      <span class="txt"><b>其他</b><span>自己说一个数</span></span>
+                      <span class="radio"></span>
+                    </button>
+                  </div>
+                  <div class="qa-foot">
+                    <span class="qa-hint">单选</span>
+                    <span class="qa-answered">✓ 已选择：<b class="lbl"></b><a data-reset>修改</a></span>
+                  </div>
+                  <div class="qa-other">
+                    <input placeholder="例如：人均 500 左右" />
+                    <button data-send>发送</button>
+                  </div>
+                </div>
+
+                <!-- ③ grid tiles -->
+                <div class="glabel"><span class="n">3</span>网格图卡 · <em>偏视觉、图标先行</em></div>
+                <div class="qcard">
+                  <div class="qa-eyebrow">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 8a3 3 0 116 0c0 2-3 2-3 4"/><circle cx="10" cy="16" r=".6" fill="currentColor" stroke="none"/></svg>
+                    帮我确认
+                  </div>
+                  <div class="qa-q">先给你安排哪种氛围？</div>
+                  <div class="qa-grid" data-q>
+                    <button class="tile" data-opt data-label="都市夜景"><span class="badge">✓</span><span class="ic">🌆</span><b>都市夜景</b><span>外滩 · 陆家嘴</span></button>
+                    <button class="tile" data-opt data-label="老城烟火"><span class="badge">✓</span><span class="ic">🏮</span><b>老城烟火</b><span>豫园 · 城隍庙</span></button>
+                    <button class="tile" data-opt data-label="梧桐文艺"><span class="badge">✓</span><span class="ic">☕</span><b>梧桐文艺</b><span>武康路 · 安福路</span></button>
+                    <button class="tile" data-opt data-label="街头美食"><span class="badge">✓</span><span class="ic">🍜</span><b>街头美食</b><span>本帮小吃</span></button>
+                    <button class="tile other" data-opt data-other><span class="ic">✎</span><b>其他 / 直接打字</b></button>
+                  </div>
+                  <div class="qa-foot">
+                    <span class="qa-hint">单选</span>
+                    <span class="qa-answered">✓ 已选择：<b class="lbl"></b><a data-reset>修改</a></span>
+                  </div>
+                  <div class="qa-other">
+                    <input placeholder="说说你想要的氛围…" />
+                    <button data-send>发送</button>
+                  </div>
+                </div>
+
+                <!-- ④ segmented scale -->
+                <div class="glabel"><span class="n">4</span>分段刻度 · <em>有强弱顺序的选择</em></div>
+                <div class="qcard">
+                  <div class="qa-eyebrow">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 8a3 3 0 116 0c0 2-3 2-3 4"/><circle cx="10" cy="16" r=".6" fill="currentColor" stroke="none"/></svg>
+                    帮我确认
+                  </div>
+                  <div class="qa-q">行程节奏想要多松？</div>
+                  <div class="qa-scale" data-q>
+                    <div class="scale-track">
+                      <div class="scale-thumb"></div>
+                      <button data-opt data-label="悠闲">悠闲</button>
+                      <button data-opt data-label="适中">适中</button>
+                      <button data-opt data-label="紧凑">紧凑</button>
+                    </div>
+                    <div class="scale-ends"><span>多留白</span><span>多打卡</span></div>
+                  </div>
+                  <div class="qa-foot">
+                    <span class="qa-hint">滑动或点选一档</span>
+                    <span class="qa-answered">✓ 已选择：<b class="lbl"></b><a data-reset>修改</a></span>
+                  </div>
+                </div>
+
+                <!-- ⑤ stamp tags -->
+                <div class="glabel"><span class="n">5</span>邮戳标签 · <em>有旅行手账味道（签名款）</em></div>
+                <div class="qcard">
+                  <div class="qa-eyebrow">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 8a3 3 0 116 0c0 2-3 2-3 4"/><circle cx="10" cy="16" r=".6" fill="currentColor" stroke="none"/></svg>
+                    帮我确认
+                  </div>
+                  <div class="qa-q">最想收集哪种主题？</div>
+                  <div class="qa-stamps" data-q>
+                    <button class="stamp" data-opt data-label="美食">美食</button>
+                    <button class="stamp" data-opt data-label="展览">展览</button>
+                    <button class="stamp" data-opt data-label="夜市">夜市</button>
+                    <button class="stamp" data-opt data-label="骑行">骑行</button>
+                    <button class="stamp" data-opt data-label="古镇">古镇</button>
+                    <button class="stamp other" data-opt data-other>其他</button>
+                  </div>
+                  <div class="qa-foot">
+                    <span class="qa-hint">盖一个戳</span>
+                    <span class="qa-answered">✓ 已选择：<b class="lbl"></b><a data-reset>修改</a></span>
+                  </div>
+                  <div class="qa-other">
+                    <input placeholder="想收集点别的…" />
+                    <button data-send>发送</button>
+                  </div>
+                </div>
+              </div>
+              <div class="inputbar">
+                <div class="fake-input">问 AI 任何问题…</div>
+                <button class="send"><svg viewBox="0 0 20 20"><path d="M3 10l14-6-6 14-2-6-6-2z" fill="#fff"/></svg></button>
+              </div>
+            </div>
+          </div>
+          <aside class="notes" style="--opt-color:var(--forest)">
+            <h3>问题确认选项 · 5 种样式</h3>
+            <div class="sub">共用一张「帮我确认」卡片，区别只在选项区。滚动手机逐个试手感。</div>
+            <h4>五种样式</h4>
+            <ul>
+              <li><b>① Chips</b>：图标胶囊，最省空间。<em style="color:var(--smoke)">适合 ≤6 字的短选项。</em></li>
+              <li><b>② 列表行</b>：带一句说明 + 单选圆点。<em style="color:var(--smoke)">选项需要解释时。</em></li>
+              <li><b>③ 网格图卡</b>：图标先行的 2 列图卡。<em style="color:var(--smoke)">偏视觉/氛围类选择。</em></li>
+              <li><b>④ 分段刻度</b>：带滑块的三档控件。<em style="color:var(--smoke)">有强弱顺序（节奏/预算/人多少）。</em></li>
+              <li><b>⑤ 邮戳标签</b>：可盖章的手账标签（签名款）。<em style="color:var(--smoke)">轻松、想要品牌记忆点时。</em></li>
+            </ul>
+            <h4>共同行为</h4>
+            <ul>
+              <li><b>选中即收敛</b>：其余变淡、显示「已选择 · 修改」，避免重复点。</li>
+              <li><b>其他</b> 就地展开输入框，不跳出聊天（= <b>allowFreeText</b>）。</li>
+              <li>44px 触达、明确选中态与 focus，键盘可用；respect reduced-motion。</li>
+            </ul>
+            <h4>对应数据</h4>
+            <ul>
+              <li>全部沿用现有 <b>AiQuestion</b>（question / options / allowFreeText），<b>不改后端</b>；样式可由后端加一个 <em style="color:var(--smoke)">style</em> 字段或前端按内容自动选。</li>
+            </ul>
+          </aside>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    // ---------- shared data ----------
+    const CAPTIONS = {
+      A: '<b>可撕的车票 + 路线 sparkline。</b>每张票印着该方案路线的缩略形状，横滑聚焦一张，撕下即采用。适合想要「有质感、能快速比形状」的体验。',
+      B: '<b>分段控件 + 编号时间线。</b>标签切换方案，下面用一条与地图 pin 呼应的编号时间线讲清停靠顺序。信息最全、最产品化。',
+      C: '<b>浮在地图上的切换器。</b>聊天只留一个入口，方案对比与采用都在地图上完成 —— 因为方案本质是位置问题。',
+      D: '<b>确认卡片 + 5 种选项样式。</b>都带「帮我确认」眉标、选中即收敛、其他就地输入。① Chips 短选项 · ② 列表行 带说明 · ③ 网格图卡 偏视觉 · ④ 分段刻度 有强弱顺序 · ⑤ 邮戳标签 手账签名款。滚动手机逐个试。',
+    };
+
+    const REAL = [ ['酒店', 46, 50], ['晚餐', 39, 46], ['地铁', 52, 49] ];
+
+    const OPTS = [
+      { key: 'a', no: '01', cn: '一', color: '#E86F5A', title: '经典夜景线',
+        summary: '外滩看江景，南京路逛街，陆家嘴收尾。第一次来上海的稳妥选择，路线集中但过江一次。',
+        meta: { stops: 3, km: '5.1km', dur: '约 4 小时' },
+        points: [ ['外滩', 63, 42, '停 60 分'], ['南京路', 50, 36, '停 90 分'], ['陆家嘴', 72, 31, '停 60 分'] ] },
+      { key: 'b', no: '02', cn: '二', color: '#F4A825', title: '老城慢逛线',
+        summary: '豫园、城隍庙的园林与小吃，再到新天地喝一杯。步行感强，适合拍照和吃。',
+        meta: { stops: 3, km: '3.4km', dur: '约 3.5 小时' },
+        points: [ ['豫园', 58, 56, '停 60 分'], ['城隍庙', 55, 61, '停 45 分'], ['新天地', 43, 65, '停 60 分'] ] },
+      { key: 'c', no: '03', cn: '三', color: '#5BA4B5', title: '文艺松弛线',
+        summary: '武康路、安福路的梧桐街区，衡山路收尾。节奏最慢，适合散步和咖啡。',
+        meta: { stops: 3, km: '2.8km', dur: '约 3 小时' },
+        points: [ ['武康路', 28, 61, '停 45 分'], ['安福路', 31, 57, '停 45 分'], ['衡山路', 35, 68, '停 60 分'] ] },
+    ];
+    const byKey = k => OPTS.find(o => o.key === k);
+
+    // ---------- shared map render ----------
+    function markerHTML(name, x, y, cls, glyph, color) {
+      const style = color ? `background:${color};outline:6px solid ${hexA(color,.18)};` : '';
+      return `<div class="mk ${cls}" style="left:${x}%;top:${y}%;${style}"><span>${glyph}</span></div>`
+           + `<div class="mk-label" style="left:${x}%;top:${y}%">${name}</div>`;
+    }
+    function hexA(hex, a) {
+      const n = parseInt(hex.slice(1), 16);
+      return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a})`;
+    }
+    function renderMap(prefix, key) {
+      const opt = byKey(key);
+      const mk = document.getElementById(prefix + '-markers');
+      const rt = document.getElementById(prefix + '-route');
+      mk.innerHTML =
+        REAL.map((p, i) => markerHTML(p[0], p[1], p[2], 'real', i + 1, null)).join('') +
+        opt.points.map((p, i) => markerHTML(p[0], p[1], p[2], 'preview', String.fromCharCode(65 + i), opt.color)).join('');
+      const path = opt.points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[1]} ${p[2]}`).join(' ');
+      rt.innerHTML =
+        `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <path d="${path}" fill="none" stroke="${opt.color}" stroke-width="1.1"
+            stroke-dasharray="3 2.4" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>
+        </svg>`;
+      const chip = document.getElementById(prefix + '-pvchip');
+      if (chip) { chip.textContent = '预览：方案' + opt.cn; chip.style.color = opt.color; }
+    }
+    function sparkPath(points) {
+      // normalize the option's map coords into a 0..1 box for a mini sparkline
+      const xs = points.map(p => p[1]), ys = points.map(p => p[2]);
+      const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
+      const sx = maxx - minx || 1, sy = maxy - miny || 1;
+      return points.map((p, i) => {
+        const x = 6 + ((p[1] - minx) / sx) * 88;
+        const y = 8 + ((p[2] - miny) / sy) * 26;
+        return `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
+      }).join(' ');
+    }
+
+    // ---------- STAGE A · tickets ----------
+    (function initA() {
+      const wrap = document.getElementById('A-tickets');
+      wrap.innerHTML = OPTS.map(o => `
+        <div class="ticket" data-key="${o.key}" style="--opt-color:${o.color}">
+          <div class="ticket-top">
+            <div class="ticket-no">${o.no}</div>
+            <div class="ticket-stamp">预览中</div>
+          </div>
+          <h4>${o.title}</h4>
+          <div class="meta"><b>${o.meta.stops} 停</b> · ${o.meta.km}</div>
+          <svg class="spark" viewBox="0 0 100 42" preserveAspectRatio="none" aria-hidden="true">
+            <path d="${sparkPath(o.points)}" fill="none" stroke="${o.color}" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>
+            ${o.points.map(p => {
+              const xs = o.points.map(q=>q[1]), ys = o.points.map(q=>q[2]);
+              const minx=Math.min(...xs),maxx=Math.max(...xs),miny=Math.min(...ys),maxy=Math.max(...ys);
+              const x = 6 + ((p[1]-minx)/((maxx-minx)||1))*88;
+              const y = 8 + ((p[2]-miny)/((maxy-miny)||1))*26;
+              return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.4" fill="${o.color}"/>`;
+            }).join('')}
+          </svg>
+          <button class="adopt" data-adopt>采用这套 · 写入 ${o.meta.stops} 个点<small>撕下票根，加入你的行程</small></button>
+        </div>`).join('');
+      const tickets = [...wrap.querySelectorAll('.ticket')];
+      function setActive(key) {
+        tickets.forEach(t => t.classList.toggle('active', t.dataset.key === key));
+        renderMap('A', key);
+      }
+      tickets.forEach(t => t.addEventListener('click', e => {
+        if (e.target.closest('[data-adopt]')) { flash(e.target.closest('[data-adopt]'), '已写入行程 ✓'); return; }
+        setActive(t.dataset.key);
+      }));
+      setActive('a');
+    })();
+
+    // ---------- STAGE B · segmented + timeline ----------
+    (function initB() {
+      const seg = document.getElementById('B-seg');
+      const detail = document.getElementById('B-detail');
+      seg.innerHTML = OPTS.map(o => `
+        <button role="tab" data-key="${o.key}" style="--opt-color:${o.color}" aria-selected="false">
+          <span class="dot"></span>方案${o.cn}
+        </button>`).join('');
+      function renderDetail(o) {
+        detail.innerHTML = `
+          <div class="detail" style="--opt-color:${o.color}">
+            <div class="detail-head">
+              <span class="pv"><span class="live"></span>地图预览中</span>
+            </div>
+            <h4>${o.title}</h4>
+            <div class="sum">${o.summary}</div>
+            <ol class="timeline">
+              ${o.points.map((p, i) => `
+                <li><span class="num">${i + 1}</span>
+                  <div class="name">${p[0]}</div>
+                </li>`).join('')}
+            </ol>
+            <div class="detail-stats">
+              <div class="stat"><b>${o.meta.stops}</b><span>停靠点</span></div>
+              <div class="stat"><b>${o.meta.km}</b><span>步行距离</span></div>
+            </div>
+            <div class="detail-actions">
+              <button class="btn ghost" data-refit>↻ 重新定位</button>
+              <button class="btn primary" data-adopt>✓ 采用整套 · 写入 ${o.meta.stops} 个点</button>
+            </div>
+          </div>`;
+        detail.querySelector('[data-adopt]').addEventListener('click', e => flash(e.currentTarget, '已写入行程 ✓'));
+        detail.querySelector('[data-refit]').addEventListener('click', () => renderMap('B', o.key));
+      }
+      const tabs = [...seg.querySelectorAll('button')];
+      function setActive(key) {
+        tabs.forEach(t => t.setAttribute('aria-selected', String(t.dataset.key === key)));
+        renderDetail(byKey(key));
+        renderMap('B', key);
+      }
+      tabs.forEach(t => t.addEventListener('click', () => setActive(t.dataset.key)));
+      setActive('a');
+    })();
+
+    // ---------- STAGE C · map-forward switcher ----------
+    (function initC() {
+      const card = document.getElementById('C-switch');
+      function render(key) {
+        const o = byKey(key);
+        card.innerHTML = `
+          <div class="switch-dots">
+            ${OPTS.map(x => `<button data-key="${x.key}" style="--opt-color:${x.color}" aria-selected="${x.key===key}">
+              <span class="sw"></span>方案${x.cn}</button>`).join('')}
+          </div>
+          <div class="switch-body" style="--opt-color:${o.color}">
+            <div class="info">
+              <strong>${o.title}</strong>
+              <span>${o.meta.stops} 停 · ${o.meta.km}</span>
+            </div>
+            <button class="btn primary" data-adopt>采用整套</button>
+          </div>`;
+        card.querySelectorAll('.switch-dots button').forEach(b =>
+          b.addEventListener('click', () => render(b.dataset.key)));
+        card.querySelector('[data-adopt]').addEventListener('click', e => flash(e.currentTarget, '已写入 ✓'));
+        renderMap('C', key);
+      }
+      render('a');
+      document.querySelector('#stageC .open-map').addEventListener('click', e => {
+        e.currentTarget.textContent = '已展开地图 · 用上方切换器对比 ↑';
+      });
+    })();
+
+    // ---------- quick-reply demo (pressed state) ----------
+    document.querySelectorAll('[data-qgroup] .chipbtn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const group = btn.closest('[data-qgroup]');
+        if (btn.classList.contains('other')) return;
+        group.querySelectorAll('.chipbtn').forEach(b => b.setAttribute('aria-pressed', 'false'));
+        btn.setAttribute('aria-pressed', 'true');
+      });
+    });
+
+    // ---------- STAGE D · question-confirm cards ----------
+    (function initD() {
+      // saved points only (no preview route here)
+      const mk = document.getElementById('D-markers');
+      if (mk) mk.innerHTML = REAL.map((p, i) => markerHTML(p[0], p[1], p[2], 'real', i + 1, null)).join('');
+
+      document.querySelectorAll('.qcard').forEach(card => {
+        const group = card.querySelector('[data-q]');
+        if (!group) return;
+        const opts = [...group.querySelectorAll('[data-opt]')];
+        const answered = card.querySelector('.qa-answered');
+        const hint = card.querySelector('.qa-hint');
+        const other = card.querySelector('.qa-other');
+        const otherInput = other?.querySelector('input');
+        const thumb = card.querySelector('.scale-thumb');
+        const selectable = opts.filter(o => !o.hasAttribute('data-other'));
+
+        const settle = (label) => {
+          group.classList.add('answered');
+          if (answered) { answered.querySelector('.lbl').textContent = label; answered.style.display = ''; }
+          if (hint) hint.style.display = 'none';
+        };
+        const reset = () => {
+          group.classList.remove('answered');
+          opts.forEach(o => o.setAttribute('aria-pressed', 'false'));
+          if (answered) answered.style.display = 'none';
+          if (hint) hint.style.display = '';
+          if (other) other.classList.remove('open');
+          if (thumb) thumb.style.opacity = '0';
+        };
+
+        opts.forEach(o => o.addEventListener('click', () => {
+          if (o.hasAttribute('data-other')) {
+            opts.forEach(x => x.setAttribute('aria-pressed', 'false'));
+            if (thumb) thumb.style.opacity = '0';
+            other?.classList.add('open');
+            otherInput?.focus();
+            return;
+          }
+          other?.classList.remove('open');
+          opts.forEach(x => x.setAttribute('aria-pressed', String(x === o)));
+          if (thumb) {
+            thumb.style.opacity = '1';
+            thumb.style.transform = `translateX(${selectable.indexOf(o) * 100}%)`;
+          }
+          settle(o.dataset.label || o.textContent.trim());
+        }));
+
+        card.querySelector('[data-reset]')?.addEventListener('click', reset);
+        const submitOther = () => {
+          const v = otherInput?.value.trim();
+          if (!v) return;
+          opts.forEach(x => x.setAttribute('aria-pressed', 'false'));
+          other.classList.remove('open');
+          settle(v);
+        };
+        card.querySelector('[data-send]')?.addEventListener('click', submitOther);
+        otherInput?.addEventListener('keydown', e => { if (e.key === 'Enter') submitOther(); });
+      });
+    })();
+
+    // ---------- helpers ----------
+    function flash(btn, text) {
+      const old = btn.innerHTML;
+      btn.innerHTML = text;
+      btn.style.opacity = '.85';
+      setTimeout(() => { btn.innerHTML = old; btn.style.opacity = ''; }, 1400);
+    }
+
+    // ---------- direction switcher ----------
+    const capBody = document.getElementById('captionBody');
+    function showStage(stage) {
+      document.querySelectorAll('.switcher button').forEach(b =>
+        b.setAttribute('aria-selected', String(b.dataset.stage === stage)));
+      document.querySelectorAll('.stage').forEach(s =>
+        s.classList.toggle('active', s.id === 'stage' + stage));
+      capBody.innerHTML = CAPTIONS[stage];
+    }
+    document.querySelectorAll('.switcher button').forEach(b =>
+      b.addEventListener('click', () => showStage(b.dataset.stage)));
+    showStage('A');
+  </script>
+</body>
+</html>

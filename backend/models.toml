@@ -1,0 +1,18 @@
+default_model = "qwen3.7-plus"
+# Global provider format fallback ("openai" or "anthropic"). Each model below may
+# override it, along with base_url / api_key_env / max_tokens, so models from
+# different providers can coexist. Unset per-model fields fall back to the global
+# api_format and the LLM_* env vars.
+api_format = "openai"
+
+[[models]]
+id = "qwen3.7-plus"
+name = "Qwen 3.7 Plus"
+provider = "Local OpenAI"
+description = "本地 OpenAI-compatible 服务，适合中文行程规划和编辑辅助。"
+tags = ["推荐", "深度规划", "中文优化"]
+# Optional per-model provider overrides:
+# api_format = "anthropic"
+# base_url = "https://api.anthropic.com"
+# api_key_env = "ANTHROPIC_API_KEY"   # name of the env var holding the key
+# max_tokens = 8192

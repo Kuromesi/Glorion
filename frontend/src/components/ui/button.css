@@ -1,0 +1,103 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border: none;
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-weight: 600;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    opacity 0.15s,
+    transform 0.15s var(--ease-out),
+    box-shadow 0.15s;
+  white-space: nowrap;
+  border-radius: var(--radius-md);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Sizes */
+.button--sm {
+  min-height: 34px;
+  padding: 0 var(--space-3);
+  font-size: var(--text-base);
+  border-radius: var(--radius-sm);
+}
+.button--md {
+  min-height: 44px;
+  padding: 0 var(--space-6);
+  font-size: var(--text-md);
+}
+.button--lg {
+  min-height: 54px;
+  padding: 0 var(--space-7);
+  font-size: var(--text-lg);
+  border-radius: var(--radius-lg);
+}
+
+/* Variants */
+.button--primary {
+  background: var(--primary);
+  color: #fff;
+  box-shadow: var(--shadow-sm);
+}
+.button--primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+.button--secondary {
+  background: var(--surface);
+  color: var(--text);
+  border: 1.5px solid var(--border);
+}
+.button--secondary:hover:not(:disabled) {
+  background: var(--text-05);
+  border-color: var(--text-faint);
+}
+
+.button--ghost {
+  background: transparent;
+  color: var(--text-muted);
+}
+.button--ghost:hover:not(:disabled) {
+  background: var(--text-05);
+  color: var(--text);
+}
+
+.button--destructive {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: var(--shadow-sm);
+}
+.button--destructive:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+/* Icon-only sizing */
+.button--iconOnly.button--sm {
+  width: 34px;
+  padding: 0;
+}
+.button--iconOnly.button--md {
+  width: 44px;
+  padding: 0;
+}
+.button--iconOnly.button--lg {
+  width: 54px;
+  padding: 0;
+}

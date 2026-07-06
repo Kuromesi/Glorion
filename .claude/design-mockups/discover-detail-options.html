@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>发现 · 规划详情页 — 三个方案</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700&family=Inter:wght@400;500;600;700&display=swap');
+:root{--forest:#1A5C4C;--coral:#E86F5A;--sky:#5BA4B5;--paper:#F6F3EE;--cream:#FFFCF5;--ink:#2B2D2E;--pencil:#6B6860;--smoke:#C4BFB4;--border:#E8E4DC;--font-display:'Noto Serif SC',serif;--font-body:'Inter',-apple-system,system-ui,sans-serif}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:var(--font-body);background:#E8E4DC;min-height:100vh;padding:24px}
+h1{text-align:center;font-size:22px;font-weight:700;color:var(--ink);margin-bottom:8px}
+.sub{text-align:center;font-size:14px;color:var(--pencil);margin-bottom:32px;max-width:600px;margin-left:auto;margin-right:auto;line-height:1.6}
+.grid{display:flex;justify-content:center;flex-wrap:wrap;gap:28px}
+.col{display:flex;flex-direction:column;align-items:center;gap:16px}
+.tag{font-size:14px;font-weight:700;color:var(--forest);background:rgba(26,92,76,0.08);padding:6px 16px;border-radius:20px}
+.phone{width:390px;height:780px;background:var(--paper);border-radius:40px;overflow:hidden;box-shadow:0 16px 48px rgba(0,0,0,0.12);position:relative;flex-shrink:0}
+.phone::before{content:'';position:absolute;top:0;left:50%;transform:translateX(-50%);width:126px;height:34px;background:#000;border-radius:0 0 20px 20px;z-index:100}
+.desc{max-width:390px;text-align:center;font-size:13px;color:var(--pencil);line-height:1.6;padding:0 8px}
+.desc strong{color:var(--ink);font-weight:600}
+
+/* Shared map background */
+.map-bg{position:absolute;inset:0;background:linear-gradient(160deg,#C8DEC5 0%,#D4E8D0 40%,#E0ECD8 100%)}
+.map-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(26,92,76,0.05) 1px,transparent 1px),linear-gradient(90deg,rgba(26,92,76,0.05) 1px,transparent 1px);background-size:38px 38px}
+.map-river{position:absolute;height:3px;background:rgba(91,164,181,0.35);border-radius:2px}
+.map-road{position:absolute;height:2px;background:rgba(255,255,255,0.45)}
+.map-building{position:absolute;background:rgba(26,92,76,0.08);border-radius:3px}
+.map-park{position:absolute;background:rgba(26,92,76,0.12);border-radius:50%}
+
+/* Pin marker */
+.pin{position:absolute;display:flex;flex-direction:column;align-items:center}
+.pin-dot{width:12px;height:12px;border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,0.25);border:2px solid #fff}
+.pin-label{font-size:9px;font-weight:700;color:#fff;padding:2px 5px;border-radius:5px;margin-top:2px;white-space:nowrap}
+
+/* Back button */
+.back-btn{position:absolute;top:50px;left:16px;width:38px;height:38px;background:rgba(255,252,245,0.95);border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 10px rgba(0,0,0,0.1);z-index:10}
+
+/* ===== OPTION A: Map + Bottom Sheet (mirroring editor) ===== */
+.a-map{height:420px;position:relative;overflow:hidden}
+.a-sheet{position:absolute;bottom:0;left:0;right:0;background:var(--cream);border-radius:20px 20px 0 0;box-shadow:0 -6px 28px rgba(0,0,0,0.12);z-index:20;display:flex;flex-direction:column;height:400px}
+.a-sheet-handle{width:40px;height:4px;background:var(--smoke);border-radius:2px;margin:10px auto 0;flex-shrink:0}
+.a-sheet-head{padding:14px 20px 0;flex-shrink:0}
+.a-sheet-user{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.a-avatar{width:36px;height:36px;border-radius:50%;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;color:#fff;background:var(--forest);flex-shrink:0}
+.a-sheet-user-info{flex:1}
+.a-sheet-name{font-size:14px;font-weight:700;color:var(--ink)}
+.a-sheet-sub{font-size:12px;color:var(--pencil);margin-top:1px}
+.a-mine-badge{font-size:10px;font-weight:700;color:var(--forest);background:rgba(26,92,76,0.1);padding:3px 9px;border-radius:8px;flex-shrink:0}
+.a-sheet-stats{display:flex;gap:16px;padding:12px 0;border-bottom:1px solid var(--border);margin-bottom:0}
+.a-stat{display:flex;flex-direction:column;align-items:center}
+.a-stat b{font-size:16px;font-weight:700;color:var(--ink)}
+.a-stat span{font-size:10px;color:var(--pencil)}
+
+/* Day tabs */
+.a-day-tabs{display:flex;gap:6px;padding:12px 20px 0;flex-shrink:0;overflow-x:auto}
+.a-day-tab{padding:7px 14px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap;border:none;cursor:pointer;transition:all 0.15s}
+.a-day-tab.on{background:var(--forest);color:#fff}
+.a-day-tab:not(.on){background:rgba(26,92,76,0.07);color:var(--pencil)}
+.a-day-tab .tab-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:middle}
+
+/* Scrollable day content */
+.a-day-scroll{flex:1;overflow-y:auto;padding:12px 20px 0}
+.a-poi{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)}
+.a-poi:last-child{border:none}
+.a-poi-idx{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;flex-shrink:0;margin-top:2px}
+.a-poi-info{flex:1}
+.a-poi-name{font-size:13px;font-weight:600;color:var(--ink);margin-bottom:2px}
+.a-poi-meta{font-size:11px;color:var(--pencil)}
+.a-poi-time{font-size:10px;color:var(--smoke);margin-top:3px}
+
+/* Sticky CTA */
+.a-cta-bar{padding:12px 20px;border-top:1px solid var(--border);display:flex;gap:10px;flex-shrink:0;background:var(--cream)}
+.a-btn-share{width:44px;height:44px;border-radius:12px;background:rgba(91,164,181,0.1);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;border:none}
+.a-btn-import{flex:1;padding:13px;border-radius:12px;background:var(--coral);color:#fff;font-size:14px;font-weight:700;border:none;cursor:pointer;box-shadow:0 4px 14px rgba(232,111,90,0.25)}
+.a-btn-import.mine{background:var(--forest);box-shadow:0 4px 14px rgba(26,92,76,0.2)}
+
+/* Map day legend */
+.a-map-legend{position:absolute;top:52px;right:16px;display:flex;flex-direction:column;gap:5px;z-index:5}
+.a-legend-item{display:flex;align-items:center;gap:6px;background:rgba(255,252,245,0.92);padding:4px 10px;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,0.08)}
+.a-legend-dot{width:8px;height:8px;border-radius:50%}
+.a-legend-label{font-size:10px;font-weight:600;color:var(--ink)}
+
+/* ===== OPTION B: Split screen (map top, content bottom) ===== */
+.b-wrap{height:100%;display:flex;flex-direction:column;background:var(--paper)}
+.b-map{height:300px;position:relative;overflow:hidden;flex-shrink:0}
+.b-map-overlay{position:absolute;bottom:0;left:0;right:0;padding:12px 16px;background:linear-gradient(transparent,rgba(0,0,0,0.45));z-index:5}
+.b-plan-title{font-family:var(--font-display);font-size:18px;font-weight:700;color:#fff;margin-bottom:3px}
+.b-plan-city{font-size:12px;color:rgba(255,255,255,0.85)}
+.b-map-controls{position:absolute;top:52px;right:16px;display:flex;flex-direction:column;gap:6px;z-index:5}
+.b-map-btn{width:34px;height:34px;background:rgba(255,252,245,0.92);border-radius:10px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,0.1);cursor:pointer}
+.b-content{flex:1;overflow-y:auto;background:var(--cream);border-radius:20px 20px 0 0;margin-top:-16px;position:relative;z-index:5}
+.b-user-row{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid var(--border)}
+.b-avatar-b{width:32px;height:32px;border-radius:50%;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;color:#fff;background:var(--sky);flex-shrink:0}
+.b-user-info{flex:1}
+.b-user-name{font-size:14px;font-weight:700;color:var(--ink)}
+.b-user-meta{font-size:11px;color:var(--pencil);margin-top:1px}
+.b-follow-btn{font-size:11px;font-weight:700;color:var(--forest);background:rgba(26,92,76,0.08);padding:5px 12px;border-radius:9px;border:none;cursor:pointer}
+.b-follow-btn.mine{color:var(--coral);background:rgba(232,111,90,0.08)}
+.b-stats-row{display:flex;gap:12px;padding:10px 20px;border-bottom:1px solid var(--border)}
+.b-stat-pill{font-size:11px;color:var(--pencil);display:flex;align-items:center;gap:4px}
+.b-stat-pill b{color:var(--ink);font-weight:700}
+
+/* Day accordion */
+.b-day{border-bottom:1px solid var(--border)}
+.b-day-head{display:flex;align-items:center;gap:10px;padding:12px 20px;cursor:pointer}
+.b-day-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.b-day-info{flex:1}
+.b-day-title{font-size:14px;font-weight:700;color:var(--ink)}
+.b-day-sub{font-size:11px;color:var(--pencil);margin-top:1px}
+.b-day-arrow{color:var(--smoke);transition:transform 0.2s}
+.b-day.open .b-day-arrow{transform:rotate(180deg)}
+.b-day-body{padding:0 20px 12px 40px}
+.b-poi{display:flex;align-items:flex-start;gap:8px;padding:7px 0}
+.b-poi-line{width:2px;min-height:20px;border-radius:1px;flex-shrink:0;margin-top:4px}
+.b-poi-name{font-size:12px;font-weight:600;color:var(--ink)}
+.b-poi-desc{font-size:11px;color:var(--pencil);margin-top:1px}
+
+/* Sticky CTA */
+.b-cta{padding:12px 20px;border-top:1px solid var(--border);display:flex;gap:10px;background:var(--cream);flex-shrink:0}
+.b-btn-secondary{width:44px;height:44px;border-radius:12px;background:rgba(91,164,181,0.1);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;border:none}
+.b-btn-primary{flex:1;padding:13px;border-radius:12px;background:var(--coral);color:#fff;font-size:14px;font-weight:700;border:none;cursor:pointer;box-shadow:0 4px 14px rgba(232,111,90,0.25)}
+
+/* ===== OPTION C: Full map + floating card ===== */
+.c-wrap{height:100%;display:flex;flex-direction:column;background:var(--paper);position:relative}
+.c-full-map{position:absolute;inset:0;overflow:hidden}
+.c-map-info-float{position:absolute;bottom:20px;left:16px;right:16px;background:rgba(255,252,245,0.97);border-radius:18px;box-shadow:0 8px 36px rgba(0,0,0,0.14);z-index:10;overflow:hidden}
+.c-float-head{padding:14px 16px;display:flex;align-items:flex-start;gap:10px;border-bottom:1px solid var(--border);cursor:pointer}
+.c-float-avatar{width:36px;height:36px;border-radius:50%;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;color:#fff;background:var(--forest);flex-shrink:0}
+.c-float-info{flex:1}
+.c-float-title{font-family:var(--font-display);font-size:15px;font-weight:700;color:var(--ink);margin-bottom:2px}
+.c-float-meta{font-size:12px;color:var(--pencil)}
+.c-float-mine{font-size:9px;font-weight:700;color:var(--forest);background:rgba(26,92,76,0.1);padding:2px 7px;border-radius:6px;flex-shrink:0;margin-top:3px}
+.c-float-expand{color:var(--smoke);margin-top:3px;flex-shrink:0}
+.c-float-days{padding:0 16px 14px;max-height:180px;overflow-y:auto}
+.c-float-day{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border);cursor:pointer}
+.c-float-day:last-child{border:none}
+.c-float-day-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.c-float-day-info{flex:1}
+.c-float-day-name{font-size:12px;font-weight:600;color:var(--ink)}
+.c-float-day-pts{font-size:10px;color:var(--pencil)}
+.c-float-day-arrow{color:var(--smoke)}
+.c-float-cta{padding:12px 16px;border-top:1px solid var(--border);display:flex;gap:8px}
+.c-float-btn-share{width:40px;height:40px;border-radius:10px;background:rgba(91,164,181,0.1);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;border:none}
+.c-float-btn-import{flex:1;padding:12px;border-radius:10px;background:var(--coral);color:#fff;font-size:13px;font-weight:700;border:none;cursor:pointer;box-shadow:0 3px 10px rgba(232,111,90,0.2)}
+
+/* Expanded state */
+.c-float-expanded .c-float-days{max-height:360px}
+.c-float-day-detail{display:none;padding:4px 0 8px 16px}
+.c-float-day.open .c-float-day-detail{display:block}
+.c-float-poi{display:flex;align-items:flex-start;gap:6px;padding:4px 0}
+.c-float-poi-dot{width:6px;height:6px;border-radius:50%;margin-top:5px;flex-shrink:0}
+.c-float-poi-name{font-size:11px;color:var(--ink);font-weight:500}
+.c-float-day.open .c-float-day-arrow{transform:rotate(180deg)}
+
+/* Map day filter chips */
+.c-map-chips{position:absolute;top:52px;left:16px;right:16px;display:flex;gap:6px;z-index:5;overflow-x:auto}
+.c-chip{padding:6px 12px;border-radius:10px;font-size:11px;font-weight:600;background:rgba(255,252,245,0.92);color:var(--pencil);box-shadow:0 1px 6px rgba(0,0,0,0.08);white-space:nowrap;cursor:pointer;border:none;display:flex;align-items:center;gap:5px}
+.c-chip.on{background:var(--forest);color:#fff}
+.c-chip-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+</style>
+</head>
+<body>
+
+<h1>规划详情页 — 三个方案</h1>
+<p class="sub">点击公开规划进入地图预览（与编辑界面一致），可展开查看行程并导入自己规划</p>
+
+<div class="grid">
+
+<!-- ===== A: 全屏地图 + 底部抽屉（与编辑页同构） ===== -->
+<div class="col">
+  <span class="tag">A：地图全屏 + 底部抽屉</span>
+  <div class="phone">
+    <div class="a-map">
+      <div class="map-bg"></div>
+      <div class="map-grid"></div>
+      <!-- River -->
+      <div class="map-river" style="top:30%;left:-10%;right:-10%;transform:rotate(-12deg)"></div>
+      <div class="map-river" style="top:55%;left:20%;right:-5%;transform:rotate(6deg);height:2px;opacity:0.6"></div>
+      <!-- Roads -->
+      <div class="map-road" style="top:40%;left:-5%;right:-5%;transform:rotate(-5deg)"></div>
+      <div class="map-road" style="top:20%;bottom:20%;left:35%;width:2px;height:60%;transform:rotate(8deg)"></div>
+      <!-- Buildings -->
+      <div class="map-building" style="top:120px;left:50px;width:30px;height:22px"></div>
+      <div class="map-building" style="top:160px;left:220px;width:40px;height:28px"></div>
+      <div class="map-park" style="top:80px;left:260px;width:50px;height:50px"></div>
+      <div class="map-building" style="top:250px;left:100px;width:35px;height:25px"></div>
+      <!-- Route SVG -->
+      <svg style="position:absolute;inset:0;width:100%;height:100%;z-index:2" viewBox="0 0 390 420">
+        <!-- Day 1 route -->
+        <path d="M60 200 Q90 160 140 180 Q175 195 210 160" stroke="var(--coral)" stroke-width="3" fill="none" stroke-dasharray="6,4" opacity="0.8"/>
+        <!-- Day 2 route -->
+        <path d="M210 160 Q240 130 280 150 Q310 165 340 130" stroke="var(--sky)" stroke-width="3" fill="none" stroke-dasharray="6,4" opacity="0.8"/>
+        <!-- Day 3 route -->
+        <path d="M100 300 Q140 270 185 290 Q230 305 275 275" stroke="var(--forest)" stroke-width="3" fill="none" stroke-dasharray="6,4" opacity="0.8"/>
+      </svg>
+      <!-- Pins -->
+      <div class="pin" style="top:195px;left:54px;z-index:3">
+        <div class="pin-dot" style="background:var(--coral)"></div>
+        <div class="pin-label" style="background:var(--coral)">1-1</div>
+      </div>
+      <div class="pin" style="top:175px;left:134px;z-index:3">
+        <div class="pin-dot" style="background:var(--coral)"></div>
+        <div class="pin-label" style="background:var(--coral)">1-2</div>
+      </div>
+      <div class="pin" style="top:155px;left:204px;z-index:3">
+        <div class="pin-dot" style="background:var(--coral)"></div>
+        <div class="pin-label" style="background:var(--coral)">1-3</div>
+      </div>
+      <div class="pin" style="top:125px;left:274px;z-index:3">
+        <div class="pin-dot" style="background:var(--sky)"></div>
+        <div class="pin-label" style="background:var(--sky)">2-1</div>
+      </div>
+      <div class="pin" style="top:145px;left:334px;z-index:3">
+        <div class="pin-dot" style="background:var(--sky)"></div>
+        <div class="pin-label" style="background:var(--sky)">2-2</div>
+      </div>
+      <div class="pin" style="top:295px;left:94px;z-index:3">
+        <div class="pin-dot" style="background:var(--forest)"></div>
+        <div class="pin-label" style="background:var(--forest)">3-1</div>
+      </div>
+      <div class="pin" style="top:270px;left:269px;z-index:3">
+        <div class="pin-dot" style="background:var(--forest)"></div>
+        <div class="pin-label" style="background:var(--forest)">3-2</div>
+      </div>
+      <!-- Back button -->
+      <div class="back-btn">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--ink)" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+      </div>
+      <!-- Legend -->
+      <div class="a-map-legend">
+        <div class="a-legend-item"><div class="a-legend-dot" style="background:var(--coral)"></div><div class="a-legend-label">Day 1</div></div>
+        <div class="a-legend-item"><div class="a-legend-dot" style="background:var(--sky)"></div><div class="a-legend-label">Day 2</div></div>
+        <div class="a-legend-item"><div class="a-legend-dot" style="background:var(--forest)"></div><div class="a-legend-label">Day 3</div></div>
+      </div>
+    </div>
+
+    <!-- Bottom sheet -->
+    <div class="a-sheet">
+      <div class="a-sheet-handle"></div>
+      <div class="a-sheet-head">
+        <div class="a-sheet-user">
+          <div class="a-avatar">L</div>
+          <div class="a-sheet-user-info">
+            <div class="a-sheet-name">上海三天两晚亲子游</div>
+            <div class="a-sheet-sub">旅行家小李 · 上海 · 7月12-14日</div>
+          </div>
+          <button class="a-mine-badge">关注</button>
+        </div>
+        <div class="a-sheet-stats">
+          <div class="a-stat"><b>3</b><span>天</span></div>
+          <div class="a-stat"><b>7</b><span>标点</span></div>
+          <div class="a-stat"><b>234</b><span>浏览</span></div>
+          <div class="a-stat"><b>18</b><span>导入</span></div>
+        </div>
+      </div>
+
+      <!-- Day tabs -->
+      <div class="a-day-tabs">
+        <button class="a-day-tab on"><span class="tab-dot" style="background:var(--coral)"></span>Day 1 · 3标点</button>
+        <button class="a-day-tab"><span class="tab-dot" style="background:var(--sky)"></span>Day 2 · 2标点</button>
+        <button class="a-day-tab"><span class="tab-dot" style="background:var(--forest)"></span>Day 3 · 2标点</button>
+      </div>
+
+      <!-- POI list -->
+      <div class="a-day-scroll">
+        <div class="a-poi">
+          <div class="a-poi-idx" style="background:var(--coral)">1</div>
+          <div class="a-poi-info">
+            <div class="a-poi-name">南京路步行街</div>
+            <div class="a-poi-meta">购物 · 步行街 · 2.3km</div>
+            <div class="a-poi-time">上午 10:00 - 12:00</div>
+          </div>
+        </div>
+        <div class="a-poi">
+          <div class="a-poi-idx" style="background:var(--coral)">2</div>
+          <div class="a-poi-info">
+            <div class="a-poi-name">豫园 & 城隍庙</div>
+            <div class="a-poi-meta">景点 · 历史文化 · 1.8km</div>
+            <div class="a-poi-time">下午 13:00 - 15:00</div>
+          </div>
+        </div>
+        <div class="a-poi">
+          <div class="a-poi-idx" style="background:var(--coral)">3</div>
+          <div class="a-poi-info">
+            <div class="a-poi-name">外滩夜景</div>
+            <div class="a-poi-meta">景点 · 夜景 · 0.8km</div>
+            <div class="a-poi-time">晚上 19:00 - 21:00</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="a-cta-bar">
+        <button class="a-btn-share"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--sky)" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></svg></button>
+        <button class="a-btn-import">导入到我的规划</button>
+      </div>
+    </div>
+  </div>
+  <p class="desc"><strong>与编辑页完全同构</strong>：全屏地图显示所有天的路线和标点，底部抽屉用 Day 标签切换，点击标签地图联动高亮。底部显示当前天的标点列表，「导入到我的规划」按钮始终可见。</p>
+</div>
+
+<!-- ===== B: 分屏 + 手风琴展开 ===== -->
+<div class="col">
+  <span class="tag">B：分屏地图 + 手风琴行程</span>
+  <div class="phone">
+    <div class="b-wrap">
+      <div class="b-map">
+        <div class="map-bg"></div>
+        <div class="map-grid"></div>
+        <div class="map-river" style="top:30%;left:-10%;right:-10%;transform:rotate(-12deg)"></div>
+        <div class="map-road" style="top:40%;left:-5%;right:-5%;transform:rotate(-5deg)"></div>
+        <div class="map-building" style="top:80px;left:40px;width:28px;height:20px"></div>
+        <div class="map-building" style="top:100px;left:180px;width:35px;height:25px"></div>
+        <div class="map-park" style="top:50px;left:270px;width:45px;height:45px"></div>
+        <!-- Routes -->
+        <svg style="position:absolute;inset:0;width:100%;height:100%;z-index:2" viewBox="0 0 390 300">
+          <path d="M50 180 Q80 130 130 155 Q170 175 200 130" stroke="var(--coral)" stroke-width="3" fill="none" stroke-dasharray="6,4" opacity="0.8"/>
+          <path d="M200 130 Q230 100 265 120 Q295 135 320 100" stroke="var(--sky)" stroke-width="3" fill="none" stroke-dasharray="6,4" opacity="0.8"/>
+          <path d="M80 250 Q120 220 165 240 Q210 255 250 225" stroke="var(--forest)" stroke-width="3" fill="none" stroke-dasharray="6,4" opacity="0.8"/>
+        </svg>
+        <!-- Pins -->
+        <div class="pin" style="top:175px;left:44px;z-index:3">
+          <div class="pin-dot" style="background:var(--coral)"></div>
+        </div>
+        <div class="pin" style="top:150px;left:124px;z-index:3">
+          <div class="pin-dot" style="background:var(--coral)"></div>
+        </div>
+        <div class="pin" style="top:125px;left:194px;z-index:3">
+          <div class="pin-dot" style="background:var(--coral)"></div>
+        </div>
+        <div class="pin" style="top:95px;left:259px;z-index:3">
+          <div class="pin-dot" style="background:var(--sky)"></div>
+        </div>
+        <div class="pin" style="top:115px;left:314px;z-index:3">
+          <div class="pin-dot" style="background:var(--sky)"></div>
+        </div>
+        <div class="pin" style="top:245px;left:74px;z-index:3">
+          <div class="pin-dot" style="background:var(--forest)"></div>
+        </div>
+        <div class="pin" style="top:220px;left:244px;z-index:3">
+          <div class="pin-dot" style="background:var(--forest)"></div>
+        </div>
+        <!-- Back -->
+        <div class="back-btn">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--ink)" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+        </div>
+        <!-- Map controls -->
+        <div class="b-map-controls">
+          <div class="b-map-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--pencil)" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></div>
+          <div class="b-map-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--pencil)" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg></div>
+          <div class="b-map-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--pencil)" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></div>
+        </div>
+        <!-- Title overlay -->
+        <div class="b-map-overlay">
+          <div class="b-plan-title">上海三天两晚亲子游</div>
+          <div class="b-plan-city">上海 · 3天 · 7标点 · 7月12-14日</div>
+        </div>
+      </div>
+
+      <div class="b-content">
+        <div class="b-user-row">
+          <div class="b-avatar-b">L</div>
+          <div class="b-user-info">
+            <div class="b-user-name">旅行家小李</div>
+            <div class="b-user-meta">已公开 3 个规划 · 被浏览 580 次</div>
+          </div>
+          <button class="b-follow-btn">关注</button>
+        </div>
+        <div class="b-stats-row">
+          <div class="b-stat-pill"><b>234</b>浏览</div>
+          <div class="b-stat-pill"><b>18</b>导入</div>
+          <div class="b-stat-pill"><b>⭐</b>4.8</div>
+        </div>
+
+        <!-- Day 1 (open) -->
+        <div class="b-day open">
+          <div class="b-day-head">
+            <div class="b-day-dot" style="background:var(--coral)"></div>
+            <div class="b-day-info">
+              <div class="b-day-title">Day 1 — 抵达 & 市区游览</div>
+              <div class="b-day-sub">3 个标点 · 约 4.9km</div>
+            </div>
+            <div class="b-day-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></div>
+          </div>
+          <div class="b-day-body">
+            <div class="b-poi">
+              <div class="b-poi-line" style="background:var(--coral)"></div>
+              <div>
+                <div class="b-poi-name">1. 南京路步行街</div>
+                <div class="b-poi-desc">购物 · 上午 10:00-12:00</div>
+              </div>
+            </div>
+            <div class="b-poi">
+              <div class="b-poi-line" style="background:var(--coral)"></div>
+              <div>
+                <div class="b-poi-name">2. 豫园 & 城隍庙</div>
+                <div class="b-poi-desc">历史文化 · 下午 13:00-15:00</div>
+              </div>
+            </div>
+            <div class="b-poi">
+              <div class="b-poi-line" style="background:var(--coral)"></div>
+              <div>
+                <div class="b-poi-name">3. 外滩夜景</div>
+                <div class="b-poi-desc">夜景 · 晚上 19:00-21:00</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Day 2 (closed) -->
+        <div class="b-day">
+          <div class="b-day-head">
+            <div class="b-day-dot" style="background:var(--sky)"></div>
+            <div class="b-day-info">
+              <div class="b-day-title">Day 2 — 迪士尼全天</div>
+              <div class="b-day-sub">2 个标点 · 全天游玩</div>
+            </div>
+            <div class="b-day-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></div>
+          </div>
+        </div>
+
+        <!-- Day 3 (closed) -->
+        <div class="b-day">
+          <div class="b-day-head">
+            <div class="b-day-dot" style="background:var(--forest)"></div>
+            <div class="b-day-info">
+              <div class="b-day-title">Day 3 — 科技馆 & 返程</div>
+              <div class="b-day-sub">2 个标点 · 下午返程</div>
+            </div>
+            <div class="b-day-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="b-cta">
+        <button class="b-btn-secondary"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--sky)" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></svg></button>
+        <button class="b-btn-primary">导入到我的规划</button>
+      </div>
+    </div>
+  </div>
+  <p class="desc"><strong>上屏地图、下屏行程</strong>：地图占屏幕上半部（带标题叠层），下方是手风琴式按天展开列表。点击某天展开该天的标点详情，地图同步高亮对应路线。信息密度高，适合快速浏览行程结构。</p>
+</div>
+
+<!-- ===== C: 全地图 + 浮层卡片 ===== -->
+<div class="col">
+  <span class="tag">C：全地图 + 浮层卡片</span>
+  <div class="phone">
+    <div class="c-wrap">
+      <div class="c-full-map">
+        <div class="map-bg"></div>
+        <div class="map-grid"></div>
+        <div class="map-river" style="top:25%;left:-10%;right:-10%;transform:rotate(-10deg)"></div>
+        <div class="map-river" style="top:50%;left:30%;right:-5%;transform:rotate(5deg);height:2px;opacity:0.6"></div>
+        <div class="map-road" style="top:38%;left:-5%;right:-5%;transform:rotate(-4deg)"></div>
+        <div class="map-road" style="top:18%;bottom:18%;left:40%;width:2px;height:64%;transform:rotate(6deg)"></div>
+        <div class="map-building" style="top:100px;left:45px;width:32px;height:24px"></div>
+        <div class="map-building" style="top:140px;left:200px;width:38px;height:26px"></div>
+        <div class="map-park" style="top:60px;left:275px;width:55px;height:55px"></div>
+        <div class="map-building" style="top:220px;left:120px;width:28px;height:20px"></div>
+        <div class="map-building" style="top:280px;left:280px;width:42px;height:30px"></div>
+        <!-- Routes -->
+        <svg style="position:absolute;inset:0;width:100%;height:100%;z-index:2" viewBox="0 0 390 780">
+          <path d="M60 230 Q95 180 145 205 Q185 225 220 185" stroke="var(--coral)" stroke-width="3" fill="none" stroke-dasharray="6,4" opacity="0.8"/>
+          <path d="M220 185 Q250 155 290 175 Q320 190 355 155" stroke="var(--sky)" stroke-width="3" fill="none" stroke-dasharray="6,4" opacity="0.8"/>
+          <path d="M110 340 Q150 310 200 330 Q250 345 295 315" stroke="var(--forest)" stroke-width="3" fill="none" stroke-dasharray="6,4" opacity="0.8"/>
+        </svg>
+        <!-- Pins -->
+        <div class="pin" style="top:225px;left:54px;z-index:3">
+          <div class="pin-dot" style="background:var(--coral)"></div>
+          <div class="pin-label" style="background:var(--coral)">南京路</div>
+        </div>
+        <div class="pin" style="top:200px;left:139px;z-index:3">
+          <div class="pin-dot" style="background:var(--coral)"></div>
+          <div class="pin-label" style="background:var(--coral)">豫园</div>
+        </div>
+        <div class="pin" style="top:180px;left:214px;z-index:3">
+          <div class="pin-dot" style="background:var(--coral)"></div>
+          <div class="pin-label" style="background:var(--coral)">外滩</div>
+        </div>
+        <div class="pin" style="top:150px;left:284px;z-index:3">
+          <div class="pin-dot" style="background:var(--sky)"></div>
+          <div class="pin-label" style="background:var(--sky)">迪士尼</div>
+        </div>
+        <div class="pin" style="top:170px;left:349px;z-index:3">
+          <div class="pin-dot" style="background:var(--sky)"></div>
+          <div class="pin-label" style="background:var(--sky)">酒店</div>
+        </div>
+        <div class="pin" style="top:335px;left:104px;z-index:3">
+          <div class="pin-dot" style="background:var(--forest)"></div>
+          <div class="pin-label" style="background:var(--forest)">科技馆</div>
+        </div>
+        <div class="pin" style="top:310px;left:289px;z-index:3">
+          <div class="pin-dot" style="background:var(--forest)"></div>
+          <div class="pin-label" style="background:var(--forest)">火车站</div>
+        </div>
+        <!-- Back -->
+        <div class="back-btn">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--ink)" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+        </div>
+      </div>
+
+      <!-- Day filter chips -->
+      <div class="c-map-chips">
+        <button class="c-chip on">全部</button>
+        <button class="c-chip"><span class="c-chip-dot" style="background:var(--coral)"></span>Day 1</button>
+        <button class="c-chip"><span class="c-chip-dot" style="background:var(--sky)"></span>Day 2</button>
+        <button class="c-chip"><span class="c-chip-dot" style="background:var(--forest)"></span>Day 3</button>
+      </div>
+
+      <!-- Floating card -->
+      <div class="c-map-info-float c-float-expanded">
+        <div class="c-float-head">
+          <div class="c-float-avatar">L</div>
+          <div class="c-float-info">
+            <div class="c-float-title">上海三天两晚亲子游</div>
+            <div class="c-float-meta">旅行家小李 · 3天 · 7标点 · 234浏览</div>
+          </div>
+          <div class="c-float-expand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg></div>
+        </div>
+
+        <div class="c-float-days">
+          <!-- Day 1 (open) -->
+          <div class="c-float-day open">
+            <div class="c-float-day-dot" style="background:var(--coral)"></div>
+            <div class="c-float-day-info">
+              <div class="c-float-day-name">Day 1 · 抵达 & 市区游览</div>
+              <div class="c-float-day-pts">3 标点 · 约 4.9km</div>
+              <div class="c-float-day-detail">
+                <div class="c-float-poi"><div class="c-float-poi-dot" style="background:var(--coral)"></div><div class="c-float-poi-name">南京路步行街 · 上午10:00</div></div>
+                <div class="c-float-poi"><div class="c-float-poi-dot" style="background:var(--coral)"></div><div class="c-float-poi-name">豫园 & 城隍庙 · 下午13:00</div></div>
+                <div class="c-float-poi"><div class="c-float-poi-dot" style="background:var(--coral)"></div><div class="c-float-poi-name">外滩夜景 · 晚上19:00</div></div>
+              </div>
+            </div>
+            <div class="c-float-day-arrow"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></div>
+          </div>
+          <!-- Day 2 -->
+          <div class="c-float-day">
+            <div class="c-float-day-dot" style="background:var(--sky)"></div>
+            <div class="c-float-day-info">
+              <div class="c-float-day-name">Day 2 · 迪士尼全天</div>
+              <div class="c-float-day-pts">2 标点 · 全天</div>
+              <div class="c-float-day-detail">
+                <div class="c-float-poi"><div class="c-float-poi-dot" style="background:var(--sky)"></div><div class="c-float-poi-name">上海迪士尼乐园 · 全天</div></div>
+                <div class="c-float-poi"><div class="c-float-poi-dot" style="background:var(--sky)"></div><div class="c-float-poi-name">迪士尼周边酒店 · 晚上</div></div>
+              </div>
+            </div>
+            <div class="c-float-day-arrow"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></div>
+          </div>
+          <!-- Day 3 -->
+          <div class="c-float-day">
+            <div class="c-float-day-dot" style="background:var(--forest)"></div>
+            <div class="c-float-day-info">
+              <div class="c-float-day-name">Day 3 · 科技馆 & 返程</div>
+              <div class="c-float-day-pts">2 标点 · 下午返程</div>
+              <div class="c-float-day-detail">
+                <div class="c-float-poi"><div class="c-float-poi-dot" style="background:var(--forest)"></div><div class="c-float-poi-name">上海科技馆 · 上午09:00</div></div>
+                <div class="c-float-poi"><div class="c-float-poi-dot" style="background:var(--forest)"></div><div class="c-float-poi-name">上海火车站 · 下午15:00</div></div>
+              </div>
+            </div>
+            <div class="c-float-day-arrow"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></div>
+          </div>
+        </div>
+
+        <div class="c-float-cta">
+          <button class="c-float-btn-share"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--sky)" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></svg></button>
+          <button class="c-float-btn-import">导入到我的规划</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="desc"><strong>地图最大化</strong>：全屏沉浸地图，所有信息叠在浮层卡片上。顶部 Day 筛选芯片可隐藏/显示某天的路线。浮层卡片展开后显示每天行程，点击某天地图联动。空间感最强，适合已熟悉城市的用户。</p>
+</div>
+
+</div>
+</body>
+</html>

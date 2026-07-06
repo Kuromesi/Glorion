@@ -1,0 +1,255 @@
+use application::{
+    ai_service::{LlmApiFormat, LlmProviderConfig},
+    auth_service::AuthService,
+    connection_service::ConnectionService,
+    member_service::MemberService,
+    plan_service::PlanService,
+    point_service::PointService,
+    public_service::PublicService,
+    route_service::RouteService,
+    settings_service::SettingsService,
+};
+use domain::user_settings::AvailableModel;
+use infrastructure::{
+    amap_provider::AMapProvider, comment_repo::PgCommentRepository,
+    connection_repo::PgConnectionRepository, custom_model_repo::PgCustomModelRepository, db,
+    member_repo::PgMemberRepository, open_meteo_provider::OpenMeteoProvider,
+    openweathermap_provider::OpenWeatherMapProvider, plan_repo::PgPlanRepository,
+    point_repo::PgPointRepository, rating_repo::PgRatingRepository,
+    route_repo::PgRouteRepository, settings_repo::PgSettingsRepository,
+    user_repo::PgUserRepository,
+};
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::sync::Arc;
+use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+
+#[derive(Deserialize)]
+struct ModelsConfig {
+    default_model: String,
+    #[serde(default = "default_api_format")]
+    api_format: String,
+    models: Vec<RawModel>,
+}
+
+/// A model entry in models.toml: display fields plus optional per-model provider
+/// overrides. Unset overrides fall back to the global api_format / LLM_* env.
+#[derive(Deserialize)]
+struct RawModel {
+    id: String,
+    name: String,
+    provider: String,
+    description: String,
+    #[serde(default)]
+    tags: Vec<String>,
+    api_format: Option<String>,
+    base_url: Option<String>,
+    api_key_env: Option<String>,
+    max_tokens: Option<u64>,
+}
+
+fn default_api_format() -> String {
+    "openai".into()
+}
+
+fn load_models_config() -> ModelsConfig {
+    let path = std::env::var("MODELS_CONFIG").unwrap_or_else(|_| "models.toml".into());
+    let content =
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("Failed to read {path}: {e}"));
+    toml::from_str(&content).unwrap_or_else(|e| panic!("Failed to parse {path}: {e}"))
+}
+
+#[tokio::main]
+async fn main() {
+    dotenvy::dotenv().ok();
+
+    tracing_subscriber::registry()
+        .with(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "api_server=debug,tower_http=debug".into()),
+        )
+        .with(tracing_subscriber::fmt::layer())
+        .init();
+
+    let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
+    let jwt_secret = std::env::var("JWT_SECRET").expect("JWT_SECRET must be set");
+    let frontend_url =
+        std::env::var("FRONTEND_URL").unwrap_or_else(|_| "http://localhost:5173".into());
+
+    let pool = db::create_pool(&database_url)
+        .await
+        .expect("Failed to connect to database");
+
+    sqlx::migrate!("../migration/migrations")
+        .run(&pool)
+        .await
+        .expect("Failed to run migrations");
+
+    tracing::info!("Migrations applied successfully");
+
+    let user_repo = Arc::new(PgUserRepository::new(pool.clone()));
+    let plan_repo: Arc<PgPlanRepository> = Arc::new(PgPlanRepository::new(pool.clone()));
+    let point_repo: Arc<PgPointRepository> = Arc::new(PgPointRepository::new(pool.clone()));
+    let route_repo = Arc::new(PgRouteRepository::new(pool.clone()));
+    let member_repo = Arc::new(PgMemberRepository::new(pool.clone()));
+
+    let amap_key = std::env::var("AMAP_WEB_SERVICE_KEY").unwrap_or_default();
+    let map_provider: Arc<dyn application::ports::MapProvider> =
+        Arc::new(AMapProvider::new(amap_key));
+
+    let weather_provider: Arc<dyn application::ports::WeatherProvider> =
+        match std::env::var("WEATHER_PROVIDER").as_deref() {
+            Ok("openweathermap") => {
+                let key = std::env::var("WEATHER_API_KEY").unwrap_or_default();
+                Arc::new(OpenWeatherMapProvider::new(key))
+            }
+            _ => Arc::new(OpenMeteoProvider::new()),
+        };
+
+    let auth_service = Arc::new(AuthService::new(user_repo.clone(), jwt_secret));
+    let plan_service = Arc::new(PlanService::new(plan_repo.clone()));
+    let connection_repo = Arc::new(PgConnectionRepository::new(pool.clone()));
+    let point_service = Arc::new(PointService::new(point_repo.clone(), plan_repo.clone()));
+    let connection_service = Arc::new(ConnectionService::new(connection_repo, plan_repo.clone()));
+    let route_service = Arc::new(RouteService::new(
+        route_repo,
+        plan_repo.clone(),
+        point_repo.clone(),
+        map_provider.clone(),
+    ));
+    let rating_repo = Arc::new(PgRatingRepository::new(pool.clone()));
+    let comment_repo = Arc::new(PgCommentRepository::new(pool.clone()));
+
+    let member_service = Arc::new(MemberService::new(
+        member_repo,
+        plan_repo.clone(),
+        user_repo,
+    ));
+    let public_service = Arc::new(PublicService::new(
+        plan_repo,
+        point_repo.clone(),
+        rating_repo,
+        comment_repo,
+    ));
+
+    let settings_repo = Arc::new(PgSettingsRepository::new(pool.clone()));
+
+    let custom_model_repo = Arc::new(PgCustomModelRepository::new(pool.clone()));
+    let api_key_secret =
+        std::env::var("API_KEY_SECRET").expect("API_KEY_SECRET must be set");
+    let encryption_key = domain::crypto::derive_key_from_hex(&api_key_secret)
+        .expect("API_KEY_SECRET must be a valid 64-char hex string");
+    let custom_model_service = Arc::new(
+        application::custom_model_service::CustomModelService::new(
+            custom_model_repo,
+            encryption_key,
+        ),
+    );
+
+    let models_config = load_models_config();
+
+    // Display-only model list for the frontend/settings (never carries secrets).
+    let available_models: Vec<AvailableModel> = models_config
+        .models
+        .iter()
+        .map(|m| AvailableModel {
+            id: m.id.clone(),
+            name: m.name.clone(),
+            provider: m.provider.clone(),
+            description: m.description.clone(),
+            tags: m.tags.clone(),
+            is_default: false,
+            is_custom: false,
+        })
+        .collect();
+    let settings_service = Arc::new(SettingsService::new(
+        settings_repo,
+        available_models,
+        models_config.default_model.clone(),
+        custom_model_service.clone(),
+    ));
+
+    let conversation_repo =
+        Arc::new(infrastructure::conversation_repo::PgConversationRepository::new(pool.clone()));
+    let message_repo = Arc::new(infrastructure::message_repo::PgMessageRepository::new(
+        pool.clone(),
+    ));
+
+    // Global LLM defaults; each model may override via models.toml.
+    let llm_api_key = std::env::var("LLM_API_KEY").unwrap_or_default();
+    let llm_base_url = std::env::var("LLM_BASE_URL").ok().filter(|s| !s.is_empty());
+    let llm_max_tokens = std::env::var("LLM_MAX_TOKENS")
+        .ok()
+        .and_then(|s| s.parse::<u64>().ok())
+        .filter(|n| *n > 0)
+        .unwrap_or(4096);
+
+    // Resolve a per-model provider config, so models of different providers can
+    // coexist. Unset per-model fields fall back to the global defaults above.
+    let mut llm_providers: HashMap<String, LlmProviderConfig> = HashMap::new();
+    for m in &models_config.models {
+        let format =
+            LlmApiFormat::from_config(m.api_format.as_deref().unwrap_or(&models_config.api_format));
+        let api_key = m
+            .api_key_env
+            .as_ref()
+            .and_then(|env| std::env::var(env).ok())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| llm_api_key.clone());
+        let base_url = m
+            .base_url
+            .clone()
+            .filter(|s| !s.is_empty())
+            .or_else(|| llm_base_url.clone());
+        let max_tokens = m.max_tokens.filter(|n| *n > 0).unwrap_or(llm_max_tokens);
+        llm_providers.insert(
+            m.id.clone(),
+            LlmProviderConfig {
+                format,
+                api_key,
+                base_url,
+                max_tokens,
+            },
+        );
+    }
+    let default_provider = LlmProviderConfig {
+        format: LlmApiFormat::from_config(&models_config.api_format),
+        api_key: llm_api_key,
+        base_url: llm_base_url,
+        max_tokens: llm_max_tokens,
+    };
+
+    let ai_service = Arc::new(application::ai_service::AiService::new(
+        conversation_repo,
+        message_repo,
+        point_service.clone(),
+        route_service.clone(),
+        map_provider.clone(),
+        weather_provider.clone(),
+        settings_service.clone(),
+        plan_service.clone(),
+        custom_model_service.clone(),
+        llm_providers,
+        default_provider,
+    ));
+
+    let app = api_server::create_router(
+        auth_service,
+        plan_service,
+        map_provider,
+        point_service,
+        connection_service,
+        route_service,
+        member_service,
+        public_service,
+        settings_service,
+        ai_service,
+        weather_provider,
+        custom_model_service,
+        frontend_url,
+    );
+
+    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
+    tracing::info!("listening on {}", listener.local_addr().unwrap());
+    axum::serve(listener, app).await.unwrap();
+}

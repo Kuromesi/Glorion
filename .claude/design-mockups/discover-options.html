@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>发现页 — 三个方案</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700&family=Inter:wght@400;500;600;700&display=swap');
+:root{--forest:#1A5C4C;--coral:#E86F5A;--sky:#5BA4B5;--paper:#F6F3EE;--cream:#FFFCF5;--ink:#2B2D2E;--pencil:#6B6860;--smoke:#C4BFB4;--border:#E8E4DC;--font-display:'Noto Serif SC',serif;--font-body:'Inter',-apple-system,system-ui,sans-serif}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:var(--font-body);background:#E8E4DC;min-height:100vh;padding:24px}
+h1{text-align:center;font-size:22px;font-weight:700;color:var(--ink);margin-bottom:8px}
+.sub{text-align:center;font-size:14px;color:var(--pencil);margin-bottom:32px;max-width:600px;margin-left:auto;margin-right:auto;line-height:1.6}
+.grid{display:flex;justify-content:center;flex-wrap:wrap;gap:28px}
+.col{display:flex;flex-direction:column;align-items:center;gap:16px}
+.tag{font-size:14px;font-weight:700;color:var(--forest);background:rgba(26,92,76,0.08);padding:6px 16px;border-radius:20px}
+.phone{width:390px;height:780px;background:var(--paper);border-radius:40px;overflow:hidden;box-shadow:0 16px 48px rgba(0,0,0,0.12);position:relative;flex-shrink:0}
+.phone::before{content:'';position:absolute;top:0;left:50%;transform:translateX(-50%);width:126px;height:34px;background:#000;border-radius:0 0 20px 20px;z-index:100}
+.desc{max-width:390px;text-align:center;font-size:13px;color:var(--pencil);line-height:1.6;padding:0 8px}
+.desc strong{color:var(--ink);font-weight:600}
+
+/* Floating TabBar */
+.ftab{position:absolute;bottom:12px;left:16px;right:16px;height:56px;background:var(--cream);border-radius:28px;display:flex;align-items:center;padding:0 8px;gap:4px;box-shadow:0 4px 20px rgba(0,0,0,0.08),0 0 0 1px rgba(0,0,0,0.04);z-index:10}
+.ftab-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;border:none;background:none;cursor:pointer;padding:6px 0;border-radius:20px}
+.ftab-item span{font-size:10px}
+.ftab-item.on svg{color:var(--forest)}.ftab-item.on span{color:var(--forest);font-weight:700}
+.ftab-item:not(.on) svg{color:var(--smoke)}.ftab-item:not(.on) span{color:var(--smoke);font-weight:500}
+
+/* Shared detail sheet */
+.sheet{position:absolute;bottom:0;left:0;right:0;background:var(--cream);border-radius:20px 20px 0 0;box-shadow:0 -8px 32px rgba(0,0,0,0.12);z-index:20;overflow:hidden}
+.sheet-handle{width:40px;height:4px;background:var(--smoke);border-radius:2px;margin:10px auto 0}
+
+/* ===== OPTION A: Postcard Wall ===== */
+.a-wrap{height:100%;display:flex;flex-direction:column;background:var(--paper)}
+.a-top{padding:56px 20px 16px;background:var(--cream)}
+.a-search{display:flex;align-items:center;gap:10px;background:var(--paper);border:1px solid var(--border);border-radius:12px;padding:10px 14px}
+.a-search svg{color:var(--smoke);flex-shrink:0}
+.a-search span{font-size:14px;color:var(--smoke)}
+.a-city-row{display:flex;gap:8px;padding:12px 20px 0;overflow-x:auto}
+.a-city-pill{padding:6px 14px;border-radius:20px;font-size:12px;font-weight:600;white-space:nowrap;border:1.5px solid var(--border);background:transparent;color:var(--pencil);cursor:pointer}
+.a-city-pill.on{background:var(--forest);color:#fff;border-color:var(--forest)}
+.a-grid-wrap{flex:1;overflow-y:auto;padding:16px 16px 90px}
+.a-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.a-card{border-radius:14px;overflow:hidden;background:var(--cream);border:1px solid var(--border);cursor:pointer;position:relative;transition:transform 0.15s}
+.a-card:active{transform:scale(0.97)}
+.a-card.mine{border:1.5px solid var(--forest);box-shadow:0 0 0 3px rgba(26,92,76,0.1)}
+.a-card.mine::before{content:'我的';position:absolute;top:8px;right:8px;font-size:10px;font-weight:700;color:var(--forest);background:rgba(26,92,76,0.12);padding:2px 8px;border-radius:8px;z-index:2}
+.a-visual{height:110px;position:relative;overflow:hidden}
+.a-visual svg{position:absolute;inset:0;width:100%;height:100%}
+.a-card-info{padding:10px 12px}
+.a-card-title{font-size:13px;font-weight:700;color:var(--ink);margin-bottom:4px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.a-card-meta{font-size:11px;color:var(--pencil);margin-bottom:8px}
+.a-card-bottom{display:flex;align-items:center;justify-content:space-between}
+.a-user{display:flex;align-items:center;gap:6px}
+.a-avatar{width:20px;height:20px;border-radius:50%;font-size:9px;font-weight:700;display:flex;align-items:center;justify-content:center;color:#fff;flex-shrink:0}
+.a-username{font-size:11px;color:var(--pencil);font-weight:500}
+.a-import-btn{font-size:10px;font-weight:700;color:var(--coral);background:rgba(232,111,90,0.1);padding:4px 10px;border-radius:8px;border:none;cursor:pointer}
+/* Detail sheet for A */
+.a-sheet{height:52%}
+.a-sheet-hero{height:120px;position:relative;overflow:hidden}
+.a-sheet-hero svg{position:absolute;inset:0;width:100%;height:100%}
+.a-sheet-overlay{position:absolute;bottom:0;left:0;right:0;padding:12px 20px;background:linear-gradient(transparent,rgba(0,0,0,0.5))}
+.a-sheet-title{font-family:var(--font-display);font-size:18px;font-weight:700;color:#fff}
+.a-sheet-city{font-size:12px;color:rgba(255,255,255,0.8)}
+.a-sheet-body{padding:16px 20px 20px}
+.a-sheet-user{display:flex;align-items:center;gap:10px;margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--border)}
+.a-sheet-avatar{width:36px;height:36px;border-radius:50%;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;color:#fff;background:var(--sky)}
+.a-sheet-user-info{flex:1}
+.a-sheet-name{font-size:14px;font-weight:700;color:var(--ink)}
+.a-sheet-joined{font-size:11px;color:var(--pencil)}
+.a-sheet-stats{display:flex;gap:16px;margin-bottom:16px}
+.a-sheet-stat{display:flex;flex-direction:column;align-items:center}
+.a-sheet-stat b{font-size:18px;font-weight:700;color:var(--ink)}
+.a-sheet-stat span{font-size:11px;color:var(--pencil)}
+.a-sheet-days{margin-bottom:16px}
+.a-sheet-day{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)}
+.a-sheet-day:last-child{border:none}
+.a-sheet-day-num{font-size:11px;font-weight:700;color:var(--forest);background:rgba(26,92,76,0.08);width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.a-sheet-day-info{flex:1}
+.a-sheet-day-title{font-size:13px;font-weight:600;color:var(--ink)}
+.a-sheet-day-pts{font-size:11px;color:var(--pencil)}
+.a-sheet-cta{width:100%;padding:14px;border-radius:14px;background:var(--coral);color:#fff;font-size:15px;font-weight:700;border:none;cursor:pointer;box-shadow:0 4px 16px rgba(232,111,90,0.3)}
+
+/* ===== OPTION B: Editorial Feed ===== */
+.b-wrap{height:100%;display:flex;flex-direction:column;background:var(--paper)}
+.b-top{padding:56px 20px 16px;background:var(--cream)}
+.b-title-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.b-title{font-family:var(--font-display);font-size:24px;font-weight:700;color:var(--ink)}
+.b-tabs{display:flex;gap:4px}
+.b-tab{padding:7px 14px;border-radius:20px;font-size:12px;font-weight:600;border:none;cursor:pointer;font-family:var(--font-body)}
+.b-tab.on{background:var(--forest);color:#fff}
+.b-tab:not(.on){background:transparent;color:var(--pencil)}
+.b-feed{flex:1;overflow-y:auto;padding:0 20px 90px}
+.b-section-label{font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--smoke);margin:20px 0 10px}
+.b-featured{border-radius:18px;overflow:hidden;background:var(--cream);border:1px solid var(--border);margin-bottom:14px;cursor:pointer}
+.b-featured-hero{height:160px;position:relative;overflow:hidden}
+.b-featured-hero svg{position:absolute;inset:0;width:100%;height:100%}
+.b-featured-badge{position:absolute;top:12px;left:12px;font-size:10px;font-weight:700;color:#fff;background:rgba(0,0,0,0.35);padding:4px 10px;border-radius:8px;display:flex;align-items:center;gap:4px}
+.b-featured-mine{position:absolute;top:12px;right:12px;font-size:10px;font-weight:700;color:var(--forest);background:rgba(255,255,255,0.9);padding:4px 10px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,0.1)}
+.b-featured-body{padding:14px 16px}
+.b-featured-title{font-family:var(--font-display);font-size:17px;font-weight:700;color:var(--ink);margin-bottom:6px}
+.b-featured-desc{font-size:12px;color:var(--pencil);line-height:1.5;margin-bottom:12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.b-featured-foot{display:flex;align-items:center;justify-content:space-between}
+.b-compact{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--border);cursor:pointer}
+.b-compact:last-child{border:none}
+.b-compact-thumb{width:72px;height:72px;border-radius:12px;flex-shrink:0;position:relative;overflow:hidden}
+.b-compact-thumb svg{position:absolute;inset:0;width:100%;height:100%}
+.b-compact-info{flex:1;display:flex;flex-direction:column;justify-content:center}
+.b-compact-title{font-size:14px;font-weight:700;color:var(--ink);margin-bottom:3px}
+.b-compact-city{font-size:12px;color:var(--pencil);margin-bottom:6px}
+.b-compact-foot{display:flex;align-items:center;gap:8px}
+.b-compact-user{display:flex;align-items:center;gap:5px}
+.b-compact-avatar{width:16px;height:16px;border-radius:50%;font-size:7px;font-weight:700;display:flex;align-items:center;justify-content:center;color:#fff}
+.b-compact-uname{font-size:11px;color:var(--pencil)}
+.b-compact-mine-tag{font-size:9px;font-weight:700;color:var(--forest);background:rgba(26,92,76,0.1);padding:2px 6px;border-radius:6px}
+.b-compact-import{margin-left:auto;font-size:11px;font-weight:700;color:var(--coral);background:rgba(232,111,90,0.08);padding:5px 10px;border-radius:8px;border:none;cursor:pointer;flex-shrink:0}
+/* Sheet for B */
+.b-sheet{height:45%}
+.b-sheet-head{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;gap:12px}
+.b-sheet-avatar{width:44px;height:44px;border-radius:50%;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;color:#fff;background:var(--forest);flex-shrink:0}
+.b-sheet-head-info{flex:1}
+.b-sheet-plan-title{font-family:var(--font-display);font-size:17px;font-weight:700;color:var(--ink);margin-bottom:4px}
+.b-sheet-plan-meta{font-size:12px;color:var(--pencil)}
+.b-sheet-follow{font-size:12px;font-weight:700;color:var(--forest);background:rgba(26,92,76,0.08);padding:6px 14px;border-radius:10px;border:none;cursor:pointer}
+.b-sheet-follow.mine-tag{color:var(--coral);background:rgba(232,111,90,0.08)}
+.b-sheet-body{padding:16px 20px;flex:1;overflow-y:auto}
+.b-sheet-desc{font-size:13px;color:var(--pencil);line-height:1.6;margin-bottom:16px}
+.b-sheet-timeline{margin-bottom:16px}
+.b-sheet-tl-item{display:flex;gap:10px;padding:6px 0}
+.b-sheet-tl-dot{width:8px;height:8px;border-radius:50%;margin-top:5px;flex-shrink:0}
+.b-sheet-tl-content{flex:1}
+.b-sheet-tl-day{font-size:12px;font-weight:700;color:var(--ink)}
+.b-sheet-tl-pts{font-size:11px;color:var(--pencil);margin-top:2px}
+.b-sheet-cta-row{padding:12px 20px;border-top:1px solid var(--border);display:flex;gap:10px}
+.b-sheet-btn-secondary{flex:1;padding:12px;border-radius:12px;background:rgba(26,92,76,0.08);color:var(--forest);font-size:14px;font-weight:700;border:none;cursor:pointer}
+.b-sheet-btn-primary{flex:2;padding:12px;border-radius:12px;background:var(--coral);color:#fff;font-size:14px;font-weight:700;border:none;cursor:pointer;box-shadow:0 4px 12px rgba(232,111,90,0.25)}
+
+/* ===== OPTION C: Map Explorer ===== */
+.c-wrap{height:100%;display:flex;flex-direction:column;background:var(--paper)}
+.c-map-area{height:340px;position:relative;overflow:hidden;padding-top:50px;background:#D8E8D4}
+.c-map-bg{position:absolute;inset:0;background:linear-gradient(135deg,#C8DEC5 0%,#D4E8D0 50%,#E0ECD8 100%)}
+.c-map-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(26,92,76,0.06) 1px,transparent 1px),linear-gradient(90deg,rgba(26,92,76,0.06) 1px,transparent 1px);background-size:40px 40px}
+.c-map-river{position:absolute;top:20%;left:-10%;right:-10%;height:3px;background:rgba(91,164,181,0.4);transform:rotate(-15deg);border-radius:2px}
+.c-map-river2{position:absolute;top:55%;left:-10%;right:30%;height:2px;background:rgba(91,164,181,0.3);transform:rotate(8deg);border-radius:2px}
+.c-map-road1{position:absolute;top:40%;left:-5%;right:-5%;height:2px;background:rgba(255,255,255,0.5);transform:rotate(-5deg)}
+.c-map-road2{position:absolute;top:20%;bottom:10%;left:30%;width:2px;background:rgba(255,255,255,0.4);transform:rotate(10deg)}
+.c-map-cluster{position:absolute;cursor:pointer;transition:transform 0.15s}
+.c-map-cluster:active{transform:scale(1.1)}
+.c-cluster-bubble{border-radius:50%;display:flex;align-items:center;justify-content:center;flex-direction:column;box-shadow:0 4px 16px rgba(0,0,0,0.15);border:2px solid rgba(255,255,255,0.8)}
+.c-cluster-count{font-size:13px;font-weight:700;color:#fff;line-height:1}
+.c-cluster-label{font-size:9px;color:rgba(255,255,255,0.85);font-weight:600}
+.c-map-top{position:absolute;top:50px;left:16px;right:16px;display:flex;gap:8px;z-index:5}
+.c-map-search{flex:1;display:flex;align-items:center;gap:8px;background:rgba(255,252,245,0.95);border-radius:12px;padding:9px 12px;box-shadow:0 2px 12px rgba(0,0,0,0.1)}
+.c-map-search svg{color:var(--smoke);flex-shrink:0}
+.c-map-search span{font-size:13px;color:var(--smoke)}
+.c-map-filter{width:38px;height:38px;background:rgba(255,252,245,0.95);border-radius:12px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 12px rgba(0,0,0,0.1);cursor:pointer}
+.c-list-area{flex:1;overflow-y:auto;padding:0 20px 90px;background:var(--paper);border-radius:20px 20px 0 0;margin-top:-20px;position:relative;z-index:3}
+.c-list-head{display:flex;align-items:center;justify-content:space-between;padding:16px 0 10px;position:sticky;top:0;background:var(--paper);z-index:2}
+.c-list-city{font-family:var(--font-display);font-size:16px;font-weight:700;color:var(--ink)}
+.c-list-count{font-size:12px;color:var(--pencil)}
+.c-plan-card{background:var(--cream);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:10px;cursor:pointer;display:flex;gap:12px;position:relative}
+.c-plan-card.mine{border:1.5px solid var(--forest);background:rgba(26,92,76,0.03)}
+.c-plan-card.mine::after{content:'我的规划';position:absolute;top:10px;right:10px;font-size:9px;font-weight:700;color:var(--forest);background:rgba(26,92,76,0.1);padding:2px 7px;border-radius:6px}
+.c-plan-thumb{width:80px;height:80px;border-radius:10px;flex-shrink:0;position:relative;overflow:hidden}
+.c-plan-thumb svg{position:absolute;inset:0;width:100%;height:100%}
+.c-plan-body{flex:1;display:flex;flex-direction:column}
+.c-plan-title{font-size:14px;font-weight:700;color:var(--ink);margin-bottom:3px}
+.c-plan-meta{font-size:12px;color:var(--pencil);margin-bottom:8px}
+.c-plan-stats{display:flex;gap:10px;margin-bottom:8px}
+.c-plan-stat{font-size:11px;color:var(--pencil);display:flex;align-items:center;gap:3px}
+.c-plan-stat svg{width:12px;height:12px;color:var(--smoke)}
+.c-plan-foot{display:flex;align-items:center;justify-content:space-between}
+.c-plan-user{display:flex;align-items:center;gap:6px}
+.c-plan-avatar{width:18px;height:18px;border-radius:50%;font-size:8px;font-weight:700;display:flex;align-items:center;justify-content:center;color:#fff}
+.c-plan-uname{font-size:11px;color:var(--pencil)}
+.c-plan-import{font-size:11px;font-weight:700;color:var(--coral);background:rgba(232,111,90,0.08);padding:4px 10px;border-radius:8px;border:none;cursor:pointer}
+/* Sheet for C */
+.c-sheet{height:60%}
+.c-sheet-map{height:100px;position:relative;overflow:hidden}
+.c-sheet-map svg{position:absolute;inset:0;width:100%;height:100%}
+.c-sheet-user-bar{display:flex;align-items:center;gap:10px;padding:12px 20px;background:var(--cream);border-bottom:1px solid var(--border)}
+.c-sheet-user-bar .a-sheet-avatar{width:32px;height:32px;font-size:12px}
+.c-sheet-user-bar-info{flex:1}
+.c-sheet-user-bar-name{font-size:14px;font-weight:700;color:var(--ink)}
+.c-sheet-user-bar-sub{font-size:11px;color:var(--pencil)}
+.c-sheet-mine-badge{font-size:10px;font-weight:700;color:var(--forest);background:rgba(26,92,76,0.1);padding:3px 9px;border-radius:8px}
+.c-sheet-content{padding:16px 20px;flex:1;overflow-y:auto}
+.c-sheet-plan-name{font-family:var(--font-display);font-size:18px;font-weight:700;color:var(--ink);margin-bottom:6px}
+.c-sheet-plan-sub{font-size:12px;color:var(--pencil);margin-bottom:14px}
+.c-sheet-day-row{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)}
+.c-sheet-day-row:last-child{border:none}
+.c-sheet-day-badge{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0}
+.c-sheet-day-detail{flex:1}
+.c-sheet-day-name{font-size:13px;font-weight:600;color:var(--ink);margin-bottom:3px}
+.c-sheet-day-desc{font-size:11px;color:var(--pencil);line-height:1.5}
+.c-sheet-cta{padding:12px 20px;border-top:1px solid var(--border);display:flex;gap:10px}
+.c-sheet-btn-share{width:44px;height:44px;border-radius:12px;background:rgba(91,164,181,0.1);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;border:none}
+.c-sheet-btn-import{flex:1;padding:13px;border-radius:12px;background:var(--coral);color:#fff;font-size:14px;font-weight:700;border:none;cursor:pointer;box-shadow:0 4px 12px rgba(232,111,90,0.25)}
+</style>
+</head>
+<body>
+
+<h1>发现页 — 三个方案</h1>
+<p class="sub">浏览公开规划 · 查看规划详情（上划卡片） · 导入到自己 · 自己的公开规划高亮显示</p>
+
+<div class="grid">
+
+<!-- ===== A: 明信片墙 ===== -->
+<div class="col">
+  <span class="tag">A：明信片墙</span>
+  <div class="phone">
+    <div class="a-wrap">
+      <div class="a-top">
+        <div class="a-search">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+          <span>搜索目的地或规划名称…</span>
+        </div>
+      </div>
+      <div class="a-city-row">
+        <button class="a-city-pill on">全部</button>
+        <button class="a-city-pill">上海</button>
+        <button class="a-city-pill">杭州</button>
+        <button class="a-city-pill">成都</button>
+        <button class="a-city-pill">北京</button>
+        <button class="a-city-pill">大理</button>
+      </div>
+      <div class="a-grid-wrap">
+        <div class="a-grid">
+          <!-- Card 1: mine -->
+          <div class="a-card mine">
+            <div class="a-visual" style="background:linear-gradient(135deg,#E86F5A,#F0C27F)">
+              <svg viewBox="0 0 170 110"><path d="M15 80Q50 40 85 55Q120 70 155 35" stroke="rgba(255,255,255,.4)" stroke-width="2" fill="none" stroke-dasharray="4,3"/><circle cx="15" cy="80" r="4" fill="rgba(255,255,255,.6)"/><circle cx="85" cy="55" r="4" fill="rgba(255,255,255,.6)"/><circle cx="155" cy="35" r="4" fill="rgba(255,255,255,.6)"/></svg>
+            </div>
+            <div class="a-card-info">
+              <div class="a-card-title">成都美食地图</div>
+              <div class="a-card-meta">成都 · 4天</div>
+              <div class="a-card-bottom">
+                <div class="a-user">
+                  <div class="a-avatar" style="background:var(--forest)">K</div>
+                  <span class="a-username">我</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <!-- Card 2 -->
+          <div class="a-card">
+            <div class="a-visual" style="background:linear-gradient(135deg,#1A5C4C,#5BA4B5)">
+              <svg viewBox="0 0 170 110"><path d="M20 70Q55 30 90 50Q125 70 155 40" stroke="rgba(255,255,255,.4)" stroke-width="2" fill="none" stroke-dasharray="4,3"/><circle cx="20" cy="70" r="4" fill="rgba(255,255,255,.6)"/><circle cx="90" cy="50" r="4" fill="rgba(255,255,255,.6)"/><circle cx="155" cy="40" r="4" fill="rgba(255,255,255,.6)"/></svg>
+            </div>
+            <div class="a-card-info">
+              <div class="a-card-title">上海三天两晚亲子游</div>
+              <div class="a-card-meta">上海 · 3天</div>
+              <div class="a-card-bottom">
+                <div class="a-user">
+                  <div class="a-avatar" style="background:var(--sky)">L</div>
+                  <span class="a-username">旅行家小李</span>
+                </div>
+                <button class="a-import-btn">导入</button>
+              </div>
+            </div>
+          </div>
+          <!-- Card 3 -->
+          <div class="a-card">
+            <div class="a-visual" style="background:linear-gradient(135deg,#2A7A66,#4A7A6C)">
+              <svg viewBox="0 0 170 110"><path d="M10 65Q50 25 90 45Q130 65 160 30" stroke="rgba(255,255,255,.4)" stroke-width="2" fill="none" stroke-dasharray="4,3"/><circle cx="10" cy="65" r="4" fill="rgba(255,255,255,.6)"/><circle cx="90" cy="45" r="4" fill="rgba(255,255,255,.6)"/><circle cx="160" cy="30" r="4" fill="rgba(255,255,255,.6)"/></svg>
+            </div>
+            <div class="a-card-info">
+              <div class="a-card-title">杭州周末骑行路线</div>
+              <div class="a-card-meta">杭州 · 2天</div>
+              <div class="a-card-bottom">
+                <div class="a-user">
+                  <div class="a-avatar" style="background:var(--coral)">W</div>
+                  <span class="a-username">骑行小王</span>
+                </div>
+                <button class="a-import-btn">导入</button>
+              </div>
+            </div>
+          </div>
+          <!-- Card 4: mine -->
+          <div class="a-card mine">
+            <div class="a-visual" style="background:linear-gradient(135deg,#5BA4B5,#7BC8D8)">
+              <svg viewBox="0 0 170 110"><path d="M15 55Q55 25 95 45Q135 65 160 35" stroke="rgba(255,255,255,.4)" stroke-width="2" fill="none" stroke-dasharray="4,3"/><circle cx="15" cy="55" r="4" fill="rgba(255,255,255,.6)"/><circle cx="95" cy="45" r="4" fill="rgba(255,255,255,.6)"/></svg>
+            </div>
+            <div class="a-card-info">
+              <div class="a-card-title">大理环洱海三日</div>
+              <div class="a-card-meta">大理 · 3天</div>
+              <div class="a-card-bottom">
+                <div class="a-user">
+                  <div class="a-avatar" style="background:var(--forest)">K</div>
+                  <span class="a-username">我</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <!-- Card 5 -->
+          <div class="a-card">
+            <div class="a-visual" style="background:linear-gradient(135deg,#8B5E83,#C98BB5)">
+              <svg viewBox="0 0 170 110"><path d="M20 60Q60 30 100 50Q140 70 160 40" stroke="rgba(255,255,255,.4)" stroke-width="2" fill="none" stroke-dasharray="4,3"/><circle cx="20" cy="60" r="4" fill="rgba(255,255,255,.6)"/><circle cx="100" cy="50" r="4" fill="rgba(255,255,255,.6)"/><circle cx="160" cy="40" r="4" fill="rgba(255,255,255,.6)"/></svg>
+            </div>
+            <div class="a-card-info">
+              <div class="a-card-title">北京胡同深度游</div>
+              <div class="a-card-meta">北京 · 5天</div>
+              <div class="a-card-bottom">
+                <div class="a-user">
+                  <div class="a-avatar" style="background:#8B5E83">Z</div>
+                  <span class="a-username">小张</span>
+                </div>
+                <button class="a-import-btn">导入</button>
+              </div>
+            </div>
+          </div>
+          <!-- Card 6 -->
+          <div class="a-card">
+            <div class="a-visual" style="background:linear-gradient(135deg,#3A6B8C,#6AABC8)">
+              <svg viewBox="0 0 170 110"><path d="M15 70Q55 35 95 50Q135 65 160 30" stroke="rgba(255,255,255,.4)" stroke-width="2" fill="none" stroke-dasharray="4,3"/><circle cx="15" cy="70" r="4" fill="rgba(255,255,255,.6)"/><circle cx="95" cy="50" r="4" fill="rgba(255,255,255,.6)"/></svg>
+            </div>
+            <div class="a-card-info">
+              <div class="a-card-title">厦门海边慢生活</div>
+              <div class="a-card-meta">厦门 · 4天</div>
+              <div class="a-card-bottom">
+                <div class="a-user">
+                  <div class="a-avatar" style="background:#3A6B8C">M</div>
+                  <span class="a-username">慢慢走</span>
+                </div>
+                <button class="a-import-btn">导入</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- Detail sheet -->
+    <div class="sheet a-sheet">
+      <div class="sheet-handle"></div>
+      <div class="a-sheet-hero" style="background:linear-gradient(135deg,#E86F5A,#F0C27F)">
+        <svg viewBox="0 0 390 120"><path d="M20 90Q80 40 160 60Q240 80 320 40Q370 25 390 35" stroke="rgba(255,255,255,.3)" stroke-width="2" fill="none" stroke-dasharray="5,4"/><circle cx="20" cy="90" r="5" fill="rgba(255,255,255,.5)"/><circle cx="160" cy="60" r="5" fill="rgba(255,255,255,.5)"/><circle cx="320" cy="40" r="5" fill="rgba(255,255,255,.5)"/></svg>
+        <div class="a-sheet-overlay">
+          <div class="a-sheet-title">成都美食地图</div>
+          <div class="a-sheet-city">成都 · 4天3晚 · 8个标点</div>
+        </div>
+      </div>
+      <div class="a-sheet-body">
+        <div class="a-sheet-user">
+          <div class="a-sheet-avatar" style="background:var(--forest)">K</div>
+          <div class="a-sheet-user-info">
+            <div class="a-sheet-name">Kuromesi <span style="font-size:11px;color:var(--forest);font-weight:700;background:rgba(26,92,76,0.1);padding:2px 6px;border-radius:5px;margin-left:4px">我的规划</span></div>
+            <div class="a-sheet-joined">已公开 · 被浏览 234 次</div>
+          </div>
+        </div>
+        <div class="a-sheet-stats">
+          <div class="a-sheet-stat"><b>4</b><span>天</span></div>
+          <div class="a-sheet-stat"><b>8</b><span>标点</span></div>
+          <div class="a-sheet-stat"><b>234</b><span>浏览</span></div>
+          <div class="a-sheet-stat"><b>12</b><span>导入</span></div>
+        </div>
+        <div class="a-sheet-days">
+          <div class="a-sheet-day">
+            <div class="a-sheet-day-num">D1</div>
+            <div class="a-sheet-day-info">
+              <div class="a-sheet-day-title">春熙路 & 太古里</div>
+              <div class="a-sheet-day-pts">3 个标点 · 美食街、火锅、茶馆</div>
+            </div>
+          </div>
+          <div class="a-sheet-day">
+            <div class="a-sheet-day-num">D2</div>
+            <div class="a-sheet-day-info">
+              <div class="a-sheet-day-title">宽窄巷子 & 人民公园</div>
+              <div class="a-sheet-day-pts">2 个标点 · 小吃、公园</div>
+            </div>
+          </div>
+          <div class="a-sheet-day">
+            <div class="a-sheet-day-num">D3</div>
+            <div class="a-sheet-day-info">
+              <div class="a-sheet-day-title">锦里 & 武侯祠</div>
+              <div class="a-sheet-day-pts">2 个标点 · 古街、历史</div>
+            </div>
+          </div>
+        </div>
+        <button class="a-sheet-cta">导入到我的规划</button>
+      </div>
+    </div>
+    <div class="ftab">
+      <div class="ftab-item"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18M8 2v4M16 2v4"/></svg><span>规划</span></div>
+      <div class="ftab-item on"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88"/></svg><span>发现</span></div>
+      <div class="ftab-item"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>我的</span></div>
+    </div>
+  </div>
+  <p class="desc"><strong>双列明信片网格</strong>，每张卡片显示路线视觉 + 用户信息。<strong>自己的规划</strong>有绿色边框和「我的」标签。点击卡片弹出底部详情单，显示行程概览和导入按钮。</p>
+</div>
+
+<!-- ===== B: 编辑流 ===== -->
+<div class="col">
+  <span class="tag">B：编辑流</span>
+  <div class="phone">
+    <div class="b-wrap">
+      <div class="b-top">
+        <div class="b-title-row">
+          <div class="b-title">发现</div>
+          <div style="width:36px;height:36px;border-radius:50%;background:var(--forest);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px">K</div>
+        </div>
+        <div class="b-tabs">
+          <button class="b-tab on">推荐</button>
+          <button class="b-tab">上海</button>
+          <button class="b-tab">杭州</button>
+          <button class="b-tab">成都</button>
+          <button class="b-tab">大理</button>
+        </div>
+      </div>
+      <div class="b-feed">
+        <div class="b-section-label">精选推荐</div>
+        <!-- Featured card: mine -->
+        <div class="b-featured">
+          <div class="b-featured-hero" style="background:linear-gradient(135deg,#E86F5A,#F0C27F)">
+            <svg viewBox="0 0 350 160"><path d="M20 120Q80 60 160 80Q240 100 320 50Q360 30 380 45" stroke="rgba(255,255,255,.3)" stroke-width="2" fill="none" stroke-dasharray="5,4"/><circle cx="20" cy="120" r="5" fill="rgba(255,255,255,.5)"/><circle cx="160" cy="80" r="5" fill="rgba(255,255,255,.5)"/><circle cx="320" cy="50" r="5" fill="rgba(255,255,255,.5)"/></svg>
+            <div class="b-featured-badge">⭐ 精选</div>
+            <div class="b-featured-mine">我的公开规划</div>
+          </div>
+          <div class="b-featured-body">
+            <div class="b-featured-title">成都美食地图 — 4天3晚吃遍蓉城</div>
+            <div class="b-featured-desc">从春熙路的火锅到宽窄巷子的串串，这份规划带你用味蕾感受成都的烟火气。每天都有精选餐厅推荐，不踩雷。</div>
+            <div class="b-featured-foot">
+              <div class="a-user">
+                <div class="a-avatar" style="background:var(--forest)">K</div>
+                <span class="a-username">Kuromesi</span>
+              </div>
+              <div style="font-size:11px;color:var(--pencil)">234 次浏览 · 12 次导入</div>
+            </div>
+          </div>
+        </div>
+        <!-- Featured card 2 -->
+        <div class="b-featured">
+          <div class="b-featured-hero" style="background:linear-gradient(135deg,#1A5C4C,#5BA4B5)">
+            <svg viewBox="0 0 350 160"><path d="M25 110Q85 50 165 70Q245 90 325 40" stroke="rgba(255,255,255,.3)" stroke-width="2" fill="none" stroke-dasharray="5,4"/><circle cx="25" cy="110" r="5" fill="rgba(255,255,255,.5)"/><circle cx="165" cy="70" r="5" fill="rgba(255,255,255,.5)"/><circle cx="325" cy="40" r="5" fill="rgba(255,255,255,.5)"/></svg>
+            <div class="b-featured-badge">🏆 热门</div>
+          </div>
+          <div class="b-featured-body">
+            <div class="b-featured-title">上海三天两晚亲子游</div>
+            <div class="b-featured-desc">迪士尼、科技馆、外滩一个都不少，适合带娃家庭的经典路线，节奏舒适不赶场。</div>
+            <div class="b-featured-foot">
+              <div class="a-user">
+                <div class="a-avatar" style="background:var(--sky)">L</div>
+                <span class="a-username">旅行家小李</span>
+              </div>
+              <button class="a-import-btn">导入规划</button>
+            </div>
+          </div>
+        </div>
+        <div class="b-section-label">更多规划</div>
+        <!-- Compact list -->
+        <div class="b-compact">
+          <div class="b-compact-thumb" style="background:linear-gradient(135deg,#2A7A66,#4A7A6C)">
+            <svg viewBox="0 0 72 72"><path d="M8 52Q24 28 40 38Q56 48 66 28" stroke="rgba(255,255,255,.5)" stroke-width="1.5" fill="none" stroke-dasharray="3,3"/><circle cx="8" cy="52" r="3" fill="rgba(255,255,255,.6)"/><circle cx="40" cy="38" r="3" fill="rgba(255,255,255,.6)"/><circle cx="66" cy="28" r="3" fill="rgba(255,255,255,.6)"/></svg>
+          </div>
+          <div class="b-compact-info">
+            <div class="b-compact-title">杭州周末骑行路线</div>
+            <div class="b-compact-city">杭州 · 2天 · 6标点</div>
+            <div class="b-compact-foot">
+              <div class="b-compact-user">
+                <div class="b-compact-avatar" style="background:var(--coral)">W</div>
+                <span class="b-compact-uname">骑行小王</span>
+              </div>
+            </div>
+          </div>
+          <button class="b-compact-import">导入</button>
+        </div>
+        <!-- Compact: mine -->
+        <div class="b-compact">
+          <div class="b-compact-thumb" style="background:linear-gradient(135deg,#5BA4B5,#7BC8D8)">
+            <svg viewBox="0 0 72 72"><path d="M8 48Q24 24 40 35Q56 46 66 26" stroke="rgba(255,255,255,.5)" stroke-width="1.5" fill="none" stroke-dasharray="3,3"/><circle cx="8" cy="48" r="3" fill="rgba(255,255,255,.6)"/><circle cx="40" cy="35" r="3" fill="rgba(255,255,255,.6)"/></svg>
+          </div>
+          <div class="b-compact-info">
+            <div class="b-compact-title">大理环洱海三日</div>
+            <div class="b-compact-city">大理 · 3天 · 7标点</div>
+            <div class="b-compact-foot">
+              <div class="b-compact-user">
+                <div class="b-compact-avatar" style="background:var(--forest)">K</div>
+                <span class="b-compact-uname">Kuromesi</span>
+              </div>
+              <span class="b-compact-mine-tag">我的</span>
+            </div>
+          </div>
+        </div>
+        <div class="b-compact">
+          <div class="b-compact-thumb" style="background:linear-gradient(135deg,#8B5E83,#C98BB5)">
+            <svg viewBox="0 0 72 72"><path d="M8 46Q24 22 40 34Q56 46 66 24" stroke="rgba(255,255,255,.5)" stroke-width="1.5" fill="none" stroke-dasharray="3,3"/><circle cx="8" cy="46" r="3" fill="rgba(255,255,255,.6)"/><circle cx="40" cy="34" r="3" fill="rgba(255,255,255,.6)"/><circle cx="66" cy="24" r="3" fill="rgba(255,255,255,.6)"/></svg>
+          </div>
+          <div class="b-compact-info">
+            <div class="b-compact-title">北京胡同深度游</div>
+            <div class="b-compact-city">北京 · 5天 · 11标点</div>
+            <div class="b-compact-foot">
+              <div class="b-compact-user">
+                <div class="b-compact-avatar" style="background:#8B5E83">Z</div>
+                <span class="b-compact-uname">小张</span>
+              </div>
+            </div>
+          </div>
+          <button class="b-compact-import">导入</button>
+        </div>
+        <div class="b-compact">
+          <div class="b-compact-thumb" style="background:linear-gradient(135deg,#3A6B8C,#6AABC8)">
+            <svg viewBox="0 0 72 72"><path d="M8 50Q24 26 40 37Q56 48 66 26" stroke="rgba(255,255,255,.5)" stroke-width="1.5" fill="none" stroke-dasharray="3,3"/><circle cx="8" cy="50" r="3" fill="rgba(255,255,255,.6)"/><circle cx="40" cy="37" r="3" fill="rgba(255,255,255,.6)"/></svg>
+          </div>
+          <div class="b-compact-info">
+            <div class="b-compact-title">厦门海边慢生活</div>
+            <div class="b-compact-city">厦门 · 4天 · 9标点</div>
+            <div class="b-compact-foot">
+              <div class="b-compact-user">
+                <div class="b-compact-avatar" style="background:#3A6B8C">M</div>
+                <span class="b-compact-uname">慢慢走</span>
+              </div>
+            </div>
+          </div>
+          <button class="b-compact-import">导入</button>
+        </div>
+      </div>
+    </div>
+    <!-- Detail sheet for B -->
+    <div class="sheet b-sheet" style="display:flex;flex-direction:column">
+      <div class="sheet-handle"></div>
+      <div class="b-sheet-head">
+        <div class="b-sheet-avatar">L</div>
+        <div class="b-sheet-head-info">
+          <div class="b-sheet-plan-title">上海三天两晚亲子游</div>
+          <div class="b-sheet-plan-meta">上海 · 3天 · 5标点 · 7月12-14日</div>
+        </div>
+        <button class="b-sheet-follow">关注</button>
+      </div>
+      <div class="b-sheet-body">
+        <div class="b-sheet-desc">适合带娃家庭的上海经典路线，迪士尼、科技馆、外滩一个都不少，节奏舒适不赶场。</div>
+        <div class="b-sheet-timeline">
+          <div class="b-sheet-tl-item">
+            <div class="b-sheet-tl-dot" style="background:var(--coral)"></div>
+            <div class="b-sheet-tl-content">
+              <div class="b-sheet-tl-day">第1天 — 抵达 & 外滩</div>
+              <div class="b-sheet-tl-pts">2 标点：南京路步行街、外滩夜景</div>
+            </div>
+          </div>
+          <div class="b-sheet-tl-item">
+            <div class="b-sheet-tl-dot" style="background:var(--sky)"></div>
+            <div class="b-sheet-tl-content">
+              <div class="b-sheet-tl-day">第2天 — 迪士尼全天</div>
+              <div class="b-sheet-tl-pts">1 标点：上海迪士尼乐园</div>
+            </div>
+          </div>
+          <div class="b-sheet-tl-item">
+            <div class="b-sheet-tl-dot" style="background:var(--forest)"></div>
+            <div class="b-sheet-tl-content">
+              <div class="b-sheet-tl-day">第3天 — 科技馆 & 返程</div>
+              <div class="b-sheet-tl-pts">2 标点：上海科技馆、豫园</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="c-sheet-cta">
+        <button class="c-sheet-btn-share"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--sky)" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></svg></button>
+        <button class="b-sheet-btn-primary">导入到我的规划</button>
+      </div>
+    </div>
+    <div class="ftab">
+      <div class="ftab-item"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18M8 2v4M16 2v4"/></svg><span>规划</span></div>
+      <div class="ftab-item on"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88"/></svg><span>发现</span></div>
+      <div class="ftab-item"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>我的</span></div>
+    </div>
+  </div>
+  <p class="desc"><strong>杂志式编辑流</strong>：精选规划用大封面卡片展示（含描述文案），其余用紧凑列表。<strong>自己的公开规划</strong>在精选卡右上角醒目标注，紧凑卡用「我的」标签。详情单含用户关注按钮和时间线预览。</p>
+</div>
+
+<!-- ===== C: 地图探索 ===== -->
+<div class="col">
+  <span class="tag">C：地图探索</span>
+  <div class="phone">
+    <div class="c-wrap">
+      <div class="c-map-area">
+        <div class="c-map-bg"></div>
+        <div class="c-map-grid"></div>
+        <div class="c-map-river"></div>
+        <div class="c-map-river2"></div>
+        <div class="c-map-road1"></div>
+        <div class="c-map-road2"></div>
+        <div class="c-map-top">
+          <div class="c-map-search">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+            <span>搜索目的地…</span>
+          </div>
+          <div class="c-map-filter">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--pencil)" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+          </div>
+        </div>
+        <!-- Clusters -->
+        <div class="c-map-cluster" style="top:100px;left:60px">
+          <div class="c-cluster-bubble" style="width:56px;height:56px;background:var(--forest)">
+            <div class="c-cluster-count">5</div>
+            <div class="c-cluster-label">上海</div>
+          </div>
+        </div>
+        <div class="c-map-cluster" style="top:130px;left:160px">
+          <div class="c-cluster-bubble" style="width:48px;height:48px;background:var(--sky)">
+            <div class="c-cluster-count">3</div>
+            <div class="c-cluster-label">杭州</div>
+          </div>
+        </div>
+        <div class="c-map-cluster" style="top:85px;left:270px">
+          <div class="c-cluster-bubble" style="width:60px;height:60px;background:var(--coral)">
+            <div class="c-cluster-count">8</div>
+            <div class="c-cluster-label">成都</div>
+          </div>
+        </div>
+        <div class="c-map-cluster" style="top:200px;left:110px">
+          <div class="c-cluster-bubble" style="width:44px;height:44px;background:#8B5E83">
+            <div class="c-cluster-count">2</div>
+            <div class="c-cluster-label">大理</div>
+          </div>
+        </div>
+        <div class="c-map-cluster" style="top:175px;left:220px">
+          <div class="c-cluster-bubble" style="width:50px;height:50px;background:var(--forest);opacity:0.85">
+            <div class="c-cluster-count">4</div>
+            <div class="c-cluster-label">北京</div>
+          </div>
+        </div>
+      </div>
+      <div class="c-list-area">
+        <div class="c-list-head">
+          <div>
+            <div class="c-list-city">成都</div>
+            <div class="c-list-count">8 个公开规划</div>
+          </div>
+          <div style="display:flex;gap:6px">
+            <button class="a-city-pill on" style="font-size:11px;padding:5px 11px">最新</button>
+            <button class="a-city-pill" style="font-size:11px;padding:5px 11px">最热</button>
+          </div>
+        </div>
+        <!-- Plan card: mine -->
+        <div class="c-plan-card mine">
+          <div class="c-plan-thumb" style="background:linear-gradient(135deg,#E86F5A,#F0C27F)">
+            <svg viewBox="0 0 80 80"><path d="M8 60Q24 32 40 42Q56 52 72 28" stroke="rgba(255,255,255,.5)" stroke-width="1.5" fill="none" stroke-dasharray="3,3"/><circle cx="8" cy="60" r="3" fill="rgba(255,255,255,.6)"/><circle cx="40" cy="42" r="3" fill="rgba(255,255,255,.6)"/><circle cx="72" cy="28" r="3" fill="rgba(255,255,255,.6)"/></svg>
+          </div>
+          <div class="c-plan-body">
+            <div class="c-plan-title">成都美食地图</div>
+            <div class="c-plan-meta">4天 · 8标点 · 被浏览 234 次</div>
+            <div class="c-plan-foot">
+              <div class="c-plan-user">
+                <div class="c-plan-avatar" style="background:var(--forest)">K</div>
+                <span class="c-plan-uname">Kuromesi</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- Plan card 2 -->
+        <div class="c-plan-card">
+          <div class="c-plan-thumb" style="background:linear-gradient(135deg,#1A5C4C,#5BA4B5)">
+            <svg viewBox="0 0 80 80"><path d="M8 58Q24 30 40 40Q56 50 72 26" stroke="rgba(255,255,255,.5)" stroke-width="1.5" fill="none" stroke-dasharray="3,3"/><circle cx="8" cy="58" r="3" fill="rgba(255,255,255,.6)"/><circle cx="40" cy="40" r="3" fill="rgba(255,255,255,.6)"/><circle cx="72" cy="26" r="3" fill="rgba(255,255,255,.6)"/></svg>
+          </div>
+          <div class="c-plan-body">
+            <div class="c-plan-title">成都熊猫基地+锦里一日游</div>
+            <div class="c-plan-meta">1天 · 4标点 · 被浏览 189 次</div>
+            <div class="c-plan-foot">
+              <div class="c-plan-user">
+                <div class="c-plan-avatar" style="background:var(--sky)">C</div>
+                <span class="c-plan-uname">成都本地人小陈</span>
+              </div>
+              <button class="c-plan-import">导入</button>
+            </div>
+          </div>
+        </div>
+        <!-- Plan card 3 -->
+        <div class="c-plan-card">
+          <div class="c-plan-thumb" style="background:linear-gradient(135deg,#2A7A66,#4A7A6C)">
+            <svg viewBox="0 0 80 80"><path d="M8 56Q24 28 40 38Q56 48 72 24" stroke="rgba(255,255,255,.5)" stroke-width="1.5" fill="none" stroke-dasharray="3,3"/><circle cx="8" cy="56" r="3" fill="rgba(255,255,255,.6)"/><circle cx="40" cy="38" r="3" fill="rgba(255,255,255,.6)"/></svg>
+          </div>
+          <div class="c-plan-body">
+            <div class="c-plan-title">成都+乐山三日游</div>
+            <div class="c-plan-meta">3天 · 6标点 · 被浏览 98 次</div>
+            <div class="c-plan-foot">
+              <div class="c-plan-user">
+                <div class="c-plan-avatar" style="background:var(--coral)">Y</div>
+                <span class="c-plan-uname">吃货研究所</span>
+              </div>
+              <button class="c-plan-import">导入</button>
+            </div>
+          </div>
+        </div>
+        <!-- Plan card 4 -->
+        <div class="c-plan-card">
+          <div class="c-plan-thumb" style="background:linear-gradient(135deg,#8B5E83,#C98BB5)">
+            <svg viewBox="0 0 80 80"><path d="M8 54Q24 26 40 37Q56 48 72 24" stroke="rgba(255,255,255,.5)" stroke-width="1.5" fill="none" stroke-dasharray="3,3"/><circle cx="8" cy="54" r="3" fill="rgba(255,255,255,.6)"/><circle cx="40" cy="37" r="3" fill="rgba(255,255,255,.6)"/><circle cx="72" cy="24" r="3" fill="rgba(255,255,255,.6)"/></svg>
+          </div>
+          <div class="c-plan-body">
+            <div class="c-plan-title">成都茶馆文化之旅</div>
+            <div class="c-plan-meta">2天 · 5标点 · 被浏览 56 次</div>
+            <div class="c-plan-foot">
+              <div class="c-plan-user">
+                <div class="c-plan-avatar" style="background:#8B5E83">T</div>
+                <span class="c-plan-uname">Tea Lover</span>
+              </div>
+              <button class="c-plan-import">导入</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- Sheet for C -->
+    <div class="sheet c-sheet" style="display:flex;flex-direction:column">
+      <div class="sheet-handle"></div>
+      <div class="c-sheet-map" style="background:linear-gradient(135deg,#E86F5A 0%,#F0C27F 100%)">
+        <svg viewBox="0 0 390 100" preserveAspectRatio="none"><path d="M10 75Q80 30 160 50Q240 70 320 35Q370 18 390 28" stroke="rgba(255,255,255,.4)" stroke-width="2" fill="none" stroke-dasharray="5,4"/><circle cx="10" cy="75" r="5" fill="rgba(255,255,255,.6)"/><circle cx="160" cy="50" r="5" fill="rgba(255,255,255,.6)"/><circle cx="320" cy="35" r="5" fill="rgba(255,255,255,.6)"/><text x="15" y="70" fill="rgba(255,255,255,.7)" font-size="8">D1</text><text x="165" y="45" fill="rgba(255,255,255,.7)" font-size="8">D2</text><text x="325" y="30" fill="rgba(255,255,255,.7)" font-size="8">D3</text></svg>
+      </div>
+      <div class="c-sheet-user-bar">
+        <div class="a-sheet-avatar" style="background:var(--forest)">K</div>
+        <div class="c-sheet-user-bar-info">
+          <div class="c-sheet-user-bar-name">Kuromesi</div>
+          <div class="c-sheet-user-bar-sub">公开了 2 个规划 · 被浏览 468 次</div>
+        </div>
+        <div class="c-sheet-mine-badge">我的规划</div>
+      </div>
+      <div class="c-sheet-content">
+        <div class="c-sheet-plan-name">成都美食地图</div>
+        <div class="c-sheet-plan-sub">成都 · 4天3晚 · 8个标点 · 更新于 2 天前</div>
+        <div class="c-sheet-day-row">
+          <div class="c-sheet-day-badge" style="background:rgba(232,111,90,0.1);color:var(--coral)">D1</div>
+          <div class="c-sheet-day-detail">
+            <div class="c-sheet-day-name">春熙路 & 太古里</div>
+            <div class="c-sheet-day-desc">龙抄手总店 → 蜀九香火锅 → 太古里夜市，3 个标点</div>
+          </div>
+        </div>
+        <div class="c-sheet-day-row">
+          <div class="c-sheet-day-badge" style="background:rgba(91,164,181,0.1);color:var(--sky)">D2</div>
+          <div class="c-sheet-day-detail">
+            <div class="c-sheet-day-name">宽窄巷子 & 人民公园</div>
+            <div class="c-sheet-day-desc">宽窄巷子早茶 → 人民公园鹤鸣茶社，2 个标点</div>
+          </div>
+        </div>
+        <div class="c-sheet-day-row">
+          <div class="c-sheet-day-badge" style="background:rgba(26,92,76,0.1);color:var(--forest)">D3</div>
+          <div class="c-sheet-day-detail">
+            <div class="c-sheet-day-name">锦里 & 武侯祠</div>
+            <div class="c-sheet-day-desc">锦里古街小吃 → 武侯祠 → 锦里夜景，2 个标点</div>
+          </div>
+        </div>
+        <div class="c-sheet-day-row">
+          <div class="c-sheet-day-badge" style="background:rgba(139,94,131,0.1);color:#8B5E83">D4</div>
+          <div class="c-sheet-day-detail">
+            <div class="c-sheet-day-name">九眼桥酒吧街</div>
+            <div class="c-sheet-day-desc">九眼桥酒吧街，1 个标点</div>
+          </div>
+        </div>
+      </div>
+      <div class="c-sheet-cta">
+        <button class="c-sheet-btn-share"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--sky)" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></svg></button>
+        <button class="c-sheet-btn-import">导入到我的规划</button>
+      </div>
+    </div>
+    <div class="ftab">
+      <div class="ftab-item"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18M8 2v4M16 2v4"/></svg><span>规划</span></div>
+      <div class="ftab-item on"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88"/></svg><span>发现</span></div>
+      <div class="ftab-item"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>我的</span></div>
+    </div>
+  </div>
+  <p class="desc"><strong>地图为主入口</strong>：气泡显示各城市规划数量，点击展开列表。规划卡显示用户信息，<strong>自己的规划</strong>用绿色边框+「我的规划」标注。详情单含路线缩略图、按天展开的行程、分享和导入按钮。</p>
+</div>
+
+</div>
+</body>
+</html>

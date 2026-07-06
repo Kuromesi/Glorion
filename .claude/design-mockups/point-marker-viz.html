@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>标点设计探索 · 类型优先</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --forest: #1A5C4C; --coral: #E86F5A; --sky: #5BA4B5;
+    --amber: #C99A3F; --plum: #9B59B6;
+    --paper: #F6F3EE; --cream: #FFFCF5; --ink: #2B2D2E;
+    --pencil: #6B6860; --smoke: #C4BFB4; --border: #E8E4DC;
+    --font-display: 'Noto Serif SC', Georgia, serif;
+    --font-body: 'Inter', -apple-system, system-ui, sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: var(--font-body); background: var(--paper); color: var(--ink);
+    -webkit-font-smoothing: antialiased; line-height: 1.5;
+    padding: 48px clamp(20px, 5vw, 72px) 96px;
+  }
+
+  /* ---------- header ---------- */
+  header { max-width: 760px; margin: 0 auto 8px; }
+  .eyebrow {
+    font-size: 12px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase;
+    color: var(--coral); margin-bottom: 14px;
+  }
+  h1 {
+    font-family: var(--font-display); font-weight: 700;
+    font-size: clamp(30px, 4.4vw, 46px); line-height: 1.12; letter-spacing: -.01em;
+    margin-bottom: 18px;
+  }
+  h1 em { font-style: normal; color: var(--forest); }
+  .lede { font-size: 16px; color: var(--pencil); max-width: 640px; }
+  .lede b { color: var(--ink); font-weight: 600; }
+
+  /* ---------- legend ---------- */
+  .legend {
+    max-width: 760px; margin: 30px auto 0; display: flex; flex-wrap: wrap; gap: 8px 10px;
+    align-items: center; padding: 16px 18px; background: var(--cream);
+    border: 1px solid var(--border); border-radius: 16px;
+  }
+  .legend .lbl { font-size: 12px; font-weight: 600; letter-spacing: .04em; color: var(--pencil); margin-right: 4px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600;
+    padding: 5px 11px 5px 7px; border-radius: 999px; background: #fff;
+    border: 1px solid var(--border);
+  }
+  .chip .dot { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; }
+
+  /* ---------- current / before strip ---------- */
+  .before {
+    max-width: 1180px; margin: 46px auto 8px; display: grid;
+    grid-template-columns: 300px 1fr; gap: 28px; align-items: center;
+    padding: 22px 26px; border: 1px dashed var(--smoke); border-radius: 20px; background: #fdfbf6;
+  }
+  .before .mini { height: 180px; }
+  .before .txt h3 { font-family: var(--font-display); font-size: 19px; margin-bottom: 6px; }
+  .before .txt h3 span { color: var(--smoke); font-weight: 600; font-family: var(--font-body); font-size: 12px; letter-spacing:.1em; text-transform: uppercase; margin-left: 8px;}
+  .before .txt p { font-size: 14px; color: var(--pencil); max-width: 620px; }
+  .before .txt p b { color: var(--coral); font-weight: 600; }
+
+  .section-rule {
+    max-width: 1180px; margin: 40px auto 4px; display: flex; align-items: center; gap: 16px;
+  }
+  .section-rule::after { content:""; flex:1; height:1px; background: var(--border); }
+  .section-rule span { font-family: var(--font-display); font-size: 15px; color: var(--pencil); }
+
+  /* ---------- grid of designs ---------- */
+  .grid {
+    max-width: 1180px; margin: 20px auto 0;
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 30px;
+  }
+  @media (max-width: 900px){ .grid, .before { grid-template-columns: 1fr; } .before .mini { height: 200px; } }
+
+  .card {
+    background: var(--cream); border: 1px solid var(--border); border-radius: 22px;
+    overflow: hidden; box-shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 12px 30px -22px rgba(43,45,46,.5);
+    display: flex; flex-direction: column;
+  }
+  .card .badge {
+    position: absolute; top: 14px; left: 14px; z-index: 5;
+    font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+    color: #fff; background: rgba(43,45,46,.55); backdrop-filter: blur(6px);
+    padding: 5px 10px; border-radius: 999px;
+  }
+  .card .body { padding: 20px 22px 24px; }
+  .card h3 { font-family: var(--font-display); font-size: 21px; letter-spacing: -.01em; margin-bottom: 4px; }
+  .card .role { font-size: 12.5px; font-weight: 600; color: var(--forest); letter-spacing:.02em; margin-bottom: 12px; }
+  .card dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 13.5px; }
+  .card dt { color: var(--smoke); font-weight: 600; white-space: nowrap; font-size: 11px; letter-spacing:.08em; text-transform: uppercase; padding-top: 2px;}
+  .card dd { color: var(--pencil); }
+  .card dd b { color: var(--ink); font-weight: 600; }
+
+  /* ---------- minimap canvas ---------- */
+  .mini {
+    position: relative; height: 300px; overflow: hidden;
+    background:
+      radial-gradient(120% 90% at 78% 12%, #eef4ef 0%, rgba(238,244,239,0) 55%),
+      radial-gradient(90% 80% at 12% 88%, #f3ece0 0%, rgba(243,236,224,0) 60%),
+      linear-gradient(160deg, #fbf8f2 0%, #f1ede4 100%);
+  }
+  .mini svg.terrain { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .mini svg.route { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .mini .pt { position: absolute; z-index: 3; }
+
+  /* teardrop pin (current + design A) */
+  .pin { width: 34px; height: 34px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+    display: grid; place-items: center; box-shadow: 0 5px 12px -3px rgba(43,45,46,.45); }
+  .pin > * { transform: rotate(45deg); }
+  .pin .ic { font-size: 15px; line-height: 1; }
+  .pin .num { color:#fff; font-weight: 800; font-size: 15px; font-family: var(--font-body); }
+  .ordertab {
+    position: absolute; top: -6px; right: -6px; z-index: 4;
+    min-width: 16px; height: 16px; padding: 0 3px; border-radius: 999px;
+    background: #fff; color: var(--pencil); border: 1.5px solid currentColor;
+    font-size: 10px; font-weight: 800; display: grid; place-items: center;
+    box-shadow: 0 2px 5px rgba(43,45,46,.25);
+  }
+
+  /* circular badge (design B) */
+  .badgeMk {
+    width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 17px; border: 2px solid #fff;
+    box-shadow: 0 5px 14px -3px rgba(43,45,46,.4);
+  }
+  .seqnode {
+    position: absolute; z-index: 4; width: 18px; height: 18px; border-radius: 50%;
+    background: var(--forest); color: #fff; font-size: 10px; font-weight: 800;
+    display: grid; place-items: center; border: 2px solid var(--cream);
+    box-shadow: 0 2px 6px rgba(43,45,46,.3); transform: translate(-50%, -50%);
+  }
+
+  /* label pill (design C) */
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px 6px 8px;
+    border-radius: 999px; background: #fff; font-size: 13px; font-weight: 700; white-space: nowrap;
+    box-shadow: 0 5px 14px -4px rgba(43,45,46,.4); border: 1.5px solid;
+  }
+  .pill .ic { font-size: 14px; }
+  .pill::after {
+    content:""; position: absolute; left: 50%; bottom: -5px; width: 10px; height: 10px;
+    background: inherit; transform: translateX(-50%) rotate(45deg);
+  }
+
+  /* day halo (design D) */
+  .halo {
+    width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
+    box-shadow: 0 5px 14px -3px rgba(43,45,46,.4);
+  }
+  .halo .core { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 14px; border: 2px solid rgba(255,255,255,.9); }
+
+  .footnote { max-width: 760px; margin: 60px auto 0; font-size: 13px; color: var(--smoke); text-align: center; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="eyebrow">标点设计 · 探索稿</div>
+  <h1>让地图先说清<em>「这是什么地方」</em>，<br/>而不是「它排第几」</h1>
+  <p class="lede">
+    现状：钉子的<b>颜色随序号轮换（无含义）</b>，主体显示 <b>1·2·3 顺序号</b>，类型图标只有在你手动设置后才顶掉序号。
+    下面四个方向都把<b>类型</b>提为主角，区别只在——<b>顺序该何去何从</b>。同一批点、同一张图，横向对比。
+  </p>
+</header>
+
+<div class="legend" id="legend">
+  <span class="lbl">类型配色</span>
+</div>
+
+<!-- ===================== BEFORE ===================== -->
+<div class="section-rule"><span>现状</span></div>
+<div class="before">
+  <div class="mini" data-design="current"></div>
+  <div class="txt">
+    <h3>顺序主色 · 泪滴钉 <span>current</span></h3>
+    <p>颜色 = <b>数组下标</b>（红→绿→蓝…循环，不代表任何含义）。钉上主要是序号；四类地点混在一起时，
+    你没法一眼看出「这天有几个吃的、几个景点」。类型信息基本是隐形的。</p>
+  </div>
+</div>
+
+<!-- ===================== PROPOSALS ===================== -->
+<div class="section-rule"><span>四个方向</span></div>
+<div class="grid">
+
+  <div class="card">
+    <div class="mini" data-design="A"><span class="badge">方向 A</span></div>
+    <div class="body">
+      <h3>类型主色 · 泪滴钉</h3>
+      <div class="role">改动最小 · 认知成本最低</div>
+      <dl>
+        <dt>类型</dt><dd><b>颜色 + 图标</b>双重编码，一眼分辨</dd>
+        <dt>顺序</dt><dd>缩成右上角<b>小角标</b>，保留但不抢戏</dd>
+        <dt>取舍</dt><dd>沿用熟悉的泪滴形；点多时角标略碎</dd>
+      </dl>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="mini" data-design="B"><span class="badge">方向 B</span></div>
+    <div class="body">
+      <h3>类型徽章 · 顺序上线</h3>
+      <div class="role">钉子最干净 · 类型最突出</div>
+      <dl>
+        <dt>类型</dt><dd>圆形<b>扁平徽章</b>，类型色填充 + 图标居中</dd>
+        <dt>顺序</dt><dd>钉上不放数字，改成<b>连线上的编号节点</b>，要看才看</dd>
+        <dt>取舍</dt><dd>顺序与钉子解绑；习惯序号的人需适应</dd>
+      </dl>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="mini" data-design="C"><span class="badge">方向 C</span></div>
+    <div class="body">
+      <h3>标签胶囊</h3>
+      <div class="role">表达最直白 · 手账 / 杂志感</div>
+      <dl>
+        <dt>类型</dt><dd>直接写出 <b>图标 + 中文词</b>（如「🍽 餐厅」）</dd>
+        <dt>顺序</dt><dd>地图上<b>不显示</b>，只在列表 / 抽屉里保留</dd>
+        <dt>取舍</dt><dd>点密集时易拥挤，依赖缩放与避让</dd>
+      </dl>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="mini" data-design="D"><span class="badge">方向 D</span></div>
+    <div class="body">
+      <h3>分日光环 + 类型</h3>
+      <div class="role">重构问题 · 复用已有 day_index</div>
+      <dl>
+        <dt>类型</dt><dd>内芯 = <b>类型色 + 图标</b></dd>
+        <dt>顺序</dt><dd>不放序号；外环 = <b>第几天</b>，把「顺序」换成「哪天 + 什么」</dd>
+        <dt>取舍</dt><dd>一天内先后被弱化（可在列表补足）</dd>
+      </dl>
+    </div>
+  </div>
+
+</div>
+
+<p class="footnote">同一批示例点：外滩 · 南翔馒头店 · 豫园 · 和平饭店 · 虹桥站 —— 选一个方向，我再落到 React / AMap marker 里。</p>
+
+<script>
+  const TYPES = {
+    scenic:  { label:'景点', icon:'🏛', color:'#1A5C4C' },
+    food:    { label:'餐厅', icon:'🍽', color:'#E86F5A' },
+    hotel:   { label:'酒店', icon:'🏨', color:'#C99A3F' },
+    transit: { label:'交通', icon:'🚉', color:'#4A7FB5' },
+  };
+  const DAY_COLORS = { 1:'#1A5C4C', 2:'#E86F5A', 3:'#5BA4B5' };
+  const PIN_COLORS = ['#E86F5A', '#1A5C4C', '#5BA4B5', '#F0C27F', '#9B59B6'];
+
+  // shared sample points (x,y in % of the minimap box)
+  const POINTS = [
+    { t:'scenic',  x:20, y:34, day:1, name:'外滩' },
+    { t:'food',    x:43, y:60, day:1, name:'南翔馒头店' },
+    { t:'scenic',  x:64, y:30, day:2, name:'豫园' },
+    { t:'hotel',   x:82, y:62, day:2, name:'和平饭店' },
+    { t:'transit', x:40, y:83, day:3, name:'虹桥站' },
+  ];
+
+  // ---- legend ----
+  const legend = document.getElementById('legend');
+  Object.values(TYPES).forEach(t => {
+    const c = document.createElement('span'); c.className = 'chip';
+    c.innerHTML = `<span class="dot" style="background:${t.color}">${t.icon}</span>${t.label}`;
+    legend.appendChild(c);
+  });
+
+  const terrainSVG = `
+    <svg class="terrain" viewBox="0 0 100 100" preserveAspectRatio="none">
+      <path d="M-5,70 Q30,55 55,68 T105,60" fill="none" stroke="#dfe7dd" stroke-width=".8"/>
+      <path d="M-5,82 Q35,72 60,84 T105,78" fill="none" stroke="#e7ddcc" stroke-width=".8"/>
+      <path d="M12,-5 Q22,30 10,60 T20,105" fill="none" stroke="#e4ddd0" stroke-width=".7"/>
+      <circle cx="80" cy="20" r="16" fill="#e9f0ea" opacity=".7"/>
+      <path d="M0,50 L100,42" stroke="#efe9dd" stroke-width="2.4" stroke-linecap="round" opacity=".8"/>
+    </svg>`;
+
+  function routeLine(withNodes) {
+    const pts = POINTS.map(p => `${p.x},${p.y}`).join(' ');
+    let nodes = '';
+    if (withNodes) {
+      nodes = POINTS.map((p,i) => `
+        <circle cx="${p.x}" cy="${p.y}" r="0" />`).join('');
+    }
+    return `
+      <svg class="route" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <polyline points="${pts}" fill="none" stroke="#1A5C4C" stroke-width="2"
+          stroke-opacity="${withNodes ? .35 : .45}" stroke-dasharray="5 4"
+          stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+      </svg>`;
+  }
+
+  function place(el, p) { el.style.left = p.x + '%'; el.style.top = p.y + '%'; }
+
+  function render(box, design) {
+    box.insertAdjacentHTML('afterbegin', terrainSVG);
+    const showRoute = design !== 'C';
+    if (showRoute) box.insertAdjacentHTML('beforeend', routeLine(design === 'B'));
+
+    POINTS.forEach((p, i) => {
+      const T = TYPES[p.t];
+      const el = document.createElement('div');
+      el.className = 'pt';
+      place(el, p);
+
+      if (design === 'current') {
+        el.style.transform = 'translate(-50%,-100%)';
+        el.innerHTML = `<div class="pin" style="background:${PIN_COLORS[i % PIN_COLORS.length]}">
+          <span class="num">${i+1}</span></div>`;
+      }
+      else if (design === 'A') {
+        el.style.transform = 'translate(-50%,-100%)';
+        el.innerHTML = `
+          <div class="pin" style="background:${T.color}"><span class="ic">${T.icon}</span></div>
+          <span class="ordertab" style="color:${T.color}">${i+1}</span>`;
+      }
+      else if (design === 'B') {
+        el.style.transform = 'translate(-50%,-50%)';
+        const soft = T.color + '26';
+        el.innerHTML = `<div class="badgeMk" style="background:${soft};color:${T.color};box-shadow:0 5px 14px -3px ${T.color}55, 0 0 0 2px #fff inset">${T.icon}</div>`;
+      }
+      else if (design === 'C') {
+        el.style.transform = 'translate(-50%,-100%)';
+        el.innerHTML = `<div class="pill" style="border-color:${T.color};color:${T.color}">
+          <span class="ic">${T.icon}</span>${T.label}</div>`;
+      }
+      else if (design === 'D') {
+        el.style.transform = 'translate(-50%,-50%)';
+        const dc = DAY_COLORS[p.day];
+        el.innerHTML = `<div class="halo" style="background:${dc}">
+          <div class="core" style="background:${T.color}"><span>${T.icon}</span></div></div>`;
+      }
+      box.appendChild(el);
+    });
+
+    // design B: numbered sequence nodes riding on the route line
+    if (design === 'B') {
+      POINTS.forEach((p, i) => {
+        const n = document.createElement('div');
+        n.className = 'seqnode';
+        n.style.left = p.x + '%'; n.style.top = (p.y - 9) + '%';
+        n.textContent = i + 1;
+        box.appendChild(n);
+      });
+    }
+  }
+
+  document.querySelectorAll('.mini').forEach(box => render(box, box.dataset.design));
+</script>
+</body>
+</html>
