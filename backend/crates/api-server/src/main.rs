@@ -159,12 +159,14 @@ async fn main() {
             description: m.description.clone(),
             tags: m.tags.clone(),
             is_default: false,
+            is_custom: false,
         })
         .collect();
     let settings_service = Arc::new(SettingsService::new(
         settings_repo,
         available_models,
         models_config.default_model.clone(),
+        custom_model_service.clone(),
     ));
 
     let conversation_repo =
@@ -226,6 +228,7 @@ async fn main() {
         weather_provider.clone(),
         settings_service.clone(),
         plan_service.clone(),
+        custom_model_service.clone(),
         llm_providers,
         default_provider,
     ));

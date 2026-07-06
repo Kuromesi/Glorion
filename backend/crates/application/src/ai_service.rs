@@ -27,6 +27,7 @@ use crate::ai_tools::{
     OptimizeDayTool, PendingAiPoints, PreviewPlanOptionsTool, ReverseGeocodeTool, SavePointTool,
     SearchPlacesTool, UpdatePlanTool, UpdatePointTool, ValidatePlanTool,
 };
+use crate::custom_model_service::CustomModelService;
 use crate::plan_service::PlanService;
 use crate::point_service::PointService;
 use crate::ports::{ConversationRepository, MapProvider, MessageRepository, WeatherProvider};
@@ -96,6 +97,7 @@ pub struct AiService {
     weather_provider: Arc<dyn WeatherProvider>,
     settings_service: Arc<SettingsService>,
     plan_service: Arc<PlanService>,
+    custom_model_service: Arc<CustomModelService>,
     providers: Arc<HashMap<String, LlmProviderConfig>>,
     default_provider: LlmProviderConfig,
 }
@@ -118,6 +120,7 @@ impl AiService {
         weather_provider: Arc<dyn WeatherProvider>,
         settings_service: Arc<SettingsService>,
         plan_service: Arc<PlanService>,
+        custom_model_service: Arc<CustomModelService>,
         providers: HashMap<String, LlmProviderConfig>,
         default_provider: LlmProviderConfig,
     ) -> Self {
@@ -130,15 +133,37 @@ impl AiService {
             weather_provider,
             settings_service,
             plan_service,
+            custom_model_service,
             providers: Arc::new(providers),
             default_provider,
         }
     }
 
-    /// Resolve the provider config for a model, falling back to the global
-    /// default when the model has no explicit entry.
-    fn provider_for(&self, model: &str) -> &LlmProviderConfig {
-        self.providers.get(model).unwrap_or(&self.default_provider)
+    /// Resolve the provider config for a model. Checks platform providers first,
+    /// then looks up custom models for the user (decrypting the key on the fly),
+    /// falling back to the global default when neither matches.
+    async fn provider_for(&self, model: &str, user_id: Uuid) -> LlmProviderConfig {
+        // 1. Check platform providers map
+        if let Some(cfg) = self.providers.get(model) {
+            return cfg.clone();
+        }
+
+        // 2. Look up custom model by model_id and user_id
+        if let Ok(custom_models) = self.custom_model_service.list(user_id).await {
+            if let Some(cm) = custom_models.iter().find(|cm| cm.model_id == model) {
+                if let Ok(api_key) = self.custom_model_service.decrypt_key(cm.id, user_id).await {
+                    return LlmProviderConfig {
+                        format: LlmApiFormat::from_config(&cm.api_format),
+                        api_key,
+                        base_url: cm.base_url.clone(),
+                        max_tokens: self.default_provider.max_tokens,
+                    };
+                }
+            }
+        }
+
+        // 3. Fall back to default
+        self.default_provider.clone()
     }
 
     pub async fn create_conversation(
@@ -146,7 +171,7 @@ impl AiService {
         user_id: Uuid,
         req: CreateConversationRequest,
     ) -> Result<AiConversation, DomainError> {
-        if !self.settings_service.is_valid_model(&req.model) {
+        if !self.settings_service.is_valid_model(&req.model, user_id).await {
             return Err(DomainError::Validation(format!(
                 "unknown model: {}",
                 req.model
@@ -207,7 +232,7 @@ impl AiService {
                 .model_override
                 .clone()
                 .unwrap_or_else(|| conv.model.clone());
-            if !svc.settings_service.is_valid_model(&model) {
+            if !svc.settings_service.is_valid_model(&model, user_id).await {
                 let _ = tx
                     .send(SseEvent::Error(format!("unknown model: {model}")))
                     .await;
@@ -240,7 +265,7 @@ impl AiService {
                 .or_else(|| build_history_summary(&db_messages));
             let chat_history = compact_chat_history(&db_messages, history_summary.as_deref());
 
-            let cfg = svc.provider_for(&model).clone();
+            let cfg = svc.provider_for(&model, user_id).await;
             tracing::info!(%conversation_id, model = %model, "ai turn start");
 
             // ── Stream driving ──
