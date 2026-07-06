@@ -1,5 +1,6 @@
 pub mod ai_conversation;
 pub mod comment;
+pub mod custom_model;
 pub mod error;
 pub mod map;
 pub mod pagination;
