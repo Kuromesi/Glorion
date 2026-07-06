@@ -41,3 +41,5 @@ toml = "0.8"
 rig-core = { version = "0.39", features = ["derive"] }
 tokio-stream = "0.1"
 futures = "0.3"
+aes-gcm = "0.10"
+hex = "0.4"

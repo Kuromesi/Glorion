@@ -31,6 +31,7 @@ pub mod amap_provider;
 pub mod comment_repo;
 pub mod connection_repo;
 pub mod conversation_repo;
+pub mod crypto;
 pub mod db;
 pub mod member_repo;
 pub mod message_repo;
