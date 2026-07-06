@@ -245,3 +245,32 @@ pub trait MessageRepository: Send + Sync {
         conversation_id: Uuid,
     ) -> Result<Vec<AiMessage>, DomainError>;
 }
+
+#[async_trait]
+pub trait CustomModelRepository: Send + Sync {
+    async fn list_by_user(&self, user_id: Uuid) -> Result<Vec<domain::custom_model::CustomModel>, DomainError>;
+    async fn find_by_id(&self, id: Uuid, user_id: Uuid) -> Result<Option<domain::custom_model::CustomModel>, DomainError>;
+    async fn create(
+        &self,
+        user_id: Uuid,
+        model_id: &str,
+        display_name: Option<&str>,
+        api_format: &str,
+        base_url: Option<&str>,
+        encrypted_key: &[u8],
+        key_hint: &str,
+    ) -> Result<domain::custom_model::CustomModel, DomainError>;
+    async fn update(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+        model_id: Option<&str>,
+        display_name: Option<Option<&str>>,
+        api_format: Option<&str>,
+        base_url: Option<Option<&str>>,
+        encrypted_key: Option<&[u8]>,
+        key_hint: Option<&str>,
+    ) -> Result<domain::custom_model::CustomModel, DomainError>;
+    async fn delete(&self, id: Uuid, user_id: Uuid) -> Result<(), DomainError>;
+    async fn find_encrypted_key(&self, id: Uuid, user_id: Uuid) -> Result<Option<Vec<u8>>, DomainError>;
+}

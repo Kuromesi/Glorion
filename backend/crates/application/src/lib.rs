@@ -2,6 +2,7 @@ pub mod ai_service;
 pub mod ai_tools;
 pub mod auth_service;
 pub mod connection_service;
+pub mod custom_model_service;
 pub mod member_service;
 pub mod plan_service;
 pub mod point_service;

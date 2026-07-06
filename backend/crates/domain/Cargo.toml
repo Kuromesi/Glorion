@@ -11,3 +11,5 @@ rust_decimal = { workspace = true }
 thiserror = { workspace = true }
 validator = { workspace = true }
 serde_json = { workspace = true }
+aes-gcm = { workspace = true }
+hex = { workspace = true }

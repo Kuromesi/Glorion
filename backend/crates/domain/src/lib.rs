@@ -1,5 +1,6 @@
 pub mod ai_conversation;
 pub mod comment;
+pub mod crypto;
 pub mod custom_model;
 pub mod error;
 pub mod map;

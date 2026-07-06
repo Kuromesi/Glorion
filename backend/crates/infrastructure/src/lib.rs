@@ -32,6 +32,7 @@ pub mod comment_repo;
 pub mod connection_repo;
 pub mod conversation_repo;
 pub mod crypto;
+pub mod custom_model_repo;
 pub mod db;
 pub mod member_repo;
 pub mod message_repo;
