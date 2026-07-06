@@ -1,0 +1,655 @@
+use application::ports::MapProvider;
+use async_trait::async_trait;
+use domain::error::DomainError;
+use domain::map::{GeocodeResult, PlaceResult, PoiDetail, ReverseGeocodeResult};
+use domain::plan_route::{RouteCalculationResult, RouteMode, RouteStep};
+use serde::Deserialize;
+
+pub struct AMapProvider {
+    client: reqwest::Client,
+    api_key: String,
+}
+
+impl AMapProvider {
+    pub fn new(api_key: String) -> Self {
+        Self {
+            client: crate::http_client(),
+            api_key,
+        }
+    }
+}
+
+// AMap API response structures (internal, for deserialization)
+#[derive(Deserialize)]
+struct AMapSearchResponse {
+    status: String,
+    #[serde(default)]
+    info: Option<String>,
+    #[serde(default)]
+    infocode: Option<String>,
+    pois: Option<Vec<AMapPoi>>,
+}
+
+#[derive(Deserialize)]
+struct AMapPoiDetailResponse {
+    status: String,
+    #[serde(default)]
+    info: Option<String>,
+    #[serde(default)]
+    infocode: Option<String>,
+    pois: Option<Vec<AMapPoiDetail>>,
+}
+
+#[derive(Deserialize)]
+struct AMapPoiDetail {
+    name: serde_json::Value,
+    address: serde_json::Value,
+    id: String,
+    location: String, // "lng,lat"
+    cityname: serde_json::Value,
+    #[serde(rename = "type")]
+    type_name: serde_json::Value,
+    #[serde(default)]
+    business: Option<AMapBusiness>,
+    #[serde(default)]
+    photos: Option<Vec<AMapPhoto>>,
+}
+
+#[derive(Deserialize, Default)]
+struct AMapBusiness {
+    #[serde(default)]
+    rating: String,
+    #[serde(default)]
+    cost: String,
+    #[serde(default)]
+    tel: String,
+    #[serde(default)]
+    opentime_today: String,
+    #[serde(default)]
+    opentime_week: String,
+}
+
+#[derive(Deserialize)]
+struct AMapPhoto {
+    #[serde(default)]
+    url: String,
+}
+
+#[derive(Deserialize)]
+struct AMapPoi {
+    name: String,
+    address: String,
+    id: String,
+    location: String, // "lng,lat"
+    cityname: String,
+    #[serde(rename = "type")]
+    type_name: String,
+}
+
+#[derive(Deserialize)]
+struct AMapGeocodeResponse {
+    status: String,
+    #[serde(default)]
+    info: Option<String>,
+    #[serde(default)]
+    infocode: Option<String>,
+    geocodes: Option<Vec<AMapGeocode>>,
+}
+
+#[derive(Deserialize)]
+struct AMapGeocode {
+    formatted_address: String,
+    location: String,
+    city: serde_json::Value,     // can be String or empty array
+    district: serde_json::Value, // same
+}
+
+#[derive(Deserialize)]
+struct AMapReverseGeocodeResponse {
+    status: String,
+    #[serde(default)]
+    info: Option<String>,
+    #[serde(default)]
+    infocode: Option<String>,
+    regeocode: Option<AMapRegeocode>,
+}
+
+#[derive(Deserialize)]
+struct AMapRegeocode {
+    formatted_address: String,
+    #[serde(rename = "addressComponent")]
+    address_component: AMapAddressComponent,
+}
+
+#[derive(Deserialize)]
+struct AMapAddressComponent {
+    city: serde_json::Value,
+    district: serde_json::Value,
+    streetname: serde_json::Value,
+}
+
+fn parse_location(location: &str) -> Result<(f64, f64), DomainError> {
+    let parts: Vec<&str> = location.split(',').collect();
+    if parts.len() != 2 {
+        return Err(DomainError::Internal(format!(
+            "invalid location format: {location}"
+        )));
+    }
+    let lng = parts[0]
+        .parse::<f64>()
+        .map_err(|e| DomainError::Internal(e.to_string()))?;
+    let lat = parts[1]
+        .parse::<f64>()
+        .map_err(|e| DomainError::Internal(e.to_string()))?;
+    Ok((lng, lat))
+}
+
+fn json_value_to_string(v: &serde_json::Value) -> String {
+    match v {
+        serde_json::Value::String(s) => s.clone(),
+        _ => String::new(),
+    }
+}
+
+/// 空串 / 纯空白 归一为 None
+fn str_opt(s: &str) -> Option<String> {
+    let t = s.trim();
+    if t.is_empty() {
+        None
+    } else {
+        Some(t.to_string())
+    }
+}
+
+/// 可解析为 f64 的非空串才返回 Some
+fn f64_opt(s: &str) -> Option<f64> {
+    s.trim().parse::<f64>().ok()
+}
+
+fn parse_polyline(encoded: &str) -> Vec<[f64; 2]> {
+    encoded
+        .split(';')
+        .filter_map(|pair| {
+            let parts: Vec<&str> = pair.split(',').collect();
+            if parts.len() == 2 {
+                let lng = parts[0].parse::<f64>().ok()?;
+                let lat = parts[1].parse::<f64>().ok()?;
+                Some([lng, lat])
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+// Walking/Driving v3 response
+#[derive(Deserialize)]
+struct AMapDirectionResponse {
+    status: Option<String>,
+    route: Option<AMapRoute>,
+    // v4 bicycling fields
+    errcode: Option<i32>,
+    data: Option<AMapRoute>,
+}
+
+#[derive(Deserialize)]
+struct AMapRoute {
+    paths: Option<Vec<AMapPath>>,
+    transits: Option<Vec<AMapTransit>>,
+}
+
+#[derive(Deserialize)]
+struct AMapPath {
+    distance: Option<serde_json::Value>,
+    duration: Option<serde_json::Value>,
+    steps: Option<Vec<AMapStep>>,
+}
+
+#[derive(Deserialize)]
+struct AMapStep {
+    instruction: Option<String>,
+    distance: Option<serde_json::Value>,
+    duration: Option<serde_json::Value>,
+    polyline: Option<String>,
+}
+
+// Transit-specific
+#[derive(Deserialize)]
+struct AMapTransit {
+    distance: Option<serde_json::Value>,
+    duration: Option<serde_json::Value>,
+    segments: Option<Vec<AMapTransitSegment>>,
+}
+
+#[derive(Deserialize)]
+struct AMapTransitSegment {
+    walking: Option<AMapTransitWalking>,
+    bus: Option<AMapTransitBus>,
+}
+
+#[derive(Deserialize)]
+struct AMapTransitWalking {
+    distance: Option<serde_json::Value>,
+    duration: Option<serde_json::Value>,
+    steps: Option<Vec<AMapStep>>,
+}
+
+#[derive(Deserialize)]
+struct AMapTransitBus {
+    buslines: Option<Vec<AMapBusLine>>,
+}
+
+#[derive(Deserialize)]
+struct AMapBusLine {
+    name: Option<String>,
+    distance: Option<serde_json::Value>,
+    duration: Option<serde_json::Value>,
+    polyline: Option<String>,
+}
+
+fn json_to_f64(v: &serde_json::Value) -> f64 {
+    match v {
+        serde_json::Value::String(s) => s.parse::<f64>().unwrap_or(0.0),
+        serde_json::Value::Number(n) => n.as_f64().unwrap_or(0.0),
+        _ => 0.0,
+    }
+}
+
+#[async_trait]
+impl MapProvider for AMapProvider {
+    async fn search_places(
+        &self,
+        keyword: &str,
+        city: &str,
+    ) -> Result<Vec<PlaceResult>, DomainError> {
+        let resp = self
+            .client
+            .get("https://restapi.amap.com/v5/place/text")
+            .query(&[
+                ("key", self.api_key.as_str()),
+                ("keywords", keyword),
+                ("region", city),
+                ("page_size", "20"),
+            ])
+            .send()
+            .await
+            .map_err(|e| DomainError::Internal(format!("amap request failed: {e}")))?
+            .json::<AMapSearchResponse>()
+            .await
+            .map_err(|e| DomainError::Internal(format!("amap parse failed: {e}")))?;
+
+        if resp.status != "1" {
+            let info = resp.info.as_deref().unwrap_or("unknown");
+            let code = resp.infocode.as_deref().unwrap_or("?");
+            return Err(DomainError::Internal(format!(
+                "amap search failed: infocode={code} info={info}"
+            )));
+        }
+
+        let results = resp
+            .pois
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|poi| {
+                let (lng, lat) = parse_location(&poi.location).ok()?;
+                Some(PlaceResult {
+                    name: poi.name,
+                    address: poi.address,
+                    poi_id: poi.id,
+                    longitude: lng,
+                    latitude: lat,
+                    city: poi.cityname,
+                    type_name: poi.type_name,
+                })
+            })
+            .collect();
+
+        Ok(results)
+    }
+
+    async fn poi_detail(&self, poi_id: &str) -> Result<PoiDetail, DomainError> {
+        let resp = self
+            .client
+            .get("https://restapi.amap.com/v5/place/detail")
+            .query(&[
+                ("key", self.api_key.as_str()),
+                ("id", poi_id),
+                ("show_fields", "business,photos"),
+            ])
+            .send()
+            .await
+            .map_err(|e| DomainError::Internal(format!("amap request failed: {e}")))?
+            .json::<AMapPoiDetailResponse>()
+            .await
+            .map_err(|e| DomainError::Internal(format!("amap parse failed: {e}")))?;
+
+        if resp.status != "1" {
+            let info = resp.info.as_deref().unwrap_or("unknown");
+            let code = resp.infocode.as_deref().unwrap_or("?");
+            return Err(DomainError::Internal(format!(
+                "amap poi detail failed: infocode={code} info={info}"
+            )));
+        }
+
+        let poi = resp
+            .pois
+            .and_then(|mut v| {
+                if v.is_empty() {
+                    None
+                } else {
+                    Some(v.remove(0))
+                }
+            })
+            .ok_or_else(|| DomainError::NotFound("poi not found".into()))?;
+
+        let (lng, lat) = parse_location(&poi.location)?;
+        let business = poi.business.unwrap_or_default();
+        let open_time =
+            str_opt(&business.opentime_today).or_else(|| str_opt(&business.opentime_week));
+        let photos = poi
+            .photos
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|p| str_opt(&p.url))
+            .collect();
+
+        Ok(PoiDetail {
+            name: json_value_to_string(&poi.name),
+            address: json_value_to_string(&poi.address),
+            poi_id: poi.id,
+            longitude: lng,
+            latitude: lat,
+            city: json_value_to_string(&poi.cityname),
+            type_name: json_value_to_string(&poi.type_name),
+            tel: str_opt(&business.tel),
+            rating: f64_opt(&business.rating),
+            cost: f64_opt(&business.cost),
+            open_time,
+            photos,
+        })
+    }
+
+    async fn geocode(&self, address: &str) -> Result<Vec<GeocodeResult>, DomainError> {
+        let resp = self
+            .client
+            .get("https://restapi.amap.com/v3/geocode/geo")
+            .query(&[("key", self.api_key.as_str()), ("address", address)])
+            .send()
+            .await
+            .map_err(|e| DomainError::Internal(format!("amap request failed: {e}")))?
+            .json::<AMapGeocodeResponse>()
+            .await
+            .map_err(|e| DomainError::Internal(format!("amap parse failed: {e}")))?;
+
+        if resp.status != "1" {
+            let info = resp.info.as_deref().unwrap_or("unknown");
+            let code = resp.infocode.as_deref().unwrap_or("?");
+            return Err(DomainError::Internal(format!(
+                "amap geocode failed: infocode={code} info={info}"
+            )));
+        }
+
+        let results = resp
+            .geocodes
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|geo| {
+                let (lng, lat) = parse_location(&geo.location).ok()?;
+                Some(GeocodeResult {
+                    formatted_address: geo.formatted_address,
+                    longitude: lng,
+                    latitude: lat,
+                    city: json_value_to_string(&geo.city),
+                    district: json_value_to_string(&geo.district),
+                })
+            })
+            .collect();
+
+        Ok(results)
+    }
+
+    async fn reverse_geocode(
+        &self,
+        longitude: f64,
+        latitude: f64,
+    ) -> Result<ReverseGeocodeResult, DomainError> {
+        let location = format!("{longitude},{latitude}");
+        let resp = self
+            .client
+            .get("https://restapi.amap.com/v3/geocode/regeo")
+            .query(&[
+                ("key", self.api_key.as_str()),
+                ("location", location.as_str()),
+            ])
+            .send()
+            .await
+            .map_err(|e| DomainError::Internal(format!("amap request failed: {e}")))?
+            .json::<AMapReverseGeocodeResponse>()
+            .await
+            .map_err(|e| DomainError::Internal(format!("amap parse failed: {e}")))?;
+
+        if resp.status != "1" {
+            let info = resp.info.as_deref().unwrap_or("unknown");
+            let code = resp.infocode.as_deref().unwrap_or("?");
+            return Err(DomainError::Internal(format!(
+                "amap reverse geocode failed: infocode={code} info={info}"
+            )));
+        }
+
+        let regeo = resp
+            .regeocode
+            .ok_or_else(|| DomainError::Internal("no regeocode result".into()))?;
+
+        Ok(ReverseGeocodeResult {
+            formatted_address: regeo.formatted_address,
+            city: json_value_to_string(&regeo.address_component.city),
+            district: json_value_to_string(&regeo.address_component.district),
+            street: json_value_to_string(&regeo.address_component.streetname),
+        })
+    }
+
+    async fn calculate_route(
+        &self,
+        origin: (f64, f64),
+        destination: (f64, f64),
+        waypoints: &[(f64, f64)],
+        mode: RouteMode,
+    ) -> Result<RouteCalculationResult, DomainError> {
+        let origin_str = format!("{},{}", origin.0, origin.1);
+        let dest_str = format!("{},{}", destination.0, destination.1);
+
+        let api_path = match mode {
+            RouteMode::Walking => "v3/direction/walking",
+            RouteMode::Driving => "v3/direction/driving",
+            RouteMode::Bicycling => "v4/direction/bicycling",
+            RouteMode::Transit => "v3/direction/transit/integrated",
+        };
+
+        let url = format!("https://restapi.amap.com/{api_path}");
+
+        let waypoints_str = waypoints
+            .iter()
+            .map(|(lng, lat)| format!("{lng},{lat}"))
+            .collect::<Vec<_>>()
+            .join(";");
+
+        // Transit needs a city param; derive it from the origin instead of assuming a
+        // fixed city, falling back only if reverse-geocoding yields nothing.
+        let city_str = if mode == RouteMode::Transit {
+            self.reverse_geocode(origin.0, origin.1)
+                .await
+                .ok()
+                .map(|r| r.city)
+                .filter(|c| !c.trim().is_empty())
+                .unwrap_or_else(|| "上海".to_string())
+        } else {
+            String::new()
+        };
+
+        let mut query = vec![
+            ("key", self.api_key.as_str()),
+            ("origin", origin_str.as_str()),
+            ("destination", dest_str.as_str()),
+        ];
+        if !waypoints_str.is_empty() && mode == RouteMode::Driving {
+            query.push(("waypoints", waypoints_str.as_str()));
+        }
+        if mode == RouteMode::Transit {
+            query.push(("city", city_str.as_str()));
+        }
+
+        let resp_text = self
+            .client
+            .get(&url)
+            .query(&query)
+            .send()
+            .await
+            .map_err(|e| DomainError::Internal(format!("amap direction request failed: {e}")))?
+            .text()
+            .await
+            .map_err(|e| DomainError::Internal(format!("amap direction read failed: {e}")))?;
+
+        let resp: AMapDirectionResponse = serde_json::from_str(&resp_text)
+            .map_err(|e| DomainError::Internal(format!("amap direction parse failed: {e}")))?;
+
+        // v4 bicycling uses errcode instead of status
+        if mode == RouteMode::Bicycling {
+            if resp.errcode.unwrap_or(-1) != 0 {
+                return Err(DomainError::Internal(format!(
+                    "amap bicycling failed: {resp_text}"
+                )));
+            }
+            let route = resp
+                .data
+                .ok_or_else(|| DomainError::Internal("no data in bicycling response".into()))?;
+            return self.parse_paths_response(route);
+        }
+
+        // v3 walking/driving/transit uses status
+        if resp.status.as_deref() != Some("1") {
+            return Err(DomainError::Internal(format!(
+                "amap direction failed: {resp_text}"
+            )));
+        }
+
+        let route = resp
+            .route
+            .ok_or_else(|| DomainError::Internal("no route in response".into()))?;
+
+        // Transit uses transits instead of paths
+        if mode == RouteMode::Transit {
+            return self.parse_transit_response(route);
+        }
+
+        self.parse_paths_response(route)
+    }
+}
+
+impl AMapProvider {
+    fn parse_paths_response(
+        &self,
+        route: AMapRoute,
+    ) -> Result<RouteCalculationResult, DomainError> {
+        let path = route
+            .paths
+            .and_then(|p| p.into_iter().next())
+            .ok_or_else(|| DomainError::Internal("no path in route".into()))?;
+
+        let distance_meters = path.distance.as_ref().map(json_to_f64).unwrap_or(0.0) as i32;
+        let duration_seconds = path.duration.as_ref().map(json_to_f64).unwrap_or(0.0) as i32;
+
+        let mut polyline = Vec::new();
+        let mut steps = Vec::new();
+
+        for step in path.steps.unwrap_or_default() {
+            if let Some(ref pl) = step.polyline {
+                polyline.extend(parse_polyline(pl));
+            }
+            steps.push(RouteStep {
+                instruction: step.instruction.unwrap_or_default(),
+                distance_meters: step.distance.as_ref().map(json_to_f64).unwrap_or(0.0) as i32,
+                duration_seconds: step.duration.as_ref().map(json_to_f64).unwrap_or(0.0) as i32,
+            });
+        }
+
+        Ok(RouteCalculationResult {
+            distance_meters,
+            duration_seconds,
+            polyline,
+            steps,
+        })
+    }
+
+    fn parse_transit_response(
+        &self,
+        route: AMapRoute,
+    ) -> Result<RouteCalculationResult, DomainError> {
+        let transit = route
+            .transits
+            .and_then(|t| t.into_iter().next())
+            .ok_or_else(|| DomainError::Internal("no transit in route".into()))?;
+
+        let distance_meters = transit.distance.as_ref().map(json_to_f64).unwrap_or(0.0) as i32;
+        let duration_seconds = transit.duration.as_ref().map(json_to_f64).unwrap_or(0.0) as i32;
+
+        let mut polyline = Vec::new();
+        let mut steps = Vec::new();
+
+        for segment in transit.segments.unwrap_or_default() {
+            if let Some(walking) = segment.walking {
+                for step in walking.steps.unwrap_or_default() {
+                    if let Some(ref pl) = step.polyline {
+                        polyline.extend(parse_polyline(pl));
+                    }
+                    steps.push(RouteStep {
+                        instruction: step.instruction.unwrap_or_else(|| "步行".into()),
+                        distance_meters: step.distance.as_ref().map(json_to_f64).unwrap_or(0.0)
+                            as i32,
+                        duration_seconds: step.duration.as_ref().map(json_to_f64).unwrap_or(0.0)
+                            as i32,
+                    });
+                }
+            }
+            if let Some(bus) = segment.bus {
+                for line in bus.buslines.unwrap_or_default() {
+                    if let Some(ref pl) = line.polyline {
+                        polyline.extend(parse_polyline(pl));
+                    }
+                    steps.push(RouteStep {
+                        instruction: format!("乘坐 {}", line.name.unwrap_or_else(|| "公交".into())),
+                        distance_meters: line.distance.as_ref().map(json_to_f64).unwrap_or(0.0)
+                            as i32,
+                        duration_seconds: line.duration.as_ref().map(json_to_f64).unwrap_or(0.0)
+                            as i32,
+                    });
+                }
+            }
+        }
+
+        Ok(RouteCalculationResult {
+            distance_meters,
+            duration_seconds,
+            polyline,
+            steps,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn str_opt_blank_is_none() {
+        assert_eq!(str_opt(""), None);
+        assert_eq!(str_opt("  "), None);
+        assert_eq!(str_opt("0879-2158888"), Some("0879-2158888".to_string()));
+    }
+
+    #[test]
+    fn f64_opt_parses_and_rejects_blank() {
+        assert_eq!(f64_opt(""), None);
+        assert_eq!(f64_opt("abc"), None);
+        assert_eq!(f64_opt("4.6"), Some(4.6));
+    }
+}

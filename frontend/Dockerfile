@@ -1,0 +1,27 @@
+# syntax=docker/dockerfile:1
+
+# --- Stage 1: Build static assets ---
+FROM node:22-bookworm-slim AS builder
+
+WORKDIR /build
+
+ARG VITE_AMAP_JS_KEY=""
+ARG VITE_AMAP_SECURITY_JSCODE=""
+
+ENV VITE_AMAP_JS_KEY=$VITE_AMAP_JS_KEY
+ENV VITE_AMAP_SECURITY_JSCODE=$VITE_AMAP_SECURITY_JSCODE
+
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY . .
+RUN npm run build
+
+# --- Stage 2: Nginx ---
+FROM nginx:1.27-alpine
+
+COPY --from=builder /build/dist /usr/share/nginx/html
+COPY nginx.conf /etc/nginx/nginx.conf
+
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]

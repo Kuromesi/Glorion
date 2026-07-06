@@ -1,0 +1,259 @@
+/* LoginPage — aurora glass card login.
+ *
+ * Layout: full-viewport centered card over animated aurora blobs.
+ * All colors read from CSS custom properties (theme-adaptive).
+ * Uses CSS keyframes for blob drift (not GSAP) — avoids StrictMode /
+ * transform conflicts per project convention. */
+
+/* ── Page shell ─────────────────────────────────────────────── */
+
+.login-page {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+/* ── Aurora background ─────────────────────────────────────── */
+
+.login-aurora {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  z-index: 0;
+  filter: saturate(1.15);
+  pointer-events: none;
+}
+
+.login-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(70px);
+  opacity: 0.8;
+  will-change: transform;
+}
+
+.login-blob--1 {
+  width: 46vw;
+  height: 46vw;
+  background: var(--primary);
+  top: -12vw;
+  left: -8vw;
+  animation: login-drift-1 22s var(--ease-out) infinite alternate;
+}
+
+.login-blob--2 {
+  width: 40vw;
+  height: 40vw;
+  background: var(--accent);
+  bottom: -14vw;
+  right: -6vw;
+  animation: login-drift-2 26s var(--ease-out) infinite alternate;
+}
+
+.login-blob--3 {
+  width: 34vw;
+  height: 34vw;
+  background: var(--info);
+  top: 30vh;
+  right: 18vw;
+  opacity: 0.65;
+  animation: login-drift-3 30s var(--ease-out) infinite alternate;
+}
+
+.login-blob--4 {
+  width: 26vw;
+  height: 26vw;
+  background: var(--primary-hover);
+  bottom: 8vh;
+  left: 14vw;
+  opacity: 0.6;
+  animation: login-drift-1 24s var(--ease-out) infinite alternate-reverse;
+}
+
+@keyframes login-drift-1 {
+  to { transform: translate(8vw, 10vh) scale(1.15); }
+}
+@keyframes login-drift-2 {
+  to { transform: translate(-9vw, -8vh) scale(1.1); }
+}
+@keyframes login-drift-3 {
+  to { transform: translate(-6vw, 6vh) scale(1.2); }
+}
+
+/* ── Glass card ────────────────────────────────────────────── */
+
+.login-card {
+  position: relative;
+  z-index: 2;
+  width: min(92vw, 400px);
+  padding: 38px 34px 30px;
+  border-radius: 26px;
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  backdrop-filter: blur(30px) saturate(1.4);
+  -webkit-backdrop-filter: blur(30px) saturate(1.4);
+  border: 1px solid color-mix(in srgb, #fff 45%, transparent);
+  box-shadow:
+    0 20px 60px rgba(20, 15, 10, 0.28),
+    0 2px 0 rgba(255, 255, 255, 0.4) inset;
+}
+
+/* ── Brand mark + typography ───────────────────────────────── */
+
+.login-mark {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 18px;
+  background: linear-gradient(145deg, var(--primary), var(--primary-hover));
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--primary) 40%, transparent);
+}
+
+.login-mark svg {
+  width: 26px;
+  height: 26px;
+}
+
+.login-title {
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.login-tagline {
+  color: var(--text-muted);
+  font-size: 14px;
+  margin-top: 6px;
+  margin-bottom: 26px;
+}
+
+/* ── Floating-label input fields ──────────────────────────── */
+
+.login-field {
+  position: relative;
+  margin-bottom: 14px;
+}
+
+.login-field__input {
+  width: 100%;
+  height: 52px;
+  padding: 22px 15px 8px;
+  font-size: 15px;
+  font-family: var(--font-body);
+  color: var(--text);
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--text) 12%, transparent);
+  border-radius: 14px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+/* Placeholder must be transparent so the CSS-only floating-label
+ * trick (:placeholder-shown) can detect "has content". */
+.login-field__input::placeholder {
+  color: transparent;
+}
+
+.login-field__label {
+  position: absolute;
+  left: 15px;
+  top: 15px;
+  color: var(--text-faint);
+  font-size: 15px;
+  pointer-events: none;
+  transition: all 0.2s var(--ease-out);
+  transform-origin: left top;
+}
+
+/* Float up when input has content OR is focused */
+.login-field__input:focus ~ .login-field__label,
+.login-field__input:not(:placeholder-shown) ~ .login-field__label {
+  top: 8px;
+  font-size: 11px;
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.login-field__input:focus {
+  border-color: var(--primary);
+}
+
+/* ── Error message ─────────────────────────────────────────── */
+
+.login-error {
+  color: var(--accent);
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+
+/* ── Primary action button ─────────────────────────────────── */
+
+.login-btn {
+  width: 100%;
+  height: 52px;
+  margin-top: 8px;
+  border: none;
+  border-radius: 14px;
+  cursor: pointer;
+  background: linear-gradient(145deg, var(--primary), var(--primary-hover));
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+  font-family: var(--font-body);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--primary) 34%, transparent);
+  transition: opacity 0.15s, transform 0.15s var(--ease-out);
+}
+
+.login-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.login-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── Register / login toggle ───────────────────────────────── */
+
+.login-toggle {
+  width: 100%;
+  height: 44px;
+  margin-top: 10px;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-family: var(--font-body);
+  cursor: pointer;
+  border-radius: 10px;
+  transition: background 0.15s;
+}
+
+.login-toggle:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.login-toggle b {
+  color: var(--primary);
+}
+
+/* ── Footer links ──────────────────────────────────────────── */
+
+.login-footer {
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 24px;
+}
+
+.login-footer a {
+  color: var(--primary);
+  text-decoration: none;
+}

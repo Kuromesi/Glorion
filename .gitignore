@@ -1,0 +1,50 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Environment files
+.env
+.env.*
+!*.env.example
+!.env.example
+!**/.env.example
+
+# Node / Vite
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/*.local
+
+# Rust
+backend/target/
+backend/data/
+
+# Test and coverage output
+coverage/
+frontend/coverage/
+playwright-report/
+test-results/
+
+# Local automation artifacts
+.dev/
+.playwright-mcp/
+.playwright-cli/
+.superpowers/
+stream_response.txt
+
+# Design mockups (local-only)
+.claude/design-mockups/
+DESIGN.md
+docs/superpowers/
+
+# Root-level verification screenshots
+/*.png
+/*.jpg
+/*.jpeg
+/*.webp

@@ -1,0 +1,287 @@
+use async_trait::async_trait;
+use domain::{
+    ai_conversation::{AiConversation, AiMessage},
+    error::DomainError,
+    map::{GeocodeResult, PlaceResult, PoiDetail, ReverseGeocodeResult},
+    pagination::{PaginatedResult, PaginationParams},
+    plan_connection::{CreateConnectionRequest, PlanConnection},
+    plan_member::{MemberRole, MemberStatus, PlanMember},
+    plan_point::{CreatePointRequest, PlanPoint, UpdatePointRequest},
+    plan_route::{PlanRoute, RouteCalculationResult, RouteMode},
+    trip_plan::{CreatePlanRequest, TripPlan, UpdatePlanRequest},
+    user::User,
+    user_settings::UserSettings,
+    weather::WeatherData,
+};
+use uuid::Uuid;
+
+#[async_trait]
+pub trait UserRepository: Send + Sync {
+    async fn create(
+        &self,
+        email: &str,
+        password_hash: &str,
+        display_name: &str,
+    ) -> Result<User, DomainError>;
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<User>, DomainError>;
+    async fn find_by_email(&self, email: &str) -> Result<Option<User>, DomainError>;
+}
+
+#[async_trait]
+pub trait PlanRepository: Send + Sync {
+    async fn create(
+        &self,
+        owner_id: Uuid,
+        req: &CreatePlanRequest,
+    ) -> Result<TripPlan, DomainError>;
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<TripPlan>, DomainError>;
+    async fn list_by_owner(
+        &self,
+        owner_id: Uuid,
+        params: &PaginationParams,
+    ) -> Result<PaginatedResult<TripPlan>, DomainError>;
+    async fn update(&self, id: Uuid, req: &UpdatePlanRequest) -> Result<TripPlan, DomainError>;
+    async fn list_public(
+        &self,
+        params: &PaginationParams,
+        city: Option<&str>,
+    ) -> Result<PaginatedResult<TripPlan>, DomainError>;
+    async fn soft_delete(&self, id: Uuid) -> Result<(), DomainError>;
+}
+
+#[async_trait]
+pub trait PointRepository: Send + Sync {
+    async fn create(
+        &self,
+        plan_id: Uuid,
+        created_by: Uuid,
+        req: &CreatePointRequest,
+    ) -> Result<PlanPoint, DomainError>;
+    async fn create_many(
+        &self,
+        plan_id: Uuid,
+        created_by: Uuid,
+        reqs: &[CreatePointRequest],
+    ) -> Result<Vec<PlanPoint>, DomainError>;
+    async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanPoint>, DomainError>;
+    async fn update(
+        &self,
+        plan_id: Uuid,
+        point_id: Uuid,
+        req: &UpdatePointRequest,
+    ) -> Result<PlanPoint, DomainError>;
+    async fn append_photos(
+        &self,
+        plan_id: Uuid,
+        point_id: Uuid,
+        urls: &[String],
+    ) -> Result<PlanPoint, DomainError>;
+    async fn delete(&self, plan_id: Uuid, point_id: Uuid) -> Result<(), DomainError>;
+    async fn reorder(&self, plan_id: Uuid, ordered_ids: &[Uuid]) -> Result<(), DomainError>;
+}
+
+#[async_trait]
+pub trait WeatherProvider: Send + Sync {
+    async fn get_weather(&self, lat: f64, lng: f64) -> Result<WeatherData, DomainError>;
+}
+
+#[async_trait]
+pub trait MapProvider: Send + Sync {
+    async fn search_places(
+        &self,
+        keyword: &str,
+        city: &str,
+    ) -> Result<Vec<PlaceResult>, DomainError>;
+    async fn poi_detail(&self, poi_id: &str) -> Result<PoiDetail, DomainError>;
+    async fn geocode(&self, address: &str) -> Result<Vec<GeocodeResult>, DomainError>;
+    async fn reverse_geocode(
+        &self,
+        longitude: f64,
+        latitude: f64,
+    ) -> Result<ReverseGeocodeResult, DomainError>;
+    async fn calculate_route(
+        &self,
+        origin: (f64, f64),
+        destination: (f64, f64),
+        waypoints: &[(f64, f64)],
+        mode: RouteMode,
+    ) -> Result<RouteCalculationResult, DomainError>;
+}
+
+#[async_trait]
+pub trait RouteRepository: Send + Sync {
+    async fn save(
+        &self,
+        plan_id: Uuid,
+        day_index: i32,
+        mode: RouteMode,
+        result: &RouteCalculationResult,
+        raw: &serde_json::Value,
+    ) -> Result<PlanRoute, DomainError>;
+    async fn find_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanRoute>, DomainError>;
+    async fn delete_by_plan_day(&self, plan_id: Uuid, day_index: i32) -> Result<(), DomainError>;
+}
+
+#[async_trait]
+pub trait MemberRepository: Send + Sync {
+    async fn invite(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+        role: MemberRole,
+        invited_by: Uuid,
+    ) -> Result<PlanMember, DomainError>;
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<PlanMember>, DomainError>;
+    async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanMember>, DomainError>;
+    async fn update_status(&self, id: Uuid, status: MemberStatus) -> Result<(), DomainError>;
+    /// Update role and/or status in a single statement so the two never land in a
+    /// partially-applied state. `None` fields are left unchanged.
+    async fn update_role_status(
+        &self,
+        id: Uuid,
+        role: Option<MemberRole>,
+        status: Option<MemberStatus>,
+    ) -> Result<(), DomainError>;
+    async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
+    async fn find_membership(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<PlanMember>, DomainError>;
+}
+
+#[async_trait]
+pub trait ConnectionRepository: Send + Sync {
+    async fn create(
+        &self,
+        plan_id: Uuid,
+        created_by: Uuid,
+        req: &CreateConnectionRequest,
+    ) -> Result<PlanConnection, DomainError>;
+    async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanConnection>, DomainError>;
+    async fn update_mode(
+        &self,
+        plan_id: Uuid,
+        id: Uuid,
+        mode: &str,
+    ) -> Result<PlanConnection, DomainError>;
+    async fn delete(&self, plan_id: Uuid, id: Uuid) -> Result<(), DomainError>;
+}
+
+#[async_trait]
+pub trait RatingRepository: Send + Sync {
+    async fn upsert(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+        score: i32,
+    ) -> Result<domain::rating::Rating, DomainError>;
+    async fn get_average(&self, plan_id: Uuid) -> Result<Option<f64>, DomainError>;
+}
+
+#[async_trait]
+pub trait CommentRepository: Send + Sync {
+    async fn create(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+        content: &str,
+    ) -> Result<domain::comment::Comment, DomainError>;
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<domain::comment::Comment>, DomainError>;
+    async fn list_by_plan(
+        &self,
+        plan_id: Uuid,
+        params: &PaginationParams,
+    ) -> Result<PaginatedResult<domain::comment::Comment>, DomainError>;
+    async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
+}
+
+#[async_trait]
+pub trait SettingsRepository: Send + Sync {
+    async fn get(&self, user_id: Uuid) -> Result<Option<UserSettings>, DomainError>;
+    async fn upsert(&self, user_id: Uuid, default_model: &str)
+    -> Result<UserSettings, DomainError>;
+}
+
+#[async_trait]
+pub trait ConversationRepository: Send + Sync {
+    async fn create(
+        &self,
+        user_id: Uuid,
+        plan_id: Option<Uuid>,
+        conv_type: &str,
+        model: &str,
+    ) -> Result<AiConversation, DomainError>;
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<AiConversation>, DomainError>;
+    async fn list_by_user(
+        &self,
+        user_id: Uuid,
+        limit: i64,
+    ) -> Result<Vec<AiConversation>, DomainError>;
+    async fn find_by_plan(
+        &self,
+        user_id: Uuid,
+        plan_id: Uuid,
+        conv_type: &str,
+    ) -> Result<Option<AiConversation>, DomainError>;
+    async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
+    async fn update_summary(&self, id: Uuid, summary: Option<&str>) -> Result<(), DomainError>;
+}
+
+#[async_trait]
+pub trait MessageRepository: Send + Sync {
+    /// Persist one conversation turn (user message + assistant reply) atomically,
+    /// bumping the conversation's message_count. All-or-nothing to avoid orphaned
+    /// messages and count drift.
+    async fn record_turn(
+        &self,
+        conversation_id: Uuid,
+        user_content: &str,
+        assistant_content: &str,
+        assistant_tool_calls: Option<&serde_json::Value>,
+    ) -> Result<(), DomainError>;
+    async fn list_by_conversation(
+        &self,
+        conversation_id: Uuid,
+    ) -> Result<Vec<AiMessage>, DomainError>;
+}
+
+#[async_trait]
+pub trait CustomModelRepository: Send + Sync {
+    async fn list_by_user(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<domain::custom_model::CustomModel>, DomainError>;
+    async fn find_by_id(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<domain::custom_model::CustomModel>, DomainError>;
+    async fn create(
+        &self,
+        user_id: Uuid,
+        model_id: &str,
+        display_name: Option<&str>,
+        api_format: &str,
+        base_url: Option<&str>,
+        encrypted_key: &[u8],
+        key_hint: &str,
+    ) -> Result<domain::custom_model::CustomModel, DomainError>;
+    async fn update(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+        model_id: Option<&str>,
+        display_name: Option<Option<&str>>,
+        api_format: Option<&str>,
+        base_url: Option<Option<&str>>,
+        encrypted_key: Option<&[u8]>,
+        key_hint: Option<&str>,
+    ) -> Result<domain::custom_model::CustomModel, DomainError>;
+    async fn delete(&self, id: Uuid, user_id: Uuid) -> Result<(), DomainError>;
+    async fn find_encrypted_key(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<Vec<u8>>, DomainError>;
+}

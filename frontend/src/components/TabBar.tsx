@@ -1,0 +1,143 @@
+import { useNavigate, useLocation } from 'react-router-dom'
+
+const CalendarIcon = ({ active }: { active: boolean }) => (
+  <svg
+    width="22"
+    height="22"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke={active ? 'var(--primary)' : 'var(--text-faint)'}
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M3 8h18" />
+    <path d="M8 2v4" />
+    <path d="M16 2v4" />
+  </svg>
+)
+
+const UserIcon = ({ active }: { active: boolean }) => (
+  <svg
+    width="22"
+    height="22"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke={active ? 'var(--primary)' : 'var(--text-faint)'}
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+    <circle cx="12" cy="7" r="4" />
+  </svg>
+)
+
+const tabs = [
+  { path: '/plans', label: '规划', Icon: CalendarIcon },
+  // { path: '/explore', label: '发现', Icon: CompassIcon }, // TODO: re-enable once polished (re-add CompassIcon)
+  { path: '/settings', label: '我的', Icon: UserIcon },
+]
+
+export default function TabBar() {
+  const navigate = useNavigate()
+  const location = useLocation()
+
+  const activeIndex = Math.max(
+    0,
+    tabs.findIndex(tab => location.pathname.startsWith(tab.path)),
+  )
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        bottom: 12,
+        left: 16,
+        right: 16,
+        zIndex: 50,
+      }}
+    >
+      <div
+        style={{
+          height: 56,
+          background: 'var(--surface)',
+          borderRadius: 28,
+          display: 'flex',
+          alignItems: 'center',
+          padding: 6,
+          gap: 4,
+          position: 'relative',
+          boxShadow: '0 4px 20px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.04)',
+        }}
+      >
+        {/* Sliding pill that follows the active tab */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            top: 6,
+            left: 6,
+            width: `calc((100% - 12px) / ${tabs.length})`,
+            height: 'calc(100% - 12px)',
+            borderRadius: 22,
+            background: 'color-mix(in srgb, var(--primary) 12%, transparent)',
+            transform: `translateX(${activeIndex * 100}%)`,
+            // ease-out (not spring): the spring curve overshoots ~13% and, on a horizontal
+            // slide, the pill would shoot past the bar's edge before settling.
+            transition: 'transform 0.42s var(--ease-out)',
+            zIndex: 0,
+          }}
+        />
+        {tabs.map(tab => {
+          const isActive = location.pathname.startsWith(tab.path)
+          return (
+            <button
+              key={tab.path}
+              aria-label={tab.label}
+              aria-current={isActive ? 'page' : undefined}
+              onClick={() => navigate(tab.path)}
+              style={{
+                flex: 1,
+                position: 'relative',
+                zIndex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 3,
+                cursor: 'pointer',
+                minHeight: 44,
+                padding: '6px 0',
+                borderRadius: 20,
+                border: 'none',
+                background: 'transparent',
+                fontFamily: 'var(--font-body)',
+              }}
+            >
+              <span
+                style={{
+                  display: 'block',
+                  transition: 'transform 0.42s var(--ease-spring)',
+                  transform: isActive ? 'translateY(-2px) scale(1.1)' : 'none',
+                }}
+              >
+                <tab.Icon active={isActive} />
+              </span>
+              <span
+                style={{
+                  fontSize: 10,
+                  fontWeight: isActive ? 700 : 500,
+                  color: isActive ? 'var(--primary)' : 'var(--text-faint)',
+                  transition: 'color 0.3s',
+                }}
+              >
+                {tab.label}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}

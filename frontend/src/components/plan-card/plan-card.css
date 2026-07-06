@@ -1,0 +1,22 @@
+/* Plan-card entrance animations. Global @keyframes so any skin can reference
+   them by name; the global prefers-reduced-motion reset in index.css disables
+   them for users who ask for less motion. */
+@keyframes planLineGrow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes planStopIn {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -1,0 +1,243 @@
+pub mod error;
+pub mod extractors;
+pub mod middleware;
+pub mod response;
+pub mod routes;
+
+use application::{
+    ai_service::AiService,
+    auth_service::AuthService,
+    connection_service::ConnectionService,
+    custom_model_service::CustomModelService,
+    member_service::MemberService,
+    plan_service::PlanService,
+    point_service::PointService,
+    ports::{MapProvider, WeatherProvider},
+    public_service::PublicService,
+    route_service::RouteService,
+    settings_service::SettingsService,
+};
+use axum::{
+    Extension, Router,
+    http::{HeaderName, HeaderValue, Method},
+    routing::{delete, get, patch, post, put},
+};
+use std::sync::Arc;
+use tower_http::cors::{AllowHeaders, AllowMethods, AllowOrigin, CorsLayer};
+use tower_http::services::ServeDir;
+use tower_http::trace::TraceLayer;
+
+pub fn create_router(
+    auth_service: Arc<AuthService>,
+    plan_service: Arc<PlanService>,
+    map_provider: Arc<dyn MapProvider>,
+    point_service: Arc<PointService>,
+    connection_service: Arc<ConnectionService>,
+    route_service: Arc<RouteService>,
+    member_service: Arc<MemberService>,
+    public_service: Arc<PublicService>,
+    settings_service: Arc<SettingsService>,
+    ai_service: Arc<AiService>,
+    weather_provider: Arc<dyn WeatherProvider>,
+    custom_model_service: Arc<CustomModelService>,
+    frontend_url: String,
+) -> Router {
+    // `frontend_url` may be a comma-separated list so one deployment can serve
+    // apex + www + preview origins. Each entry must be a valid Origin header value.
+    fn parse_allowed_origins(raw: &str) -> Vec<HeaderValue> {
+        let origins: Vec<HeaderValue> = raw
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| {
+                s.parse::<HeaderValue>()
+                    .unwrap_or_else(|_| panic!("invalid FRONTEND_URL origin: {s}"))
+            })
+            .collect();
+        assert!(
+            !origins.is_empty(),
+            "FRONTEND_URL must contain at least one origin"
+        );
+        origins
+    }
+
+    let auth_routes = Router::new()
+        .route("/register", post(routes::auth::register))
+        .route("/login", post(routes::auth::login))
+        .with_state(auth_service.clone());
+
+    let user_routes = Router::new()
+        .route("/me", get(routes::auth::me))
+        .with_state(auth_service.clone());
+
+    let plan_routes = Router::new()
+        .route(
+            "/",
+            post(routes::plans::create_plan).get(routes::plans::list_plans),
+        )
+        .route(
+            "/{plan_id}",
+            get(routes::plans::get_plan)
+                .patch(routes::plans::update_plan)
+                .delete(routes::plans::delete_plan),
+        )
+        .with_state(plan_service);
+
+    let map_routes = Router::new()
+        .route("/places/search", get(routes::map::search_places))
+        .route("/poi/{poi_id}", get(routes::map::poi_detail))
+        .route("/geocode", get(routes::map::geocode))
+        .route("/reverse-geocode", get(routes::map::reverse_geocode))
+        .with_state(map_provider);
+
+    let point_service_clone = point_service.clone();
+    let point_service_for_photos = point_service.clone();
+
+    let point_routes = Router::new()
+        .route(
+            "/",
+            post(routes::points::add_point).get(routes::points::list_points),
+        )
+        .route("/batch", post(routes::points::add_points))
+        .route(
+            "/{point_id}",
+            patch(routes::points::update_point).delete(routes::points::delete_point),
+        )
+        .with_state(point_service);
+
+    let point_order_route = Router::new()
+        .route("/", put(routes::points::reorder_points))
+        .with_state(point_service_clone);
+
+    let photo_routes = Router::new()
+        .route("/", post(routes::uploads::upload_point_photos))
+        .with_state(point_service_for_photos);
+
+    let connection_routes = Router::new()
+        .route(
+            "/",
+            post(routes::connections::add_connection).get(routes::connections::list_connections),
+        )
+        .route(
+            "/{connection_id}",
+            patch(routes::connections::update_connection)
+                .delete(routes::connections::delete_connection),
+        )
+        .with_state(connection_service);
+
+    let route_routes = Router::new()
+        .route("/calculate", post(routes::routes::calculate_route))
+        .route("/", get(routes::routes::get_routes))
+        .with_state(route_service);
+
+    let member_routes = Router::new()
+        .route("/", post(routes::members::invite_member))
+        .route("/", get(routes::members::list_members))
+        .route("/{member_id}", patch(routes::members::update_member))
+        .route("/{member_id}", delete(routes::members::remove_member))
+        .with_state(member_service);
+
+    let public_service_clone = public_service.clone();
+
+    let public_routes = Router::new()
+        .route("/plans", get(routes::public::list_public_plans))
+        .route("/plans/{plan_id}", get(routes::public::get_public_plan))
+        .route(
+            "/plans/{plan_id}/comments",
+            get(routes::public::list_comments),
+        )
+        .with_state(public_service);
+
+    let review_routes = Router::new()
+        .route("/{plan_id}/ratings", post(routes::public::rate_plan))
+        .route("/{plan_id}/comments", post(routes::public::add_comment))
+        .route(
+            "/{plan_id}/comments/{comment_id}",
+            delete(routes::public::delete_comment),
+        )
+        .with_state(public_service_clone);
+
+    let settings_service_clone = settings_service.clone();
+
+    let ai_model_routes = Router::new()
+        .route("/models", get(routes::settings::list_models))
+        .with_state(settings_service);
+
+    let ai_chat_routes = Router::new()
+        .route(
+            "/conversations",
+            post(routes::ai::create_conversation).get(routes::ai::list_conversations),
+        )
+        .route(
+            "/conversations/{conversation_id}",
+            get(routes::ai::get_conversation).delete(routes::ai::delete_conversation),
+        )
+        .route(
+            "/conversations/{conversation_id}/messages/stream",
+            post(routes::ai::send_message_stream),
+        )
+        .with_state(ai_service);
+
+    let user_settings_routes = Router::new()
+        .route(
+            "/me/settings",
+            get(routes::settings::get_settings).patch(routes::settings::update_settings),
+        )
+        .with_state(settings_service_clone);
+
+    let weather_routes = Router::new()
+        .route("/", get(routes::weather::get_weather))
+        .with_state(weather_provider);
+
+    let custom_model_routes = Router::new()
+        .route(
+            "/",
+            get(routes::custom_models::list_custom_models)
+                .post(routes::custom_models::create_custom_model),
+        )
+        .route(
+            "/{id}",
+            patch(routes::custom_models::update_custom_model)
+                .delete(routes::custom_models::delete_custom_model),
+        )
+        .with_state(custom_model_service);
+
+    Router::new()
+        .nest("/api/v1/auth", auth_routes)
+        .nest("/api/v1/users", user_routes)
+        .nest("/api/v1/plans", plan_routes)
+        .nest("/api/v1/map", map_routes)
+        .nest("/api/v1/plans/{plan_id}/points", point_routes)
+        .nest("/api/v1/plans/{plan_id}/point-order", point_order_route)
+        .nest(
+            "/api/v1/plans/{plan_id}/points/{point_id}/photos",
+            photo_routes,
+        )
+        .nest("/api/v1/plans/{plan_id}/connections", connection_routes)
+        .nest("/api/v1/plans/{plan_id}/routes", route_routes)
+        .nest("/api/v1/plans/{plan_id}/members", member_routes)
+        .nest("/api/v1/public", public_routes)
+        .nest("/api/v1/plans", review_routes)
+        .nest("/api/v1/ai", ai_model_routes.merge(ai_chat_routes))
+        .nest("/api/v1/ai/custom-models", custom_model_routes)
+        .nest("/api/v1/weather", weather_routes)
+        .nest("/api/v1/users", user_settings_routes)
+        .nest_service("/uploads", ServeDir::new("./data/uploads"))
+        .layer(Extension(auth_service))
+        .layer(TraceLayer::new_for_http())
+        .layer(
+            CorsLayer::new()
+                .allow_origin(AllowOrigin::list(parse_allowed_origins(&frontend_url)))
+                .allow_methods(AllowMethods::list(vec![
+                    Method::GET,
+                    Method::POST,
+                    Method::PUT,
+                    Method::PATCH,
+                    Method::DELETE,
+                ]))
+                .allow_headers(AllowHeaders::list(vec![
+                    HeaderName::from_static("authorization"),
+                    HeaderName::from_static("content-type"),
+                ])),
+        )
+}
