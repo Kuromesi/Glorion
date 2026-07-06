@@ -23,12 +23,20 @@ impl AMapProvider {
 #[derive(Deserialize)]
 struct AMapSearchResponse {
     status: String,
+    #[serde(default)]
+    info: Option<String>,
+    #[serde(default)]
+    infocode: Option<String>,
     pois: Option<Vec<AMapPoi>>,
 }
 
 #[derive(Deserialize)]
 struct AMapPoiDetailResponse {
     status: String,
+    #[serde(default)]
+    info: Option<String>,
+    #[serde(default)]
+    infocode: Option<String>,
     pois: Option<Vec<AMapPoiDetail>>,
 }
 
@@ -81,6 +89,10 @@ struct AMapPoi {
 #[derive(Deserialize)]
 struct AMapGeocodeResponse {
     status: String,
+    #[serde(default)]
+    info: Option<String>,
+    #[serde(default)]
+    infocode: Option<String>,
     geocodes: Option<Vec<AMapGeocode>>,
 }
 
@@ -95,6 +107,10 @@ struct AMapGeocode {
 #[derive(Deserialize)]
 struct AMapReverseGeocodeResponse {
     status: String,
+    #[serde(default)]
+    info: Option<String>,
+    #[serde(default)]
+    infocode: Option<String>,
     regeocode: Option<AMapRegeocode>,
 }
 
@@ -263,7 +279,11 @@ impl MapProvider for AMapProvider {
             .map_err(|e| DomainError::Internal(format!("amap parse failed: {e}")))?;
 
         if resp.status != "1" {
-            return Err(DomainError::Internal("amap search failed".into()));
+            let info = resp.info.as_deref().unwrap_or("unknown");
+            let code = resp.infocode.as_deref().unwrap_or("?");
+            return Err(DomainError::Internal(format!(
+                "amap search failed: infocode={code} info={info}"
+            )));
         }
 
         let results = resp
@@ -304,7 +324,11 @@ impl MapProvider for AMapProvider {
             .map_err(|e| DomainError::Internal(format!("amap parse failed: {e}")))?;
 
         if resp.status != "1" {
-            return Err(DomainError::Internal("amap poi detail failed".into()));
+            let info = resp.info.as_deref().unwrap_or("unknown");
+            let code = resp.infocode.as_deref().unwrap_or("?");
+            return Err(DomainError::Internal(format!(
+                "amap poi detail failed: infocode={code} info={info}"
+            )));
         }
 
         let poi = resp
@@ -358,7 +382,11 @@ impl MapProvider for AMapProvider {
             .map_err(|e| DomainError::Internal(format!("amap parse failed: {e}")))?;
 
         if resp.status != "1" {
-            return Err(DomainError::Internal("amap geocode failed".into()));
+            let info = resp.info.as_deref().unwrap_or("unknown");
+            let code = resp.infocode.as_deref().unwrap_or("?");
+            return Err(DomainError::Internal(format!(
+                "amap geocode failed: infocode={code} info={info}"
+            )));
         }
 
         let results = resp
@@ -401,7 +429,11 @@ impl MapProvider for AMapProvider {
             .map_err(|e| DomainError::Internal(format!("amap parse failed: {e}")))?;
 
         if resp.status != "1" {
-            return Err(DomainError::Internal("amap reverse geocode failed".into()));
+            let info = resp.info.as_deref().unwrap_or("unknown");
+            let code = resp.infocode.as_deref().unwrap_or("?");
+            return Err(DomainError::Internal(format!(
+                "amap reverse geocode failed: infocode={code} info={info}"
+            )));
         }
 
         let regeo = resp
