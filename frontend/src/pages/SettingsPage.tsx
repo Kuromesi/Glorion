@@ -4,8 +4,9 @@ import { useAuthStore } from '../stores/auth-store'
 import { authApi } from '../api/auth'
 import { aiApi } from '../api/ai'
 import { plansApi } from '../api/plans'
+import { customModelsApi } from '../api/custom-models'
 import ModelSelector from '../components/ModelSelector'
-import type { AvailableModel } from '../types/settings'
+import type { AvailableModel, CustomModel } from '../types/settings'
 import type { TripPlan } from '../types/api'
 import { useThemeStore } from '../stores/theme-store'
 import { paletteList } from '../utils/themes'
@@ -43,6 +44,7 @@ export default function SettingsPage() {
   }, [token, user, setAuth])
 
   const [models, setModels] = useState<AvailableModel[]>([])
+  const [customModels, setCustomModels] = useState<CustomModel[]>([])
   const [selectedModel, setSelectedModel] = useState<string>('')
   const [modelLoading, setModelLoading] = useState(false)
   const [plans, setPlans] = useState<TripPlan[]>([])
@@ -50,6 +52,10 @@ export default function SettingsPage() {
 
   useEffect(() => {
     aiApi.getModels().then(({ data }) => setModels(data.data.models))
+    customModelsApi
+      .list()
+      .then(({ data }) => setCustomModels(data.data.models))
+      .catch(() => {})
     if (token) {
       aiApi.getSettings().then(({ data }) => setSelectedModel(data.data.default_model))
     }
@@ -232,7 +238,18 @@ export default function SettingsPage() {
         {models.length > 0 && (
           <div style={{ marginBottom: 16 }}>
             <ModelSelector
-              models={models}
+              models={[
+                ...models,
+                ...customModels.map(cm => ({
+                  id: cm.model_id,
+                  name: cm.display_name ?? cm.model_id,
+                  provider: cm.api_format === 'openai' ? 'OpenAI 格式' : 'Anthropic 格式',
+                  description: cm.base_url ?? '',
+                  tags: [],
+                  is_default: false,
+                  is_custom: true,
+                })),
+              ]}
               selected={selectedModel}
               onSelect={handleModelSelect}
               loading={modelLoading}
