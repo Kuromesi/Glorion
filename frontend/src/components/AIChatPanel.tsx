@@ -6,18 +6,14 @@ import type { AvailableModel } from '../types/settings'
 import { aiApi } from '../api/ai'
 import ModelChip from './ModelChip'
 import MarkdownMessage from './MarkdownMessage'
-import PoiRatingTag from './PoiRatingTag'
+import PlanCard from './plan-card/PlanCard'
 import { useToast } from './toast-context'
-import { formatDistance, planWalkingMeters } from '../utils/geo-utils'
 import {
   PLAN_OPTIONS_FALLBACK_TEXT,
   initialAiMessage,
   toPanelMessages,
   type ChatPanelMessage,
 } from './ai-chat-messages'
-
-const CJK_NUMERALS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
-const optionLabel = (index: number) => `方案${CJK_NUMERALS[index] ?? index + 1}`
 
 // A model-provided "catch-all" option (其他 / 其它 / 都行 / 自定义 / other …) means
 // "let me type my own answer", not a concrete choice. The app always offers a
@@ -474,13 +470,6 @@ export default function AIChatPanel({
                       msg.planOptions.length > 0 &&
                       (() => {
                         const options = msg.planOptions
-                        const selectedId =
-                          activePreviewPlanOptionId && options.some(o => o.id === activePreviewPlanOptionId)
-                            ? activePreviewPlanOptionId
-                            : options[0].id
-                        const option = options.find(o => o.id === selectedId) ?? options[0]
-                        const previewing = activePreviewPlanOptionId === option.id
-                        const meters = planWalkingMeters(option.points)
                         // A plan group locks in two cases: (1) a plan was just adopted this session
                         // (adoptedPlanOptionId — ephemeral, lost on refresh), or (2) the conversation
                         // has moved on past this bubble (a later message exists). Case (2) is derived
@@ -494,264 +483,15 @@ export default function AIChatPanel({
                               (m.role === 'ai' && (!!m.text || !!m.question || !!m.planOptions?.length)),
                           )
                         const groupLocked = options.some(o => o.id === adoptedPlanOptionId) || hasLaterMessage
-                        const optionAdopted = option.id === adoptedPlanOptionId
                         return (
-                          <div style={{ display: 'grid', gap: 10, marginTop: 9 }}>
-                            {/* Segmented tabs — switching previews that option on the map */}
-                            <div
-                              style={{
-                                display: 'flex',
-                                gap: 4,
-                                padding: 4,
-                                background: 'rgba(43,45,46,0.05)',
-                                borderRadius: 12,
-                              }}
-                            >
-                              {options.map((opt, idx) => {
-                                const active = opt.id === selectedId
-                                return (
-                                  <button
-                                    key={opt.id}
-                                    type="button"
-                                    onClick={() => handlePreviewPlanOption(opt, groupLocked)}
-                                    style={{
-                                      flex: 1,
-                                      minHeight: 34,
-                                      border: 'none',
-                                      borderRadius: 9,
-                                      background: active ? 'var(--forest)' : 'transparent',
-                                      color: active ? '#fff' : 'var(--pencil)',
-                                      fontSize: 11.5,
-                                      fontWeight: 700,
-                                      cursor: 'pointer',
-                                      boxShadow: active ? '0 4px 12px rgba(26,92,76,0.24)' : 'none',
-                                      transition: 'background .16s, color .16s',
-                                    }}
-                                  >
-                                    {optionLabel(idx)}
-                                  </button>
-                                )
-                              })}
-                            </div>
-
-                            {/* Active option detail */}
-                            <div
-                              style={{
-                                background: 'var(--cream)',
-                                border: '1px solid var(--border)',
-                                borderRadius: 14,
-                                padding: '13px 14px',
-                              }}
-                            >
-                              <div
-                                style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: 8,
-                                  marginBottom: option.summary ? 5 : 9,
-                                }}
-                              >
-                                <strong
-                                  style={{
-                                    flex: 1,
-                                    minWidth: 0,
-                                    fontFamily: 'var(--font-display)',
-                                    fontSize: 15,
-                                    fontWeight: 700,
-                                    color: 'var(--ink)',
-                                  }}
-                                >
-                                  {option.title}
-                                </strong>
-                                {optionAdopted ? (
-                                  <span
-                                    style={{
-                                      flexShrink: 0,
-                                      borderRadius: 999,
-                                      padding: '2px 8px',
-                                      fontSize: 10,
-                                      fontWeight: 800,
-                                      color: 'var(--forest)',
-                                      background: 'rgba(26,92,76,0.12)',
-                                    }}
-                                  >
-                                    ✓ 已采用
-                                  </span>
-                                ) : (
-                                  previewing && (
-                                    <span
-                                      style={{
-                                        flexShrink: 0,
-                                        borderRadius: 999,
-                                        padding: '2px 8px',
-                                        fontSize: 10,
-                                        fontWeight: 800,
-                                        color: 'var(--coral)',
-                                        background: 'rgba(232,111,90,0.12)',
-                                      }}
-                                    >
-                                      地图预览中
-                                    </span>
-                                  )
-                                )}
-                              </div>
-                              {option.summary && (
-                                <div
-                                  style={{ fontSize: 11.5, lineHeight: 1.5, color: 'var(--pencil)', marginBottom: 11 }}
-                                >
-                                  {option.summary}
-                                </div>
-                              )}
-
-                              {/* Numbered timeline of stops */}
-                              <div style={{ position: 'relative', marginBottom: 12 }}>
-                                {option.points.length > 1 && (
-                                  <div
-                                    style={{
-                                      position: 'absolute',
-                                      left: 10,
-                                      top: 11,
-                                      bottom: 11,
-                                      width: 2,
-                                      background: 'rgba(26,92,76,0.28)',
-                                    }}
-                                  />
-                                )}
-                                {option.points.map((point, pointIndex) => (
-                                  <div
-                                    key={`${option.id}-${pointIndex}-${point.name}`}
-                                    style={{
-                                      position: 'relative',
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      gap: 10,
-                                      minHeight: 22,
-                                      paddingBottom: pointIndex === option.points.length - 1 ? 0 : 10,
-                                    }}
-                                  >
-                                    <span
-                                      style={{
-                                        width: 22,
-                                        height: 22,
-                                        borderRadius: '50%',
-                                        flexShrink: 0,
-                                        background: 'var(--forest)',
-                                        color: '#fff',
-                                        display: 'grid',
-                                        placeItems: 'center',
-                                        fontSize: 11,
-                                        fontWeight: 800,
-                                        boxShadow: '0 0 0 3px var(--cream)',
-                                        zIndex: 1,
-                                      }}
-                                    >
-                                      {pointIndex + 1}
-                                    </span>
-                                    <span
-                                      style={{
-                                        fontSize: 12.5,
-                                        fontWeight: 600,
-                                        color: 'var(--ink)',
-                                        flex: 1,
-                                        minWidth: 0,
-                                      }}
-                                    >
-                                      {point.name}
-                                    </span>
-                                    <PoiRatingTag poiId={point.amap_poi_id} />
-                                  </div>
-                                ))}
-                              </div>
-
-                              {/* Stats */}
-                              <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-                                <div
-                                  style={{
-                                    flex: 1,
-                                    textAlign: 'center',
-                                    background: 'var(--paper)',
-                                    borderRadius: 10,
-                                    padding: '7px 4px',
-                                  }}
-                                >
-                                  <div
-                                    style={{
-                                      fontFamily: 'var(--font-display)',
-                                      fontSize: 14,
-                                      fontWeight: 800,
-                                      color: 'var(--ink)',
-                                    }}
-                                  >
-                                    {option.points.length}
-                                  </div>
-                                  <div style={{ fontSize: 9, color: 'var(--pencil)', marginTop: 1 }}>点位</div>
-                                </div>
-                                {option.points.length > 1 && (
-                                  <div
-                                    style={{
-                                      flex: 1,
-                                      textAlign: 'center',
-                                      background: 'var(--paper)',
-                                      borderRadius: 10,
-                                      padding: '7px 4px',
-                                    }}
-                                  >
-                                    <div
-                                      style={{
-                                        fontFamily: 'var(--font-display)',
-                                        fontSize: 14,
-                                        fontWeight: 800,
-                                        color: 'var(--ink)',
-                                      }}
-                                    >
-                                      {formatDistance(meters)}
-                                    </div>
-                                    <div style={{ fontSize: 9, color: 'var(--pencil)', marginTop: 1 }}>步行距离</div>
-                                  </div>
-                                )}
-                              </div>
-
-                              {/* Actions */}
-                              <button
-                                type="button"
-                                disabled={groupLocked}
-                                onClick={() => {
-                                  if (!groupLocked) onAdoptPlanOption?.(option)
-                                }}
-                                style={{
-                                  width: '100%',
-                                  minHeight: 44,
-                                  border: 'none',
-                                  borderRadius: 11,
-                                  background: optionAdopted
-                                    ? 'rgba(26,92,76,0.12)'
-                                    : groupLocked
-                                      ? 'rgba(43,45,46,0.06)'
-                                      : 'var(--forest)',
-                                  color: optionAdopted ? 'var(--forest)' : groupLocked ? 'var(--pencil)' : '#fff',
-                                  fontSize: 12.5,
-                                  fontWeight: 800,
-                                  cursor: groupLocked ? 'default' : 'pointer',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  gap: 6,
-                                  boxShadow: optionAdopted || groupLocked ? 'none' : '0 6px 16px rgba(26,92,76,0.22)',
-                                }}
-                              >
-                                {optionAdopted
-                                  ? `✓ 已采用 · ${option.points.length} 个点已写入`
-                                  : groupLocked
-                                    ? '本组方案已锁定'
-                                    : `✓ 采用整套 · 写入 ${option.points.length} 个点`}
-                              </button>
-                              <div style={{ fontSize: 10, color: 'var(--pencil)', textAlign: 'center', marginTop: 7 }}>
-                                {groupLocked
-                                  ? '已采用本组方案；如需更换请先删除已写入的点位'
-                                  : '切换标签可在地图逐个预览；采用后写入行程'}
-                              </div>
-                            </div>
-                          </div>
+                          <PlanCard
+                            options={options}
+                            activePreviewId={activePreviewPlanOptionId}
+                            adoptedId={adoptedPlanOptionId}
+                            groupLocked={groupLocked}
+                            onPreview={handlePreviewPlanOption}
+                            onAdopt={option => onAdoptPlanOption?.(option)}
+                          />
                         )
                       })()}
                     {msg.question && (

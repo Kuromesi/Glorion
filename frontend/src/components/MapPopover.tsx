@@ -1,4 +1,4 @@
-import { useRef, useEffect, useLayoutEffect, useState, type CSSProperties } from 'react'
+import { useRef, useEffect, useState, type CSSProperties } from 'react'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
 import type { PlanPoint } from '../api/points'
@@ -6,6 +6,7 @@ import { haversineDistance, formatDistance } from '../utils/geo-utils'
 import {
   PIN_COLORS,
   MODE_OPTIONS,
+  dayColor,
   type MapConnection,
   type RouteMode,
   type PointTypeKey,
@@ -13,6 +14,7 @@ import {
 import Dropdown from './Dropdown'
 import BubbleTypeSelector from './BubbleTypeSelector'
 import { usePoiDetail } from '../hooks/use-poi-detail'
+import { useBubbleClamp } from '../hooks/use-bubble-clamp'
 import { bubblePanel, bubbleCaret, bubbleShellY } from '../utils/bubble-styles'
 
 gsap.registerPlugin(useGSAP)
@@ -75,34 +77,17 @@ export default function MapPopover({
   onDeleteConnection,
   onClose,
 }: Props) {
-  const ref = useRef<HTMLDivElement>(null)
   const cardRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
   const [above, setAbove] = useState(true)
   // Horizontal clamp: keep the bubble inside the map container (which clips overflow),
-  // while the caret still points at the pin. Null until measured on first layout.
-  const [hpos, setHpos] = useState<{ left: number; caret: number } | null>(null)
+  // while the caret still points at the pin. `ref` goes on the positioned shell.
+  const { ref, shellLeft, shellTransform, caret: caretPos } = useBubbleClamp(x, y, above)
 
   useEffect(() => {
     setAbove(y > 140)
   }, [y])
-
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const container = el.offsetParent as HTMLElement | null
-    const cw = container?.clientWidth ?? window.innerWidth
-    const w = el.offsetWidth
-    const margin = 8
-    const half = w / 2
-    const min = margin + half
-    const max = cw - margin - half
-    const center = max >= min ? Math.min(Math.max(x, min), max) : cw / 2
-    const left = center - half
-    const caret = Math.min(Math.max(x - left, 14), w - 14)
-    setHpos({ left, caret })
-  }, [x, y])
 
   useGSAP(
     () => {
@@ -134,16 +119,15 @@ export default function MapPopover({
       document.removeEventListener('mousedown', handler)
       document.removeEventListener('keydown', keyHandler)
     }
-  }, [])
+  }, [ref])
 
   // Positioning lives on the outer shell (pure CSS, React-controlled). The visual card is a
   // separate inner node so the GSAP entrance can own its transform without touching positioning.
   const shell: CSSProperties = {
     position: 'absolute',
-    left: hpos ? hpos.left : x,
+    left: shellLeft,
     top: bubbleShellY(y, above),
-    transform:
-      [hpos ? null : 'translateX(-50%)', above ? 'translateY(-100%)' : null].filter(Boolean).join(' ') || undefined,
+    transform: shellTransform,
     zIndex: 100,
   }
 
@@ -156,7 +140,7 @@ export default function MapPopover({
   }
 
   const caret: CSSProperties = {
-    ...bubbleCaret(above, hpos ? hpos.caret : 'center'),
+    ...bubbleCaret(above, caretPos),
   }
 
   const poiId = content.type === 'point' ? content.point.amap_poi_id : null
@@ -252,6 +236,7 @@ export default function MapPopover({
               key: String(i + 1),
               label: `Day ${i + 1}`,
               icon: '',
+              color: dayColor(i + 1),
             }))}
             onChange={val => {
               if (val) onSetDayIndex(point.id, Number(val))

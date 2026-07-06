@@ -1,8 +1,9 @@
 import { useRef, useEffect, useState, type CSSProperties } from 'react'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
-import { TYPE_META, type PointTypeKey } from '../utils/constants'
+import { TYPE_META, dayColor, type PointTypeKey } from '../utils/constants'
 import { bubblePanel, bubbleCaret, bubbleShellY } from '../utils/bubble-styles'
+import { useBubbleClamp } from '../hooks/use-bubble-clamp'
 import BubbleTypeSelector from './BubbleTypeSelector'
 import Dropdown from './Dropdown'
 
@@ -40,6 +41,7 @@ export default function POIAddBubble({
   const [selectedType, setSelectedType] = useState<PointTypeKey | null>(guessedType)
   const clampedDefault = Math.min(Math.max(1, defaultDay ?? 1), Math.max(1, dayCount))
   const [selectedDay, setSelectedDay] = useState<number>(clampedDefault)
+  const { ref: shellRef, shellLeft, shellTransform, caret: caretPos } = useBubbleClamp(x, y, above)
 
   useEffect(() => {
     setAbove(y > 140)
@@ -80,9 +82,9 @@ export default function POIAddBubble({
 
   const shell: CSSProperties = {
     position: 'absolute',
-    left: x,
+    left: shellLeft,
     top: bubbleShellY(y, above),
-    transform: `translate(-50%${above ? ', -100%' : ''})`,
+    transform: shellTransform,
     zIndex: 100,
   }
 
@@ -93,11 +95,11 @@ export default function POIAddBubble({
     position: 'relative',
   }
 
-  const caret: CSSProperties = bubbleCaret(above)
+  const caret: CSSProperties = bubbleCaret(above, caretPos)
   const selectedMeta = selectedType ? TYPE_META[selectedType] : null
 
   return (
-    <div style={shell}>
+    <div ref={shellRef} style={shell}>
       <div ref={innerRef} style={panel} onClick={e => e.stopPropagation()}>
         <div style={caret} />
 
@@ -170,6 +172,7 @@ export default function POIAddBubble({
             key: String(i + 1),
             label: `Day ${i + 1}`,
             icon: '',
+            color: dayColor(i + 1),
           }))}
           onChange={val => {
             if (val) setSelectedDay(Number(val))

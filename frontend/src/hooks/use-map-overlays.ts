@@ -8,27 +8,6 @@ import { MODE_OPTIONS, dayColor, typeMeta, TYPE_UNSET, type MapConnection } from
 
 const MODE_ICONS = Object.fromEntries(MODE_OPTIONS.map(m => [m.key, m.icon]))
 
-// #rrggbb (or #rgb) -> rgba() so the canvas layer can draw day-tinted lines at partial opacity.
-const hexToRgba = (hex: string, alpha: number): string => {
-  const h = hex.replace('#', '')
-  const full =
-    h.length === 3
-      ? h
-          .split('')
-          .map(c => c + c)
-          .join('')
-      : h
-  const n = parseInt(full, 16)
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`
-}
-
-interface LineSegment {
-  fromLL: any
-  toLL: any
-  color: string
-  kind: 'conn' | 'preview'
-}
-
 const consumeOverlayEvent = (e: any) => {
   const originEvent = e?.originEvent ?? e
   originEvent?.stopPropagation?.()
@@ -100,9 +79,6 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
 
   const overlaysRef = useRef<any[]>([])
   const labelsRef = useRef<any[]>([])
-  const connLayerRef = useRef<any>(null)
-  const rafRef = useRef<number | null>(null)
-  const connMoveListenersRef = useRef<any[]>([])
   const zoomRef = useRef<any>(null)
   const prevPendingLenRef = useRef(0)
   const prevPreviewIdRef = useRef<string | null>(null)
@@ -137,16 +113,6 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
     overlaysRef.current = []
     clearOverlayList(labelsRef.current)
     labelsRef.current = []
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current)
-      rafRef.current = null
-    }
-    connMoveListenersRef.current.forEach(l => M.Event?.removeListener?.(l))
-    connMoveListenersRef.current = []
-    if (connLayerRef.current) {
-      m.remove(connLayerRef.current)
-      connLayerRef.current = null
-    }
     if (zoomRef.current) {
       M.Event?.removeListener?.(zoomRef.current)
       zoomRef.current = null
@@ -161,7 +127,6 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
     const pinMarkers: any[] = []
     const pendingMarkers: any[] = []
     const previewMarkers: any[] = []
-    const lineSegments: LineSegment[] = []
     const previewCoral = getStoredTheme() === 'dark' ? '#f0927f' : '#e86f5a'
 
     pendingAiPoints.forEach(pt => {
@@ -215,15 +180,24 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
       pt => Number.isFinite(pt.longitude) && Number.isFinite(pt.latitude),
     )
 
-    for (let i = 0; i < previewPoints.length - 1; i++) {
-      const a = previewPoints[i]
-      const b = previewPoints[i + 1]
-      lineSegments.push({
-        fromLL: new M.LngLat(Number(a.longitude), Number(a.latitude)),
-        toLL: new M.LngLat(Number(b.longitude), Number(b.latitude)),
-        color: previewCoral,
-        kind: 'preview',
+    // Native Polyline: AMap reprojects its own overlays every frame with the true in-flight
+    // transform, so the line stays glued to the markers through pan/zoom. (A self-drawn canvas
+    // via lngLatToContainer offsets a few px during gestures because that API lags the view.)
+    if (previewPoints.length >= 2) {
+      const previewLine = new M.Polyline({
+        path: previewPoints.map(pt => new M.LngLat(Number(pt.longitude), Number(pt.latitude))),
+        strokeColor: previewCoral,
+        strokeWeight: 3,
+        strokeOpacity: 0.9,
+        strokeStyle: 'dashed',
+        strokeDasharray: [8, 6],
+        showDir: true,
+        lineJoin: 'round',
+        lineCap: 'round',
+        zIndex: 18,
       })
+      m.add(previewLine)
+      overlaysRef.current.push(previewLine)
     }
 
     previewPoints.forEach((pt, index) => {
@@ -322,7 +296,20 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
       const toLL = new M.LngLat(Number(to.longitude), Number(to.latitude))
       const connColor = dayColor(from.day_index || 1)
 
-      lineSegments.push({ fromLL, toLL, color: connColor, kind: 'conn' })
+      const line = new M.Polyline({
+        path: [fromLL, toLL],
+        strokeColor: connColor,
+        strokeWeight: 2.6,
+        strokeOpacity: 0.85,
+        strokeStyle: 'dashed',
+        strokeDasharray: [6, 5],
+        showDir: true,
+        lineJoin: 'round',
+        lineCap: 'round',
+        zIndex: 12,
+      })
+      m.add(line)
+      overlaysRef.current.push(line)
 
       const hitLine = new M.Polyline({
         path: [fromLL, toLL],
@@ -370,128 +357,6 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
         midLat: (Number(from.latitude) + Number(to.latitude)) / 2,
       })
     })
-
-    // --- animated connection canvas (flowing dashes + gliding chevrons, day-tinted) ---
-    // AMap 2.0 Polyline is a canvas overlay with no dash offset, so real "flow" needs a
-    // CustomLayer we repaint ourselves. lngLatToContainer reprojects every frame so the
-    // lines stay glued to the map through pan/zoom; rAF advances the dash/chevron phase.
-    if (lineSegments.length > 0) {
-      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-      const dpr = window.devicePixelRatio > 1 ? 2 : 1
-      const canvas = document.createElement('canvas')
-      canvas.style.pointerEvents = 'none'
-      const ctx = canvas.getContext('2d')
-      let phase = 0
-
-      if (ctx) {
-        const drawChevron = (cx: number, cy: number, ang: number, color: string) => {
-          const s = 3.4
-          ctx.save()
-          ctx.translate(cx, cy)
-          ctx.rotate(ang)
-          ctx.beginPath()
-          ctx.moveTo(-s, -s)
-          ctx.lineTo(s * 0.7, 0)
-          ctx.lineTo(-s, s)
-          ctx.lineWidth = 1.6
-          ctx.strokeStyle = color
-          ctx.stroke()
-          ctx.restore()
-        }
-
-        const drawSeg = (seg: LineSegment) => {
-          const a = m.lngLatToContainer(seg.fromLL)
-          const b = m.lngLatToContainer(seg.toLL)
-          const dx = b.x - a.x
-          const dy = b.y - a.y
-          const len = Math.hypot(dx, dy)
-          if (len < 2) return
-          const isPreview = seg.kind === 'preview'
-
-          // soft halo underlay gives the line a little depth against busy map tiles
-          ctx.setLineDash([])
-          ctx.lineWidth = 7
-          ctx.strokeStyle = hexToRgba(seg.color, 0.14)
-          ctx.beginPath()
-          ctx.moveTo(a.x, a.y)
-          ctx.lineTo(b.x, b.y)
-          ctx.stroke()
-
-          // marching dashes, flowing from -> to
-          ctx.setLineDash([6, 5])
-          ctx.lineDashOffset = -phase
-          ctx.lineWidth = isPreview ? 3 : 2.6
-          ctx.strokeStyle = hexToRgba(seg.color, isPreview ? 0.9 : 0.92)
-          ctx.beginPath()
-          ctx.moveTo(a.x, a.y)
-          ctx.lineTo(b.x, b.y)
-          ctx.stroke()
-          ctx.setLineDash([])
-
-          // chevrons gliding toward the destination reinforce direction
-          const ang = Math.atan2(dy, dx)
-          const gap = 48
-          const chevColor = hexToRgba(seg.color, 0.9)
-          for (let d = (phase % gap) + 10; d < len - 12; d += gap) {
-            const t = d / len
-            drawChevron(a.x + dx * t, a.y + dy * t, ang, chevColor)
-          }
-        }
-
-        const draw = () => {
-          const size = m.getSize()
-          const w = size.width
-          const h = size.height
-          if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-            canvas.width = w * dpr
-            canvas.height = h * dpr
-            canvas.style.width = `${w}px`
-            canvas.style.height = `${h}px`
-          }
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-          ctx.clearRect(0, 0, w, h)
-          ctx.lineCap = 'round'
-          ctx.lineJoin = 'round'
-          lineSegments.forEach(drawSeg)
-          if (!reduceMotion) phase = (phase + 0.55) % 1_000_000
-        }
-
-        const layer = new M.CustomLayer(canvas, { zIndex: 12, render: draw })
-        m.add(layer)
-        connLayerRef.current = layer
-
-        if (reduceMotion) {
-          draw()
-        } else {
-          const tick = () => {
-            draw()
-            rafRef.current = requestAnimationFrame(tick)
-          }
-          const startRaf = () => {
-            if (rafRef.current === null) rafRef.current = requestAnimationFrame(tick)
-          }
-          const stopRaf = () => {
-            if (rafRef.current !== null) {
-              cancelAnimationFrame(rafRef.current)
-              rafRef.current = null
-            }
-          }
-          // During a pan/zoom gesture lngLatToContainer lags the in-flight view transform,
-          // so a self-driven rAF would paint the lines at stale positions (markers don't drift
-          // because AMap repositions them itself). Pause our animation while the map moves and
-          // let AMap's own render() keep the canvas glued; resume once the move (incl. inertia)
-          // settles on moveend/zoomend.
-          connMoveListenersRef.current = [
-            M.Event.addListener(m, 'movestart', stopRaf),
-            M.Event.addListener(m, 'zoomstart', stopRaf),
-            M.Event.addListener(m, 'dragstart', stopRaf),
-            M.Event.addListener(m, 'moveend', startRaf),
-            M.Event.addListener(m, 'zoomend', startRaf),
-          ]
-          rafRef.current = requestAnimationFrame(tick)
-        }
-      }
-    }
 
     // --- segment labels ---
     const renderLabels = () => {
@@ -602,18 +467,11 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
       clearOverlayList(labelsRef.current)
       overlaysRef.current = []
       labelsRef.current = []
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current)
-        rafRef.current = null
-      }
-      connMoveListenersRef.current.forEach(l => M.Event.removeListener(l))
-      connMoveListenersRef.current = []
-      if (connLayerRef.current) {
-        m.remove(connLayerRef.current)
-        connLayerRef.current = null
-      }
+      // Optional chaining guards against AMap's Event module already being torn down by
+      // map.destroy() (useAMap cleanup) when unmounting — otherwise this throws in a
+      // cleanup and white-screens the app. Matches the guarded calls in the effect body.
       if (zoomRef.current) {
-        M.Event.removeListener(zoomRef.current)
+        M.Event?.removeListener?.(zoomRef.current)
         zoomRef.current = null
       }
     }

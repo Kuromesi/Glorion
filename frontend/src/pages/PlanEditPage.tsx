@@ -292,6 +292,13 @@ export default function PlanEditPage() {
     const M = AMap.current
     if (!m || !M || !ready) return
     const handler = async (e: any) => {
+      // Connecting mode: map click always cancels — must be checked before
+      // isOverlayRecentlyClicked, since openPopover(null) in handleStartConnect
+      // sets the overlay timestamp, which would otherwise block the first cancel click.
+      if (connectingFrom) {
+        setConnectingFrom(null)
+        return
+      }
       if (isOverlayRecentlyClicked(300)) return
       if (Date.now() - hotspotClickedAt.current < 400) return
       // An open bubble/popover: the first map tap just dismisses it — it does not add a point.
@@ -309,10 +316,6 @@ export default function PlanEditPage() {
       }
       if (popoverRef.current) {
         openPopover(null)
-        return
-      }
-      if (connectingFrom) {
-        setConnectingFrom(null)
         return
       }
       if (!id) return

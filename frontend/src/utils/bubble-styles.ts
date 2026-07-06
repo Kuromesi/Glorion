@@ -28,3 +28,26 @@ export function bubbleCaret(above: boolean, left: number | 'center' = 'center'):
 export function bubbleShellY(y: number, above: boolean): number {
   return above ? y - 18 : y + 14
 }
+
+/**
+ * Clamp a map bubble horizontally so it stays inside its container while the caret
+ * still points at the pin. `x` is the pin's pixel x within the container; the bubble
+ * is `bubbleWidth` wide. Returns the shell's absolute `left` and the caret's `left`
+ * offset within the bubble. Falls back to a centered bubble when the container is
+ * narrower than the bubble itself.
+ */
+export function clampBubbleX(
+  x: number,
+  containerWidth: number,
+  bubbleWidth: number,
+  margin = 8,
+  caretInset = 14,
+): { left: number; caret: number } {
+  const half = bubbleWidth / 2
+  const min = margin + half
+  const max = containerWidth - margin - half
+  const center = max >= min ? Math.min(Math.max(x, min), max) : containerWidth / 2
+  const left = center - half
+  const caret = Math.min(Math.max(x - left, caretInset), bubbleWidth - caretInset)
+  return { left, caret }
+}
