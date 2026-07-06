@@ -25,4 +25,6 @@ pub struct AvailableModel {
     pub tags: Vec<String>,
     #[serde(default)]
     pub is_default: bool,
+    #[serde(default)]
+    pub is_custom: bool,
 }

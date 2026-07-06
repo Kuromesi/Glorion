@@ -13,8 +13,9 @@ use domain::user_settings::UpdateSettingsRequest;
 
 pub async fn list_models(
     State(service): State<Arc<SettingsService>>,
+    AuthUser(user_id): AuthUser,
 ) -> Result<ApiResponse<serde_json::Value>, ApiError> {
-    let models = service.list_models();
+    let models = service.list_models(user_id).await;
     Ok(ApiResponse(serde_json::json!({ "models": models })))
 }
 
