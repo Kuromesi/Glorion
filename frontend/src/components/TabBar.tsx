@@ -18,22 +18,6 @@ const CalendarIcon = ({ active }: { active: boolean }) => (
   </svg>
 )
 
-const CompassIcon = ({ active }: { active: boolean }) => (
-  <svg
-    width="22"
-    height="22"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke={active ? 'var(--forest)' : 'var(--smoke)'}
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <circle cx="12" cy="12" r="10" />
-    <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88" />
-  </svg>
-)
-
 const UserIcon = ({ active }: { active: boolean }) => (
   <svg
     width="22"
@@ -52,13 +36,18 @@ const UserIcon = ({ active }: { active: boolean }) => (
 
 const tabs = [
   { path: '/plans', label: '规划', Icon: CalendarIcon },
-  // { path: '/explore', label: '发现', Icon: CompassIcon }, // TODO: 完善后再透出
+  // { path: '/explore', label: '发现', Icon: CompassIcon }, // TODO: 完善后再透出（重新加入 CompassIcon）
   { path: '/settings', label: '我的', Icon: UserIcon },
 ]
 
 export default function TabBar() {
   const navigate = useNavigate()
   const location = useLocation()
+
+  const activeIndex = Math.max(
+    0,
+    tabs.findIndex(tab => location.pathname.startsWith(tab.path)),
+  )
 
   return (
     <div
@@ -77,11 +66,30 @@ export default function TabBar() {
           borderRadius: 28,
           display: 'flex',
           alignItems: 'center',
-          padding: '0 8px',
+          padding: 6,
           gap: 4,
+          position: 'relative',
           boxShadow: '0 4px 20px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.04)',
         }}
       >
+        {/* Sliding pill that follows the active tab */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            top: 6,
+            left: 6,
+            width: `calc((100% - 12px) / ${tabs.length})`,
+            height: 'calc(100% - 12px)',
+            borderRadius: 22,
+            background: 'color-mix(in srgb, var(--forest) 12%, transparent)',
+            transform: `translateX(${activeIndex * 100}%)`,
+            // ease-out (not spring): the spring curve overshoots ~13% and, on a horizontal
+            // slide, the pill would shoot past the bar's edge before settling.
+            transition: 'transform 0.42s var(--ease-out)',
+            zIndex: 0,
+          }}
+        />
         {tabs.map(tab => {
           const isActive = location.pathname.startsWith(tab.path)
           return (
@@ -92,6 +100,8 @@ export default function TabBar() {
               onClick={() => navigate(tab.path)}
               style={{
                 flex: 1,
+                position: 'relative',
+                zIndex: 1,
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
@@ -103,15 +113,23 @@ export default function TabBar() {
                 border: 'none',
                 background: 'transparent',
                 fontFamily: 'var(--font-body)',
-                transition: 'all 0.3s',
               }}
             >
-              <tab.Icon active={isActive} />
+              <span
+                style={{
+                  display: 'block',
+                  transition: 'transform 0.42s var(--ease-spring)',
+                  transform: isActive ? 'translateY(-2px) scale(1.1)' : 'none',
+                }}
+              >
+                <tab.Icon active={isActive} />
+              </span>
               <span
                 style={{
                   fontSize: 10,
                   fontWeight: isActive ? 700 : 500,
                   color: isActive ? 'var(--forest)' : 'var(--smoke)',
+                  transition: 'color 0.3s',
                 }}
               >
                 {tab.label}

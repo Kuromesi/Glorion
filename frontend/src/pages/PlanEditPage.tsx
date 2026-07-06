@@ -15,6 +15,7 @@ import PointDetailSheet from '../components/PointDetailSheet'
 import WeatherPopover from '../components/WeatherPopover'
 import CityWeatherCard from '../components/CityWeatherCard'
 import POIAddBubble from '../components/POIAddBubble'
+import PointAddBubble from '../components/PointAddBubble'
 import type { WeatherData } from '../api/weather'
 import { type RouteMode, type PointTypeKey } from '../utils/constants'
 import { amapTypeToPointType } from '../utils/poi-type'
@@ -28,26 +29,12 @@ import LocateButton from '../components/LocateButton'
 import { ConfirmModals } from '../components/plan-edit/ConfirmModals'
 import { useToast } from '../components/toast-context'
 import { usePlanData } from '../hooks/use-plan-data'
-
-interface PendingMapPoint {
-  longitude: number
-  latitude: number
-  city?: string
-}
+import { spawnRipple } from '../utils/ripple'
 
 export default function PlanEditPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const {
-    plan,
-    setPlan,
-    points,
-    setPoints,
-    connections,
-    setConnections,
-    pointTypes,
-    setPointTypes,
-  } = usePlanData(id)
+  const { plan, setPlan, points, setPoints, connections, setConnections, pointTypes, setPointTypes } = usePlanData(id)
 
   const planRef = useRef<TripPlan | null>(plan)
   useEffect(() => {
@@ -58,9 +45,7 @@ export default function PlanEditPage() {
   const [showShare, setShowShare] = useState(false)
   const [showAI, setShowAI] = useState(false)
   const [showGuide, setShowGuide] = useState(() => localStorage.getItem('plan_edit_guide_seen') !== '1')
-  const [pendingMapPoint, setPendingMapPoint] = useState<PendingMapPoint | null>(null)
   const [detailPoint, setDetailPoint] = useState<PlanPoint | null>(null)
-  const [newPointName, setNewPointName] = useState('')
   const [deletePointTarget, setDeletePointTarget] = useState<PlanPoint | null>(null)
   const [deleteDayTarget, setDeleteDayTarget] = useState<number | null>(null)
   const [deleteConnectionTarget, setDeleteConnectionTarget] = useState<string | null>(null)
@@ -86,6 +71,15 @@ export default function PlanEditPage() {
     city: string | null
     guessedType: PointTypeKey | null
   } | null>(null)
+  const [pendingBlankClick, setPendingBlankClick] = useState<{
+    x: number
+    y: number
+    lng: number
+    lat: number
+    city: string | null
+  } | null>(null)
+  const pendingBlankClickRef = useRef(pendingBlankClick)
+  pendingBlankClickRef.current = pendingBlankClick
   const { showToast } = useToast()
 
   const applyLoadedPoints = useCallback((loadedPoints: PlanPoint[]) => {
@@ -113,6 +107,15 @@ export default function PlanEditPage() {
     isOverlayRecentlyClicked,
   } = usePopoverState()
 
+  // Live refs for the map 'click' handler, whose effect deps intentionally exclude these
+  // states — without refs it would read stale (initial) values and mis-handle dismissal.
+  const popoverRef = useRef(popover)
+  popoverRef.current = popover
+  const weatherPopoverRef = useRef(weatherPopover)
+  weatherPopoverRef.current = weatherPopover
+  const pendingHotspotRef = useRef(pendingHotspot)
+  pendingHotspotRef.current = pendingHotspot
+
   const {
     pendingAiPoints,
     setPendingAiPoints,
@@ -130,6 +133,7 @@ export default function PlanEditPage() {
     id,
     plan,
     setPoints,
+    setConnections,
     setSaving,
     flashSaving,
     showToast,
@@ -285,16 +289,25 @@ export default function PlanEditPage() {
 
   useEffect(() => {
     const m = map.current
-    if (!m || !AMap.current || !ready) return
+    const M = AMap.current
+    if (!m || !M || !ready) return
     const handler = async (e: any) => {
       if (isOverlayRecentlyClicked(300)) return
       if (Date.now() - hotspotClickedAt.current < 400) return
-      setPendingHotspot(null)
-      if (weatherPopover) {
+      // An open bubble/popover: the first map tap just dismisses it — it does not add a point.
+      if (pendingHotspotRef.current) {
+        setPendingHotspot(null)
+        return
+      }
+      if (pendingBlankClickRef.current) {
+        setPendingBlankClick(null)
+        return
+      }
+      if (weatherPopoverRef.current) {
         closeWeatherPopover()
         return
       }
-      if (popover) {
+      if (popoverRef.current) {
         openPopover(null)
         return
       }
@@ -305,13 +318,20 @@ export default function PlanEditPage() {
       if (!id) return
       const lng = e.lnglat.getLng()
       const lat = e.lnglat.getLat()
-      setPendingMapPoint({ longitude: lng, latitude: lat, city: plan?.destination_city })
+      const pos = m.lngLatToContainer(new M.LngLat(lng, lat))
+      setPendingBlankClick({
+        x: pos.x,
+        y: pos.y,
+        lng,
+        lat,
+        city: planRef.current?.destination_city ?? null,
+      })
     }
     m.on('click', handler)
     return () => {
       m.off('click', handler)
     }
-  }, [AMap, map, ready, id, connectingFrom, openPopover, closeWeatherPopover, plan?.destination_city])
+  }, [AMap, map, ready, id, connectingFrom, openPopover, closeWeatherPopover])
 
   // Hotspot POI click → rich anchored bubble
   useEffect(() => {
@@ -320,6 +340,24 @@ export default function PlanEditPage() {
     if (!m || !M || !ready) return
     const handler = (e: any) => {
       hotspotClickedAt.current = Date.now()
+      // A bubble/popover is already open: this tap dismisses it — it does not open a new bubble.
+      // (Set hotspotClickedAt above so the paired 'click' event is suppressed either way.)
+      if (pendingHotspotRef.current) {
+        setPendingHotspot(null)
+        return
+      }
+      if (pendingBlankClickRef.current) {
+        setPendingBlankClick(null)
+        return
+      }
+      if (weatherPopoverRef.current) {
+        closeWeatherPopover()
+        return
+      }
+      if (popoverRef.current) {
+        openPopover(null)
+        return
+      }
       const lng = e.lnglat.getLng()
       const lat = e.lnglat.getLat()
       const name = e.name as string
@@ -362,7 +400,7 @@ export default function PlanEditPage() {
     return () => {
       m.off('hotspotclick', handler)
     }
-  }, [AMap, map, ready])
+  }, [AMap, map, ready, openPopover, closeWeatherPopover])
 
   useEffect(() => {
     const m = map.current
@@ -405,32 +443,6 @@ export default function PlanEditPage() {
     }
   }
 
-  const handleCreateMapPoint = async () => {
-    if (!id || !pendingMapPoint) return
-    const name = newPointName.trim()
-    if (!name) return
-    const effDay = Math.min(Math.max(1, defaultDayIndex), plan?.day_count ?? 1)
-    const req: CreatePointRequest = {
-      day_index: effDay,
-      name,
-      longitude: pendingMapPoint.longitude,
-      latitude: pendingMapPoint.latitude,
-      city: pendingMapPoint.city,
-    }
-    try {
-      setSaving(true)
-      const { data } = await pointsApi.create(id, req)
-      setPoints(prev => [...prev, data.data])
-      setPendingMapPoint(null)
-      setNewPointName('')
-      setDefaultDayIndex(effDay)
-      flashSaving()
-    } catch {
-      showToast('添加标点失败', 'error')
-      setSaving(false)
-    }
-  }
-
   const handleAddHotspot = async (typeKey: string | null, dayIndex: number) => {
     if (!id || !pendingHotspot) return
     const hp = pendingHotspot
@@ -452,6 +464,33 @@ export default function PlanEditPage() {
         setPointTypes(prev => ({ ...prev, [data.data.id]: typeKey }))
       }
       setPendingHotspot(null)
+      setDefaultDayIndex(dayIndex)
+      flashSaving()
+    } catch {
+      showToast('添加失败', 'error')
+      setSaving(false)
+    }
+  }
+
+  const handleAddBlankPoint = async (name: string, typeKey: string | null, dayIndex: number) => {
+    if (!id || !pendingBlankClick) return
+    const bp = pendingBlankClick
+    const req: CreatePointRequest = {
+      day_index: dayIndex,
+      name,
+      longitude: bp.lng,
+      latitude: bp.lat,
+      city: bp.city ?? undefined,
+      point_type: typeKey ?? undefined,
+    }
+    try {
+      setSaving(true)
+      const { data } = await pointsApi.create(id, req)
+      setPoints(prev => [...prev, data.data])
+      if (typeKey) {
+        setPointTypes(prev => ({ ...prev, [data.data.id]: typeKey }))
+      }
+      setPendingBlankClick(null)
       setDefaultDayIndex(dayIndex)
       flashSaving()
     } catch {
@@ -512,6 +551,27 @@ export default function PlanEditPage() {
         })
         .catch(() => {
           showToast('保存标点类型失败', 'error')
+        })
+    },
+    [id, showToast],
+  )
+
+  const handleSetPointDay = useCallback(
+    (pointId: string, day: number) => {
+      if (!id) return
+      setPoints(prev => prev.map(p => (p.id === pointId ? { ...p, day_index: day } : p)))
+      updatePopover(prev => {
+        if (!prev || prev.type !== 'point' || prev.point.id !== pointId) return prev
+        return { ...prev, point: { ...prev.point, day_index: day } }
+      })
+      pointsApi
+        .update(id, pointId, { day_index: day })
+        .then(({ data }) => {
+          setPoints(prev => prev.map(p => (p.id === pointId ? data.data : p)))
+          flashSaving()
+        })
+        .catch(() => {
+          showToast('移动天失败', 'error')
         })
     },
     [id, showToast],
@@ -754,11 +814,28 @@ export default function PlanEditPage() {
       })
   }, [deleteConnectionTarget, id, showToast])
 
-  if (!plan) return <div style={{ padding: 40, textAlign: 'center' }}>加载中...</div>
+  if (!plan)
+    return (
+      <div
+        style={{
+          height: '100vh',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 14,
+          background: 'var(--paper)',
+          color: 'var(--pencil)',
+        }}
+      >
+        <span className="locate-dot" aria-hidden="true" />
+        <span style={{ fontSize: 13 }}>正在打开行程…</span>
+      </div>
+    )
 
   return (
     <div
-      style={{ height: '100vh', display: 'flex', flexDirection: 'column', position: 'relative', background: '#f6f3ee' }}
+      style={{ height: '100vh', display: 'flex', flexDirection: 'column', position: 'relative', background: 'var(--paper)' }}
     >
       {/* Top bar — slides up out of view while previewing a plan, so the preview pill owns the top edge */}
       <div
@@ -780,13 +857,13 @@ export default function PlanEditPage() {
             display: 'flex',
             alignItems: 'center',
             pointerEvents: 'auto',
-            background: 'rgba(255,255,255,0.88)',
+            background: 'var(--glass-bg)',
             backdropFilter: 'blur(12px)',
             WebkitBackdropFilter: 'blur(12px)',
             borderRadius: 22,
             padding: '6px 6px 6px 8px',
             gap: 8,
-            boxShadow: '0 2px 12px rgba(0,0,0,0.06)',
+            boxShadow: '0 2px 12px var(--shadow)',
           }}
         >
           <button
@@ -873,7 +950,7 @@ export default function PlanEditPage() {
                   <path d="M2 10h16M10 2c2.5 2.5 3.5 5 3.5 8s-1 5.5-3.5 8c-2.5-2.5-3.5-5-3.5-8s1-5.5 3.5-8z" />
                 </svg>
               ) : (
-                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="#888" strokeWidth="1.6">
+                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="var(--pencil)" strokeWidth="1.6">
                   <rect x="4" y="9" width="12" height="9" rx="1" />
                   <path d="M7 9V6a3 3 0 016 0v3" />
                 </svg>
@@ -940,11 +1017,13 @@ export default function PlanEditPage() {
             content={popover}
             x={popover.x}
             y={popover.y}
+            dayCount={plan.day_count ?? 1}
             onOpenDetail={point => {
               setDetailPoint(point)
               openPopover(null)
             }}
             onSetPointType={handleSetPointType}
+            onSetDayIndex={handleSetPointDay}
             onStartConnect={handleStartConnect}
             onDeletePoint={requestDeletePoint}
             onSetConnectionMode={handleSetConnectionMode}
@@ -982,6 +1061,20 @@ export default function PlanEditPage() {
           />
         )}
 
+        {pendingBlankClick && plan && (
+          <PointAddBubble
+            x={pendingBlankClick.x}
+            y={pendingBlankClick.y}
+            lng={pendingBlankClick.lng}
+            lat={pendingBlankClick.lat}
+            city={pendingBlankClick.city}
+            dayCount={plan.day_count ?? 1}
+            defaultDay={Math.min(Math.max(1, defaultDayIndex), plan.day_count ?? 1)}
+            onConfirm={handleAddBlankPoint}
+            onClose={() => setPendingBlankClick(null)}
+          />
+        )}
+
         {/* City weather card (zoom >= 12) */}
         {cityCard && (
           <CityWeatherCard
@@ -1005,7 +1098,11 @@ export default function PlanEditPage() {
         {!showAI && !connectingFrom && (
           <button
             aria-label="打开 AI 旅行助手"
-            onClick={() => setShowAI(true)}
+            className="fab"
+            onClick={e => {
+              spawnRipple(e)
+              setShowAI(true)
+            }}
             style={{
               position: 'absolute',
               bottom: 80,
@@ -1038,12 +1135,12 @@ export default function PlanEditPage() {
               right: 12,
               top: 12,
               zIndex: 9,
-              background: 'rgba(255,255,255,0.94)',
+              background: 'var(--glass-bg)',
               backdropFilter: 'blur(12px)',
               WebkitBackdropFilter: 'blur(12px)',
-              border: '1px solid rgba(232,111,90,0.24)',
+              border: '1px solid var(--coral-20)',
               borderRadius: 14,
-              boxShadow: '0 10px 26px rgba(43,45,46,0.16)',
+              boxShadow: '0 10px 26px var(--shadow)',
               padding: '9px 10px 9px 12px',
               display: 'flex',
               alignItems: 'center',
@@ -1087,7 +1184,7 @@ export default function PlanEditPage() {
                 padding: '0 11px',
                 borderRadius: 11,
                 border: 'none',
-                background: 'rgba(43,45,46,0.07)',
+                background: 'var(--ink-10)',
                 color: 'var(--ink)',
                 fontSize: 11,
                 fontWeight: 700,
@@ -1109,7 +1206,7 @@ export default function PlanEditPage() {
                 padding: '0 13px',
                 borderRadius: 11,
                 border: 'none',
-                background: previewLocked ? 'rgba(43,45,46,0.10)' : 'var(--forest)',
+                background: previewLocked ? 'var(--ink-10)' : 'var(--forest)',
                 color: previewLocked ? 'var(--pencil)' : '#fff',
                 fontSize: 11,
                 fontWeight: 800,
@@ -1132,14 +1229,15 @@ export default function PlanEditPage() {
               left: 10,
               right: 10,
               zIndex: 8,
-              background: 'rgba(255,255,255,0.96)',
+              background: 'var(--glass-bg)',
               backdropFilter: 'blur(10px)',
+              WebkitBackdropFilter: 'blur(10px)',
               borderRadius: 14,
               padding: '8px 12px',
               display: 'flex',
               alignItems: 'center',
               gap: 8,
-              boxShadow: '0 4px 16px rgba(0,0,0,0.1)',
+              boxShadow: '0 4px 16px var(--shadow)',
             }}
           >
             <div
@@ -1156,7 +1254,7 @@ export default function PlanEditPage() {
             >
               <span style={{ fontSize: 12 }}>🔗</span>
             </div>
-            <div style={{ flex: 1, fontSize: 11, color: '#2b2d2e' }}>点击另一个标点完成连线</div>
+            <div style={{ flex: 1, fontSize: 11, color: 'var(--ink)' }}>点击另一个标点完成连线</div>
             <button
               aria-label="取消连线"
               onClick={() => setConnectingFrom(null)}
@@ -1164,9 +1262,9 @@ export default function PlanEditPage() {
                 minHeight: 44,
                 padding: '0 14px',
                 borderRadius: 10,
-                background: '#f0ebe3',
+                background: 'var(--ink-10)',
                 fontSize: 11,
-                color: '#888',
+                color: 'var(--pencil)',
                 fontWeight: 600,
                 border: 'none',
                 cursor: 'pointer',
@@ -1185,10 +1283,12 @@ export default function PlanEditPage() {
               right: 12,
               bottom: 142,
               zIndex: 8,
-              background: 'rgba(255,255,255,0.96)',
+              background: 'var(--glass-bg)',
+              backdropFilter: 'blur(12px)',
+              WebkitBackdropFilter: 'blur(12px)',
               border: '1px solid var(--border)',
               borderRadius: 14,
-              boxShadow: '0 8px 24px rgba(43,45,46,0.12)',
+              boxShadow: '0 8px 24px var(--shadow)',
               padding: '12px 14px',
               display: 'flex',
               alignItems: 'center',
@@ -1267,26 +1367,18 @@ export default function PlanEditPage() {
       <ConfirmModals
         plan={plan}
         points={points}
-        pendingMapPoint={pendingMapPoint}
-        newPointName={newPointName}
         deletePointTarget={deletePointTarget}
         deleteDayTarget={deleteDayTarget}
         deleteConnectionTarget={deleteConnectionTarget}
         adoptTarget={adoptTarget}
-        onAddPoint={handleCreateMapPoint}
         onDeletePoint={handleDeletePoint}
         onDeleteDay={confirmDeleteDay}
         onDeleteConnection={handleDeleteConnection}
         onAdoptPlan={confirmAdoptPlan}
-        onCancelAddPoint={() => {
-          setPendingMapPoint(null)
-          setNewPointName('')
-        }}
         onCancelDeletePoint={() => setDeletePointTarget(null)}
         onCancelDeleteDay={() => setDeleteDayTarget(null)}
         onCancelDeleteConnection={() => setDeleteConnectionTarget(null)}
         onCancelAdoptPlan={() => setAdoptTarget(null)}
-        onNewPointNameChange={setNewPointName}
       />
     </div>
   )

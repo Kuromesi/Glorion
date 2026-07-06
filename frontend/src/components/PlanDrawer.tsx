@@ -126,7 +126,7 @@ export default function PlanDrawer({
       }}
     >
       {/* Grip */}
-      <div style={{ width: 36, height: 4, background: '#c4bfb4', borderRadius: 2, margin: '10px auto 0' }} />
+      <div style={{ width: 36, height: 4, background: 'var(--smoke)', borderRadius: 2, margin: '10px auto 0' }} />
 
       {/* ---- PEEK ---- */}
       {!expanded && (

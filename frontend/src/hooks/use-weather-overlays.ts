@@ -221,7 +221,9 @@ export function useWeatherOverlays({
       const marker = new M.Marker({
         position: [Number(pt.longitude), Number(pt.latitude)],
         content: fullBadgeHtml(weather.current.icon, weather.current.temp),
-        offset: new M.Pixel(15, -35),
+        // Tuck the badge into the pin's top-right corner. The pin is a 38px circle centered on
+        // the point (radius 19), so -26 leaves only a ~7px gap above it instead of floating away.
+        offset: new M.Pixel(10, -26),
         anchor: 'bottom-left',
         zIndex: 110,
       })

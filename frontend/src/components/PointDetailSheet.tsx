@@ -1,26 +1,13 @@
 import { useState } from 'react'
 import type { PlanPoint } from '../api/points'
 import { usePoiDetail } from '../hooks/use-poi-detail'
-import { POINT_TYPES } from '../utils/constants'
-import Dropdown from './Dropdown'
 
 interface Props {
   point: PlanPoint
-  pointType: string | null
-  onSetPointType: (pointId: string, typeKey: string | null) => void
-  onStartConnect: (pointId: string) => void
-  onDeletePoint: (pointId: string) => void
   onClose: () => void
 }
 
-export default function PointDetailSheet({
-  point,
-  pointType,
-  onSetPointType,
-  onStartConnect,
-  onDeletePoint,
-  onClose,
-}: Props) {
+export default function PointDetailSheet({ point, onClose }: Props) {
   const { detail, loading } = usePoiDetail(point.amap_poi_id)
   const [lightbox, setLightbox] = useState<string | null>(null)
 
@@ -35,8 +22,13 @@ export default function PointDetailSheet({
         justifyContent: 'flex-end',
       }}
     >
-      <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(43,45,46,0.28)' }} />
       <div
+        onClick={onClose}
+        className="scrim-in"
+        style={{ position: 'absolute', inset: 0, background: 'rgba(43,45,46,0.28)' }}
+      />
+      <div
+        className="sheet-up"
         style={{
           position: 'relative',
           background: 'var(--cream)',
@@ -47,7 +39,7 @@ export default function PointDetailSheet({
           overflowY: 'auto',
         }}
       >
-        <div style={{ width: 36, height: 4, background: '#c4bfb4', borderRadius: 2, margin: '2px auto 12px' }} />
+        <div style={{ width: 36, height: 4, background: 'var(--smoke)', borderRadius: 2, margin: '2px auto 12px' }} />
 
         {detail?.photos && detail.photos.length > 0 && (
           <div style={{ display: 'flex', gap: 6, marginBottom: 12, overflowX: 'auto' }}>
@@ -153,49 +145,6 @@ export default function PointDetailSheet({
             </div>
           )}
           {loading && !detail && <div style={{ fontSize: 11, color: 'var(--pencil)' }}>加载详情…</div>}
-        </div>
-
-        <div style={{ display: 'flex', gap: 8, alignItems: 'stretch' }}>
-          <div style={{ flex: 1 }}>
-            <Dropdown value={pointType} options={POINT_TYPES} onChange={val => onSetPointType(point.id, val)} />
-          </div>
-          <button
-            onClick={() => {
-              onStartConnect(point.id)
-              onClose()
-            }}
-            style={{
-              flex: 1,
-              minHeight: 42,
-              border: '1.5px solid var(--border)',
-              borderRadius: 12,
-              background: '#fff',
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: 'pointer',
-            }}
-          >
-            🔗 连接
-          </button>
-          <button
-            onClick={() => {
-              onDeletePoint(point.id)
-              onClose()
-            }}
-            style={{
-              flex: 1,
-              minHeight: 42,
-              border: '1.5px solid rgba(232,111,90,0.4)',
-              borderRadius: 12,
-              background: 'rgba(232,111,90,0.06)',
-              color: 'var(--coral)',
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: 'pointer',
-            }}
-          >
-            🗑 删除
-          </button>
         </div>
       </div>
 

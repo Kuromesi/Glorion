@@ -13,7 +13,7 @@ pub struct AMapProvider {
 impl AMapProvider {
     pub fn new(api_key: String) -> Self {
         Self {
-            client: reqwest::Client::new(),
+            client: crate::http_client(),
             api_key,
         }
     }
@@ -138,7 +138,11 @@ fn json_value_to_string(v: &serde_json::Value) -> String {
 /// 空串 / 纯空白 归一为 None
 fn str_opt(s: &str) -> Option<String> {
     let t = s.trim();
-    if t.is_empty() { None } else { Some(t.to_string()) }
+    if t.is_empty() {
+        None
+    } else {
+        Some(t.to_string())
+    }
 }
 
 /// 可解析为 f64 的非空串才返回 Some
@@ -305,12 +309,19 @@ impl MapProvider for AMapProvider {
 
         let poi = resp
             .pois
-            .and_then(|mut v| if v.is_empty() { None } else { Some(v.remove(0)) })
+            .and_then(|mut v| {
+                if v.is_empty() {
+                    None
+                } else {
+                    Some(v.remove(0))
+                }
+            })
             .ok_or_else(|| DomainError::NotFound("poi not found".into()))?;
 
         let (lng, lat) = parse_location(&poi.location)?;
         let business = poi.business.unwrap_or_default();
-        let open_time = str_opt(&business.opentime_today).or_else(|| str_opt(&business.opentime_week));
+        let open_time =
+            str_opt(&business.opentime_today).or_else(|| str_opt(&business.opentime_week));
         let photos = poi
             .photos
             .unwrap_or_default()
@@ -423,11 +434,6 @@ impl MapProvider for AMapProvider {
         };
 
         let url = format!("https://restapi.amap.com/{api_path}");
-        let mut query = vec![
-            ("key", self.api_key.as_str()),
-            ("origin", origin_str.as_str()),
-            ("destination", dest_str.as_str()),
-        ];
 
         let waypoints_str = waypoints
             .iter()
@@ -435,12 +441,27 @@ impl MapProvider for AMapProvider {
             .collect::<Vec<_>>()
             .join(";");
 
+        // Transit needs a city param; derive it from the origin instead of assuming a
+        // fixed city, falling back only if reverse-geocoding yields nothing.
+        let city_str = if mode == RouteMode::Transit {
+            self.reverse_geocode(origin.0, origin.1)
+                .await
+                .ok()
+                .map(|r| r.city)
+                .filter(|c| !c.trim().is_empty())
+                .unwrap_or_else(|| "上海".to_string())
+        } else {
+            String::new()
+        };
+
+        let mut query = vec![
+            ("key", self.api_key.as_str()),
+            ("origin", origin_str.as_str()),
+            ("destination", dest_str.as_str()),
+        ];
         if !waypoints_str.is_empty() && mode == RouteMode::Driving {
             query.push(("waypoints", waypoints_str.as_str()));
         }
-
-        // Transit needs city param
-        let city_str = "上海".to_string();
         if mode == RouteMode::Transit {
             query.push(("city", city_str.as_str()));
         }

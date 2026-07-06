@@ -1,48 +1,22 @@
+use crate::weather_support::{WeatherCache, day_label, http_client};
 use application::ports::WeatherProvider;
 use async_trait::async_trait;
 use domain::error::DomainError;
 use domain::weather::{CurrentWeather, DayForecast, WeatherData};
 use serde::Deserialize;
-use std::collections::HashMap;
-use std::sync::RwLock;
-use std::time::Instant;
-
-const CACHE_TTL_SECS: u64 = 1800; // 30 minutes
-
-fn cache_key(lat: f64, lng: f64) -> (i32, i32) {
-    ((lat * 100.0).round() as i32, (lng * 100.0).round() as i32)
-}
 
 pub struct OpenWeatherMapProvider {
     client: reqwest::Client,
     api_key: String,
-    cache: RwLock<HashMap<(i32, i32), (Instant, WeatherData)>>,
+    cache: WeatherCache,
 }
 
 impl OpenWeatherMapProvider {
     pub fn new(api_key: String) -> Self {
         Self {
-            client: reqwest::Client::new(),
+            client: http_client(),
             api_key,
-            cache: RwLock::new(HashMap::new()),
-        }
-    }
-
-    fn get_cached(&self, lat: f64, lng: f64) -> Option<WeatherData> {
-        let key = cache_key(lat, lng);
-        let cache = self.cache.read().ok()?;
-        let (ts, data) = cache.get(&key)?;
-        if ts.elapsed().as_secs() < CACHE_TTL_SECS {
-            Some(data.clone())
-        } else {
-            None
-        }
-    }
-
-    fn set_cached(&self, lat: f64, lng: f64, data: &WeatherData) {
-        let key = cache_key(lat, lng);
-        if let Ok(mut cache) = self.cache.write() {
-            cache.insert(key, (Instant::now(), data.clone()));
+            cache: WeatherCache::new(),
         }
     }
 }
@@ -88,24 +62,6 @@ struct OwmForecastItem {
     pop: Option<f64>,
 }
 
-fn day_name_from_offset(offset: usize) -> String {
-    let names = ["今天", "明天", "后天"];
-    let weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-
-    if offset < names.len() {
-        return names[offset].to_string();
-    }
-
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
-    let target_day = now / 86400 + offset as u64;
-    // Jan 1 1970 was Thursday (index 4)
-    let weekday_idx = ((target_day + 4) % 7) as usize;
-    weekdays[weekday_idx].to_string()
-}
-
 fn aggregate_daily_forecasts(items: &[OwmForecastItem]) -> Vec<DayForecast> {
     let mut daily: Vec<(String, f64, f64, String, String, f64)> = Vec::new();
     let mut current_date = String::new();
@@ -144,14 +100,17 @@ fn aggregate_daily_forecasts(items: &[OwmForecastItem]) -> Vec<DayForecast> {
         .into_iter()
         .take(7)
         .enumerate()
-        .map(|(i, (date, high, low, cond, icon, pop))| DayForecast {
-            date,
-            day_name: day_name_from_offset(i),
-            temp_high: (high * 10.0).round() / 10.0,
-            temp_low: (low * 10.0).round() / 10.0,
-            condition: cond,
-            icon,
-            precipitation: (pop * 100.0).round() as u32,
+        .map(|(i, (date, high, low, cond, icon, pop))| {
+            let day_name = day_label(i, &date);
+            DayForecast {
+                date,
+                day_name,
+                temp_high: (high * 10.0).round() / 10.0,
+                temp_low: (low * 10.0).round() / 10.0,
+                condition: cond,
+                icon,
+                precipitation: (pop * 100.0).round() as u32,
+            }
         })
         .collect()
 }
@@ -159,7 +118,7 @@ fn aggregate_daily_forecasts(items: &[OwmForecastItem]) -> Vec<DayForecast> {
 #[async_trait]
 impl WeatherProvider for OpenWeatherMapProvider {
     async fn get_weather(&self, lat: f64, lng: f64) -> Result<WeatherData, DomainError> {
-        if let Some(cached) = self.get_cached(lat, lng) {
+        if let Some(cached) = self.cache.get(lat, lng) {
             return Ok(cached);
         }
 
@@ -182,6 +141,8 @@ impl WeatherProvider for OpenWeatherMapProvider {
             .send()
             .await
             .map_err(|e| DomainError::Internal(format!("weather request failed: {e}")))?
+            .error_for_status()
+            .map_err(|e| DomainError::Internal(format!("weather returned error status: {e}")))?
             .json::<OwmCurrentResponse>()
             .await
             .map_err(|e| DomainError::Internal(format!("weather parse failed: {e}")))?;
@@ -199,6 +160,8 @@ impl WeatherProvider for OpenWeatherMapProvider {
             .send()
             .await
             .map_err(|e| DomainError::Internal(format!("forecast request failed: {e}")))?
+            .error_for_status()
+            .map_err(|e| DomainError::Internal(format!("forecast returned error status: {e}")))?
             .json::<OwmForecastResponse>()
             .await
             .map_err(|e| DomainError::Internal(format!("forecast parse failed: {e}")))?;
@@ -225,7 +188,7 @@ impl WeatherProvider for OpenWeatherMapProvider {
             forecast: aggregate_daily_forecasts(&forecast_resp.list),
         };
 
-        self.set_cached(lat, lng, &data);
+        self.cache.set(lat, lng, &data);
 
         Ok(data)
     }

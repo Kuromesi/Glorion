@@ -5,6 +5,7 @@ import type { TripPlan } from '../types/api'
 import { getPlanDayCount } from '../utils/plan-utils'
 import TabBar from '../components/TabBar'
 import { useToast } from '../components/toast-context'
+import { PlanListSkeleton } from '../components/Skeleton'
 
 const CITIES = ['全部', '上海', '杭州', '成都', '北京', '广州']
 
@@ -79,6 +80,7 @@ function MiniMap({ index }: { index: number }) {
       />
       <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} viewBox="0 0 340 88">
         <path d={paths} stroke={c.route} strokeWidth="2" fill="none" strokeDasharray="5,4" opacity="0.5" />
+        <path className="mini-route" d={paths} stroke={c.route} strokeWidth="2.2" fill="none" strokeLinecap="round" />
       </svg>
       {positions.map((pos, i) => (
         <div
@@ -195,7 +197,7 @@ export default function ExplorePage() {
       {/* Plan list */}
       <div style={{ maxWidth: 600, margin: '0 auto', padding: '20px 24px 100px' }}>
         {loading ? (
-          <p style={{ textAlign: 'center', color: 'var(--smoke)', padding: 40 }}>加载中...</p>
+          <PlanListSkeleton count={3} />
         ) : filteredPlans.length === 0 ? (
           <div style={{ textAlign: 'center', marginTop: 60 }}>
             <p style={{ fontSize: 40, marginBottom: 12 }}>🧭</p>
@@ -207,6 +209,7 @@ export default function ExplorePage() {
             return (
               <div
                 key={p.id}
+                className="plan-card"
                 onClick={() => navigate(`/explore/${p.id}`)}
                 style={{
                   background: 'var(--cream)',
@@ -214,14 +217,6 @@ export default function ExplorePage() {
                   borderRadius: 16,
                   overflow: 'hidden',
                   marginBottom: 14,
-                  cursor: 'pointer',
-                  transition: 'box-shadow 0.2s',
-                }}
-                onMouseEnter={e => {
-                  e.currentTarget.style.boxShadow = '0 4px 16px var(--shadow)'
-                }}
-                onMouseLeave={e => {
-                  e.currentTarget.style.boxShadow = 'none'
                 }}
               >
                 <MiniMap index={idx} />

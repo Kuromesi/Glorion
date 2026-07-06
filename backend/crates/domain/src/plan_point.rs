@@ -73,3 +73,8 @@ pub struct UpdatePointRequest {
     pub note: Option<String>,
     pub photos: Option<Vec<String>>,
 }
+
+#[derive(Debug, Deserialize)]
+pub struct ReorderPointsRequest {
+    pub ordered_point_ids: Vec<Uuid>,
+}

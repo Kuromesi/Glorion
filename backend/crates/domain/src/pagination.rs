@@ -16,12 +16,19 @@ fn default_page_size() -> i64 {
 }
 
 impl PaginationParams {
-    pub fn offset(&self) -> i64 {
-        (self.page - 1) * self.page_size
+    /// Page number clamped to a sane lower bound so callers can never produce a
+    /// negative OFFSET.
+    pub fn page(&self) -> i64 {
+        self.page.max(1)
     }
 
+    pub fn offset(&self) -> i64 {
+        (self.page() - 1) * self.limit()
+    }
+
+    /// Page size clamped to `1..=100`.
     pub fn limit(&self) -> i64 {
-        self.page_size.min(100)
+        self.page_size.clamp(1, 100)
     }
 }
 
@@ -41,8 +48,9 @@ pub struct PaginationInfo {
 
 impl PaginationInfo {
     pub fn new(page: i64, page_size: i64, total: i64) -> Self {
+        let page_size = page_size.max(1);
         Self {
-            page,
+            page: page.max(1),
             page_size,
             total,
             total_pages: (total + page_size - 1) / page_size,

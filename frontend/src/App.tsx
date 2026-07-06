@@ -8,6 +8,7 @@ import ExplorePage from './pages/ExplorePage'
 import ExploreDetailPage from './pages/ExploreDetailPage'
 import SettingsPage from './pages/SettingsPage'
 import ProtectedRoute from './components/ProtectedRoute'
+import TabLayout from './components/TabLayout'
 import { ToastProvider } from './components/Toast'
 
 const queryClient = new QueryClient()
@@ -19,14 +20,17 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            {/* Bottom-tab section shares one persistent TabBar (see TabLayout) so tab-switch animations play. */}
             <Route
-              path="/plans"
               element={
                 <ProtectedRoute>
-                  <PlansPage />
+                  <TabLayout />
                 </ProtectedRoute>
               }
-            />
+            >
+              <Route path="/plans" element={<PlansPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+            </Route>
             <Route
               path="/plans/:id/edit"
               element={
@@ -37,14 +41,6 @@ export default function App() {
             />
             <Route path="/explore" element={<ExplorePage />} />
             <Route path="/explore/:id" element={<ExploreDetailPage />} />
-            <Route
-              path="/settings"
-              element={
-                <ProtectedRoute>
-                  <SettingsPage />
-                </ProtectedRoute>
-              }
-            />
             <Route
               path="/invites/:id"
               element={

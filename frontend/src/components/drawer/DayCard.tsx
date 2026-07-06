@@ -25,7 +25,7 @@ interface Props {
 const cardStyle: CSSProperties = {
   margin: '0 0 10px',
   borderRadius: 16,
-  background: '#fff',
+  background: 'var(--cream)',
   border: '1px solid var(--border)',
   overflow: 'hidden',
 }

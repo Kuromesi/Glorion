@@ -5,6 +5,16 @@ interface ToastItem {
   id: number
   message: string
   kind: ToastKind
+  leaving: boolean
+}
+
+const VISIBLE_MS = 3200
+const LEAVE_MS = 300
+
+const KIND_STYLE: Record<ToastKind, { bg: string; icon: string }> = {
+  success: { bg: '#1A5C4C', icon: '✓' },
+  error: { bg: '#8F2A1D', icon: '✕' },
+  info: { bg: '#2B2D2E', icon: 'ℹ' },
 }
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -12,10 +22,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const showToast = useCallback((message: string, kind: ToastKind = 'info') => {
     const id = Date.now() + Math.random()
-    setToasts(prev => [...prev, { id, message, kind }])
+    setToasts(prev => [...prev, { id, message, kind, leaving: false }])
+    // Start the exit animation, then remove after it finishes.
     window.setTimeout(() => {
-      setToasts(prev => prev.filter(toast => toast.id !== id))
-    }, 3200)
+      setToasts(prev => prev.map(t => (t.id === id ? { ...t, leaving: true } : t)))
+      window.setTimeout(() => {
+        setToasts(prev => prev.filter(t => t.id !== id))
+      }, LEAVE_MS)
+    }, VISIBLE_MS)
   }, [])
 
   const value = useMemo(() => ({ showToast }), [showToast])
@@ -39,22 +53,32 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           pointerEvents: 'none',
         }}
       >
-        {toasts.map(toast => (
-          <div
-            key={toast.id}
-            style={{
-              padding: '10px 14px',
-              borderRadius: 12,
-              background: toast.kind === 'error' ? '#8F2A1D' : toast.kind === 'success' ? '#1A5C4C' : '#2B2D2E',
-              color: '#fff',
-              fontSize: 13,
-              fontWeight: 600,
-              boxShadow: '0 8px 24px rgba(43,45,46,0.18)',
-            }}
-          >
-            {toast.message}
-          </div>
-        ))}
+        {toasts.map(toast => {
+          const k = KIND_STYLE[toast.kind] ?? KIND_STYLE.info
+          return (
+            <div
+              key={toast.id}
+              className={toast.leaving ? 'toast-leave' : 'toast-enter'}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '10px 14px',
+                borderRadius: 12,
+                background: k.bg,
+                color: '#fff',
+                fontSize: 13,
+                fontWeight: 600,
+                boxShadow: '0 8px 24px rgba(43,45,46,0.18)',
+              }}
+            >
+              <span style={{ fontWeight: 800, flexShrink: 0 }} aria-hidden="true">
+                {k.icon}
+              </span>
+              {toast.message}
+            </div>
+          )
+        })}
       </div>
     </ToastContext.Provider>
   )

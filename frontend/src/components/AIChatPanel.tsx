@@ -350,7 +350,7 @@ export default function AIChatPanel({
         overflow: 'hidden',
       }}
     >
-      <div style={{ width: 36, height: 4, background: '#c4bfb4', borderRadius: 2, margin: '10px auto 0' }} />
+      <div style={{ width: 36, height: 4, background: 'var(--smoke)', borderRadius: 2, margin: '10px auto 0' }} />
 
       <div
         style={{
@@ -358,7 +358,7 @@ export default function AIChatPanel({
           display: 'flex',
           alignItems: 'center',
           gap: 8,
-          borderBottom: '1px solid #e8e4dc',
+          borderBottom: '1px solid var(--border)',
         }}
       >
         <div
@@ -460,8 +460,8 @@ export default function AIChatPanel({
                   lineHeight: 1.6,
                   whiteSpace: msg.role === 'user' ? 'pre-wrap' : 'normal',
                   borderRadius: msg.role === 'user' ? '12px 12px 2px 12px' : '12px 12px 12px 2px',
-                  background: msg.role === 'user' ? '#fff' : 'rgba(26,92,76,0.07)',
-                  border: msg.role === 'user' ? '1px solid #e8e4dc' : 'none',
+                  background: msg.role === 'user' ? 'var(--cream)' : 'var(--forest-05)',
+                  border: msg.role === 'user' ? '1px solid var(--border)' : 'none',
                   color: msg.role === 'user' ? 'var(--ink)' : 'var(--forest)',
                 }}
               >
@@ -537,7 +537,7 @@ export default function AIChatPanel({
                             {/* Active option detail */}
                             <div
                               style={{
-                                background: '#fff',
+                                background: 'var(--cream)',
                                 border: '1px solid var(--border)',
                                 borderRadius: 14,
                                 padding: '13px 14px',
@@ -641,7 +641,7 @@ export default function AIChatPanel({
                                         placeItems: 'center',
                                         fontSize: 11,
                                         fontWeight: 800,
-                                        boxShadow: '0 0 0 3px #fff',
+                                        boxShadow: '0 0 0 3px var(--cream)',
                                         zIndex: 1,
                                       }}
                                     >
@@ -785,11 +785,11 @@ export default function AIChatPanel({
                                   padding: '10px 12px',
                                   borderRadius: 12,
                                   border: asFreeText
-                                    ? '1.5px dashed rgba(26,92,76,0.32)'
+                                    ? '1.5px dashed var(--forest-20)'
                                     : selected
                                       ? '1.5px solid var(--forest)'
                                       : '1.5px solid var(--border)',
-                                  background: selected ? 'rgba(26,92,76,0.08)' : '#fff',
+                                  background: selected ? 'var(--forest-10)' : 'var(--cream)',
                                   color: asFreeText ? 'var(--pencil)' : 'var(--ink)',
                                   fontSize: 12.5,
                                   fontWeight: 700,
@@ -841,8 +841,8 @@ export default function AIChatPanel({
                                   minHeight: 44,
                                   padding: '10px 12px',
                                   borderRadius: 12,
-                                  border: '1.5px dashed rgba(26,92,76,0.32)',
-                                  background: '#fff',
+                                  border: '1.5px dashed var(--forest-20)',
+                                  background: 'var(--cream)',
                                   color: 'var(--pencil)',
                                   fontSize: 12.5,
                                   fontWeight: 700,
@@ -869,8 +869,8 @@ export default function AIChatPanel({
                               style={{
                                 minWidth: 0,
                                 flex: 1,
-                                background: '#fff',
-                                border: '1.5px solid rgba(26,92,76,0.2)',
+                                background: 'var(--cream)',
+                                border: '1.5px solid var(--forest-20)',
                                 borderRadius: 10,
                                 padding: '9px 11px',
                                 fontSize: 12.5,
@@ -887,7 +887,7 @@ export default function AIChatPanel({
                                 padding: '0 15px',
                                 borderRadius: 10,
                                 border: 'none',
-                                background: msg.customAnswerDraft?.trim() ? 'var(--forest)' : '#d9d5cc',
+                                background: msg.customAnswerDraft?.trim() ? 'var(--forest)' : 'var(--border)',
                                 color: '#fff',
                                 fontSize: 12,
                                 fontWeight: 800,
@@ -936,7 +936,7 @@ export default function AIChatPanel({
       <div
         style={{
           padding: '8px 12px 12px',
-          borderTop: '1px solid #e8e4dc',
+          borderTop: '1px solid var(--border)',
           display: 'flex',
           gap: 8,
           alignItems: 'center',
@@ -949,8 +949,8 @@ export default function AIChatPanel({
           placeholder="问 AI 任何问题…"
           style={{
             flex: 1,
-            background: '#fff',
-            border: '1px solid #e8e4dc',
+            background: 'var(--cream)',
+            border: '1px solid var(--border)',
             borderRadius: 16,
             padding: '8px 14px',
             fontSize: 12,
@@ -965,7 +965,7 @@ export default function AIChatPanel({
             width: 44,
             height: 44,
             borderRadius: '50%',
-            background: input.trim() && !loading && !historyLoading ? 'var(--forest)' : '#e8e4dc',
+            background: input.trim() && !loading && !historyLoading ? 'var(--forest)' : 'var(--border)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',

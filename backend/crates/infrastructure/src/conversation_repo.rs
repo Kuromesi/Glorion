@@ -21,39 +21,27 @@ impl PgConversationRepository {
 
 fn map_conversation(row: &PgRow) -> Result<AiConversation, DomainError> {
     Ok(AiConversation {
-        id: row
-            .try_get("id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        user_id: row
-            .try_get("user_id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        id: row.try_get("id").map_err(crate::map_db_err)?,
+        user_id: row.try_get("user_id").map_err(crate::map_db_err)?,
         plan_id: row
             .try_get::<Option<Uuid>, _>("plan_id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        conv_type: row
-            .try_get("conv_type")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
+        conv_type: row.try_get("conv_type").map_err(crate::map_db_err)?,
         title: row
             .try_get::<Option<String>, _>("title")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        status: row
-            .try_get("status")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        model: row
-            .try_get("model")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
+        status: row.try_get("status").map_err(crate::map_db_err)?,
+        model: row.try_get("model").map_err(crate::map_db_err)?,
         summary: row
             .try_get::<Option<String>, _>("summary")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        message_count: row
-            .try_get("message_count")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
+        message_count: row.try_get("message_count").map_err(crate::map_db_err)?,
         created_at: row
             .try_get::<DateTime<Utc>, _>("created_at")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
         updated_at: row
             .try_get::<DateTime<Utc>, _>("updated_at")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
     })
 }
 
@@ -80,7 +68,7 @@ impl ConversationRepository for PgConversationRepository {
             .bind(model)
             .fetch_one(&self.pool)
             .await
-            .map_err(|e| DomainError::Internal(e.to_string()))?
+            .map_err(crate::map_db_err)?
         } else {
             sqlx::query(
                 "INSERT INTO ai_conversations (user_id, plan_id, conv_type, model) \
@@ -92,7 +80,7 @@ impl ConversationRepository for PgConversationRepository {
             .bind(model)
             .fetch_one(&self.pool)
             .await
-            .map_err(|e| DomainError::Internal(e.to_string()))?
+            .map_err(crate::map_db_err)?
         };
         map_conversation(&row)
     }
@@ -102,7 +90,7 @@ impl ConversationRepository for PgConversationRepository {
             .bind(id)
             .fetch_optional(&self.pool)
             .await
-            .map_err(|e| DomainError::Internal(e.to_string()))?;
+            .map_err(crate::map_db_err)?;
         match row {
             Some(r) => Ok(Some(map_conversation(&r)?)),
             None => Ok(None),
@@ -122,7 +110,7 @@ impl ConversationRepository for PgConversationRepository {
         .bind(limit)
         .fetch_all(&self.pool)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?;
         rows.iter().map(map_conversation).collect()
     }
 
@@ -142,7 +130,7 @@ impl ConversationRepository for PgConversationRepository {
         .bind(conv_type)
         .fetch_optional(&self.pool)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?;
         match row {
             Some(r) => Ok(Some(map_conversation(&r)?)),
             None => Ok(None),
@@ -154,7 +142,7 @@ impl ConversationRepository for PgConversationRepository {
             .bind(id)
             .execute(&self.pool)
             .await
-            .map_err(|e| DomainError::Internal(e.to_string()))?;
+            .map_err(crate::map_db_err)?;
         Ok(())
     }
 
@@ -164,8 +152,7 @@ impl ConversationRepository for PgConversationRepository {
             .bind(summary)
             .execute(&self.pool)
             .await
-            .map_err(|e| DomainError::Internal(e.to_string()))?;
+            .map_err(crate::map_db_err)?;
         Ok(())
     }
-
 }

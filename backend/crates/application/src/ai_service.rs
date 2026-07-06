@@ -1,11 +1,13 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use uuid::Uuid;
 
 use domain::ai_conversation::{
-    AiAssistantResponse, AiConversation, AiMessage, AiPlanOption, CreateConversationRequest,
-    PendingAiPoint, SendMessageRequest,
+    AiConversation, AiMessage, AiPlanOption, CreateConversationRequest, PendingAiPoint,
+    SendMessageRequest,
 };
 use domain::error::DomainError;
 
@@ -15,7 +17,7 @@ use tokio_stream::wrappers::ReceiverStream;
 
 use rig_core::agent::{Agent, AgentBuilder, MultiTurnStreamItem, StreamingResult};
 use rig_core::client::CompletionClient;
-use rig_core::completion::{Chat, CompletionModel, Message};
+use rig_core::completion::{CompletionModel, Message};
 use rig_core::providers::{anthropic, openai};
 use rig_core::streaming::{StreamedAssistantContent, StreamingChat};
 
@@ -35,6 +37,28 @@ use crate::settings_service::SettingsService;
 pub enum LlmApiFormat {
     Anthropic,
     OpenAI,
+}
+
+impl LlmApiFormat {
+    /// Parse a config string into a format. Anything other than "openai"
+    /// (case-insensitive) is treated as Anthropic to preserve prior behaviour.
+    pub fn from_config(value: &str) -> Self {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "openai" => LlmApiFormat::OpenAI,
+            _ => LlmApiFormat::Anthropic,
+        }
+    }
+}
+
+/// Resolved LLM provider settings for a single model. Built in `main` from
+/// `models.toml` + env, so each model can target its own provider/key/base_url
+/// while unset fields fall back to the global defaults.
+#[derive(Clone)]
+pub struct LlmProviderConfig {
+    pub format: LlmApiFormat,
+    pub api_key: String,
+    pub base_url: Option<String>,
+    pub max_tokens: u64,
 }
 
 /// Streaming events produced by AiService and converted to axum SSE events by api-server.
@@ -72,15 +96,17 @@ pub struct AiService {
     weather_provider: Arc<dyn WeatherProvider>,
     settings_service: Arc<SettingsService>,
     plan_service: Arc<PlanService>,
-    llm_api_key: String,
-    llm_base_url: Option<String>,
-    api_format: LlmApiFormat,
+    providers: Arc<HashMap<String, LlmProviderConfig>>,
+    default_provider: LlmProviderConfig,
 }
 
 const LLM_TOOL_MAX_TURNS: usize = 20;
 const RECENT_HISTORY_MESSAGE_LIMIT: usize = 10;
 const SUMMARY_MAX_CHARS: usize = 4_000;
 const SUMMARY_LINE_MAX_CHARS: usize = 240;
+/// Abort the stream if no item arrives within this window. Covers a hung LLM
+/// provider or a stuck tool call, since neither produces stream items.
+const STREAM_IDLE_TIMEOUT_SECS: u64 = 60;
 
 impl AiService {
     pub fn new(
@@ -92,14 +118,9 @@ impl AiService {
         weather_provider: Arc<dyn WeatherProvider>,
         settings_service: Arc<SettingsService>,
         plan_service: Arc<PlanService>,
-        llm_api_key: String,
-        llm_base_url: Option<String>,
-        api_format: String,
+        providers: HashMap<String, LlmProviderConfig>,
+        default_provider: LlmProviderConfig,
     ) -> Self {
-        let api_format = match api_format.as_str() {
-            "openai" => LlmApiFormat::OpenAI,
-            _ => LlmApiFormat::Anthropic,
-        };
         Self {
             conversation_repo,
             message_repo,
@@ -109,10 +130,15 @@ impl AiService {
             weather_provider,
             settings_service,
             plan_service,
-            llm_api_key,
-            llm_base_url,
-            api_format,
+            providers: Arc::new(providers),
+            default_provider,
         }
+    }
+
+    /// Resolve the provider config for a model, falling back to the global
+    /// default when the model has no explicit entry.
+    fn provider_for(&self, model: &str) -> &LlmProviderConfig {
+        self.providers.get(model).unwrap_or(&self.default_provider)
     }
 
     pub async fn create_conversation(
@@ -142,86 +168,6 @@ impl AiService {
             .await
     }
 
-    pub async fn send_message(
-        &self,
-        conversation_id: Uuid,
-        user_id: Uuid,
-        req: SendMessageRequest,
-    ) -> Result<AiAssistantResponse, DomainError> {
-        let conv = self
-            .conversation_repo
-            .find_by_id(conversation_id)
-            .await?
-            .ok_or_else(|| DomainError::NotFound("conversation not found".into()))?;
-
-        if conv.user_id != user_id {
-            return Err(DomainError::Forbidden("not conversation owner".into()));
-        }
-
-        let model = req.model_override.as_deref().unwrap_or(conv.model.as_str());
-        if !self.settings_service.is_valid_model(model) {
-            return Err(DomainError::Validation(format!("unknown model: {}", model)));
-        }
-
-        let db_messages = self
-            .message_repo
-            .list_by_conversation(conversation_id)
-            .await?;
-
-        let preamble = self.build_preamble(&conv).await?;
-        let pending_points: PendingAiPoints = Arc::new(Mutex::new(Vec::new()));
-
-        let history_summary = conv
-            .summary
-            .clone()
-            .or_else(|| build_history_summary(&db_messages));
-        let mut chat_history = compact_chat_history(&db_messages, history_summary.as_deref());
-
-        let response = match self.api_format {
-            LlmApiFormat::Anthropic => {
-                let client = self.build_anthropic_client()?;
-                let agent = self.build_agent(
-                    client.agent(model),
-                    &conv,
-                    &preamble,
-                    user_id,
-                    pending_points.clone(),
-                );
-                agent
-                    .chat(&req.content, &mut chat_history)
-                    .await
-                    .map_err(|e| DomainError::Internal(format!("LLM error: {e}")))?
-            }
-            LlmApiFormat::OpenAI => {
-                let client = self.build_openai_client()?;
-                let agent = self.build_agent(
-                    client.agent(model),
-                    &conv,
-                    &preamble,
-                    user_id,
-                    pending_points.clone(),
-                );
-                agent
-                    .chat(&req.content, &mut chat_history)
-                    .await
-                    .map_err(|e| DomainError::Internal(format!("LLM error: {e}")))?
-            }
-        };
-
-        self.message_repo
-            .record_turn(conversation_id, &req.content, &response, None)
-            .await?;
-
-        self.refresh_conversation_summary(conversation_id).await?;
-
-        let pending_points = take_pending_points(&pending_points)?;
-
-        Ok(AiAssistantResponse {
-            content: response,
-            pending_points,
-        })
-    }
-
     pub async fn send_message_stream(
         &self,
         conversation_id: Uuid,
@@ -232,7 +178,10 @@ impl AiService {
         let svc = self.clone();
 
         tokio::spawn(async move {
-            // ── Validation ──
+            // TODO: enforce a per-user rate limit here before spending LLM tokens.
+            let started = Instant::now();
+
+            // ── Validation ── (semantic messages are safe to surface verbatim)
             let conv = match svc.conversation_repo.find_by_id(conversation_id).await {
                 Ok(Some(c)) => c,
                 Ok(None) => {
@@ -242,7 +191,9 @@ impl AiService {
                     return;
                 }
                 Err(e) => {
-                    let _ = tx.send(SseEvent::Error(format!("{e}"))).await;
+                    let _ = tx
+                        .send(SseEvent::Error(user_facing_error("find conversation", e)))
+                        .await;
                     return;
                 }
             };
@@ -267,14 +218,18 @@ impl AiService {
             let db_messages = match svc.message_repo.list_by_conversation(conversation_id).await {
                 Ok(m) => m,
                 Err(e) => {
-                    let _ = tx.send(SseEvent::Error(format!("{e}"))).await;
+                    let _ = tx
+                        .send(SseEvent::Error(user_facing_error("list messages", e)))
+                        .await;
                     return;
                 }
             };
             let preamble = match svc.build_preamble(&conv).await {
                 Ok(p) => p,
                 Err(e) => {
-                    let _ = tx.send(SseEvent::Error(format!("{e}"))).await;
+                    let _ = tx
+                        .send(SseEvent::Error(user_facing_error("build preamble", e)))
+                        .await;
                     return;
                 }
             };
@@ -285,9 +240,12 @@ impl AiService {
                 .or_else(|| build_history_summary(&db_messages));
             let chat_history = compact_chat_history(&db_messages, history_summary.as_deref());
 
+            let cfg = svc.provider_for(&model).clone();
+            tracing::info!(%conversation_id, model = %model, "ai turn start");
+
             // ── Stream driving ──
-            let result: Result<StreamOutcome, String> = match svc.api_format {
-                LlmApiFormat::Anthropic => match svc.build_anthropic_client() {
+            let outcome = match cfg.format {
+                LlmApiFormat::Anthropic => match build_anthropic_client(&cfg) {
                     Ok(client) => {
                         let agent = svc.build_agent(
                             client.agent(&model),
@@ -295,13 +253,19 @@ impl AiService {
                             &preamble,
                             user_id,
                             pending_points.clone(),
+                            cfg.max_tokens,
                         );
                         let stream = agent.stream_chat(&req.content, chat_history).await;
                         drive_agent_stream(stream, &tx).await
                     }
-                    Err(e) => Err(format!("{e}")),
+                    Err(e) => {
+                        let _ = tx
+                            .send(SseEvent::Error(user_facing_error("build llm client", e)))
+                            .await;
+                        return;
+                    }
                 },
-                LlmApiFormat::OpenAI => match svc.build_openai_client() {
+                LlmApiFormat::OpenAI => match build_openai_client(&cfg) {
                     Ok(client) => {
                         let agent = svc.build_agent(
                             client.agent(&model),
@@ -309,27 +273,28 @@ impl AiService {
                             &preamble,
                             user_id,
                             pending_points.clone(),
+                            cfg.max_tokens,
                         );
                         let stream = agent.stream_chat(&req.content, chat_history).await;
                         drive_agent_stream(stream, &tx).await
                     }
-                    Err(e) => Err(format!("{e}")),
+                    Err(e) => {
+                        let _ = tx
+                            .send(SseEvent::Error(user_facing_error("build llm client", e)))
+                            .await;
+                        return;
+                    }
                 },
             };
 
-            let outcome = match result {
-                Ok(c) => c,
-                Err(e) => {
-                    let _ = tx.send(SseEvent::Error(e)).await;
-                    return;
-                }
-            };
             let content = outcome.content.clone();
             let assistant_tool_calls = assistant_tool_calls(&outcome);
+            let disconnected = matches!(outcome.status, StreamStatus::Disconnected);
 
-            // ── Persistence, only after success to match the non-streaming path ──
-            // record_turn is atomic (user + assistant + count in one transaction),
-            // so a failure here surfaces as an error instead of a partial write.
+            // ── Persistence ──
+            // Always record the turn (even on error/disconnect) so the user's
+            // message and any partial answer survive. record_turn is atomic
+            // (user + assistant + count in one transaction).
             if let Err(e) = svc
                 .message_repo
                 .record_turn(
@@ -340,22 +305,45 @@ impl AiService {
                 )
                 .await
             {
-                let _ = tx.send(SseEvent::Error(format!("{e}"))).await;
+                tracing::error!(%conversation_id, error = %e, "record_turn failed");
+                if !disconnected {
+                    let _ = tx
+                        .send(SseEvent::Error(user_facing_error("record turn", e)))
+                        .await;
+                }
                 return;
             }
 
-            if let Err(e) = svc.refresh_conversation_summary(conversation_id).await {
-                let _ = tx.send(SseEvent::Error(format!("{e}"))).await;
-                return;
+            // Rebuild the summary from messages already in memory (avoids an
+            // extra full-table read per turn). Non-fatal on failure.
+            let summary = history_summary_after_turn(&db_messages, &req.content, &content);
+            if let Err(e) = svc
+                .conversation_repo
+                .update_summary(conversation_id, summary.as_deref())
+                .await
+            {
+                tracing::error!(%conversation_id, error = %e, "update_summary failed");
             }
 
-            // ── Pending points and completion ──
-            if let Ok(points) = take_pending_points(&pending_points) {
-                if !points.is_empty() {
-                    let _ = tx.send(SseEvent::PendingPoints(points)).await;
+            let elapsed_ms = started.elapsed().as_millis() as u64;
+            let tools = outcome.tool_call_count;
+
+            // ── Completion dispatch ──
+            match &outcome.status {
+                StreamStatus::Disconnected => {
+                    tracing::info!(%conversation_id, tools, elapsed_ms, "ai turn disconnected");
+                }
+                StreamStatus::Failed(message) => {
+                    flush_pending_points(&tx, &pending_points).await;
+                    let _ = tx.send(SseEvent::Error(message.clone())).await;
+                    tracing::warn!(%conversation_id, tools, elapsed_ms, "ai turn failed");
+                }
+                StreamStatus::Completed => {
+                    flush_pending_points(&tx, &pending_points).await;
+                    let _ = tx.send(SseEvent::Done(content)).await;
+                    tracing::info!(%conversation_id, tools, elapsed_ms, "ai turn done");
                 }
             }
-            let _ = tx.send(SseEvent::Done(content)).await;
         });
 
         ReceiverStream::new(rx)
@@ -410,17 +398,6 @@ impl AiService {
         self.conversation_repo.delete(conversation_id).await
     }
 
-    async fn refresh_conversation_summary(&self, conversation_id: Uuid) -> Result<(), DomainError> {
-        let messages = self
-            .message_repo
-            .list_by_conversation(conversation_id)
-            .await?;
-        let summary = build_history_summary(&messages);
-        self.conversation_repo
-            .update_summary(conversation_id, summary.as_deref())
-            .await
-    }
-
     // ── agent builders ────────────────────────────────────────────────
 
     fn build_agent<M>(
@@ -430,13 +407,14 @@ impl AiService {
         preamble: &str,
         user_id: Uuid,
         pending_points: PendingAiPoints,
+        max_tokens: u64,
     ) -> Agent<M>
     where
         M: CompletionModel,
     {
         let builder = builder
             .preamble(preamble)
-            .max_tokens(4096)
+            .max_tokens(max_tokens)
             .default_max_turns(LLM_TOOL_MAX_TURNS)
             .tool(AskUserTool);
         if let Some(plan_id) = conv.plan_id {
@@ -532,28 +510,6 @@ impl AiService {
         }
     }
 
-    // ── client builders ───────────────────────────────────────────────
-
-    fn build_anthropic_client(&self) -> Result<anthropic::Client, DomainError> {
-        let mut builder = anthropic::Client::builder().api_key(&self.llm_api_key);
-        if let Some(base_url) = &self.llm_base_url {
-            builder = builder.base_url(base_url);
-        }
-        builder
-            .build()
-            .map_err(|e| DomainError::Internal(format!("failed to build Anthropic client: {e}")))
-    }
-
-    fn build_openai_client(&self) -> Result<openai::Client, DomainError> {
-        let mut builder = openai::Client::builder().api_key(&self.llm_api_key);
-        if let Some(base_url) = &self.llm_base_url {
-            builder = builder.base_url(base_url);
-        }
-        builder
-            .build()
-            .map_err(|e| DomainError::Internal(format!("failed to build OpenAI client: {e}")))
-    }
-
     // ── preamble ──────────────────────────────────────────────────────
 
     async fn build_preamble(&self, conv: &AiConversation) -> Result<String, DomainError> {
@@ -565,9 +521,16 @@ impl AiService {
         );
 
         if let Some(plan_id) = conv.plan_id {
-            let plan = self.plan_service.get_plan(plan_id, conv.user_id).await;
+            // Tolerate a missing/forbidden plan (proceed without plan context),
+            // but surface real infrastructure errors instead of silently
+            // dropping context.
+            let plan = match self.plan_service.get_plan(plan_id, conv.user_id).await {
+                Ok(plan) => Some(plan),
+                Err(DomainError::NotFound(_)) | Err(DomainError::Forbidden(_)) => None,
+                Err(e) => return Err(e),
+            };
 
-            if let Ok(plan) = plan {
+            if let Some(plan) = plan {
                 preamble.push_str("<plan_data>\n");
                 preamble.push_str(&format!(
                     "当前旅行计划信息：\n- 标题: {}\n- 目的地: {}\n",
@@ -584,18 +547,20 @@ impl AiService {
                     preamble.push_str(&format!("- 描述: {}\n", desc));
                 }
 
-                let points = self.point_service.list_points(plan_id, conv.user_id).await;
-                if let Ok(points) = points {
-                    if !points.is_empty() {
-                        preamble.push_str("\n当前行程中的景点:\n");
-                        for p in &points {
-                            preamble.push_str(&format!(
-                                "- [Day {}] {} ({})\n",
-                                p.day_index,
-                                p.name,
-                                p.address.as_deref().unwrap_or("无地址")
-                            ));
-                        }
+                let points = match self.point_service.list_points(plan_id, conv.user_id).await {
+                    Ok(points) => points,
+                    Err(DomainError::NotFound(_)) | Err(DomainError::Forbidden(_)) => Vec::new(),
+                    Err(e) => return Err(e),
+                };
+                if !points.is_empty() {
+                    preamble.push_str("\n当前行程中的景点:\n");
+                    for p in &points {
+                        preamble.push_str(&format!(
+                            "- [Day {}] {} ({})\n",
+                            p.day_index,
+                            p.name,
+                            p.address.as_deref().unwrap_or("无地址")
+                        ));
                     }
                 }
 
@@ -626,6 +591,35 @@ impl AiService {
     }
 }
 
+// ── client builders ───────────────────────────────────────────────────
+
+fn build_anthropic_client(cfg: &LlmProviderConfig) -> Result<anthropic::Client, DomainError> {
+    let mut builder = anthropic::Client::builder().api_key(&cfg.api_key);
+    if let Some(base_url) = &cfg.base_url {
+        builder = builder.base_url(base_url);
+    }
+    builder
+        .build()
+        .map_err(|e| DomainError::Internal(format!("failed to build Anthropic client: {e}")))
+}
+
+fn build_openai_client(cfg: &LlmProviderConfig) -> Result<openai::Client, DomainError> {
+    let mut builder = openai::Client::builder().api_key(&cfg.api_key);
+    if let Some(base_url) = &cfg.base_url {
+        builder = builder.base_url(base_url);
+    }
+    builder
+        .build()
+        .map_err(|e| DomainError::Internal(format!("failed to build OpenAI client: {e}")))
+}
+
+/// Log the underlying error detail and return a generic message safe to show
+/// the end user, so internal specifics (DB, provider URLs) never leak.
+fn user_facing_error(context: &str, detail: impl std::fmt::Display) -> String {
+    tracing::error!(context, error = %detail, "ai service error");
+    "服务暂时不可用，请稍后重试".to_string()
+}
+
 fn take_pending_points(
     pending_points: &PendingAiPoints,
 ) -> Result<Vec<PendingAiPoint>, DomainError> {
@@ -634,6 +628,16 @@ fn take_pending_points(
         .map_err(|_| DomainError::Internal("pending point collector is unavailable".to_string()))?
         .clone();
     Ok(points)
+}
+
+/// Take any collected pending points and, if non-empty, emit them to the client.
+async fn flush_pending_points(tx: &tokio::sync::mpsc::Sender<SseEvent>, pending: &PendingAiPoints) {
+    match take_pending_points(pending) {
+        Ok(points) if !points.is_empty() => {
+            let _ = tx.send(SseEvent::PendingPoints(points)).await;
+        }
+        _ => {}
+    }
 }
 
 fn compact_chat_history(messages: &[AiMessage], summary: Option<&str>) -> Vec<Message> {
@@ -664,20 +668,44 @@ fn message_to_chat_message(message: &AiMessage) -> Option<Message> {
 }
 
 fn build_history_summary(messages: &[AiMessage]) -> Option<String> {
-    if messages.len() <= RECENT_HISTORY_MESSAGE_LIMIT {
+    let items: Vec<(&str, &str)> = messages
+        .iter()
+        .map(|m| (m.role.as_str(), m.content.as_str()))
+        .collect();
+    summarize_history(&items)
+}
+
+/// Build the summary for the messages already loaded in memory plus the turn
+/// just recorded, so we avoid re-reading the whole conversation from the DB.
+fn history_summary_after_turn(
+    prior: &[AiMessage],
+    user_content: &str,
+    assistant_content: &str,
+) -> Option<String> {
+    let mut items: Vec<(&str, &str)> = prior
+        .iter()
+        .map(|m| (m.role.as_str(), m.content.as_str()))
+        .collect();
+    items.push(("user", user_content));
+    items.push(("assistant", assistant_content));
+    summarize_history(&items)
+}
+
+fn summarize_history(items: &[(&str, &str)]) -> Option<String> {
+    if items.len() <= RECENT_HISTORY_MESSAGE_LIMIT {
         return None;
     }
 
-    let older_count = messages.len() - RECENT_HISTORY_MESSAGE_LIMIT;
+    let older_count = items.len() - RECENT_HISTORY_MESSAGE_LIMIT;
     let mut summary = format!("较早的 {older_count} 条消息摘要：");
-    for message in &messages[..older_count] {
-        let role = match message.role.as_str() {
+    for (role, content) in &items[..older_count] {
+        let role = match *role {
             "user" => "用户",
             "assistant" => "助手",
             "system" => "系统",
             _ => continue,
         };
-        let line = truncate_chars(message.content.trim(), SUMMARY_LINE_MAX_CHARS);
+        let line = truncate_chars(content.trim(), SUMMARY_LINE_MAX_CHARS);
         if line.is_empty() {
             continue;
         }
@@ -702,13 +730,23 @@ fn truncate_chars(value: &str, max_chars: usize) -> String {
     }
 }
 
-/// Structured result of driving one agent stream: the final assistant text plus
-/// any UI payloads (a question or plan options) that must be persisted so the
-/// chat can be rebuilt after a page refresh.
+/// How the stream terminated. `Failed` carries a user-facing (already sanitized)
+/// message; `Disconnected` means the client dropped the SSE mid-stream.
+enum StreamStatus {
+    Completed,
+    Failed(String),
+    Disconnected,
+}
+
+/// Structured result of driving one agent stream: the (possibly partial) final
+/// assistant text, any UI payloads (a question or plan options) to persist, the
+/// terminal status, and how many tool calls were made (for observability).
 struct StreamOutcome {
     content: String,
     question: Option<SseQuestion>,
     plan_options: Option<Vec<AiPlanOption>>,
+    status: StreamStatus,
+    tool_call_count: usize,
 }
 
 /// Builds the assistant message's `tool_calls` JSONB from a stream outcome so the
@@ -734,19 +772,37 @@ fn assistant_tool_calls(outcome: &StreamOutcome) -> Option<serde_json::Value> {
 }
 
 /// Consumes Rig's multi-turn stream, sends text deltas and tool calls through tx,
-/// and returns the final text alongside any structured UI payloads to persist.
+/// and returns the (possibly partial) final text with structured UI payloads and
+/// a terminal status. Stops early if the client disconnects (`tx` closed) or no
+/// item arrives within `STREAM_IDLE_TIMEOUT_SECS`; partial text is preserved.
 async fn drive_agent_stream<R>(
     mut stream: StreamingResult<R>,
     tx: &tokio::sync::mpsc::Sender<SseEvent>,
-) -> Result<StreamOutcome, String>
+) -> StreamOutcome
 where
     R: Clone + Unpin + Send,
 {
     let mut acc = String::new();
     let mut final_text: Option<String> = None;
     let mut plan_options: Option<Vec<AiPlanOption>> = None;
+    let mut tool_call_count: usize = 0;
+    let idle = Duration::from_secs(STREAM_IDLE_TIMEOUT_SECS);
 
-    while let Some(item) = stream.next().await {
+    let status = loop {
+        // Stop generating (and running tools) once the client is gone.
+        if tx.is_closed() {
+            break StreamStatus::Disconnected;
+        }
+
+        let item = match tokio::time::timeout(idle, stream.next()).await {
+            Ok(Some(item)) => item,
+            Ok(None) => break StreamStatus::Completed,
+            Err(_) => {
+                tracing::warn!("ai stream idle timeout after {STREAM_IDLE_TIMEOUT_SECS}s");
+                break StreamStatus::Failed("响应超时，请稍后重试".to_string());
+            }
+        };
+
         match item {
             Ok(MultiTurnStreamItem::StreamAssistantItem(content)) => match content {
                 StreamedAssistantContent::Text(t) => {
@@ -754,17 +810,20 @@ where
                     let _ = tx.send(SseEvent::Delta(t.text)).await;
                 }
                 StreamedAssistantContent::ToolCall { tool_call, .. } => {
+                    tool_call_count += 1;
                     if tool_call.function.name == "ask_user" {
                         if let Some(question) =
                             question_from_tool_args(&tool_call.function.arguments)
                         {
                             let content = question.question.clone();
                             let _ = tx.send(SseEvent::Question(question.clone())).await;
-                            return Ok(StreamOutcome {
+                            return StreamOutcome {
                                 content,
                                 question: Some(question),
                                 plan_options,
-                            });
+                                status: StreamStatus::Completed,
+                                tool_call_count,
+                            };
                         }
                     }
                     if tool_call.function.name == "preview_plan_options" {
@@ -790,16 +849,21 @@ where
                 final_text = Some(fin.response().to_string());
             }
             Ok(_) => {}
-            Err(e) => return Err(format!("LLM error: {e}")),
+            Err(e) => {
+                tracing::error!(error = %e, "ai stream LLM error");
+                break StreamStatus::Failed("服务暂时不可用，请稍后重试".to_string());
+            }
         }
-    }
+    };
 
     let content = final_text.filter(|s| !s.is_empty()).unwrap_or(acc);
-    Ok(StreamOutcome {
+    StreamOutcome {
         content,
         question: None,
         plan_options,
-    })
+        status,
+        tool_call_count,
+    }
 }
 
 fn tool_status_label(name: &str, args: &serde_json::Value) -> String {
@@ -982,8 +1046,9 @@ fn question_from_tool_args(args: &serde_json::Value) -> Option<SseQuestion> {
 mod tests {
     use super::{
         LLM_TOOL_MAX_TURNS, RECENT_HISTORY_MESSAGE_LIMIT, SseQuestion, SseQuestionOption,
-        StreamOutcome, assistant_tool_calls, build_history_summary, compact_chat_history,
-        plan_options_from_tool_args, question_from_tool_args, tool_status_label,
+        StreamOutcome, StreamStatus, assistant_tool_calls, build_history_summary,
+        compact_chat_history, history_summary_after_turn, plan_options_from_tool_args,
+        question_from_tool_args, tool_status_label,
     };
     use chrono::Utc;
     use domain::ai_conversation::AiMessage;
@@ -1006,7 +1071,6 @@ mod tests {
             role: role.to_string(),
             content: content.to_string(),
             tool_calls: None,
-            tool_results: None,
             created_at: Utc::now(),
         }
     }
@@ -1239,12 +1303,17 @@ mod tests {
                 allow_free_text: true,
             }),
             plan_options: None,
+            status: StreamStatus::Completed,
+            tool_call_count: 1,
         };
 
         let value = assistant_tool_calls(&outcome).expect("question payload persisted");
         let question = value.get("question").expect("question key");
         assert_eq!(question.get("question").unwrap(), "您计划去几天？");
-        assert_eq!(question.get("options").unwrap().as_array().unwrap().len(), 2);
+        assert_eq!(
+            question.get("options").unwrap().as_array().unwrap().len(),
+            2
+        );
         assert!(value.get("plan_options").is_none());
     }
 
@@ -1267,6 +1336,8 @@ mod tests {
             content: String::new(),
             question: None,
             plan_options: Some(plan_options),
+            status: StreamStatus::Completed,
+            tool_call_count: 1,
         };
 
         let value = assistant_tool_calls(&outcome).expect("plan options persisted");
@@ -1282,7 +1353,33 @@ mod tests {
             content: "普通回复".to_string(),
             question: None,
             plan_options: None,
+            status: StreamStatus::Completed,
+            tool_call_count: 0,
         };
         assert!(assistant_tool_calls(&outcome).is_none());
+    }
+
+    #[test]
+    fn history_summary_after_turn_includes_new_turn_without_requery() {
+        // 9 prior messages + this turn's 2 = 11 > RECENT_HISTORY_MESSAGE_LIMIT (10),
+        // so exactly the oldest one is summarized.
+        let prior: Vec<AiMessage> = (0..9)
+            .map(|idx| test_message("user", &format!("message {idx}")))
+            .collect();
+
+        let summary = history_summary_after_turn(&prior, "最新问题", "最新回答")
+            .expect("summary once the turn tips over the recent-window limit");
+
+        assert!(summary.contains("较早的 1 条消息摘要"));
+        assert!(summary.contains("message 0"));
+        assert!(!summary.contains("最新问题"));
+    }
+
+    #[test]
+    fn history_summary_after_turn_none_when_short() {
+        let prior: Vec<AiMessage> = (0..4)
+            .map(|idx| test_message("user", &format!("message {idx}")))
+            .collect();
+        assert!(history_summary_after_turn(&prior, "q", "a").is_none());
     }
 }

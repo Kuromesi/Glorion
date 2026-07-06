@@ -24,66 +24,41 @@ fn map_row_to_plan_point(row: &PgRow) -> Result<PlanPoint, DomainError> {
     let tags: Vec<String> = row.try_get("tags").unwrap_or_default();
 
     Ok(PlanPoint {
-        id: row
-            .try_get("id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        plan_id: row
-            .try_get("plan_id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        day_index: row
-            .try_get("day_index")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        sort_order: row
-            .try_get("sort_order")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        name: row
-            .try_get("name")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        address: row
-            .try_get("address")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        amap_poi_id: row
-            .try_get("amap_poi_id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        city: row
-            .try_get("city")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        point_type: row
-            .try_get("point_type")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        id: row.try_get("id").map_err(crate::map_db_err)?,
+        plan_id: row.try_get("plan_id").map_err(crate::map_db_err)?,
+        day_index: row.try_get("day_index").map_err(crate::map_db_err)?,
+        sort_order: row.try_get("sort_order").map_err(crate::map_db_err)?,
+        name: row.try_get("name").map_err(crate::map_db_err)?,
+        address: row.try_get("address").map_err(crate::map_db_err)?,
+        amap_poi_id: row.try_get("amap_poi_id").map_err(crate::map_db_err)?,
+        city: row.try_get("city").map_err(crate::map_db_err)?,
+        point_type: row.try_get("point_type").map_err(crate::map_db_err)?,
         longitude: row
             .try_get::<Decimal, _>("longitude")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
         latitude: row
             .try_get::<Decimal, _>("latitude")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        stay_minutes: row
-            .try_get("stay_minutes")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
+        stay_minutes: row.try_get("stay_minutes").map_err(crate::map_db_err)?,
         tags,
         photos: row
             .try_get::<Vec<String>, _>("photos")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        note: row
-            .try_get("note")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        created_by: row
-            .try_get("created_by")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
+        note: row.try_get("note").map_err(crate::map_db_err)?,
+        created_by: row.try_get("created_by").map_err(crate::map_db_err)?,
         created_at: row
             .try_get::<DateTime<Utc>, _>("created_at")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
         updated_at: row
             .try_get::<DateTime<Utc>, _>("updated_at")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
         deleted_at: row
             .try_get::<Option<DateTime<Utc>>, _>("deleted_at")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
     })
 }
 
-const INSERT_POINT_SQL: &str =
-    "INSERT INTO plan_points (plan_id, day_index, sort_order, name, address, amap_poi_id, \
+const INSERT_POINT_SQL: &str = "INSERT INTO plan_points (plan_id, day_index, sort_order, name, address, amap_poi_id, \
      city, point_type, longitude, latitude, stay_minutes, tags, note, created_by) \
      VALUES ($1, $2, \
        (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM plan_points \
@@ -102,8 +77,6 @@ impl PointRepository for PgPointRepository {
         req: &CreatePointRequest,
     ) -> Result<PlanPoint, DomainError> {
         let tags: Vec<String> = req.tags.clone().unwrap_or_default();
-        let lng = req.longitude.to_string().parse::<f64>().unwrap_or(0.0);
-        let lat = req.latitude.to_string().parse::<f64>().unwrap_or(0.0);
 
         let row = sqlx::query(INSERT_POINT_SQL)
             .bind(plan_id)
@@ -113,15 +86,15 @@ impl PointRepository for PgPointRepository {
             .bind(&req.amap_poi_id)
             .bind(&req.city)
             .bind(&req.point_type)
-            .bind(lng)
-            .bind(lat)
+            .bind(req.longitude)
+            .bind(req.latitude)
             .bind(req.stay_minutes)
             .bind(&tags)
             .bind(&req.note)
             .bind(created_by)
             .fetch_one(&self.pool)
             .await
-            .map_err(|e| DomainError::Internal(e.to_string()))?;
+            .map_err(crate::map_db_err)?;
 
         map_row_to_plan_point(&row)
     }
@@ -136,11 +109,7 @@ impl PointRepository for PgPointRepository {
             return Ok(Vec::new());
         }
 
-        let mut tx = self
-            .pool
-            .begin()
-            .await
-            .map_err(|e| DomainError::Internal(e.to_string()))?;
+        let mut tx = self.pool.begin().await.map_err(crate::map_db_err)?;
 
         let mut created = Vec::with_capacity(reqs.len());
         // Sequential inserts inside one transaction: each INSERT's MAX(sort_order)+1
@@ -148,8 +117,6 @@ impl PointRepository for PgPointRepository {
         // stays sequential across the batch.
         for req in reqs {
             let tags: Vec<String> = req.tags.clone().unwrap_or_default();
-            let lng = req.longitude.to_string().parse::<f64>().unwrap_or(0.0);
-            let lat = req.latitude.to_string().parse::<f64>().unwrap_or(0.0);
 
             let row = sqlx::query(INSERT_POINT_SQL)
                 .bind(plan_id)
@@ -159,22 +126,20 @@ impl PointRepository for PgPointRepository {
                 .bind(&req.amap_poi_id)
                 .bind(&req.city)
                 .bind(&req.point_type)
-                .bind(lng)
-                .bind(lat)
+                .bind(req.longitude)
+                .bind(req.latitude)
                 .bind(req.stay_minutes)
                 .bind(&tags)
                 .bind(&req.note)
                 .bind(created_by)
                 .fetch_one(&mut *tx)
                 .await
-                .map_err(|e| DomainError::Internal(e.to_string()))?;
+                .map_err(crate::map_db_err)?;
 
             created.push(map_row_to_plan_point(&row)?);
         }
 
-        tx.commit()
-            .await
-            .map_err(|e| DomainError::Internal(e.to_string()))?;
+        tx.commit().await.map_err(crate::map_db_err)?;
 
         Ok(created)
     }
@@ -191,7 +156,7 @@ impl PointRepository for PgPointRepository {
         .bind(plan_id)
         .fetch_all(&self.pool)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?;
 
         rows.iter()
             .map(map_row_to_plan_point)
@@ -235,14 +200,8 @@ impl PointRepository for PgPointRepository {
         .bind(&req.amap_poi_id)
         .bind(&req.city)
         .bind(&req.point_type)
-        .bind(
-            req.longitude
-                .map(|v| v.to_string().parse::<f64>().unwrap_or(0.0)),
-        )
-        .bind(
-            req.latitude
-                .map(|v| v.to_string().parse::<f64>().unwrap_or(0.0)),
-        )
+        .bind(req.longitude)
+        .bind(req.latitude)
         .bind(req.stay_minutes)
         .bind(&req.tags)
         .bind(req.day_index)
@@ -250,9 +209,10 @@ impl PointRepository for PgPointRepository {
         .bind(&req.photos)
         .bind(point_id)
         .bind(plan_id)
-        .fetch_one(&self.pool)
+        .fetch_optional(&self.pool)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?
+        .ok_or_else(|| DomainError::NotFound("point not found".into()))?;
 
         map_row_to_plan_point(&row)
     }
@@ -273,31 +233,36 @@ impl PointRepository for PgPointRepository {
         .bind(urls)
         .bind(point_id)
         .bind(plan_id)
-        .fetch_one(&self.pool)
+        .fetch_optional(&self.pool)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?
+        .ok_or_else(|| DomainError::NotFound("point not found".into()))?;
 
         map_row_to_plan_point(&row)
     }
 
-    async fn delete(&self, id: Uuid) -> Result<(), DomainError> {
-        sqlx::query(
-            "UPDATE plan_points SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL",
+    async fn delete(&self, plan_id: Uuid, point_id: Uuid) -> Result<(), DomainError> {
+        // Scope by plan_id so a caller authorized on one plan cannot delete another
+        // plan's point by supplying a foreign point_id.
+        let result = sqlx::query(
+            "UPDATE plan_points SET deleted_at = NOW() \
+             WHERE id = $1 AND plan_id = $2 AND deleted_at IS NULL",
         )
-        .bind(id)
+        .bind(point_id)
+        .bind(plan_id)
         .execute(&self.pool)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?;
+
+        if result.rows_affected() == 0 {
+            return Err(DomainError::NotFound("point not found".into()));
+        }
 
         Ok(())
     }
 
     async fn reorder(&self, plan_id: Uuid, ordered_ids: &[Uuid]) -> Result<(), DomainError> {
-        let mut tx = self
-            .pool
-            .begin()
-            .await
-            .map_err(|e| DomainError::Internal(e.to_string()))?;
+        let mut tx = self.pool.begin().await.map_err(crate::map_db_err)?;
 
         for (idx, point_id) in ordered_ids.iter().enumerate() {
             sqlx::query(
@@ -309,12 +274,10 @@ impl PointRepository for PgPointRepository {
             .bind(plan_id)
             .execute(&mut *tx)
             .await
-            .map_err(|e| DomainError::Internal(e.to_string()))?;
+            .map_err(crate::map_db_err)?;
         }
 
-        tx.commit()
-            .await
-            .map_err(|e| DomainError::Internal(e.to_string()))?;
+        tx.commit().await.map_err(crate::map_db_err)?;
 
         Ok(())
     }

@@ -26,6 +26,22 @@ impl PointService {
         }
     }
 
+    /// Ensure the plan exists, is not soft-deleted, and is owned by `user_id`.
+    async fn verify_ownership(&self, plan_id: Uuid, user_id: Uuid) -> Result<(), DomainError> {
+        let plan = self
+            .plan_repo
+            .find_by_id(plan_id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound("plan not found".into()))?;
+        if plan.deleted_at.is_some() {
+            return Err(DomainError::NotFound("plan not found".into()));
+        }
+        if plan.owner_id != user_id {
+            return Err(DomainError::Forbidden("not plan owner".into()));
+        }
+        Ok(())
+    }
+
     pub async fn add_point(
         &self,
         plan_id: Uuid,
@@ -35,14 +51,7 @@ impl PointService {
         req.validate()
             .map_err(|e| DomainError::Validation(e.to_string()))?;
         // Check plan ownership
-        let plan = self
-            .plan_repo
-            .find_by_id(plan_id)
-            .await?
-            .ok_or_else(|| DomainError::NotFound("plan not found".into()))?;
-        if plan.owner_id != user_id {
-            return Err(DomainError::Forbidden("not plan owner".into()));
-        }
+        self.verify_ownership(plan_id, user_id).await?;
         self.ensure_not_duplicate_point(plan_id, &req).await?;
         self.point_repo.create(plan_id, user_id, &req).await
     }
@@ -72,14 +81,7 @@ impl PointService {
         }
 
         // Check plan ownership once.
-        let plan = self
-            .plan_repo
-            .find_by_id(plan_id)
-            .await?
-            .ok_or_else(|| DomainError::NotFound("plan not found".into()))?;
-        if plan.owner_id != user_id {
-            return Err(DomainError::Forbidden("not plan owner".into()));
-        }
+        self.verify_ownership(plan_id, user_id).await?;
 
         // Build the dedup key set once from existing points, then extend it with each
         // accepted point so later batch items dedupe against earlier ones too.
@@ -142,14 +144,7 @@ impl PointService {
         plan_id: Uuid,
         user_id: Uuid,
     ) -> Result<Vec<PlanPoint>, DomainError> {
-        let plan = self
-            .plan_repo
-            .find_by_id(plan_id)
-            .await?
-            .ok_or_else(|| DomainError::NotFound("plan not found".into()))?;
-        if plan.owner_id != user_id {
-            return Err(DomainError::Forbidden("not plan owner".into()));
-        }
+        self.verify_ownership(plan_id, user_id).await?;
         self.point_repo.list_by_plan(plan_id).await
     }
 
@@ -159,15 +154,8 @@ impl PointService {
         point_id: Uuid,
         user_id: Uuid,
     ) -> Result<(), DomainError> {
-        let plan = self
-            .plan_repo
-            .find_by_id(plan_id)
-            .await?
-            .ok_or_else(|| DomainError::NotFound("plan not found".into()))?;
-        if plan.owner_id != user_id {
-            return Err(DomainError::Forbidden("not plan owner".into()));
-        }
-        self.point_repo.delete(point_id).await
+        self.verify_ownership(plan_id, user_id).await?;
+        self.point_repo.delete(plan_id, point_id).await
     }
 
     pub async fn update_point(
@@ -187,14 +175,7 @@ impl PointService {
             }
         }
 
-        let plan = self
-            .plan_repo
-            .find_by_id(plan_id)
-            .await?
-            .ok_or_else(|| DomainError::NotFound("plan not found".into()))?;
-        if plan.owner_id != user_id {
-            return Err(DomainError::Forbidden("not plan owner".into()));
-        }
+        self.verify_ownership(plan_id, user_id).await?;
         self.point_repo.update(plan_id, point_id, &req).await
     }
 
@@ -205,14 +186,7 @@ impl PointService {
         user_id: Uuid,
         urls: Vec<String>,
     ) -> Result<PlanPoint, DomainError> {
-        let plan = self
-            .plan_repo
-            .find_by_id(plan_id)
-            .await?
-            .ok_or_else(|| DomainError::NotFound("plan not found".into()))?;
-        if plan.owner_id != user_id {
-            return Err(DomainError::Forbidden("not plan owner".into()));
-        }
+        self.verify_ownership(plan_id, user_id).await?;
         self.point_repo
             .append_photos(plan_id, point_id, &urls)
             .await
@@ -224,14 +198,7 @@ impl PointService {
         user_id: Uuid,
         ordered_ids: Vec<Uuid>,
     ) -> Result<(), DomainError> {
-        let plan = self
-            .plan_repo
-            .find_by_id(plan_id)
-            .await?
-            .ok_or_else(|| DomainError::NotFound("plan not found".into()))?;
-        if plan.owner_id != user_id {
-            return Err(DomainError::Forbidden("not plan owner".into()));
-        }
+        self.verify_ownership(plan_id, user_id).await?;
         self.point_repo.reorder(plan_id, &ordered_ids).await
     }
 }
@@ -431,7 +398,7 @@ mod tests {
             unimplemented!()
         }
 
-        async fn delete(&self, _id: Uuid) -> Result<(), DomainError> {
+        async fn delete(&self, _plan_id: Uuid, _point_id: Uuid) -> Result<(), DomainError> {
             unimplemented!()
         }
 
@@ -626,7 +593,12 @@ mod tests {
             .add_points(
                 plan_id,
                 other_id,
-                make_batch(vec![make_request("外滩", None, dec("121.490"), dec("31.240"))]),
+                make_batch(vec![make_request(
+                    "外滩",
+                    None,
+                    dec("121.490"),
+                    dec("31.240"),
+                )]),
             )
             .await;
 
@@ -656,7 +628,9 @@ mod tests {
             .map(|i| make_request(&format!("点 {i}"), None, dec("121.4"), dec("31.2")))
             .collect();
 
-        let result = service.add_points(plan_id, owner_id, make_batch(reqs)).await;
+        let result = service
+            .add_points(plan_id, owner_id, make_batch(reqs))
+            .await;
 
         assert!(matches!(result, Err(DomainError::Validation(_))));
     }

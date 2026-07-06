@@ -1,16 +1,14 @@
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import gsap from 'gsap'
-import { useGSAP } from '@gsap/react'
 import { plansApi } from '../api/plans'
 import type { TripPlan } from '../types/api'
 import { getPlanDayCount } from '../utils/plan-utils'
 import { useAuthStore } from '../stores/auth-store'
-import TabBar from '../components/TabBar'
 import Modal from '../components/Modal'
 import { useToast } from '../components/toast-context'
-
-gsap.registerPlugin(useGSAP)
+import { greeting } from '../utils/greeting'
+import { spawnRipple } from '../utils/ripple'
+import { PlanListSkeleton } from '../components/Skeleton'
 
 const MAP_COLORS = [
   { bg: '#D4E4D0', pins: ['var(--coral)', 'var(--forest)', 'var(--sky)'], route: 'var(--forest)' },
@@ -76,6 +74,8 @@ function MiniMap({ index }: { index: number }) {
       />
       <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} viewBox="0 0 340 88">
         <path d={paths} stroke={c.route} strokeWidth="2" fill="none" strokeDasharray="5,4" opacity="0.5" />
+        {/* draws itself in on hover (desktop only, via .mini-route CSS) */}
+        <path className="mini-route" d={paths} stroke={c.route} strokeWidth="2.2" fill="none" strokeLinecap="round" />
       </svg>
       {positions.map((pos, i) => (
         <div
@@ -107,8 +107,6 @@ export default function PlansPage() {
   const { user } = useAuthStore()
   const { showToast } = useToast()
 
-  const cardsRef = useRef<HTMLDivElement>(null)
-
   useEffect(() => {
     plansApi
       .list()
@@ -121,15 +119,6 @@ export default function PlansPage() {
         showToast('规划列表加载失败', 'error')
       })
   }, [showToast])
-
-  useGSAP(
-    () => {
-      if (!loading && cardsRef.current && plans.length > 0) {
-        gsap.from(cardsRef.current.children, { y: 24, autoAlpha: 0, stagger: 0.06, duration: 0.35, ease: 'power2.out' })
-      }
-    },
-    { dependencies: [loading], scope: cardsRef },
-  )
 
   const handleCreate = async () => {
     const title = createTitle.trim()
@@ -175,7 +164,7 @@ export default function PlansPage() {
         <div style={{ maxWidth: 600, margin: '0 auto' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
             <div>
-              <p style={{ fontSize: 14, color: 'var(--pencil)', margin: '0 0 4px' }}>下午好 👋</p>
+              <p style={{ fontSize: 14, color: 'var(--pencil)', margin: '0 0 4px' }}>{greeting()} 👋</p>
               <h1
                 style={{
                   fontFamily: 'var(--font-display)',
@@ -208,7 +197,18 @@ export default function PlansPage() {
           </div>
           <div style={{ display: 'flex', gap: 20 }}>
             <span style={{ fontSize: 14, color: 'var(--pencil)' }}>
-              <strong style={{ fontSize: 22, fontWeight: 700, color: 'var(--ink)' }}>{plans.length}</strong> 个规划
+              <strong
+                style={{
+                  fontFamily: 'var(--font-display)',
+                  fontSize: 26,
+                  fontWeight: 700,
+                  color: 'var(--ink)',
+                  marginRight: 2,
+                }}
+              >
+                {plans.length}
+              </strong>{' '}
+              个规划
             </span>
           </div>
         </div>
@@ -217,14 +217,14 @@ export default function PlansPage() {
       {/* Plans */}
       <div style={{ maxWidth: 600, margin: '0 auto', padding: '20px 24px 100px' }}>
         {loading ? (
-          <p style={{ textAlign: 'center', color: 'var(--smoke)', marginTop: 40 }}>加载中...</p>
+          <PlanListSkeleton count={3} />
         ) : plans.length === 0 ? (
           <div style={{ textAlign: 'center', marginTop: 60 }}>
             <p style={{ fontSize: 40, marginBottom: 12 }}>🗺️</p>
             <p style={{ color: 'var(--smoke)' }}>还没有规划，点击右下角创建第一个</p>
           </div>
         ) : (
-          <div ref={cardsRef}>
+          <div>
             {plans.map((p, idx) => {
               const days = getPlanDayCount(p)
               const badgeClass =
@@ -233,6 +233,7 @@ export default function PlansPage() {
               return (
                 <div
                   key={p.id}
+                  className="plan-card"
                   onClick={() => navigate(`/plans/${p.id}/edit`)}
                   style={{
                     background: 'var(--cream)',
@@ -240,14 +241,10 @@ export default function PlansPage() {
                     borderRadius: 16,
                     overflow: 'hidden',
                     marginBottom: 14,
-                    cursor: 'pointer',
-                    transition: 'box-shadow 0.2s',
-                  }}
-                  onMouseEnter={e => {
-                    e.currentTarget.style.boxShadow = '0 4px 16px var(--shadow)'
-                  }}
-                  onMouseLeave={e => {
-                    e.currentTarget.style.boxShadow = 'none'
+                    // CSS stagger entrance (backwards fill only, so it hands transform
+                    // back to CSS on completion and never overrides :hover/:active).
+                    animation: 'rowIn 0.4s var(--ease-out) backwards',
+                    animationDelay: `${idx * 0.06}s`,
                   }}
                 >
                   <MiniMap index={idx} />
@@ -335,7 +332,11 @@ export default function PlansPage() {
       {/* FAB */}
       <button
         aria-label="创建规划"
-        onClick={() => setShowCreateModal(true)}
+        className="fab"
+        onClick={e => {
+          spawnRipple(e)
+          setShowCreateModal(true)
+        }}
         style={{
           position: 'fixed',
           bottom: 88,
@@ -354,7 +355,7 @@ export default function PlansPage() {
           boxShadow: '0 6px 20px rgba(232,111,90,0.35)',
         }}
       >
-        +
+        <span className="fab-glyph">+</span>
       </button>
 
       {showCreateModal && (
@@ -400,8 +401,6 @@ export default function PlansPage() {
           <p style={{ color: 'var(--pencil)', fontSize: 14, lineHeight: 1.7 }}>删除后无法恢复：{deleteTarget.title}</p>
         </Modal>
       )}
-
-      <TabBar />
     </div>
   )
 }

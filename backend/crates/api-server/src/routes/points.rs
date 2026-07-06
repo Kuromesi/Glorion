@@ -6,8 +6,9 @@ use axum::{
     Json,
     extract::{Path, State},
 };
-use domain::plan_point::{BatchCreatePointsRequest, CreatePointRequest, UpdatePointRequest};
-use serde::Deserialize;
+use domain::plan_point::{
+    BatchCreatePointsRequest, CreatePointRequest, ReorderPointsRequest, UpdatePointRequest,
+};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -59,16 +60,11 @@ pub async fn update_point(
     Ok(ApiResponse(point))
 }
 
-#[derive(Deserialize)]
-pub struct ReorderRequest {
-    pub ordered_point_ids: Vec<Uuid>,
-}
-
 pub async fn reorder_points(
     State(svc): State<Arc<PointService>>,
     AuthUser(user_id): AuthUser,
     Path(plan_id): Path<Uuid>,
-    Json(req): Json<ReorderRequest>,
+    Json(req): Json<ReorderPointsRequest>,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
     svc.reorder_points(plan_id, user_id, req.ordered_point_ids)
         .await?;

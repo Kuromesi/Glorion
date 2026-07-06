@@ -40,55 +40,33 @@ fn str_to_visibility(s: &str) -> Result<PlanVisibility, DomainError> {
 }
 
 fn map_row_to_trip_plan(row: &PgRow) -> Result<TripPlan, DomainError> {
-    let vis_str: String = row
-        .try_get("visibility")
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+    let vis_str: String = row.try_get("visibility").map_err(crate::map_db_err)?;
     let visibility = str_to_visibility(&vis_str)?;
 
     Ok(TripPlan {
-        id: row
-            .try_get("id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        owner_id: row
-            .try_get("owner_id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        title: row
-            .try_get("title")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        destination_city: row
-            .try_get("destination_city")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        start_date: row
-            .try_get("start_date")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        end_date: row
-            .try_get("end_date")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        description: row
-            .try_get("description")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        id: row.try_get("id").map_err(crate::map_db_err)?,
+        owner_id: row.try_get("owner_id").map_err(crate::map_db_err)?,
+        title: row.try_get("title").map_err(crate::map_db_err)?,
+        destination_city: row.try_get("destination_city").map_err(crate::map_db_err)?,
+        start_date: row.try_get("start_date").map_err(crate::map_db_err)?,
+        end_date: row.try_get("end_date").map_err(crate::map_db_err)?,
+        description: row.try_get("description").map_err(crate::map_db_err)?,
         visibility,
-        cover_image_url: row
-            .try_get("cover_image_url")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        day_count: row
-            .try_get("day_count")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        version: row
-            .try_get("version")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        cover_image_url: row.try_get("cover_image_url").map_err(crate::map_db_err)?,
+        day_count: row.try_get("day_count").map_err(crate::map_db_err)?,
+        version: row.try_get("version").map_err(crate::map_db_err)?,
         published_at: row
             .try_get::<Option<DateTime<Utc>>, _>("published_at")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
         created_at: row
             .try_get::<DateTime<Utc>, _>("created_at")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
         updated_at: row
             .try_get::<DateTime<Utc>, _>("updated_at")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
         deleted_at: row
             .try_get::<Option<DateTime<Utc>>, _>("deleted_at")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
     })
 }
 
@@ -115,7 +93,7 @@ impl PlanRepository for PgPlanRepository {
         .bind(req.day_count.unwrap_or(1))
         .fetch_one(&self.pool)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?;
 
         map_row_to_trip_plan(&row)
     }
@@ -130,7 +108,7 @@ impl PlanRepository for PgPlanRepository {
             .bind(id)
             .fetch_optional(&self.pool)
             .await
-            .map_err(|e| DomainError::Internal(e.to_string()))?;
+            .map_err(crate::map_db_err)?;
 
         match row {
             Some(r) => Ok(Some(map_row_to_trip_plan(&r)?)),
@@ -149,7 +127,7 @@ impl PlanRepository for PgPlanRepository {
         .bind(owner_id)
         .fetch_one(&self.pool)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?;
 
         let rows = sqlx::query(
             "SELECT id, owner_id, title, destination_city, start_date, end_date, description, \
@@ -163,7 +141,7 @@ impl PlanRepository for PgPlanRepository {
         .bind(params.offset())
         .fetch_all(&self.pool)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?;
 
         let items: Vec<TripPlan> = rows
             .iter()
@@ -172,7 +150,7 @@ impl PlanRepository for PgPlanRepository {
 
         Ok(PaginatedResult {
             items,
-            pagination: PaginationInfo::new(params.page, params.limit(), total),
+            pagination: PaginationInfo::new(params.page(), params.limit(), total),
         })
     }
 
@@ -248,7 +226,7 @@ impl PlanRepository for PgPlanRepository {
         let row = query
             .fetch_optional(&self.pool)
             .await
-            .map_err(|e| DomainError::Internal(e.to_string()))?
+            .map_err(crate::map_db_err)?
             .ok_or(DomainError::VersionConflict)?;
 
         map_row_to_trip_plan(&row)
@@ -284,12 +262,12 @@ impl PlanRepository for PgPlanRepository {
                 .bind(city_val)
                 .fetch_one(&self.pool)
                 .await
-                .map_err(|e| DomainError::Internal(e.to_string()))?
+                .map_err(crate::map_db_err)?
         } else {
             sqlx::query_scalar(count_sql)
                 .fetch_one(&self.pool)
                 .await
-                .map_err(|e| DomainError::Internal(e.to_string()))?
+                .map_err(crate::map_db_err)?
         };
 
         let rows = if let Some(city_val) = city {
@@ -299,14 +277,14 @@ impl PlanRepository for PgPlanRepository {
                 .bind(params.offset())
                 .fetch_all(&self.pool)
                 .await
-                .map_err(|e| DomainError::Internal(e.to_string()))?
+                .map_err(crate::map_db_err)?
         } else {
             sqlx::query(query_sql)
                 .bind(params.limit())
                 .bind(params.offset())
                 .fetch_all(&self.pool)
                 .await
-                .map_err(|e| DomainError::Internal(e.to_string()))?
+                .map_err(crate::map_db_err)?
         };
 
         let items: Vec<TripPlan> = rows
@@ -316,7 +294,7 @@ impl PlanRepository for PgPlanRepository {
 
         Ok(PaginatedResult {
             items,
-            pagination: PaginationInfo::new(params.page, params.limit(), total),
+            pagination: PaginationInfo::new(params.page(), params.limit(), total),
         })
     }
 
@@ -327,7 +305,7 @@ impl PlanRepository for PgPlanRepository {
         .bind(id)
         .execute(&self.pool)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?;
 
         Ok(())
     }

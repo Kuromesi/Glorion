@@ -58,21 +58,6 @@ pub async fn get_conversation(
     })))
 }
 
-// POST /api/v1/ai/conversations/{conversation_id}/messages
-pub async fn send_message(
-    State(service): State<Arc<AiService>>,
-    AuthUser(user_id): AuthUser,
-    Path(conversation_id): Path<Uuid>,
-    Json(req): Json<SendMessageRequest>,
-) -> Result<ApiResponse<serde_json::Value>, ApiError> {
-    let response = service.send_message(conversation_id, user_id, req).await?;
-    Ok(ApiResponse(serde_json::json!({
-        "role": "assistant",
-        "content": response.content,
-        "pending_points": response.pending_points
-    })))
-}
-
 fn to_sse_event(ev: SseEvent) -> Event {
     let (name, payload) = match ev {
         SseEvent::Delta(text) => ("delta", serde_json::json!({ "text": text })),

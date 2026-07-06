@@ -52,12 +52,12 @@ export default function Dropdown<T extends string>({ value, options, onChange }:
           cursor: 'pointer',
           fontSize: 11,
           fontWeight: current ? 600 : 500,
-          background: current ? 'rgba(26,92,76,0.1)' : 'rgba(26,92,76,0.06)',
-          color: current ? '#1A5C4C' : '#6b6860',
+          background: current ? 'var(--forest-10)' : 'var(--forest-05)',
+          color: current ? 'var(--forest)' : 'var(--pencil)',
         }}
       >
         {current ? `${current.icon} ${current.label}` : '选择类型'}
-        <span style={{ fontSize: 8, color: '#c4bfb4', marginLeft: 2 }}>{open ? '▲' : '▼'}</span>
+        <span style={{ fontSize: 8, color: 'var(--smoke)', marginLeft: 2 }}>{open ? '▲' : '▼'}</span>
       </button>
 
       {open && (
@@ -68,13 +68,14 @@ export default function Dropdown<T extends string>({ value, options, onChange }:
             top: '100%',
             marginTop: 4,
             zIndex: 20,
-            background: 'rgba(255,255,255,0.97)',
+            background: 'var(--glass-bg)',
             backdropFilter: 'blur(10px)',
             WebkitBackdropFilter: 'blur(10px)',
+            border: '1px solid var(--glass-border)',
             borderRadius: 10,
             padding: 4,
             minWidth: 120,
-            boxShadow: '0 4px 16px rgba(0,0,0,0.1)',
+            boxShadow: '0 4px 16px var(--shadow)',
           }}
         >
           {options.map(o => (
@@ -95,8 +96,8 @@ export default function Dropdown<T extends string>({ value, options, onChange }:
                 borderRadius: 8,
                 cursor: 'pointer',
                 fontSize: 11,
-                background: o.key === value ? 'rgba(26,92,76,0.08)' : 'transparent',
-                color: o.key === value ? '#1A5C4C' : '#6b6860',
+                background: o.key === value ? 'var(--forest-10)' : 'transparent',
+                color: o.key === value ? 'var(--forest)' : 'var(--pencil)',
                 fontWeight: o.key === value ? 600 : 400,
                 border: 'none',
                 textAlign: 'left',
@@ -104,7 +105,7 @@ export default function Dropdown<T extends string>({ value, options, onChange }:
             >
               <span>{o.icon}</span>
               <span>{o.label}</span>
-              {o.key === value && <span style={{ fontSize: 10, color: '#1A5C4C', marginLeft: 'auto' }}>✓</span>}
+              {o.key === value && <span style={{ fontSize: 10, color: 'var(--forest)', marginLeft: 'auto' }}>✓</span>}
             </button>
           ))}
         </div>

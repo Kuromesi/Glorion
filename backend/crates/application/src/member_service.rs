@@ -150,12 +150,12 @@ impl MemberService {
                     ));
                 }
             }
-            self.member_repo.update_status(member_id, status).await?;
         }
 
-        if let Some(role) = req.role {
-            self.member_repo.update_role(member_id, role).await?;
-        }
+        // Apply role and status in one atomic statement so they can't half-commit.
+        self.member_repo
+            .update_role_status(member_id, req.role, req.status)
+            .await?;
 
         // Return updated member
         self.member_repo

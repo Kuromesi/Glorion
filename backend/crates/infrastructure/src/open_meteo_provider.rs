@@ -1,47 +1,27 @@
+use crate::weather_support::{WeatherCache, day_label, http_client};
 use application::ports::WeatherProvider;
 use async_trait::async_trait;
 use domain::error::DomainError;
 use domain::weather::{CurrentWeather, DayForecast, WeatherData};
 use serde::Deserialize;
-use std::collections::HashMap;
-use std::sync::RwLock;
-use std::time::Instant;
-
-const CACHE_TTL_SECS: u64 = 1800;
-
-fn cache_key(lat: f64, lng: f64) -> (i32, i32) {
-    ((lat * 100.0).round() as i32, (lng * 100.0).round() as i32)
-}
 
 pub struct OpenMeteoProvider {
     client: reqwest::Client,
-    cache: RwLock<HashMap<(i32, i32), (Instant, WeatherData)>>,
+    cache: WeatherCache,
 }
 
 impl OpenMeteoProvider {
     pub fn new() -> Self {
         Self {
-            client: reqwest::Client::new(),
-            cache: RwLock::new(HashMap::new()),
+            client: http_client(),
+            cache: WeatherCache::new(),
         }
     }
+}
 
-    fn get_cached(&self, lat: f64, lng: f64) -> Option<WeatherData> {
-        let key = cache_key(lat, lng);
-        let cache = self.cache.read().ok()?;
-        let (ts, data) = cache.get(&key)?;
-        if ts.elapsed().as_secs() < CACHE_TTL_SECS {
-            Some(data.clone())
-        } else {
-            None
-        }
-    }
-
-    fn set_cached(&self, lat: f64, lng: f64, data: &WeatherData) {
-        let key = cache_key(lat, lng);
-        if let Ok(mut cache) = self.cache.write() {
-            cache.insert(key, (Instant::now(), data.clone()));
-        }
+impl Default for OpenMeteoProvider {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -111,27 +91,10 @@ fn wmo_to_condition(code: i32) -> &'static str {
     }
 }
 
-fn day_name_from_offset(offset: usize) -> String {
-    let names = ["今天", "明天", "后天"];
-    let weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-
-    if offset < names.len() {
-        return names[offset].to_string();
-    }
-
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
-    let target_day = now / 86400 + offset as u64;
-    let weekday_idx = ((target_day + 4) % 7) as usize;
-    weekdays[weekday_idx].to_string()
-}
-
 #[async_trait]
 impl WeatherProvider for OpenMeteoProvider {
     async fn get_weather(&self, lat: f64, lng: f64) -> Result<WeatherData, DomainError> {
-        if let Some(cached) = self.get_cached(lat, lng) {
+        if let Some(cached) = self.cache.get(lat, lng) {
             return Ok(cached);
         }
 
@@ -149,6 +112,8 @@ impl WeatherProvider for OpenMeteoProvider {
             .send()
             .await
             .map_err(|e| DomainError::Internal(format!("open-meteo request failed: {e}")))?
+            .error_for_status()
+            .map_err(|e| DomainError::Internal(format!("open-meteo returned error status: {e}")))?
             .json::<OmResponse>()
             .await
             .map_err(|e| DomainError::Internal(format!("open-meteo parse failed: {e}")))?;
@@ -164,7 +129,7 @@ impl WeatherProvider for OpenMeteoProvider {
                 let code = resp.daily.weather_code.get(i).copied().unwrap_or(0);
                 DayForecast {
                     date: date.clone(),
-                    day_name: day_name_from_offset(i),
+                    day_name: day_label(i, date),
                     temp_high: (resp.daily.temperature_2m_max.get(i).copied().unwrap_or(0.0)
                         * 10.0)
                         .round()
@@ -197,7 +162,7 @@ impl WeatherProvider for OpenMeteoProvider {
             forecast,
         };
 
-        self.set_cached(lat, lng, &data);
+        self.cache.set(lat, lng, &data);
         Ok(data)
     }
 }

@@ -15,7 +15,7 @@ const thumbStyle: CSSProperties = {
   backgroundSize: 'cover',
   backgroundPosition: 'center',
   boxShadow: '0 2px 6px -2px rgba(43,45,46,0.35)',
-  border: '2px solid #fff',
+  border: '2px solid var(--cream)',
   flexShrink: 0,
 }
 
@@ -27,7 +27,7 @@ const rmStyle: CSSProperties = {
   height: 26,
   borderRadius: '50%',
   background: 'var(--ink)',
-  color: '#fff',
+  color: 'var(--cream)',
   border: '2px solid var(--cream)',
   fontSize: 13,
   lineHeight: 1,

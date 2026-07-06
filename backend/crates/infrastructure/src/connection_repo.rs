@@ -21,33 +21,21 @@ impl PgConnectionRepository {
 
 fn map_row(row: &PgRow) -> Result<PlanConnection, DomainError> {
     Ok(PlanConnection {
-        id: row
-            .try_get("id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        plan_id: row
-            .try_get("plan_id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        from_point_id: row
-            .try_get("from_point_id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        to_point_id: row
-            .try_get("to_point_id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        mode: row
-            .try_get("mode")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        created_by: row
-            .try_get("created_by")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        id: row.try_get("id").map_err(crate::map_db_err)?,
+        plan_id: row.try_get("plan_id").map_err(crate::map_db_err)?,
+        from_point_id: row.try_get("from_point_id").map_err(crate::map_db_err)?,
+        to_point_id: row.try_get("to_point_id").map_err(crate::map_db_err)?,
+        mode: row.try_get("mode").map_err(crate::map_db_err)?,
+        created_by: row.try_get("created_by").map_err(crate::map_db_err)?,
         created_at: row
             .try_get::<DateTime<Utc>, _>("created_at")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
         updated_at: row
             .try_get::<DateTime<Utc>, _>("updated_at")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
         deleted_at: row
             .try_get::<Option<DateTime<Utc>>, _>("deleted_at")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
     })
 }
 
@@ -74,7 +62,7 @@ impl ConnectionRepository for PgConnectionRepository {
         .bind(created_by)
         .fetch_one(&self.pool)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?;
 
         map_row(&row)
     }
@@ -86,32 +74,46 @@ impl ConnectionRepository for PgConnectionRepository {
         .bind(plan_id)
         .fetch_all(&self.pool)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?;
 
         rows.iter().map(map_row).collect()
     }
 
-    async fn update_mode(&self, id: Uuid, mode: &str) -> Result<PlanConnection, DomainError> {
+    async fn update_mode(
+        &self,
+        plan_id: Uuid,
+        id: Uuid,
+        mode: &str,
+    ) -> Result<PlanConnection, DomainError> {
         let row = sqlx::query(
-            "UPDATE plan_connections SET mode = $1, updated_at = NOW() WHERE id = $2 AND deleted_at IS NULL RETURNING *",
+            "UPDATE plan_connections SET mode = $1, updated_at = NOW() \
+             WHERE id = $2 AND plan_id = $3 AND deleted_at IS NULL RETURNING *",
         )
         .bind(mode)
         .bind(id)
-        .fetch_one(&self.pool)
+        .bind(plan_id)
+        .fetch_optional(&self.pool)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?
+        .ok_or_else(|| DomainError::NotFound("connection not found".into()))?;
 
         map_row(&row)
     }
 
-    async fn delete(&self, id: Uuid) -> Result<(), DomainError> {
-        sqlx::query(
-            "UPDATE plan_connections SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL",
+    async fn delete(&self, plan_id: Uuid, id: Uuid) -> Result<(), DomainError> {
+        let result = sqlx::query(
+            "UPDATE plan_connections SET deleted_at = NOW() \
+             WHERE id = $1 AND plan_id = $2 AND deleted_at IS NULL",
         )
         .bind(id)
+        .bind(plan_id)
         .execute(&self.pool)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?;
+
+        if result.rows_affected() == 0 {
+            return Err(DomainError::NotFound("connection not found".into()));
+        }
 
         Ok(())
     }

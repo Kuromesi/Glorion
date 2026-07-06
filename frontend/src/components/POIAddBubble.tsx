@@ -2,6 +2,9 @@ import { useRef, useEffect, useState, type CSSProperties } from 'react'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
 import { TYPE_META, type PointTypeKey } from '../utils/constants'
+import { bubblePanel, bubbleCaret, bubbleShellY } from '../utils/bubble-styles'
+import BubbleTypeSelector from './BubbleTypeSelector'
+import Dropdown from './Dropdown'
 
 gsap.registerPlugin(useGSAP)
 
@@ -17,8 +20,6 @@ interface Props {
   onConfirm: (typeKey: string | null, dayIndex: number) => void
   onClose: () => void
 }
-
-const typeEntries = Object.entries(TYPE_META) as Array<[PointTypeKey, { label: string; icon: string; color: string }]>
 
 export default function POIAddBubble({
   name,
@@ -44,13 +45,10 @@ export default function POIAddBubble({
     setAbove(y > 140)
   }, [y])
 
-  // Sync when enrichment updates guessedType after mount
   useEffect(() => {
     if (guessedType !== null) setSelectedType(guessedType)
   }, [guessedType])
 
-  // Animate only the INNER element so GSAP's transform doesn't clobber
-  // the outer wrapper's positioning translate(-50%, -100%).
   useGSAP(
     () => {
       if (innerRef.current) {
@@ -80,57 +78,48 @@ export default function POIAddBubble({
     }
   }, [])
 
-  // Outer wrapper: owns absolute positioning + translate offset only.
-  // No GSAP touches this node, so its transform stays stable across frames.
   const shell: CSSProperties = {
     position: 'absolute',
     left: x,
-    top: above ? y - 16 : y + 16,
+    top: bubbleShellY(y, above),
     transform: `translate(-50%${above ? ', -100%' : ''})`,
     zIndex: 100,
   }
 
-  // Inner panel: visual styling + GSAP entrance animation.
-  // Its transform is independent of the wrapper's positioning translate.
   const panel: CSSProperties = {
+    ...bubblePanel,
     width: 250,
-    background: '#fff',
-    border: '1px solid var(--border)',
-    borderRadius: 16,
-    boxShadow: '0 20px 44px -16px rgba(43,45,46,0.5)',
     padding: 14,
     position: 'relative',
   }
 
-  const caret: CSSProperties = {
-    position: 'absolute',
-    left: '50%',
-    transform: 'translateX(-50%) rotate(45deg)',
-    width: 14,
-    height: 14,
-    background: '#fff',
-    ...(above
-      ? { bottom: -7, borderRight: '1px solid var(--border)', borderBottom: '1px solid var(--border)' }
-      : { top: -7, borderLeft: '1px solid var(--border)', borderTop: '1px solid var(--border)' }),
-  }
-
+  const caret: CSSProperties = bubbleCaret(above)
   const selectedMeta = selectedType ? TYPE_META[selectedType] : null
-
-  const days = Array.from({ length: Math.max(1, dayCount) }, (_, i) => i + 1)
 
   return (
     <div style={shell}>
       <div ref={innerRef} style={panel} onClick={e => e.stopPropagation()}>
         <div style={caret} />
 
-        <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: '-0.01em', color: 'var(--ink)' }}>{name}</div>
-
+        {/* Name + type tag */}
+        <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: '-0.01em', color: 'var(--ink)', lineHeight: 1.35 }}>
+          {name}
+        </div>
         <div
-          style={{ fontSize: 12, fontWeight: 600, margin: '2px 0 1px', display: 'flex', alignItems: 'center', gap: 6 }}
+          style={{ fontSize: 11, fontWeight: 600, margin: '3px 0 0', display: 'flex', alignItems: 'center', gap: 5 }}
         >
           {selectedMeta ? (
-            <span style={{ color: selectedMeta.color, fontWeight: 700 }}>
-              {selectedMeta.icon} {selectedMeta.label}
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+              <span
+                style={{
+                  width: 5,
+                  height: 5,
+                  borderRadius: '50%',
+                  background: selectedMeta.color,
+                  flexShrink: 0,
+                }}
+              />
+              <span style={{ color: selectedMeta.color }}>{selectedMeta.label}</span>
             </span>
           ) : (
             <span style={{ color: 'var(--smoke)' }}>—</span>
@@ -139,12 +128,15 @@ export default function POIAddBubble({
         </div>
 
         {address && (
-          <div style={{ fontSize: 12, color: 'var(--pencil)', marginBottom: 11, display: 'flex', gap: 5 }}>
+          <div style={{ fontSize: 11, color: 'var(--pencil)', marginTop: 3, display: 'flex', gap: 4, lineHeight: 1.35 }}>
             <span aria-hidden>📍</span>
-            <span>{address}</span>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{address}</span>
           </div>
         )}
 
+        <div style={{ height: 1, background: 'var(--border)', margin: '11px 0 12px' }} />
+
+        {/* Type */}
         <div
           style={{
             fontSize: 10,
@@ -157,36 +149,9 @@ export default function POIAddBubble({
         >
           类型
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
-          {typeEntries.map(([key, meta]) => {
-            const on = selectedType === key
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setSelectedType(key)}
-                style={{
-                  fontSize: 12,
-                  fontWeight: 600,
-                  border: '1px solid var(--border)',
-                  borderRadius: 999,
-                  padding: '5px 10px',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  background: on ? meta.color : '#fff',
-                  color: on ? '#fff' : 'var(--pencil)',
-                  borderColor: on ? 'transparent' : 'var(--border)',
-                  transition: 'all 0.12s',
-                }}
-              >
-                {meta.icon} {meta.label}
-              </button>
-            )
-          })}
-        </div>
+        <BubbleTypeSelector value={selectedType} onChange={val => setSelectedType(val)} />
 
+        {/* Day */}
         <div
           style={{
             fontSize: 10,
@@ -194,39 +159,25 @@ export default function POIAddBubble({
             letterSpacing: '0.06em',
             textTransform: 'uppercase',
             color: 'var(--smoke)',
-            marginBottom: 6,
+            margin: '12px 0 6px',
           }}
         >
           所属天
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
-          {days.map(d => {
-            const on = selectedDay === d
-            return (
-              <button
-                key={d}
-                type="button"
-                onClick={() => setSelectedDay(d)}
-                style={{
-                  fontSize: 12,
-                  fontWeight: 600,
-                  border: '1px solid var(--border)',
-                  borderRadius: 999,
-                  padding: '5px 10px',
-                  cursor: 'pointer',
-                  background: on ? 'var(--forest)' : '#fff',
-                  color: on ? '#fff' : 'var(--pencil)',
-                  borderColor: on ? 'transparent' : 'var(--border)',
-                  transition: 'all 0.12s',
-                }}
-              >
-                Day {d}
-              </button>
-            )
-          })}
-        </div>
+        <Dropdown
+          value={String(selectedDay)}
+          options={Array.from({ length: Math.max(1, dayCount) }, (_, i) => ({
+            key: String(i + 1),
+            label: `Day ${i + 1}`,
+            icon: '',
+          }))}
+          onChange={val => {
+            if (val) setSelectedDay(Number(val))
+          }}
+        />
 
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        {/* Actions */}
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 14 }}>
           <button
             type="button"
             onClick={() => onConfirm(selectedType, selectedDay)}
@@ -241,6 +192,7 @@ export default function POIAddBubble({
               fontWeight: 700,
               cursor: 'pointer',
               fontFamily: 'var(--font-body)',
+              boxShadow: '0 2px 8px rgba(26,92,76,0.22)',
             }}
           >
             添加到行程
@@ -256,6 +208,7 @@ export default function POIAddBubble({
               fontWeight: 600,
               cursor: 'pointer',
               padding: '8px 6px',
+              fontFamily: 'var(--font-body)',
             }}
           >
             取消

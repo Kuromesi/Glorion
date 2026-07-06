@@ -1,7 +1,13 @@
 use application::{
-    auth_service::AuthService, connection_service::ConnectionService,
-    member_service::MemberService, plan_service::PlanService, point_service::PointService,
-    public_service::PublicService, route_service::RouteService, settings_service::SettingsService,
+    ai_service::{LlmApiFormat, LlmProviderConfig},
+    auth_service::AuthService,
+    connection_service::ConnectionService,
+    member_service::MemberService,
+    plan_service::PlanService,
+    point_service::PointService,
+    public_service::PublicService,
+    route_service::RouteService,
+    settings_service::SettingsService,
 };
 use domain::user_settings::AvailableModel;
 use infrastructure::{
@@ -13,6 +19,7 @@ use infrastructure::{
     user_repo::PgUserRepository,
 };
 use serde::Deserialize;
+use std::collections::HashMap;
 use std::sync::Arc;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -21,7 +28,23 @@ struct ModelsConfig {
     default_model: String,
     #[serde(default = "default_api_format")]
     api_format: String,
-    models: Vec<AvailableModel>,
+    models: Vec<RawModel>,
+}
+
+/// A model entry in models.toml: display fields plus optional per-model provider
+/// overrides. Unset overrides fall back to the global api_format / LLM_* env.
+#[derive(Deserialize)]
+struct RawModel {
+    id: String,
+    name: String,
+    provider: String,
+    description: String,
+    #[serde(default)]
+    tags: Vec<String>,
+    api_format: Option<String>,
+    base_url: Option<String>,
+    api_key_env: Option<String>,
+    max_tokens: Option<u64>,
 }
 
 fn default_api_format() -> String {
@@ -49,6 +72,8 @@ async fn main() {
 
     let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
     let jwt_secret = std::env::var("JWT_SECRET").expect("JWT_SECRET must be set");
+    let frontend_url =
+        std::env::var("FRONTEND_URL").unwrap_or_else(|_| "http://localhost:5173".into());
 
     let pool = db::create_pool(&database_url)
         .await
@@ -108,10 +133,24 @@ async fn main() {
 
     let settings_repo = Arc::new(PgSettingsRepository::new(pool.clone()));
     let models_config = load_models_config();
+
+    // Display-only model list for the frontend/settings (never carries secrets).
+    let available_models: Vec<AvailableModel> = models_config
+        .models
+        .iter()
+        .map(|m| AvailableModel {
+            id: m.id.clone(),
+            name: m.name.clone(),
+            provider: m.provider.clone(),
+            description: m.description.clone(),
+            tags: m.tags.clone(),
+            is_default: false,
+        })
+        .collect();
     let settings_service = Arc::new(SettingsService::new(
         settings_repo,
-        models_config.models,
-        models_config.default_model,
+        available_models,
+        models_config.default_model.clone(),
     ));
 
     let conversation_repo =
@@ -120,8 +159,49 @@ async fn main() {
         pool.clone(),
     ));
 
+    // Global LLM defaults; each model may override via models.toml.
     let llm_api_key = std::env::var("LLM_API_KEY").unwrap_or_default();
     let llm_base_url = std::env::var("LLM_BASE_URL").ok().filter(|s| !s.is_empty());
+    let llm_max_tokens = std::env::var("LLM_MAX_TOKENS")
+        .ok()
+        .and_then(|s| s.parse::<u64>().ok())
+        .filter(|n| *n > 0)
+        .unwrap_or(4096);
+
+    // Resolve a per-model provider config, so models of different providers can
+    // coexist. Unset per-model fields fall back to the global defaults above.
+    let mut llm_providers: HashMap<String, LlmProviderConfig> = HashMap::new();
+    for m in &models_config.models {
+        let format =
+            LlmApiFormat::from_config(m.api_format.as_deref().unwrap_or(&models_config.api_format));
+        let api_key = m
+            .api_key_env
+            .as_ref()
+            .and_then(|env| std::env::var(env).ok())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| llm_api_key.clone());
+        let base_url = m
+            .base_url
+            .clone()
+            .filter(|s| !s.is_empty())
+            .or_else(|| llm_base_url.clone());
+        let max_tokens = m.max_tokens.filter(|n| *n > 0).unwrap_or(llm_max_tokens);
+        llm_providers.insert(
+            m.id.clone(),
+            LlmProviderConfig {
+                format,
+                api_key,
+                base_url,
+                max_tokens,
+            },
+        );
+    }
+    let default_provider = LlmProviderConfig {
+        format: LlmApiFormat::from_config(&models_config.api_format),
+        api_key: llm_api_key,
+        base_url: llm_base_url,
+        max_tokens: llm_max_tokens,
+    };
 
     let ai_service = Arc::new(application::ai_service::AiService::new(
         conversation_repo,
@@ -132,9 +212,8 @@ async fn main() {
         weather_provider.clone(),
         settings_service.clone(),
         plan_service.clone(),
-        llm_api_key,
-        llm_base_url,
-        models_config.api_format,
+        llm_providers,
+        default_provider,
     ));
 
     let app = api_server::create_router(
@@ -149,6 +228,7 @@ async fn main() {
         settings_service,
         ai_service,
         weather_provider,
+        frontend_url,
     );
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();

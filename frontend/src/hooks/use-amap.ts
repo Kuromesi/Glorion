@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import AMapLoader from '@amap/amap-jsapi-loader'
+import { getStoredTheme } from '../utils/theme'
 
 interface UseAMapOptions {
   center?: [number, number]
@@ -41,6 +42,9 @@ export function useAMap({ center = [121.4737, 31.2304], zoom = 13 }: UseAMapOpti
           zoom: initialZoomRef.current,
           center: initialCenterRef.current,
           isHotspot: true,
+          // Dark base map in dark theme. Read once at creation — the theme toggle lives on
+          // a different screen than the map, so it can't change while a map is mounted.
+          mapStyle: getStoredTheme() === 'dark' ? 'amap://styles/dark' : 'amap://styles/normal',
         })
 
         // Scale defaults to left-bottom, colliding with the AMap logo/copyright there.

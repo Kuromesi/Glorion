@@ -1,3 +1,32 @@
+use domain::error::DomainError;
+use std::time::Duration;
+
+/// Timeout applied to all outbound HTTP calls to third-party providers, so a hung
+/// upstream can never pin a request task indefinitely.
+pub const HTTP_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Shared reqwest client with a request timeout.
+pub fn http_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .timeout(HTTP_TIMEOUT)
+        .build()
+        .expect("failed to build reqwest client")
+}
+
+/// Map a sqlx error to a `DomainError`.
+///
+/// Unique-constraint violations (SQLSTATE 23505) become `Conflict` so callers can
+/// tell "already exists" apart from a genuine failure; everything else is
+/// `Internal` (whose detail is logged, not returned to clients).
+pub fn map_db_err(e: sqlx::Error) -> DomainError {
+    if let sqlx::Error::Database(db) = &e {
+        if db.code().as_deref() == Some("23505") {
+            return DomainError::Conflict("resource already exists".into());
+        }
+    }
+    DomainError::Internal(e.to_string())
+}
+
 pub mod amap_provider;
 pub mod comment_repo;
 pub mod connection_repo;
@@ -13,3 +42,4 @@ pub mod rating_repo;
 pub mod route_repo;
 pub mod settings_repo;
 pub mod user_repo;
+pub mod weather_support;

@@ -433,7 +433,9 @@ impl Tool for AddPointTool {
             city: args.city,
             longitude: args.longitude,
             latitude: args.latitude,
-            stay_minutes: args.stay_minutes,
+            // Treat non-positive durations as "unset" for consistency with
+            // preview_plan_options parsing.
+            stay_minutes: args.stay_minutes.filter(|m| *m > 0),
             note: args.note,
         };
 
@@ -678,7 +680,7 @@ impl Tool for SavePointTool {
             point_type: args.point_type,
             longitude: decimal_from_f64(args.longitude, "longitude")?,
             latitude: decimal_from_f64(args.latitude, "latitude")?,
-            stay_minutes: args.stay_minutes,
+            stay_minutes: args.stay_minutes.filter(|m| *m > 0),
             tags: args.tags,
             note: args.note,
         };

@@ -76,7 +76,7 @@ pub trait PointRepository: Send + Sync {
         point_id: Uuid,
         urls: &[String],
     ) -> Result<PlanPoint, DomainError>;
-    async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
+    async fn delete(&self, plan_id: Uuid, point_id: Uuid) -> Result<(), DomainError>;
     async fn reorder(&self, plan_id: Uuid, ordered_ids: &[Uuid]) -> Result<(), DomainError>;
 }
 
@@ -134,7 +134,14 @@ pub trait MemberRepository: Send + Sync {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<PlanMember>, DomainError>;
     async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanMember>, DomainError>;
     async fn update_status(&self, id: Uuid, status: MemberStatus) -> Result<(), DomainError>;
-    async fn update_role(&self, id: Uuid, role: MemberRole) -> Result<(), DomainError>;
+    /// Update role and/or status in a single statement so the two never land in a
+    /// partially-applied state. `None` fields are left unchanged.
+    async fn update_role_status(
+        &self,
+        id: Uuid,
+        role: Option<MemberRole>,
+        status: Option<MemberStatus>,
+    ) -> Result<(), DomainError>;
     async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
     async fn find_membership(
         &self,
@@ -152,8 +159,13 @@ pub trait ConnectionRepository: Send + Sync {
         req: &CreateConnectionRequest,
     ) -> Result<PlanConnection, DomainError>;
     async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanConnection>, DomainError>;
-    async fn update_mode(&self, id: Uuid, mode: &str) -> Result<PlanConnection, DomainError>;
-    async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
+    async fn update_mode(
+        &self,
+        plan_id: Uuid,
+        id: Uuid,
+        mode: &str,
+    ) -> Result<PlanConnection, DomainError>;
+    async fn delete(&self, plan_id: Uuid, id: Uuid) -> Result<(), DomainError>;
 }
 
 #[async_trait]
@@ -175,6 +187,7 @@ pub trait CommentRepository: Send + Sync {
         user_id: Uuid,
         content: &str,
     ) -> Result<domain::comment::Comment, DomainError>;
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<domain::comment::Comment>, DomainError>;
     async fn list_by_plan(
         &self,
         plan_id: Uuid,

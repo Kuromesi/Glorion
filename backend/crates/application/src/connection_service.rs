@@ -77,7 +77,9 @@ impl ConnectionService {
 
         self.verify_ownership(plan_id, user_id).await?;
 
-        self.conn_repo.update_mode(connection_id, &req.mode).await
+        self.conn_repo
+            .update_mode(plan_id, connection_id, &req.mode)
+            .await
     }
 
     pub async fn delete_connection(
@@ -87,6 +89,6 @@ impl ConnectionService {
         user_id: Uuid,
     ) -> Result<(), DomainError> {
         self.verify_ownership(plan_id, user_id).await?;
-        self.conn_repo.delete(connection_id).await
+        self.conn_repo.delete(plan_id, connection_id).await
     }
 }

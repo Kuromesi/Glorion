@@ -12,14 +12,33 @@ impl From<DomainError> for ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> axum::response::Response {
-        let (status, code) = match &self.0 {
-            DomainError::NotFound(_) => (StatusCode::NOT_FOUND, "NOT_FOUND"),
-            DomainError::Unauthorized => (StatusCode::UNAUTHORIZED, "UNAUTHORIZED"),
-            DomainError::Forbidden(_) => (StatusCode::FORBIDDEN, "FORBIDDEN"),
-            DomainError::Conflict(_) => (StatusCode::CONFLICT, "CONFLICT"),
-            DomainError::Validation(_) => (StatusCode::UNPROCESSABLE_ENTITY, "VALIDATION_ERROR"),
-            DomainError::VersionConflict => (StatusCode::CONFLICT, "PLAN_VERSION_CONFLICT"),
-            DomainError::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR"),
+        // Internal errors carry implementation detail (sqlx / upstream text) that must
+        // not reach clients. Log the real cause and return an opaque message instead.
+        let (status, code, message) = match &self.0 {
+            DomainError::NotFound(_) => (StatusCode::NOT_FOUND, "NOT_FOUND", self.0.to_string()),
+            DomainError::Unauthorized => {
+                (StatusCode::UNAUTHORIZED, "UNAUTHORIZED", self.0.to_string())
+            }
+            DomainError::Forbidden(_) => (StatusCode::FORBIDDEN, "FORBIDDEN", self.0.to_string()),
+            DomainError::Conflict(_) => (StatusCode::CONFLICT, "CONFLICT", self.0.to_string()),
+            DomainError::Validation(_) => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "VALIDATION_ERROR",
+                self.0.to_string(),
+            ),
+            DomainError::VersionConflict => (
+                StatusCode::CONFLICT,
+                "PLAN_VERSION_CONFLICT",
+                self.0.to_string(),
+            ),
+            DomainError::Internal(detail) => {
+                tracing::error!(error = %detail, "internal error");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "INTERNAL_ERROR",
+                    "internal server error".to_string(),
+                )
+            }
         };
 
         let body = json!({
@@ -27,7 +46,7 @@ impl IntoResponse for ApiError {
             "data": null,
             "error": {
                 "code": code,
-                "message": self.0.to_string()
+                "message": message
             },
             "pagination": null
         });

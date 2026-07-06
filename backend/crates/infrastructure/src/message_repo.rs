@@ -21,27 +21,16 @@ impl PgMessageRepository {
 
 fn map_message(row: &PgRow) -> Result<AiMessage, DomainError> {
     Ok(AiMessage {
-        id: row
-            .try_get("id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        conversation_id: row
-            .try_get("conversation_id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        role: row
-            .try_get("role")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        content: row
-            .try_get("content")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        id: row.try_get("id").map_err(crate::map_db_err)?,
+        conversation_id: row.try_get("conversation_id").map_err(crate::map_db_err)?,
+        role: row.try_get("role").map_err(crate::map_db_err)?,
+        content: row.try_get("content").map_err(crate::map_db_err)?,
         tool_calls: row
             .try_get::<Option<serde_json::Value>, _>("tool_calls")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        tool_results: row
-            .try_get::<Option<serde_json::Value>, _>("tool_results")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
         created_at: row
             .try_get::<DateTime<Utc>, _>("created_at")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
     })
 }
 
@@ -57,11 +46,7 @@ impl MessageRepository for PgMessageRepository {
         // One transaction so a turn is all-or-nothing: no orphaned user message,
         // no message_count drift. clock_timestamp() (not now(), which is fixed per
         // transaction) guarantees the user row sorts before the assistant row.
-        let mut tx = self
-            .pool
-            .begin()
-            .await
-            .map_err(|e| DomainError::Internal(e.to_string()))?;
+        let mut tx = self.pool.begin().await.map_err(crate::map_db_err)?;
 
         sqlx::query(
             "INSERT INTO ai_messages (conversation_id, role, content, created_at) \
@@ -71,7 +56,7 @@ impl MessageRepository for PgMessageRepository {
         .bind(user_content)
         .execute(&mut *tx)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?;
 
         sqlx::query(
             "INSERT INTO ai_messages (conversation_id, role, content, tool_calls, created_at) \
@@ -82,7 +67,7 @@ impl MessageRepository for PgMessageRepository {
         .bind(assistant_tool_calls)
         .execute(&mut *tx)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?;
 
         sqlx::query(
             "UPDATE ai_conversations \
@@ -91,11 +76,9 @@ impl MessageRepository for PgMessageRepository {
         .bind(conversation_id)
         .execute(&mut *tx)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?;
 
-        tx.commit()
-            .await
-            .map_err(|e| DomainError::Internal(e.to_string()))?;
+        tx.commit().await.map_err(crate::map_db_err)?;
         Ok(())
     }
 
@@ -109,7 +92,7 @@ impl MessageRepository for PgMessageRepository {
         .bind(conversation_id)
         .fetch_all(&self.pool)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?;
         rows.iter().map(map_message).collect()
     }
 }

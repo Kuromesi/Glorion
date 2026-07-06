@@ -21,24 +21,18 @@ impl PgRatingRepository {
 
 fn map_row_to_rating(row: &PgRow) -> Result<Rating, DomainError> {
     Ok(Rating {
-        id: row
-            .try_get("id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        plan_id: row
-            .try_get("plan_id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        id: row.try_get("id").map_err(crate::map_db_err)?,
+        plan_id: row.try_get("plan_id").map_err(crate::map_db_err)?,
         user_id: row
             .try_get::<Option<Uuid>, _>("user_id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        score: row
-            .try_get("score")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
+        score: row.try_get("score").map_err(crate::map_db_err)?,
         created_at: row
             .try_get::<DateTime<Utc>, _>("created_at")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
         updated_at: row
             .try_get::<DateTime<Utc>, _>("updated_at")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
     })
 }
 
@@ -62,7 +56,7 @@ impl RatingRepository for PgRatingRepository {
         .bind(score)
         .fetch_one(&self.pool)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?;
 
         map_row_to_rating(&row)
     }
@@ -73,7 +67,7 @@ impl RatingRepository for PgRatingRepository {
                 .bind(plan_id)
                 .fetch_one(&self.pool)
                 .await
-                .map_err(|e| DomainError::Internal(e.to_string()))?;
+                .map_err(crate::map_db_err)?;
 
         Ok(avg)
     }

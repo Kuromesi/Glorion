@@ -23,7 +23,6 @@ export interface ChatMessage {
   role: 'user' | 'assistant' | 'system'
   content: string
   tool_calls?: unknown
-  tool_results?: unknown
   created_at: string
 }
 
@@ -162,15 +161,6 @@ export const aiApi = {
     client.get<ApiResponse<{ conversation: Conversation; messages: ChatMessage[] }>>(`/ai/conversations/${id}`),
 
   deleteConversation: (id: string) => client.delete(`/ai/conversations/${id}`),
-
-  sendMessage: (conversationId: string, content: string, modelOverride?: string) =>
-    client.post<ApiResponse<{ role: string; content: string; pending_points: PendingAiPoint[] }>>(
-      `/ai/conversations/${conversationId}/messages`,
-      {
-        content,
-        model_override: modelOverride,
-      },
-    ),
 
   sendMessageStream: async (
     conversationId: string,

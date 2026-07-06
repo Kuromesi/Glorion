@@ -21,30 +21,18 @@ impl PgUserRepository {
 
 fn map_row_to_user(row: &PgRow) -> Result<User, DomainError> {
     Ok(User {
-        id: row
-            .try_get("id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        email: row
-            .try_get("email")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        phone: row
-            .try_get("phone")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        password_hash: row
-            .try_get("password_hash")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        display_name: row
-            .try_get("display_name")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        avatar_url: row
-            .try_get("avatar_url")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        id: row.try_get("id").map_err(crate::map_db_err)?,
+        email: row.try_get("email").map_err(crate::map_db_err)?,
+        phone: row.try_get("phone").map_err(crate::map_db_err)?,
+        password_hash: row.try_get("password_hash").map_err(crate::map_db_err)?,
+        display_name: row.try_get("display_name").map_err(crate::map_db_err)?,
+        avatar_url: row.try_get("avatar_url").map_err(crate::map_db_err)?,
         created_at: row
             .try_get::<DateTime<Utc>, _>("created_at")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
         updated_at: row
             .try_get::<DateTime<Utc>, _>("updated_at")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
     })
 }
 
@@ -81,7 +69,7 @@ impl UserRepository for PgUserRepository {
             .bind(id)
             .fetch_optional(&self.pool)
             .await
-            .map_err(|e| DomainError::Internal(e.to_string()))?;
+            .map_err(crate::map_db_err)?;
 
         match row {
             Some(r) => Ok(Some(map_row_to_user(&r)?)),
@@ -94,7 +82,7 @@ impl UserRepository for PgUserRepository {
             .bind(email)
             .fetch_optional(&self.pool)
             .await
-            .map_err(|e| DomainError::Internal(e.to_string()))?;
+            .map_err(crate::map_db_err)?;
 
         match row {
             Some(r) => Ok(Some(map_row_to_user(&r)?)),

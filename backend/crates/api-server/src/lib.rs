@@ -18,10 +18,11 @@ use application::{
 };
 use axum::{
     Extension, Router,
+    http::{HeaderName, HeaderValue, Method},
     routing::{delete, get, patch, post, put},
 };
 use std::sync::Arc;
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowHeaders, AllowMethods, AllowOrigin, CorsLayer};
 use tower_http::services::ServeDir;
 use tower_http::trace::TraceLayer;
 
@@ -37,7 +38,27 @@ pub fn create_router(
     settings_service: Arc<SettingsService>,
     ai_service: Arc<AiService>,
     weather_provider: Arc<dyn WeatherProvider>,
+    frontend_url: String,
 ) -> Router {
+    // `frontend_url` may be a comma-separated list so one deployment can serve
+    // apex + www + preview origins. Each entry must be a valid Origin header value.
+    fn parse_allowed_origins(raw: &str) -> Vec<HeaderValue> {
+        let origins: Vec<HeaderValue> = raw
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| {
+                s.parse::<HeaderValue>()
+                    .unwrap_or_else(|_| panic!("invalid FRONTEND_URL origin: {s}"))
+            })
+            .collect();
+        assert!(
+            !origins.is_empty(),
+            "FRONTEND_URL must contain at least one origin"
+        );
+        origins
+    }
+
     let auth_routes = Router::new()
         .route("/register", post(routes::auth::register))
         .route("/login", post(routes::auth::login))
@@ -150,10 +171,6 @@ pub fn create_router(
             get(routes::ai::get_conversation).delete(routes::ai::delete_conversation),
         )
         .route(
-            "/conversations/{conversation_id}/messages",
-            post(routes::ai::send_message),
-        )
-        .route(
             "/conversations/{conversation_id}/messages/stream",
             post(routes::ai::send_message_stream),
         )
@@ -194,8 +211,17 @@ pub fn create_router(
         .layer(TraceLayer::new_for_http())
         .layer(
             CorsLayer::new()
-                .allow_origin(Any)
-                .allow_methods(Any)
-                .allow_headers(Any),
+                .allow_origin(AllowOrigin::list(parse_allowed_origins(&frontend_url)))
+                .allow_methods(AllowMethods::list(vec![
+                    Method::GET,
+                    Method::POST,
+                    Method::PUT,
+                    Method::PATCH,
+                    Method::DELETE,
+                ]))
+                .allow_headers(AllowHeaders::list(vec![
+                    HeaderName::from_static("authorization"),
+                    HeaderName::from_static("content-type"),
+                ])),
         )
 }

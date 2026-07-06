@@ -102,7 +102,7 @@ export default function LocateButton({ map, AMap, ready }: Props) {
     width: 44,
     height: 44,
     borderRadius: '50%',
-    background: locating ? 'rgba(26,92,76,0.06)' : 'rgba(255,255,255,0.93)',
+    background: locating ? 'var(--forest-05)' : 'var(--glass-bg)',
     backdropFilter: 'blur(12px)',
     WebkitBackdropFilter: 'blur(12px)',
     display: 'flex',
@@ -138,8 +138,8 @@ export default function LocateButton({ map, AMap, ready }: Props) {
         <svg ref={arrowRef} width="20" height="20" viewBox="0 0 24 24" fill="none">
           <path
             d="M12 3L4.5 20.5L12 17L19.5 20.5L12 3Z"
-            fill="#1A5C4C"
-            stroke="#1A5C4C"
+            fill="var(--forest)"
+            stroke="var(--forest)"
             strokeWidth="0.5"
             strokeLinejoin="round"
           />

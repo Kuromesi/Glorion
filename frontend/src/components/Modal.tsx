@@ -25,6 +25,7 @@ export default function Modal({
     <div
       role="presentation"
       onMouseDown={onCancel}
+      className="scrim-in"
       style={{
         position: 'fixed',
         inset: 0,
@@ -41,6 +42,7 @@ export default function Modal({
         aria-modal="true"
         aria-labelledby="modal-title"
         onMouseDown={e => e.stopPropagation()}
+        className="modal-pop"
         style={{
           width: '100%',
           maxWidth: 380,

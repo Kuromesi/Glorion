@@ -51,8 +51,8 @@ export default function PointRow({ point, editing, onToggle }: Props) {
     display: 'grid',
     placeItems: 'center',
     fontSize: 15,
-    border: '2px solid #fff',
-    boxShadow: `0 3px 8px -2px ${color}55, 0 0 0 2px #fff inset`,
+    border: '2px solid var(--cream)',
+    boxShadow: `0 3px 8px -2px ${color}55, 0 0 0 2px var(--cream) inset`,
     background: `${color}1f`,
     color,
   }

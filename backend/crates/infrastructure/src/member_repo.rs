@@ -29,40 +29,28 @@ fn str_to_status(s: &str) -> Result<MemberStatus, DomainError> {
 }
 
 fn map_row_to_plan_member(row: &PgRow) -> Result<PlanMember, DomainError> {
-    let role_str: String = row
-        .try_get("role")
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
-    let status_str: String = row
-        .try_get("status")
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+    let role_str: String = row.try_get("role").map_err(crate::map_db_err)?;
+    let status_str: String = row.try_get("status").map_err(crate::map_db_err)?;
 
     Ok(PlanMember {
-        id: row
-            .try_get("id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        plan_id: row
-            .try_get("plan_id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        user_id: row
-            .try_get("user_id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        id: row.try_get("id").map_err(crate::map_db_err)?,
+        plan_id: row.try_get("plan_id").map_err(crate::map_db_err)?,
+        user_id: row.try_get("user_id").map_err(crate::map_db_err)?,
         role: str_to_role(&role_str)?,
         status: str_to_status(&status_str)?,
-        invited_by: row
-            .try_get("invited_by")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        invited_by: row.try_get("invited_by").map_err(crate::map_db_err)?,
         created_at: row
             .try_get::<DateTime<Utc>, _>("created_at")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
         updated_at: row
             .try_get::<DateTime<Utc>, _>("updated_at")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
         user_display_name: row
             .try_get::<Option<String>, _>("display_name")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
         user_email: row
             .try_get::<Option<String>, _>("email")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
     })
 }
 
@@ -96,9 +84,7 @@ impl MemberRepository for PgMemberRepository {
             _ => DomainError::Internal(e.to_string()),
         })?;
 
-        let new_id: Uuid = insert_row
-            .try_get("id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?;
+        let new_id: Uuid = insert_row.try_get("id").map_err(crate::map_db_err)?;
 
         // Fetch back with JOIN to get display_name/email
         self.find_by_id(new_id)
@@ -118,7 +104,7 @@ impl MemberRepository for PgMemberRepository {
         .bind(id)
         .fetch_optional(&self.pool)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?;
 
         match row {
             Some(r) => Ok(Some(map_row_to_plan_member(&r)?)),
@@ -139,7 +125,7 @@ impl MemberRepository for PgMemberRepository {
         .bind(plan_id)
         .fetch_all(&self.pool)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?;
 
         rows.iter()
             .map(map_row_to_plan_member)
@@ -154,20 +140,30 @@ impl MemberRepository for PgMemberRepository {
         .bind(status.as_str())
         .execute(&self.pool)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?;
 
         Ok(())
     }
 
-    async fn update_role(&self, id: Uuid, role: MemberRole) -> Result<(), DomainError> {
+    async fn update_role_status(
+        &self,
+        id: Uuid,
+        role: Option<MemberRole>,
+        status: Option<MemberStatus>,
+    ) -> Result<(), DomainError> {
         sqlx::query(
-            "UPDATE plan_members SET role = $2::member_role, updated_at = NOW() WHERE id = $1",
+            "UPDATE plan_members SET \
+                role = COALESCE($2::member_role, role), \
+                status = COALESCE($3::member_status, status), \
+                updated_at = NOW() \
+             WHERE id = $1",
         )
         .bind(id)
-        .bind(role.as_str())
+        .bind(role.map(|r| r.as_str()))
+        .bind(status.map(|s| s.as_str()))
         .execute(&self.pool)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?;
 
         Ok(())
     }
@@ -177,7 +173,7 @@ impl MemberRepository for PgMemberRepository {
             .bind(id)
             .execute(&self.pool)
             .await
-            .map_err(|e| DomainError::Internal(e.to_string()))?;
+            .map_err(crate::map_db_err)?;
 
         Ok(())
     }
@@ -199,7 +195,7 @@ impl MemberRepository for PgMemberRepository {
         .bind(user_id)
         .fetch_optional(&self.pool)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?;
 
         match row {
             Some(r) => Ok(Some(map_row_to_plan_member(&r)?)),

@@ -21,15 +21,11 @@ impl PgSettingsRepository {
 
 fn map_row(row: &PgRow) -> Result<UserSettings, DomainError> {
     Ok(UserSettings {
-        user_id: row
-            .try_get("user_id")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
-        default_model: row
-            .try_get("default_model")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+        user_id: row.try_get("user_id").map_err(crate::map_db_err)?,
+        default_model: row.try_get("default_model").map_err(crate::map_db_err)?,
         updated_at: row
             .try_get::<DateTime<Utc>, _>("updated_at")
-            .map_err(|e| DomainError::Internal(e.to_string()))?,
+            .map_err(crate::map_db_err)?,
     })
 }
 
@@ -40,7 +36,7 @@ impl SettingsRepository for PgSettingsRepository {
             .bind(user_id)
             .fetch_optional(&self.pool)
             .await
-            .map_err(|e| DomainError::Internal(e.to_string()))?;
+            .map_err(crate::map_db_err)?;
 
         match row {
             Some(r) => Ok(Some(map_row(&r)?)),
@@ -63,7 +59,7 @@ impl SettingsRepository for PgSettingsRepository {
         .bind(default_model)
         .fetch_one(&self.pool)
         .await
-        .map_err(|e| DomainError::Internal(e.to_string()))?;
+        .map_err(crate::map_db_err)?;
 
         map_row(&row)
     }

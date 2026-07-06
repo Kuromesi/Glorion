@@ -23,7 +23,7 @@ const inputStyle: CSSProperties = {
   border: '1px solid var(--border)',
   borderRadius: 9,
   padding: '8px 10px',
-  background: '#fff',
+  background: 'var(--cream)',
   outline: 'none',
   boxSizing: 'border-box',
 }
@@ -39,7 +39,7 @@ function chip(on: boolean, color: string): CSSProperties {
     fontSize: 12,
     fontWeight: 600,
     border: on ? '1px solid transparent' : '1px solid var(--border)',
-    background: on ? color : '#fff',
+    background: on ? color : 'var(--cream)',
     color: on ? '#fff' : 'var(--pencil)',
     borderRadius: 999,
     padding: '5px 11px',

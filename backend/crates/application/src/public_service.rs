@@ -113,12 +113,17 @@ impl PublicService {
     }
 
     pub async fn delete_comment(&self, comment_id: Uuid, user_id: Uuid) -> Result<(), DomainError> {
-        // We need to verify the comment belongs to this user.
-        // Since CommentRepository doesn't have find_by_id, we'll do a soft-delete
-        // and rely on the fact that only the owner should call this.
-        // For proper authorization, we'd need a find_by_id on CommentRepository.
-        // For now, we trust the route layer passes the correct user_id.
-        // TODO: Add find_by_id to CommentRepository for proper auth check.
+        let comment = self
+            .comment_repo
+            .find_by_id(comment_id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound("comment not found".into()))?;
+
+        // Only the comment's author may delete it.
+        if comment.user_id != Some(user_id) {
+            return Err(DomainError::Forbidden("not comment author".into()));
+        }
+
         self.comment_repo.delete(comment_id).await
     }
 }

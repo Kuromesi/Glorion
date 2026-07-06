@@ -24,7 +24,6 @@ pub struct AiMessage {
     pub role: String,
     pub content: String,
     pub tool_calls: Option<serde_json::Value>,
-    pub tool_results: Option<serde_json::Value>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -47,12 +46,6 @@ pub struct AiPlanOption {
     pub title: String,
     pub summary: Option<String>,
     pub points: Vec<PendingAiPoint>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct AiAssistantResponse {
-    pub content: String,
-    pub pending_points: Vec<PendingAiPoint>,
 }
 
 #[derive(Debug, Deserialize)]
