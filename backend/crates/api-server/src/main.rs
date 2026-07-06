@@ -12,9 +12,10 @@ use application::{
 use domain::user_settings::AvailableModel;
 use infrastructure::{
     amap_provider::AMapProvider, comment_repo::PgCommentRepository,
-    connection_repo::PgConnectionRepository, db, member_repo::PgMemberRepository,
-    open_meteo_provider::OpenMeteoProvider, openweathermap_provider::OpenWeatherMapProvider,
-    plan_repo::PgPlanRepository, point_repo::PgPointRepository, rating_repo::PgRatingRepository,
+    connection_repo::PgConnectionRepository, custom_model_repo::PgCustomModelRepository, db,
+    member_repo::PgMemberRepository, open_meteo_provider::OpenMeteoProvider,
+    openweathermap_provider::OpenWeatherMapProvider, plan_repo::PgPlanRepository,
+    point_repo::PgPointRepository, rating_repo::PgRatingRepository,
     route_repo::PgRouteRepository, settings_repo::PgSettingsRepository,
     user_repo::PgUserRepository,
 };
@@ -132,6 +133,19 @@ async fn main() {
     ));
 
     let settings_repo = Arc::new(PgSettingsRepository::new(pool.clone()));
+
+    let custom_model_repo = Arc::new(PgCustomModelRepository::new(pool.clone()));
+    let api_key_secret =
+        std::env::var("API_KEY_SECRET").expect("API_KEY_SECRET must be set");
+    let encryption_key = domain::crypto::derive_key_from_hex(&api_key_secret)
+        .expect("API_KEY_SECRET must be a valid 64-char hex string");
+    let custom_model_service = Arc::new(
+        application::custom_model_service::CustomModelService::new(
+            custom_model_repo,
+            encryption_key,
+        ),
+    );
+
     let models_config = load_models_config();
 
     // Display-only model list for the frontend/settings (never carries secrets).
@@ -228,6 +242,7 @@ async fn main() {
         settings_service,
         ai_service,
         weather_provider,
+        custom_model_service,
         frontend_url,
     );
 
