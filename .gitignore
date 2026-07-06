@@ -40,6 +40,8 @@ stream_response.txt
 
 # Design mockups (local-only)
 .claude/design-mockups/
+DESIGN.md
+docs/superpowers/
 
 # Root-level verification screenshots
 /*.png
