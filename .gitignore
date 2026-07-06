@@ -38,6 +38,9 @@ test-results/
 .superpowers/
 stream_response.txt
 
+# Design mockups (local-only)
+.claude/design-mockups/
+
 # Root-level verification screenshots
 /*.png
 /*.jpg
