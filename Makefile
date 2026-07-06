@@ -11,9 +11,9 @@ FRONTEND_LOG := $(LOG_DIR)/frontend.log
 BACKEND_PID := $(PID_DIR)/backend.pid
 FRONTEND_PID := $(PID_DIR)/frontend.pid
 
-LAUNCH_AGENT_LABEL := com.kuromesi.together.api-server
+LAUNCH_AGENT_LABEL := com.kuromesi.glorion.api-server
 LAUNCH_AGENT_PLIST := $(HOME)/Library/LaunchAgents/$(LAUNCH_AGENT_LABEL).plist
-FRONTEND_LAUNCH_AGENT_LABEL := com.kuromesi.together.frontend
+FRONTEND_LAUNCH_AGENT_LABEL := com.kuromesi.glorion.frontend
 FRONTEND_LAUNCH_AGENT_PLIST := $(HOME)/Library/LaunchAgents/$(FRONTEND_LAUNCH_AGENT_LABEL).plist
 
 .PHONY: help start stop restart status logs start-backend stop-backend restart-backend backend-logs start-frontend stop-frontend restart-frontend frontend-logs check dirs
@@ -52,10 +52,10 @@ start-backend: dirs
 		launchctl kickstart -k gui/$$(id -u)/$(LAUNCH_AGENT_LABEL) >/dev/null 2>&1 || true; \
 		sleep 2; \
 		if lsof -tiTCP:$(BACKEND_PORT) -sTCP:LISTEN >/dev/null 2>&1; then \
-			echo "Backend started. Log: /tmp/together-api-server.log"; \
+			echo "Backend started. Log: /tmp/glorion-api-server.log"; \
 		else \
-			echo "Backend is still starting or failed. Log: /tmp/together-api-server.log"; \
-			tail -n 80 /tmp/together-api-server.log 2>/dev/null || true; \
+			echo "Backend is still starting or failed. Log: /tmp/glorion-api-server.log"; \
+			tail -n 80 /tmp/glorion-api-server.log 2>/dev/null || true; \
 		fi; \
 	else \
 		echo "Starting backend on port $(BACKEND_PORT)..."; \
@@ -99,10 +99,10 @@ start-frontend: dirs
 		launchctl kickstart -k gui/$$(id -u)/$(FRONTEND_LAUNCH_AGENT_LABEL) >/dev/null 2>&1 || true; \
 		sleep 2; \
 		if lsof -tiTCP:$(FRONTEND_PORT) -sTCP:LISTEN >/dev/null 2>&1; then \
-			echo "Frontend started. Log: /tmp/together-frontend.log"; \
+			echo "Frontend started. Log: /tmp/glorion-frontend.log"; \
 		else \
-			echo "Frontend is still starting or failed. Log: /tmp/together-frontend.log"; \
-			tail -n 80 /tmp/together-frontend.log 2>/dev/null || true; \
+			echo "Frontend is still starting or failed. Log: /tmp/glorion-frontend.log"; \
+			tail -n 80 /tmp/glorion-frontend.log 2>/dev/null || true; \
 		fi; \
 	else \
 		echo "Starting frontend on port $(FRONTEND_PORT)..."; \

@@ -99,7 +99,7 @@ export default function LoginPage() {
               lineHeight: 1.2,
             }}
           >
-            同行
+            Glorion
           </h1>
           <p
             style={{

@@ -3,13 +3,13 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: together
-      POSTGRES_USER: together
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-together}
+      POSTGRES_DB: glorion
+      POSTGRES_USER: glorion
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-glorion}
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U together"]
+      test: ["CMD-SHELL", "pg_isready -U glorion"]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -19,7 +19,7 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: postgres://together:${POSTGRES_PASSWORD:-together}@postgres:5432/together
+      DATABASE_URL: postgres://glorion:${POSTGRES_PASSWORD:-glorion}@postgres:5432/glorion
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost}
     depends_on:
       postgres:
