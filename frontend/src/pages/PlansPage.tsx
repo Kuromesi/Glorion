@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { plansApi } from '../api/plans'
+import { usePlans, usePlansCache } from '../hooks/use-plans'
 import type { TripPlan } from '../types/api'
 import { getPlanDayCount } from '../utils/plan-utils'
 import { useAuthStore } from '../stores/auth-store'
@@ -97,8 +98,8 @@ function MiniMap({ index }: { index: number }) {
 }
 
 export default function PlansPage() {
-  const [plans, setPlans] = useState<TripPlan[]>([])
-  const [loading, setLoading] = useState(true)
+  const { data: plans = [], isLoading: loading, isError } = usePlans()
+  const { prepend, remove } = usePlansCache()
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [createTitle, setCreateTitle] = useState('')
   const [createCity, setCreateCity] = useState('')
@@ -108,17 +109,8 @@ export default function PlansPage() {
   const { showToast } = useToast()
 
   useEffect(() => {
-    plansApi
-      .list()
-      .then(({ data }) => {
-        setPlans(data.data)
-        setLoading(false)
-      })
-      .catch(() => {
-        setLoading(false)
-        showToast('规划列表加载失败', 'error')
-      })
-  }, [showToast])
+    if (isError) showToast('规划列表加载失败', 'error')
+  }, [isError, showToast])
 
   const handleCreate = async () => {
     const title = createTitle.trim()
@@ -126,7 +118,7 @@ export default function PlansPage() {
     if (title && city) {
       try {
         const { data } = await plansApi.create({ title, destination_city: city })
-        setPlans(prev => [data.data, ...prev])
+        prepend(data.data)
         setCreateTitle('')
         setCreateCity('')
         setShowCreateModal(false)
@@ -147,7 +139,7 @@ export default function PlansPage() {
     if (!deleteTarget) return
     try {
       await plansApi.delete(deleteTarget.id)
-      setPlans(prev => prev.filter(p => p.id !== deleteTarget.id))
+      remove(deleteTarget.id)
       setDeleteTarget(null)
       showToast('规划已删除', 'success')
     } catch {
@@ -206,7 +198,7 @@ export default function PlansPage() {
                   marginRight: 2,
                 }}
               >
-                {plans.length}
+                {loading ? '—' : plans.length}
               </strong>{' '}
               个规划
             </span>

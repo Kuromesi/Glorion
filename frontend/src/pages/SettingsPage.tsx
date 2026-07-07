@@ -3,11 +3,10 @@ import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../stores/auth-store'
 import { authApi } from '../api/auth'
 import { aiApi } from '../api/ai'
-import { plansApi } from '../api/plans'
 import { customModelsApi } from '../api/custom-models'
+import { usePlans } from '../hooks/use-plans'
 import ModelSelector from '../components/ModelSelector'
 import type { AvailableModel, CustomModel } from '../types/settings'
-import type { TripPlan } from '../types/api'
 import { useThemeStore } from '../stores/theme-store'
 import { paletteList } from '../utils/themes'
 
@@ -47,7 +46,9 @@ export default function SettingsPage() {
   const [customModels, setCustomModels] = useState<CustomModel[]>([])
   const [selectedModel, setSelectedModel] = useState<string>('')
   const [modelLoading, setModelLoading] = useState(false)
-  const [plans, setPlans] = useState<TripPlan[]>([])
+  // Shared with the 规划 tab so the stat cards read from cache instead of
+  // refetching from empty and flashing counts from 0.
+  const { data: plans = [] } = usePlans()
   const { palette, mode, setPalette, toggleMode } = useThemeStore()
 
   useEffect(() => {
@@ -59,10 +60,6 @@ export default function SettingsPage() {
     if (token) {
       aiApi.getSettings().then(({ data }) => setSelectedModel(data.data.default_model))
     }
-    plansApi
-      .list()
-      .then(({ data }) => setPlans(data.data))
-      .catch(() => setPlans([]))
   }, [token])
 
   const handleModelSelect = async (modelId: string) => {
