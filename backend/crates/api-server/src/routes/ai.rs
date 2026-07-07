@@ -90,12 +90,18 @@ pub async fn send_message_stream(
     AuthUser(user_id): AuthUser,
     Path(conversation_id): Path<Uuid>,
     Json(req): Json<SendMessageRequest>,
-) -> impl IntoResponse {
+) -> axum::response::Response {
+    if let Err(e) = service
+        .check_quota(user_id, req.model_override.as_deref())
+        .await
+    {
+        return ApiError(e).into_response();
+    }
     let stream = service
         .send_message_stream(conversation_id, user_id, req)
         .await
         .map(|ev| Ok::<Event, Infallible>(to_sse_event(ev)));
-    Sse::new(stream).keep_alive(KeepAlive::default())
+    Sse::new(stream).keep_alive(KeepAlive::default()).into_response()
 }
 
 // DELETE /api/v1/ai/conversations/{conversation_id}

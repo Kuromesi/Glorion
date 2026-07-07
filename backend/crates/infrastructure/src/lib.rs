@@ -27,6 +27,7 @@ pub fn map_db_err(e: sqlx::Error) -> DomainError {
     DomainError::Internal(e.to_string())
 }
 
+pub mod ai_usage_repo;
 pub mod amap_provider;
 pub mod comment_repo;
 pub mod connection_repo;

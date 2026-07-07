@@ -30,7 +30,7 @@ use crate::ai_tools::{
 use crate::custom_model_service::CustomModelService;
 use crate::plan_service::PlanService;
 use crate::point_service::PointService;
-use crate::ports::{ConversationRepository, MapProvider, MessageRepository, WeatherProvider};
+use crate::ports::{AiUsageRepository, ConversationRepository, MapProvider, MessageRepository, WeatherProvider};
 use crate::route_service::RouteService;
 use crate::settings_service::SettingsService;
 
@@ -98,6 +98,9 @@ pub struct AiService {
     settings_service: Arc<SettingsService>,
     plan_service: Arc<PlanService>,
     custom_model_service: Arc<CustomModelService>,
+    ai_usage_repo: Arc<dyn AiUsageRepository>,
+    daily_limit: i32,
+    default_model_id: String,
     providers: Arc<HashMap<String, LlmProviderConfig>>,
     default_provider: LlmProviderConfig,
 }
@@ -122,6 +125,9 @@ impl AiService {
         settings_service: Arc<SettingsService>,
         plan_service: Arc<PlanService>,
         custom_model_service: Arc<CustomModelService>,
+        ai_usage_repo: Arc<dyn AiUsageRepository>,
+        daily_limit: i32,
+        default_model_id: String,
         providers: HashMap<String, LlmProviderConfig>,
         default_provider: LlmProviderConfig,
     ) -> Self {
@@ -135,6 +141,9 @@ impl AiService {
             settings_service,
             plan_service,
             custom_model_service,
+            ai_usage_repo,
+            daily_limit,
+            default_model_id,
             providers: Arc::new(providers),
             default_provider,
         }
@@ -164,6 +173,43 @@ impl AiService {
 
         // 3. Fall back to default
         self.default_provider.clone()
+    }
+
+    /// Returns true iff `model` matches one of the user's custom models (i.e.,
+    /// the call will be billed against the user's own API key, not the platform's).
+    async fn is_custom_model(&self, user_id: Uuid, model: &str) -> bool {
+        // Platform models are never counted as custom.
+        if self.providers.contains_key(model) {
+            return false;
+        }
+        matches!(
+            self.custom_model_service.list(user_id).await,
+            Ok(list) if list.iter().any(|cm| cm.model_id == model)
+        )
+    }
+
+    /// Enforce the daily quota for calls that use the platform's own key.
+    /// Custom-model calls (user's own key) are exempt.
+    pub async fn check_quota(
+        &self,
+        user_id: Uuid,
+        model_override: Option<&str>,
+    ) -> Result<(), DomainError> {
+        let model = model_override
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| self.default_model_id.clone());
+        if self.is_custom_model(user_id, &model).await {
+            return Ok(()); // user pays with their own key
+        }
+        let today = chrono::Utc::now().date_naive();
+        let count = self.ai_usage_repo.increment_and_get(user_id, today).await?;
+        if count > self.daily_limit {
+            return Err(DomainError::RateLimited(format!(
+                "daily AI limit reached ({} per day)",
+                self.daily_limit
+            )));
+        }
+        Ok(())
     }
 
     pub async fn create_conversation(

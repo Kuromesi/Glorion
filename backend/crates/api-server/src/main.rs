@@ -11,12 +11,13 @@ use application::{
 };
 use domain::user_settings::AvailableModel;
 use infrastructure::{
-    amap_provider::AMapProvider, comment_repo::PgCommentRepository,
-    connection_repo::PgConnectionRepository, custom_model_repo::PgCustomModelRepository, db,
-    member_repo::PgMemberRepository, open_meteo_provider::OpenMeteoProvider,
-    openweathermap_provider::OpenWeatherMapProvider, plan_repo::PgPlanRepository,
-    point_repo::PgPointRepository, rating_repo::PgRatingRepository, route_repo::PgRouteRepository,
-    settings_repo::PgSettingsRepository, user_repo::PgUserRepository,
+    ai_usage_repo::PgAiUsageRepository, amap_provider::AMapProvider,
+    comment_repo::PgCommentRepository, connection_repo::PgConnectionRepository,
+    custom_model_repo::PgCustomModelRepository, db, member_repo::PgMemberRepository,
+    open_meteo_provider::OpenMeteoProvider, openweathermap_provider::OpenWeatherMapProvider,
+    plan_repo::PgPlanRepository, point_repo::PgPointRepository, rating_repo::PgRatingRepository,
+    route_repo::PgRouteRepository, settings_repo::PgSettingsRepository,
+    user_repo::PgUserRepository,
 };
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -216,6 +217,13 @@ async fn main() {
         max_tokens: llm_max_tokens,
     };
 
+    let ai_usage_repo = Arc::new(PgAiUsageRepository::new(pool.clone()));
+    let ai_daily_limit = std::env::var("AI_DAILY_LIMIT")
+        .ok()
+        .and_then(|s| s.parse::<i32>().ok())
+        .filter(|n| *n > 0)
+        .unwrap_or(50);
+
     let ai_service = Arc::new(application::ai_service::AiService::new(
         conversation_repo,
         message_repo,
@@ -226,6 +234,9 @@ async fn main() {
         settings_service.clone(),
         plan_service.clone(),
         custom_model_service.clone(),
+        ai_usage_repo,
+        ai_daily_limit,
+        models_config.default_model.clone(),
         llm_providers,
         default_provider,
     ));

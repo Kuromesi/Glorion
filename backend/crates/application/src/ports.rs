@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use chrono::NaiveDate;
 use domain::{
     ai_conversation::{AiConversation, AiMessage},
     error::DomainError,
@@ -285,4 +286,14 @@ pub trait CustomModelRepository: Send + Sync {
         id: Uuid,
         user_id: Uuid,
     ) -> Result<Option<Vec<u8>>, DomainError>;
+}
+
+#[async_trait]
+pub trait AiUsageRepository: Send + Sync {
+    /// Atomically bump today's counter and return the post-increment value.
+    async fn increment_and_get(
+        &self,
+        user_id: Uuid,
+        day: NaiveDate,
+    ) -> Result<i32, DomainError>;
 }
