@@ -263,5 +263,13 @@ async fn main() {
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
     tracing::info!("listening on {}", listener.local_addr().unwrap());
-    axum::serve(listener, app).await.unwrap();
+    // ConnectInfo gives tower_governor's SmartIpKeyExtractor a peer-IP fallback for
+    // direct requests that carry no X-Forwarded-For / X-Real-IP header (e.g. local
+    // calls and the container healthcheck), instead of failing key extraction.
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .await
+    .unwrap();
 }

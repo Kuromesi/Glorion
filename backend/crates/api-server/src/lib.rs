@@ -253,8 +253,7 @@ pub fn create_router(
         )
         .with_state(custom_model_service);
 
-    Router::new()
-        .route("/health", get(|| async { "ok" }))
+    let api = Router::new()
         .nest("/api/v1/auth", auth_routes)
         .nest("/api/v1/users", user_routes)
         .nest("/api/v1/plans", plan_routes)
@@ -293,5 +292,13 @@ pub fn create_router(
                     HeaderName::from_static("authorization"),
                     HeaderName::from_static("content-type"),
                 ])),
-        )
+        );
+
+    // /health must sit OUTSIDE the governor layer. The deploy healthcheck curls it
+    // from inside the container with no X-Forwarded-For, and SmartIpKeyExtractor
+    // returns 500 ("Unable To Extract Key") on a keyless request. Merging the route
+    // after the layers are applied exempts it from rate limiting entirely.
+    Router::new()
+        .route("/health", get(|| async { "ok" }))
+        .merge(api)
 }
