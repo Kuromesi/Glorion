@@ -14,6 +14,8 @@ pub enum DomainError {
     Validation(String),
     #[error("version conflict")]
     VersionConflict,
+    #[error("rate limited: {0}")]
+    RateLimited(String),
     #[error("internal error: {0}")]
     Internal(String),
 }

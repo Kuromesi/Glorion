@@ -20,7 +20,7 @@ pub struct User {
 pub struct RegisterRequest {
     #[validate(email(message = "invalid email"))]
     pub email: String,
-    #[validate(length(min = 6, message = "password must be at least 6 characters"))]
+    #[validate(length(min = 8, message = "password must be at least 8 characters"))]
     pub password: String,
     #[validate(length(min = 1, max = 50, message = "display name must be 1-50 characters"))]
     pub display_name: String,

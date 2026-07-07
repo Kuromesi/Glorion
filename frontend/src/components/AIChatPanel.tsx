@@ -2,8 +2,8 @@ import { useState, useEffect, useRef } from 'react'
 import type { TripPlan } from '../types/api'
 import type { PlanPoint } from '../api/points'
 import type { AiPlanOption, PendingAiPoint } from '../api/ai'
-import type { AvailableModel } from '../types/settings'
 import { aiApi } from '../api/ai'
+import { useAiModels, useAiSettings } from '../hooks/use-ai'
 import ModelChip from './ModelChip'
 import MarkdownMessage from './MarkdownMessage'
 import PlanCard from './plan-card/PlanCard'
@@ -60,27 +60,22 @@ export default function AIChatPanel({
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const { showToast } = useToast()
 
-  const [models, setModels] = useState<AvailableModel[]>([])
-  const [defaultModel, setDefaultModel] = useState('claude-opus-4-6')
-  const [currentModel, setCurrentModel] = useState('claude-opus-4-6')
-  const [settingsLoaded, setSettingsLoaded] = useState(false)
+  // Models and default model come from shared React Query caches (see use-ai),
+  // so reopening the panel shows the real partner immediately instead of
+  // flashing the hardcoded placeholder id.
+  const { data: models = [] } = useAiModels()
+  const { data: aiSettings, isSuccess: settingsOk, isError: settingsErr } = useAiSettings()
+  const settingsLoaded = settingsOk || settingsErr
+  const defaultModel = aiSettings?.default_model ?? 'claude-opus-4-6'
+  // Per-session override chosen via the model chip; falls back to the default.
+  const [modelOverride, setModelOverride] = useState<string | null>(null)
+  const currentModel = modelOverride ?? defaultModel
   const contextLabel =
     points.length > 0 ? `${points.length} 个地点：${points.map(p => p.name).join('、')}` : '还没有地点'
 
   useEffect(() => {
-    aiApi.getModels().then(({ data }) => setModels(data.data.models))
-    aiApi
-      .getSettings()
-      .then(({ data }) => {
-        setDefaultModel(data.data.default_model)
-        setCurrentModel(data.data.default_model)
-        setSettingsLoaded(true)
-      })
-      .catch(() => {
-        showToast('AI 设置加载失败，已使用默认模型', 'error')
-        setSettingsLoaded(true)
-      })
-  }, [showToast])
+    if (settingsErr) showToast('AI 设置加载失败，已使用默认模型', 'error')
+  }, [settingsErr, showToast])
 
   useEffect(() => {
     if (!settingsLoaded) return
@@ -298,7 +293,7 @@ export default function AIChatPanel({
     abortRef.current?.abort()
     setToolStatus(null)
     setLoading(false)
-    setCurrentModel(modelId)
+    setModelOverride(modelId)
     setMessages(prev => [
       ...prev,
       { role: 'ai', text: `已切换到 ${models.find(m => m.id === modelId)?.name ?? modelId}，后续回复会使用这个模型。` },

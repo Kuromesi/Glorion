@@ -1,3 +1,4 @@
+pub mod config;
 pub mod error;
 pub mod extractors;
 pub mod middleware;
@@ -23,9 +24,48 @@ use axum::{
     routing::{delete, get, patch, post, put},
 };
 use std::sync::Arc;
+use tower_governor::governor::GovernorConfigBuilder;
+use tower_governor::key_extractor::SmartIpKeyExtractor;
+use tower_governor::GovernorLayer;
 use tower_http::cors::{AllowHeaders, AllowMethods, AllowOrigin, CorsLayer};
 use tower_http::services::ServeDir;
 use tower_http::trace::TraceLayer;
+
+/// Build an IP-based rate-limiting layer using `tower_governor`.
+///
+/// Uses `SmartIpKeyExtractor` so that nginx's `X-Forwarded-For` / `X-Real-IP`
+/// headers are honored (falling back to peer IP when not present).
+///
+/// `rps` is the sustained **requests per second** to allow; `burst` is how many
+/// requests may arrive at once before throttling. NOTE: tower_governor's builder
+/// takes a *replenish period* (`per_second(n)` = "one token every n seconds"),
+/// which is the inverse of a rate — so we convert rps → a per-token period of
+/// `1000 / rps` milliseconds. Getting this wrong throttles far harder than
+/// intended (e.g. `per_second(20)` = one token every 20s, not 20/s).
+fn governor_layer(rps: u64, burst: u32) -> GovernorLayer<SmartIpKeyExtractor, ::governor::middleware::NoOpMiddleware> {
+    // Clamp to a minimum of 1 so a misconfigured `RATE_LIMIT_*=0` degrades to the
+    // strictest usable limit instead of crashing the server at `finish()`.
+    if rps == 0 || burst == 0 {
+        tracing::warn!(
+            rps,
+            burst,
+            "rate-limit value of 0 is invalid; clamping to 1 (strictest limit)"
+        );
+    }
+    let rps = rps.max(1);
+    let burst = burst.max(1);
+    // One token every 1000/rps ms (≥1ms). rps=20 → 50ms; rps=1 → 1000ms.
+    let period_ms = (1000 / rps).max(1);
+    let config = Arc::new(
+        GovernorConfigBuilder::default()
+            .per_millisecond(period_ms)
+            .burst_size(burst)
+            .key_extractor(SmartIpKeyExtractor)
+            .finish()
+            .expect("valid governor config: period and burst must be > 0"),
+    );
+    GovernorLayer { config }
+}
 
 #[allow(clippy::too_many_arguments)]
 pub fn create_router(
@@ -42,6 +82,8 @@ pub fn create_router(
     weather_provider: Arc<dyn WeatherProvider>,
     custom_model_service: Arc<CustomModelService>,
     frontend_url: String,
+    rate_limit: config::RateLimitConfig,
+    uploads: config::UploadsConfig,
 ) -> Router {
     // `frontend_url` may be a comma-separated list so one deployment can serve
     // apex + www + preview origins. Each entry must be a valid Origin header value.
@@ -62,9 +104,11 @@ pub fn create_router(
         origins
     }
 
+    // Rate limits come from AppConfig (config.toml, env-overridable).
     let auth_routes = Router::new()
         .route("/register", post(routes::auth::register))
         .route("/login", post(routes::auth::login))
+        .layer(governor_layer(rate_limit.auth_per_sec, rate_limit.auth_burst))
         .with_state(auth_service.clone());
 
     let user_routes = Router::new()
@@ -203,8 +247,7 @@ pub fn create_router(
         )
         .with_state(custom_model_service);
 
-    Router::new()
-        .route("/health", get(|| async { "ok" }))
+    let api = Router::new()
         .nest("/api/v1/auth", auth_routes)
         .nest("/api/v1/users", user_routes)
         .nest("/api/v1/plans", plan_routes)
@@ -225,7 +268,13 @@ pub fn create_router(
         .nest("/api/v1/weather", weather_routes)
         .nest("/api/v1/users", user_settings_routes)
         .nest_service("/uploads", ServeDir::new("./data/uploads"))
+        .layer(axum::extract::DefaultBodyLimit::max(uploads.max_body_bytes))
+        .layer(Extension(uploads))
         .layer(Extension(auth_service))
+        .layer(governor_layer(
+            rate_limit.global_per_sec,
+            rate_limit.global_burst,
+        ))
         .layer(TraceLayer::new_for_http())
         .layer(
             CorsLayer::new()
@@ -241,5 +290,13 @@ pub fn create_router(
                     HeaderName::from_static("authorization"),
                     HeaderName::from_static("content-type"),
                 ])),
-        )
+        );
+
+    // /health must sit OUTSIDE the governor layer. The deploy healthcheck curls it
+    // from inside the container with no X-Forwarded-For, and SmartIpKeyExtractor
+    // returns 500 ("Unable To Extract Key") on a keyless request. Merging the route
+    // after the layers are applied exempts it from rate limiting entirely.
+    Router::new()
+        .route("/health", get(|| async { "ok" }))
+        .merge(api)
 }

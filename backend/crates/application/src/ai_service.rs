@@ -30,7 +30,7 @@ use crate::ai_tools::{
 use crate::custom_model_service::CustomModelService;
 use crate::plan_service::PlanService;
 use crate::point_service::PointService;
-use crate::ports::{ConversationRepository, MapProvider, MessageRepository, WeatherProvider};
+use crate::ports::{AiUsageRepository, ConversationRepository, MapProvider, MessageRepository, WeatherProvider};
 use crate::route_service::RouteService;
 use crate::settings_service::SettingsService;
 
@@ -52,8 +52,8 @@ impl LlmApiFormat {
 }
 
 /// Resolved LLM provider settings for a single model. Built in `main` from
-/// `models.toml` + env, so each model can target its own provider/key/base_url
-/// while unset fields fall back to the global defaults.
+/// `config.toml` [models] + env, so each model can target its own
+/// provider/key/base_url while unset fields fall back to the global defaults.
 #[derive(Clone)]
 pub struct LlmProviderConfig {
     pub format: LlmApiFormat,
@@ -98,6 +98,9 @@ pub struct AiService {
     settings_service: Arc<SettingsService>,
     plan_service: Arc<PlanService>,
     custom_model_service: Arc<CustomModelService>,
+    ai_usage_repo: Arc<dyn AiUsageRepository>,
+    daily_limit: i32,
+    default_model_id: String,
     providers: Arc<HashMap<String, LlmProviderConfig>>,
     default_provider: LlmProviderConfig,
 }
@@ -122,6 +125,9 @@ impl AiService {
         settings_service: Arc<SettingsService>,
         plan_service: Arc<PlanService>,
         custom_model_service: Arc<CustomModelService>,
+        ai_usage_repo: Arc<dyn AiUsageRepository>,
+        daily_limit: i32,
+        default_model_id: String,
         providers: HashMap<String, LlmProviderConfig>,
         default_provider: LlmProviderConfig,
     ) -> Self {
@@ -135,6 +141,9 @@ impl AiService {
             settings_service,
             plan_service,
             custom_model_service,
+            ai_usage_repo,
+            daily_limit,
+            default_model_id,
             providers: Arc::new(providers),
             default_provider,
         }
@@ -164,6 +173,66 @@ impl AiService {
 
         // 3. Fall back to default
         self.default_provider.clone()
+    }
+
+    /// Returns true iff `model` matches one of the user's custom models (i.e.,
+    /// the call will be billed against the user's own API key, not the platform's).
+    async fn is_custom_model(&self, user_id: Uuid, model: &str) -> bool {
+        // Platform models are never counted as custom.
+        if self.providers.contains_key(model) {
+            return false;
+        }
+        matches!(
+            self.custom_model_service.list(user_id).await,
+            Ok(list) if list.iter().any(|cm| cm.model_id == model)
+        )
+    }
+
+    /// Enforce the daily quota for calls that use the platform's own key.
+    /// Custom-model calls (user's own key) are exempt.
+    pub async fn check_quota(
+        &self,
+        user_id: Uuid,
+        model_override: Option<&str>,
+    ) -> Result<(), DomainError> {
+        let model = model_override
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| self.default_model_id.clone());
+        if self.is_custom_model(user_id, &model).await {
+            return Ok(()); // user pays with their own key
+        }
+        let today = chrono::Utc::now().date_naive();
+        let count = self.ai_usage_repo.increment_and_get(user_id, today).await?;
+        if count > self.daily_limit {
+            return Err(DomainError::RateLimited(format!(
+                "daily AI limit reached ({} per day)",
+                self.daily_limit
+            )));
+        }
+        Ok(())
+    }
+
+    /// Quota check for a send, evaluated against the SAME effective model the call
+    /// will use: the request's override if present, otherwise the conversation's
+    /// stored model. This ensures a conversation created with the user's own
+    /// custom model is not wrongly charged against the platform quota when it is
+    /// messaged without an override. Called from the HTTP layer so a 429 is
+    /// returned before any SSE/LLM work begins. A missing/unowned conversation is
+    /// deferred (Ok) so `send_message_stream` surfaces those errors as before.
+    pub async fn check_quota_for_send(
+        &self,
+        conversation_id: Uuid,
+        user_id: Uuid,
+        model_override: Option<&str>,
+    ) -> Result<(), DomainError> {
+        let effective = match model_override {
+            Some(m) => m.to_string(),
+            None => match self.conversation_repo.find_by_id(conversation_id).await? {
+                Some(conv) if conv.user_id == user_id => conv.model,
+                _ => return Ok(()),
+            },
+        };
+        self.check_quota(user_id, Some(&effective)).await
     }
 
     pub async fn create_conversation(
@@ -269,6 +338,21 @@ impl AiService {
             let chat_history = compact_chat_history(&db_messages, history_summary.as_deref());
 
             let cfg = svc.provider_for(&model, user_id).await;
+
+            // SSRF: for a user's custom model, re-validate the stored base_url at
+            // call time (DNS resolution + literal/scheme checks) right before the
+            // token-spending request. The client built below also disables
+            // redirects. Platform providers are trusted and skipped.
+            if let Some(base_url) = cfg.base_url.as_deref()
+                && svc.is_custom_model(user_id, &model).await
+                && let Err(e) = crate::net_resolve::assert_url_public(base_url).await
+            {
+                let _ = tx
+                    .send(SseEvent::Error(user_facing_error("validate base_url", e)))
+                    .await;
+                return;
+            }
+
             tracing::info!(%conversation_id, model = %model, "ai turn start");
 
             // ── Stream driving ──
@@ -621,8 +705,29 @@ impl AiService {
 
 // ── client builders ───────────────────────────────────────────────────
 
+/// Build the reqwest backend that rig-core will use for the actual token-spending
+/// LLM calls. Redirects are DISABLED so a stored `base_url` cannot 302-redirect the
+/// request to a private/metadata endpoint (SSRF); the DNS-resolution guard in
+/// `net_resolve::assert_url_public` covers the initial host. A connect timeout is
+/// used instead of a total request timeout so long streaming responses are not
+/// truncated (stream idleness is handled by `STREAM_IDLE_TIMEOUT_SECS`).
+///
+/// NOTE: this uses reqwest 0.13 (`reqwest013`) rather than the workspace's
+/// reqwest 0.12, because rig-core 0.39 implements its `HttpClientExt` for the
+/// 0.13 `Client` type — only that type is accepted by `ClientBuilder::http_client`.
+fn build_llm_http_client() -> Result<reqwest013::Client, DomainError> {
+    reqwest013::Client::builder()
+        .redirect(reqwest013::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|e| DomainError::Internal(format!("failed to build LLM http client: {e}")))
+}
+
 fn build_anthropic_client(cfg: &LlmProviderConfig) -> Result<anthropic::Client, DomainError> {
-    let mut builder = anthropic::Client::builder().api_key(&cfg.api_key);
+    let http = build_llm_http_client()?;
+    let mut builder = anthropic::Client::builder()
+        .api_key(&cfg.api_key)
+        .http_client(http);
     if let Some(base_url) = &cfg.base_url {
         builder = builder.base_url(base_url);
     }
@@ -632,7 +737,10 @@ fn build_anthropic_client(cfg: &LlmProviderConfig) -> Result<anthropic::Client, 
 }
 
 fn build_openai_client(cfg: &LlmProviderConfig) -> Result<openai::Client, DomainError> {
-    let mut builder = openai::Client::builder().api_key(&cfg.api_key);
+    let http = build_llm_http_client()?;
+    let mut builder = openai::Client::builder()
+        .api_key(&cfg.api_key)
+        .http_client(http);
     if let Some(base_url) = &cfg.base_url {
         builder = builder.base_url(base_url);
     }

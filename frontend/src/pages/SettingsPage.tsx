@@ -3,11 +3,11 @@ import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../stores/auth-store'
 import { authApi } from '../api/auth'
 import { aiApi } from '../api/ai'
-import { plansApi } from '../api/plans'
 import { customModelsApi } from '../api/custom-models'
+import { usePlans } from '../hooks/use-plans'
+import { useAiModels, useAiSettings, useSetDefaultModelCache } from '../hooks/use-ai'
 import ModelSelector from '../components/ModelSelector'
-import type { AvailableModel, CustomModel } from '../types/settings'
-import type { TripPlan } from '../types/api'
+import type { CustomModel } from '../types/settings'
 import { useThemeStore } from '../stores/theme-store'
 import { paletteList } from '../utils/themes'
 
@@ -43,33 +43,29 @@ export default function SettingsPage() {
     }
   }, [token, user, setAuth])
 
-  const [models, setModels] = useState<AvailableModel[]>([])
   const [customModels, setCustomModels] = useState<CustomModel[]>([])
-  const [selectedModel, setSelectedModel] = useState<string>('')
   const [modelLoading, setModelLoading] = useState(false)
-  const [plans, setPlans] = useState<TripPlan[]>([])
+  // Shared React Query caches so the 规划 count, model list, and selected model
+  // read from cache on tab switch instead of refetching from empty and flashing.
+  const { data: plans = [] } = usePlans()
+  const { data: models = [] } = useAiModels()
+  const { data: aiSettings } = useAiSettings()
+  const selectedModel = aiSettings?.default_model ?? ''
+  const setDefaultModelCache = useSetDefaultModelCache()
   const { palette, mode, setPalette, toggleMode } = useThemeStore()
 
   useEffect(() => {
-    aiApi.getModels().then(({ data }) => setModels(data.data.models))
     customModelsApi
       .list()
       .then(({ data }) => setCustomModels(data.data.models))
       .catch(() => {})
-    if (token) {
-      aiApi.getSettings().then(({ data }) => setSelectedModel(data.data.default_model))
-    }
-    plansApi
-      .list()
-      .then(({ data }) => setPlans(data.data))
-      .catch(() => setPlans([]))
   }, [token])
 
   const handleModelSelect = async (modelId: string) => {
     setModelLoading(true)
     try {
       await aiApi.updateSettings({ default_model: modelId })
-      setSelectedModel(modelId)
+      setDefaultModelCache(modelId)
     } finally {
       setModelLoading(false)
     }

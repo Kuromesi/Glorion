@@ -46,7 +46,13 @@ async fn main() {
     let map_provider: Arc<dyn application::ports::MapProvider> =
         Arc::new(AMapProvider::new(amap_key));
 
-    let auth_service = Arc::new(AuthService::new(user_repo, jwt_secret));
+    // The MCP server only verifies tokens (TTL is unused here); keep it in sync
+    // with the API server's default via the same env override.
+    let access_token_ttl = std::env::var("AUTH_ACCESS_TOKEN_TTL_SECS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(900);
+    let auth_service = Arc::new(AuthService::new(user_repo, jwt_secret, access_token_ttl));
     let plan_service = Arc::new(PlanService::new(plan_repo.clone()));
     let point_service = Arc::new(PointService::new(point_repo.clone(), plan_repo.clone()));
     let route_service = Arc::new(RouteService::new(

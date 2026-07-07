@@ -27,10 +27,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 COPY --from=builder /build/target/release/api-server /app/api-server
-COPY --from=builder /build/models.toml               /app/models.toml
+# Default runtime config. Override at deploy time by mounting your own file and
+# setting CONFIG_PATH, or override individual values via env vars.
+COPY --from=builder /build/config.toml               /app/config.toml
 
 # Uploaded files land in ./data/uploads (i.e. /app/data); mount a volume there to persist them.
-RUN mkdir -p /app/data/uploads
+RUN mkdir -p /app/data/uploads \
+    && groupadd --system app && useradd --system --gid app --home /app app \
+    && chown -R app:app /app
+
+USER app
 
 EXPOSE 3000
 

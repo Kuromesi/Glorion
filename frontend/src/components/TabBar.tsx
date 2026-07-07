@@ -2,8 +2,8 @@ import { useNavigate, useLocation } from 'react-router-dom'
 
 const CalendarIcon = ({ active }: { active: boolean }) => (
   <svg
-    width="22"
-    height="22"
+    width="20"
+    height="20"
     viewBox="0 0 24 24"
     fill="none"
     stroke={active ? 'var(--primary)' : 'var(--text-faint)'}
@@ -20,8 +20,8 @@ const CalendarIcon = ({ active }: { active: boolean }) => (
 
 const UserIcon = ({ active }: { active: boolean }) => (
   <svg
-    width="22"
-    height="22"
+    width="20"
+    height="20"
     viewBox="0 0 24 24"
     fill="none"
     stroke={active ? 'var(--primary)' : 'var(--text-faint)'}
@@ -119,7 +119,7 @@ export default function TabBar() {
                 style={{
                   display: 'block',
                   transition: 'transform 0.42s var(--ease-spring)',
-                  transform: isActive ? 'translateY(-2px) scale(1.1)' : 'none',
+                  transform: isActive ? 'translateY(-1px) scale(1.05)' : 'none',
                 }}
               >
                 <tab.Icon active={isActive} />

@@ -11,6 +11,10 @@ export const bubblePanel: CSSProperties = {
 
 const CARET_SIZE = 13
 
+/** Vertical gap between the pin and the bubble edge, per side. */
+export const GAP_ABOVE = 18
+export const GAP_BELOW = 14
+
 export function bubbleCaret(above: boolean, left: number | 'center' = 'center'): CSSProperties {
   const base: CSSProperties = {
     position: 'absolute',
@@ -23,10 +27,6 @@ export function bubbleCaret(above: boolean, left: number | 'center' = 'center'):
   return above
     ? { ...base, bottom: -7, borderRight: '1px solid var(--glass-border)', borderBottom: '1px solid var(--glass-border)' }
     : { ...base, top: -7, borderLeft: '1px solid var(--glass-border)', borderTop: '1px solid var(--glass-border)' }
-}
-
-export function bubbleShellY(y: number, above: boolean): number {
-  return above ? y - 18 : y + 14
 }
 
 /**

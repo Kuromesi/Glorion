@@ -2,7 +2,7 @@ import { useRef, useEffect, useState, type CSSProperties } from 'react'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
 import { dayColor, type PointTypeKey } from '../utils/constants'
-import { bubblePanel, bubbleCaret, bubbleShellY } from '../utils/bubble-styles'
+import { bubblePanel, bubbleCaret } from '../utils/bubble-styles'
 import { useBubbleClamp } from '../hooks/use-bubble-clamp'
 import BubbleTypeSelector from './BubbleTypeSelector'
 import Dropdown from './Dropdown'
@@ -37,17 +37,12 @@ export default function PointAddBubble({
   const inputRef = useRef<HTMLInputElement>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
-  const [above, setAbove] = useState(true)
   const [name, setName] = useState('')
   const [selectedType, setSelectedType] = useState<PointTypeKey | null>(null)
   const clampedDefault = Math.min(Math.max(1, defaultDay ?? 1), Math.max(1, dayCount))
   const [selectedDay, setSelectedDay] = useState<number>(clampedDefault)
   const [geoLabel, setGeoLabel] = useState<string | null>(city ?? null)
-  const { ref: shellRef, shellLeft, shellTransform, caret: caretPos } = useBubbleClamp(x, y, above)
-
-  useEffect(() => {
-    setAbove(y > 140)
-  }, [y])
+  const { ref: shellRef, shellLeft, shellTop, shellTransform, above, caret: caretPos } = useBubbleClamp(x, y)
 
   useEffect(() => {
     let cancelled = false
@@ -97,7 +92,7 @@ export default function PointAddBubble({
   const shell: CSSProperties = {
     position: 'absolute',
     left: shellLeft,
-    top: bubbleShellY(y, above),
+    top: shellTop,
     transform: shellTransform,
     zIndex: 100,
   }
