@@ -31,6 +31,11 @@ impl IntoResponse for ApiError {
                 "PLAN_VERSION_CONFLICT",
                 self.0.to_string(),
             ),
+            DomainError::RateLimited(_) => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "RATE_LIMITED",
+                self.0.to_string(),
+            ),
             DomainError::Internal(detail) => {
                 tracing::error!(error = %detail, "internal error");
                 (
