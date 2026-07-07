@@ -1,3 +1,4 @@
+pub mod config;
 pub mod error;
 pub mod extractors;
 pub mod middleware;
@@ -81,6 +82,8 @@ pub fn create_router(
     weather_provider: Arc<dyn WeatherProvider>,
     custom_model_service: Arc<CustomModelService>,
     frontend_url: String,
+    rate_limit: config::RateLimitConfig,
+    uploads: config::UploadsConfig,
 ) -> Router {
     // `frontend_url` may be a comma-separated list so one deployment can serve
     // apex + www + preview origins. Each entry must be a valid Origin header value.
@@ -101,28 +104,11 @@ pub fn create_router(
         origins
     }
 
-    // Rate-limiting configuration (env-overridable).
-    let auth_rps = std::env::var("RATE_LIMIT_AUTH_PER_SEC")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(1u64);
-    let auth_burst = std::env::var("RATE_LIMIT_AUTH_BURST")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(5u32);
-    let global_rps = std::env::var("RATE_LIMIT_GLOBAL_PER_SEC")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(20u64);
-    let global_burst = std::env::var("RATE_LIMIT_GLOBAL_BURST")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(60u32);
-
+    // Rate limits come from AppConfig (config.toml, env-overridable).
     let auth_routes = Router::new()
         .route("/register", post(routes::auth::register))
         .route("/login", post(routes::auth::login))
-        .layer(governor_layer(auth_rps, auth_burst))
+        .layer(governor_layer(rate_limit.auth_per_sec, rate_limit.auth_burst))
         .with_state(auth_service.clone());
 
     let user_routes = Router::new()
@@ -282,9 +268,13 @@ pub fn create_router(
         .nest("/api/v1/weather", weather_routes)
         .nest("/api/v1/users", user_settings_routes)
         .nest_service("/uploads", ServeDir::new("./data/uploads"))
-        .layer(axum::extract::DefaultBodyLimit::max(20 * 1024 * 1024))
+        .layer(axum::extract::DefaultBodyLimit::max(uploads.max_body_bytes))
+        .layer(Extension(uploads))
         .layer(Extension(auth_service))
-        .layer(governor_layer(global_rps, global_burst))
+        .layer(governor_layer(
+            rate_limit.global_per_sec,
+            rate_limit.global_burst,
+        ))
         .layer(TraceLayer::new_for_http())
         .layer(
             CorsLayer::new()

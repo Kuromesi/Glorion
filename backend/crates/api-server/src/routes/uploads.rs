@@ -1,18 +1,19 @@
+use crate::config::UploadsConfig;
 use crate::error::ApiError;
 use crate::extractors::AuthUser;
 use crate::response::ApiResponse;
 use application::point_service::PointService;
+use axum::Extension;
 use axum::extract::{Multipart, Path, State};
 use domain::error::DomainError;
 use std::sync::Arc;
 use uuid::Uuid;
 
 const UPLOAD_DIR: &str = "./data/uploads";
-const MAX_BYTES: usize = 5 * 1024 * 1024;
-const MAX_FILES: usize = 9;
 
 pub async fn upload_point_photos(
     State(svc): State<Arc<PointService>>,
+    Extension(limits): Extension<UploadsConfig>,
     AuthUser(user_id): AuthUser,
     Path((plan_id, point_id)): Path<(Uuid, Uuid)>,
     mut multipart: Multipart,
@@ -29,18 +30,20 @@ pub async fn upload_point_photos(
         .map_err(|e| ApiError(DomainError::Validation(format!("multipart read: {e}"))))?
     {
         count += 1;
-        if count > MAX_FILES {
+        if count > limits.max_files {
             return Err(ApiError(DomainError::Validation(format!(
-                "too many files (max {MAX_FILES})"
+                "too many files (max {})",
+                limits.max_files
             ))));
         }
         let data = field
             .bytes()
             .await
             .map_err(|e| ApiError(DomainError::Validation(format!("read field bytes: {e}"))))?;
-        if data.len() > MAX_BYTES {
+        if data.len() > limits.max_file_bytes {
             return Err(ApiError(DomainError::Validation(format!(
-                "file too large (max {MAX_BYTES} bytes)"
+                "file too large (max {} bytes)",
+                limits.max_file_bytes
             ))));
         }
         let kind = infer::get(&data)

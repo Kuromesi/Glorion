@@ -52,8 +52,8 @@ impl LlmApiFormat {
 }
 
 /// Resolved LLM provider settings for a single model. Built in `main` from
-/// `models.toml` + env, so each model can target its own provider/key/base_url
-/// while unset fields fall back to the global defaults.
+/// `config.toml` [models] + env, so each model can target its own
+/// provider/key/base_url while unset fields fall back to the global defaults.
 #[derive(Clone)]
 pub struct LlmProviderConfig {
     pub format: LlmApiFormat,

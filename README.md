@@ -4,6 +4,22 @@
 
 Glorion is a map-first travel planning app for building trip plans around real places. It combines itinerary editing, map pins, route connections, weather-aware map overlays, sharing, public discovery, and an AI travel assistant that can search for places and suggest candidate pins before they are saved.
 
+## Configuration
+
+Runtime parameters live in **`config.toml`** (backend working dir; override the path with `CONFIG_PATH`). Precedence is **built-in defaults < `config.toml` < environment variables**, so you can ship a base `config.toml` and override individual values per environment without editing the file. Secrets (`JWT_SECRET`, `API_KEY_SECRET`, `DATABASE_URL`, `LLM_*`, `AMAP_*`) are **not** in `config.toml` — they stay in the environment.
+
+Sections (all tunable sections are optional and fall back to the defaults shown; `[models]` is required):
+
+| Section | Keys (default) | Env override |
+|---|---|---|
+| `[rate_limit]` | `auth_per_sec` (1), `auth_burst` (5), `global_per_sec` (20), `global_burst` (60) | `RATE_LIMIT_AUTH_PER_SEC` / `_AUTH_BURST` / `_GLOBAL_PER_SEC` / `_GLOBAL_BURST` |
+| `[ai]` | `daily_limit` (50) | `AI_DAILY_LIMIT` |
+| `[uploads]` | `max_files` (9), `max_file_bytes` (5 MiB), `max_body_bytes` (20 MiB) | `UPLOAD_MAX_FILES` / `UPLOAD_MAX_FILE_BYTES` / `UPLOAD_MAX_BODY_BYTES` |
+| `[auth]` | `access_token_ttl_secs` (900) | `AUTH_ACCESS_TOKEN_TTL_SECS` |
+| `[models]` | `default_model`, `api_format`, `[[models.list]]` | *(TOML only)* |
+
+The Docker image bakes in a default `config.toml` at `/app/config.toml`. To change the base config without rebuilding, mount your own file and set `CONFIG_PATH` to it.
+
 ## Security / Production
 
 ### TLS termination

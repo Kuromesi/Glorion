@@ -19,45 +19,9 @@ use infrastructure::{
     route_repo::PgRouteRepository, settings_repo::PgSettingsRepository,
     user_repo::PgUserRepository,
 };
-use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
-
-#[derive(Deserialize)]
-struct ModelsConfig {
-    default_model: String,
-    #[serde(default = "default_api_format")]
-    api_format: String,
-    models: Vec<RawModel>,
-}
-
-/// A model entry in models.toml: display fields plus optional per-model provider
-/// overrides. Unset overrides fall back to the global api_format / LLM_* env.
-#[derive(Deserialize)]
-struct RawModel {
-    id: String,
-    name: String,
-    provider: String,
-    description: String,
-    #[serde(default)]
-    tags: Vec<String>,
-    api_format: Option<String>,
-    base_url: Option<String>,
-    api_key_env: Option<String>,
-    max_tokens: Option<u64>,
-}
-
-fn default_api_format() -> String {
-    "openai".into()
-}
-
-fn load_models_config() -> ModelsConfig {
-    let path = std::env::var("MODELS_CONFIG").unwrap_or_else(|_| "models.toml".into());
-    let content =
-        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("Failed to read {path}: {e}"));
-    toml::from_str(&content).unwrap_or_else(|e| panic!("Failed to parse {path}: {e}"))
-}
 
 #[tokio::main]
 async fn main() {
@@ -79,6 +43,9 @@ async fn main() {
     );
     let frontend_url =
         std::env::var("FRONTEND_URL").unwrap_or_else(|_| "http://localhost:5173".into());
+
+    // Runtime config: defaults < config.toml (CONFIG_PATH) < env overrides.
+    let config = api_server::config::load_config();
 
     let pool = db::create_pool(&database_url)
         .await
@@ -110,7 +77,11 @@ async fn main() {
             _ => Arc::new(OpenMeteoProvider::new()),
         };
 
-    let auth_service = Arc::new(AuthService::new(user_repo.clone(), jwt_secret));
+    let auth_service = Arc::new(AuthService::new(
+        user_repo.clone(),
+        jwt_secret,
+        config.auth.access_token_ttl_secs,
+    ));
     let plan_service = Arc::new(PlanService::new(plan_repo.clone()));
     let connection_repo = Arc::new(PgConnectionRepository::new(pool.clone()));
     let point_service = Arc::new(PointService::new(point_repo.clone(), plan_repo.clone()));
@@ -148,11 +119,11 @@ async fn main() {
             encryption_key,
         ));
 
-    let models_config = load_models_config();
+    let models_config = &config.models;
 
     // Display-only model list for the frontend/settings (never carries secrets).
     let available_models: Vec<AvailableModel> = models_config
-        .models
+        .list
         .iter()
         .map(|m| AvailableModel {
             id: m.id.clone(),
@@ -177,7 +148,7 @@ async fn main() {
         pool.clone(),
     ));
 
-    // Global LLM defaults; each model may override via models.toml.
+    // Global LLM defaults; each model may override via config.toml [models].
     let llm_api_key = std::env::var("LLM_API_KEY").unwrap_or_default();
     let llm_base_url = std::env::var("LLM_BASE_URL").ok().filter(|s| !s.is_empty());
     let llm_max_tokens = std::env::var("LLM_MAX_TOKENS")
@@ -189,7 +160,7 @@ async fn main() {
     // Resolve a per-model provider config, so models of different providers can
     // coexist. Unset per-model fields fall back to the global defaults above.
     let mut llm_providers: HashMap<String, LlmProviderConfig> = HashMap::new();
-    for m in &models_config.models {
+    for m in &models_config.list {
         let format =
             LlmApiFormat::from_config(m.api_format.as_deref().unwrap_or(&models_config.api_format));
         let api_key = m
@@ -222,11 +193,7 @@ async fn main() {
     };
 
     let ai_usage_repo = Arc::new(PgAiUsageRepository::new(pool.clone()));
-    let ai_daily_limit = std::env::var("AI_DAILY_LIMIT")
-        .ok()
-        .and_then(|s| s.parse::<i32>().ok())
-        .filter(|n| *n > 0)
-        .unwrap_or(50);
+    let ai_daily_limit = config.ai.daily_limit;
 
     let ai_service = Arc::new(application::ai_service::AiService::new(
         conversation_repo,
@@ -259,6 +226,8 @@ async fn main() {
         weather_provider,
         custom_model_service,
         frontend_url,
+        config.rate_limit.clone(),
+        config.uploads.clone(),
     );
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();

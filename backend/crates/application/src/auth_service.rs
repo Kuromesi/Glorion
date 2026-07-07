@@ -15,7 +15,6 @@ use domain::user::{AuthTokens, LoginRequest, RegisterRequest, UserProfile};
 
 use crate::ports::UserRepository;
 
-const ACCESS_TOKEN_TTL: i64 = 900; // 15 minutes
 const JWT_ISSUER: &str = "glorion";
 const JWT_AUDIENCE: &str = "glorion-web";
 
@@ -30,11 +29,11 @@ struct Claims {
 
 /// Mint a JWT for the given user_id. Free function so it can be unit-tested
 /// without constructing an `AuthService` (and thus without a `UserRepository`).
-fn mint_token(secret: &str, user_id: Uuid) -> Result<String, DomainError> {
+fn mint_token(secret: &str, user_id: Uuid, ttl_secs: i64) -> Result<String, DomainError> {
     let now = Utc::now().timestamp();
     let claims = Claims {
         sub: user_id,
-        exp: now + ACCESS_TOKEN_TTL,
+        exp: now + ttl_secs,
         iat: now,
         iss: JWT_ISSUER.to_string(),
         aud: JWT_AUDIENCE.to_string(),
@@ -67,13 +66,15 @@ fn verify_with_secret(secret: &str, token: &str) -> Result<Uuid, DomainError> {
 pub struct AuthService {
     user_repo: Arc<dyn UserRepository>,
     jwt_secret: String,
+    access_token_ttl: i64,
 }
 
 impl AuthService {
-    pub fn new(user_repo: Arc<dyn UserRepository>, jwt_secret: String) -> Self {
+    pub fn new(user_repo: Arc<dyn UserRepository>, jwt_secret: String, access_token_ttl: i64) -> Self {
         Self {
             user_repo,
             jwt_secret,
+            access_token_ttl,
         }
     }
 
@@ -121,11 +122,11 @@ impl AuthService {
             .verify_password(req.password.as_bytes(), &parsed_hash)
             .map_err(|_| DomainError::Unauthorized)?;
 
-        let access_token = mint_token(&self.jwt_secret, user.id)?;
+        let access_token = mint_token(&self.jwt_secret, user.id, self.access_token_ttl)?;
 
         Ok(AuthTokens {
             access_token,
-            expires_in: ACCESS_TOKEN_TTL,
+            expires_in: self.access_token_ttl,
         })
     }
 
@@ -152,7 +153,7 @@ mod jwt_tests {
     fn token_roundtrips_with_iss_aud() {
         let secret = "test-secret-at-least-32-chars-long-xx";
         let uid = Uuid::new_v4();
-        let token = mint_token(secret, uid).unwrap();
+        let token = mint_token(secret, uid, 900).unwrap();
         assert_eq!(verify_with_secret(secret, &token).unwrap(), uid);
     }
 

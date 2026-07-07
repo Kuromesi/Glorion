@@ -1,0 +1,50 @@
+# Glorion runtime configuration.
+#
+# Precedence: built-in defaults < this file < environment variables.
+# Every tunable below is optional (falls back to the built-in default shown) and
+# can be overridden at deploy time by the matching env var. Only the [models]
+# section is required. Secrets (JWT_SECRET, API_KEY_SECRET, DATABASE_URL, LLM_*,
+# AMAP_*, …) are NOT configured here — they stay in the environment.
+
+# IP-based rate limits. *_per_sec = sustained requests/second; *_burst = how many
+# may arrive at once before throttling. Behind a proxy, the client IP comes from
+# X-Forwarded-For / X-Real-IP (see nginx set_real_ip_from for multi-hop setups).
+[rate_limit]
+auth_per_sec = 1     # env: RATE_LIMIT_AUTH_PER_SEC   — strict, covers /login /register
+auth_burst = 5       # env: RATE_LIMIT_AUTH_BURST
+global_per_sec = 20  # env: RATE_LIMIT_GLOBAL_PER_SEC — baseline for all other routes
+global_burst = 60    # env: RATE_LIMIT_GLOBAL_BURST
+
+[ai]
+# Per-user/day cap on AI calls that use the platform's default LLM key. Users
+# who configure their own custom-model key are exempt.
+daily_limit = 50     # env: AI_DAILY_LIMIT
+
+[uploads]
+max_files = 9              # env: UPLOAD_MAX_FILES      — per request
+max_file_bytes = 5242880   # env: UPLOAD_MAX_FILE_BYTES — 5 MiB per file
+max_body_bytes = 20971520  # env: UPLOAD_MAX_BODY_BYTES — 20 MiB whole request
+
+[auth]
+access_token_ttl_secs = 900  # env: AUTH_ACCESS_TOKEN_TTL_SECS — JWT lifetime (15 min)
+
+# ── Models (required) ────────────────────────────────────────────────────────
+[models]
+default_model = "qwen3.7-plus"
+# Global provider format fallback ("openai" or "anthropic"). Each model may
+# override it, along with base_url / api_key_env / max_tokens, so models from
+# different providers can coexist. Unset per-model fields fall back to this
+# api_format and the LLM_* env vars.
+api_format = "openai"
+
+  [[models.list]]
+  id = "qwen3.7-plus"
+  name = "Qwen 3.7 Plus"
+  provider = "Local OpenAI"
+  description = "本地 OpenAI-compatible 服务，适合中文行程规划和编辑辅助。"
+  tags = ["推荐", "深度规划", "中文优化"]
+  # Optional per-model provider overrides:
+  # api_format = "anthropic"
+  # base_url = "https://api.anthropic.com"
+  # api_key_env = "ANTHROPIC_API_KEY"   # name of the env var holding the key
+  # max_tokens = 8192
