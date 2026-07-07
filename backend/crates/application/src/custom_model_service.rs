@@ -40,7 +40,7 @@ impl CustomModelService {
             .api_key
             .ok_or_else(|| DomainError::Validation("api_key is required".into()))?;
         if let Some(url) = req.base_url.as_deref() {
-            domain::net_guard::validate_public_https_url(url)?;
+            crate::net_resolve::assert_url_public(url).await?;
         }
         self.validate_api_key(&req.api_format, req.base_url.as_deref(), &api_key)
             .await?;
@@ -67,7 +67,7 @@ impl CustomModelService {
     ) -> Result<CustomModel, DomainError> {
         Self::validate_format(&req.api_format)?;
         if let Some(url) = req.base_url.as_deref() {
-            domain::net_guard::validate_public_https_url(url)?;
+            crate::net_resolve::assert_url_public(url).await?;
         }
         let enc_owned;
         let (encrypted, hint) = if let Some(ref key) = req.api_key {
@@ -125,7 +125,7 @@ impl CustomModelService {
         api_key: &str,
     ) -> Result<(), DomainError> {
         if let Some(url) = base_url {
-            domain::net_guard::validate_public_https_url(url)?;
+            crate::net_resolve::assert_url_public(url).await?;
         }
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())

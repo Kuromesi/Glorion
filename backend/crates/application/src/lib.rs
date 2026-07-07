@@ -4,6 +4,7 @@ pub mod auth_service;
 pub mod connection_service;
 pub mod custom_model_service;
 pub mod member_service;
+pub mod net_resolve;
 pub mod plan_service;
 pub mod point_service;
 pub mod ports;

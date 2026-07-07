@@ -13,23 +13,31 @@ pub fn validate_public_https_url(raw: &str) -> Result<(), DomainError> {
     }
 
     match url.host() {
-        Some(Host::Ipv4(ip)) => reject_private_v4(ip)?,
-        Some(Host::Ipv6(ip)) => reject_private_v6(ip)?,
+        Some(Host::Ipv4(ip)) => ensure_public_ip(IpAddr::V4(ip))?,
+        Some(Host::Ipv6(ip)) => ensure_public_ip(IpAddr::V6(ip))?,
         Some(Host::Domain(name)) => {
             // A domain literal that is actually an IP, or localhost.
             if name.eq_ignore_ascii_case("localhost") {
                 return Err(DomainError::Validation("base_url host not allowed".into()));
             }
             if let Ok(ip) = name.parse::<IpAddr>() {
-                match ip {
-                    IpAddr::V4(v4) => reject_private_v4(v4)?,
-                    IpAddr::V6(v6) => reject_private_v6(v6)?,
-                }
+                ensure_public_ip(ip)?;
             }
         }
         None => return Err(DomainError::Validation("base_url has no host".into())),
     }
     Ok(())
+}
+
+/// Reject an already-resolved IP address that points at a private, loopback,
+/// link-local (incl. the 169.254.169.254 metadata endpoint), or otherwise
+/// non-public destination. Callers that resolve a hostname's DNS records should
+/// run this on every returned address before making the outbound request.
+pub fn ensure_public_ip(ip: IpAddr) -> Result<(), DomainError> {
+    match ip {
+        IpAddr::V4(v4) => reject_private_v4(v4),
+        IpAddr::V6(v6) => reject_private_v6(v6),
+    }
 }
 
 fn reject_private_v4(ip: Ipv4Addr) -> Result<(), DomainError> {
@@ -90,5 +98,29 @@ mod tests {
     fn rejects_garbage() {
         assert!(validate_public_https_url("not a url").is_err());
         assert!(validate_public_https_url("https://").is_err());
+    }
+
+    #[test]
+    fn ensure_public_ip_rejects_private_and_special() {
+        let bad = [
+            "10.0.0.1",
+            "127.0.0.1",
+            "169.254.169.254",
+            "::1",
+            "fc00::1",
+            "fe80::1",
+        ];
+        for s in bad {
+            let ip: IpAddr = s.parse().unwrap();
+            assert!(ensure_public_ip(ip).is_err(), "{s} should be rejected");
+        }
+    }
+
+    #[test]
+    fn ensure_public_ip_allows_public() {
+        for s in ["8.8.8.8", "2606:4700::1"] {
+            let ip: IpAddr = s.parse().unwrap();
+            assert!(ensure_public_ip(ip).is_ok(), "{s} should be allowed");
+        }
     }
 }

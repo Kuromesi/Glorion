@@ -16,8 +16,14 @@ validator = { workspace = true }
 serde_json = { workspace = true }
 rig-core = { workspace = true }
 reqwest = { workspace = true }
+# rig-core 0.39 uses reqwest 0.13 internally while the workspace `reqwest` is 0.12.
+# Injecting a no-redirect HTTP backend into rig's client builders (SSRF guard on the
+# AI outbound call path) requires a reqwest 0.13 Client that matches rig's
+# `HttpClientExt` impl, so we depend on 0.13 under an alias for that one use.
+reqwest013 = { package = "reqwest", version = "0.13", default-features = false, features = ["rustls"] }
 tokio-stream = { workspace = true }
 futures = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 rust_decimal = { workspace = true }
+url = { workspace = true }

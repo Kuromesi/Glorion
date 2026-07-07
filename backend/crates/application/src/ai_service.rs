@@ -212,6 +212,29 @@ impl AiService {
         Ok(())
     }
 
+    /// Quota check for a send, evaluated against the SAME effective model the call
+    /// will use: the request's override if present, otherwise the conversation's
+    /// stored model. This ensures a conversation created with the user's own
+    /// custom model is not wrongly charged against the platform quota when it is
+    /// messaged without an override. Called from the HTTP layer so a 429 is
+    /// returned before any SSE/LLM work begins. A missing/unowned conversation is
+    /// deferred (Ok) so `send_message_stream` surfaces those errors as before.
+    pub async fn check_quota_for_send(
+        &self,
+        conversation_id: Uuid,
+        user_id: Uuid,
+        model_override: Option<&str>,
+    ) -> Result<(), DomainError> {
+        let effective = match model_override {
+            Some(m) => m.to_string(),
+            None => match self.conversation_repo.find_by_id(conversation_id).await? {
+                Some(conv) if conv.user_id == user_id => conv.model,
+                _ => return Ok(()),
+            },
+        };
+        self.check_quota(user_id, Some(&effective)).await
+    }
+
     pub async fn create_conversation(
         &self,
         user_id: Uuid,
@@ -315,6 +338,21 @@ impl AiService {
             let chat_history = compact_chat_history(&db_messages, history_summary.as_deref());
 
             let cfg = svc.provider_for(&model, user_id).await;
+
+            // SSRF: for a user's custom model, re-validate the stored base_url at
+            // call time (DNS resolution + literal/scheme checks) right before the
+            // token-spending request. The client built below also disables
+            // redirects. Platform providers are trusted and skipped.
+            if let Some(base_url) = cfg.base_url.as_deref()
+                && svc.is_custom_model(user_id, &model).await
+                && let Err(e) = crate::net_resolve::assert_url_public(base_url).await
+            {
+                let _ = tx
+                    .send(SseEvent::Error(user_facing_error("validate base_url", e)))
+                    .await;
+                return;
+            }
+
             tracing::info!(%conversation_id, model = %model, "ai turn start");
 
             // ── Stream driving ──
@@ -667,8 +705,29 @@ impl AiService {
 
 // ── client builders ───────────────────────────────────────────────────
 
+/// Build the reqwest backend that rig-core will use for the actual token-spending
+/// LLM calls. Redirects are DISABLED so a stored `base_url` cannot 302-redirect the
+/// request to a private/metadata endpoint (SSRF); the DNS-resolution guard in
+/// `net_resolve::assert_url_public` covers the initial host. A connect timeout is
+/// used instead of a total request timeout so long streaming responses are not
+/// truncated (stream idleness is handled by `STREAM_IDLE_TIMEOUT_SECS`).
+///
+/// NOTE: this uses reqwest 0.13 (`reqwest013`) rather than the workspace's
+/// reqwest 0.12, because rig-core 0.39 implements its `HttpClientExt` for the
+/// 0.13 `Client` type — only that type is accepted by `ClientBuilder::http_client`.
+fn build_llm_http_client() -> Result<reqwest013::Client, DomainError> {
+    reqwest013::Client::builder()
+        .redirect(reqwest013::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|e| DomainError::Internal(format!("failed to build LLM http client: {e}")))
+}
+
 fn build_anthropic_client(cfg: &LlmProviderConfig) -> Result<anthropic::Client, DomainError> {
-    let mut builder = anthropic::Client::builder().api_key(&cfg.api_key);
+    let http = build_llm_http_client()?;
+    let mut builder = anthropic::Client::builder()
+        .api_key(&cfg.api_key)
+        .http_client(http);
     if let Some(base_url) = &cfg.base_url {
         builder = builder.base_url(base_url);
     }
@@ -678,7 +737,10 @@ fn build_anthropic_client(cfg: &LlmProviderConfig) -> Result<anthropic::Client, 
 }
 
 fn build_openai_client(cfg: &LlmProviderConfig) -> Result<openai::Client, DomainError> {
-    let mut builder = openai::Client::builder().api_key(&cfg.api_key);
+    let http = build_llm_http_client()?;
+    let mut builder = openai::Client::builder()
+        .api_key(&cfg.api_key)
+        .http_client(http);
     if let Some(base_url) = &cfg.base_url {
         builder = builder.base_url(base_url);
     }

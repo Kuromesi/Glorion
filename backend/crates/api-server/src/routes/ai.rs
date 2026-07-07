@@ -92,7 +92,7 @@ pub async fn send_message_stream(
     Json(req): Json<SendMessageRequest>,
 ) -> axum::response::Response {
     if let Err(e) = service
-        .check_quota(user_id, req.model_override.as_deref())
+        .check_quota_for_send(conversation_id, user_id, req.model_override.as_deref())
         .await
     {
         return ApiError(e).into_response();
