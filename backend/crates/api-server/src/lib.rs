@@ -27,6 +27,7 @@ use tower_http::cors::{AllowHeaders, AllowMethods, AllowOrigin, CorsLayer};
 use tower_http::services::ServeDir;
 use tower_http::trace::TraceLayer;
 
+#[allow(clippy::too_many_arguments)]
 pub fn create_router(
     auth_service: Arc<AuthService>,
     plan_service: Arc<PlanService>,

@@ -11,6 +11,7 @@ use crate::ports::{CommentRepository, PlanRepository, PointRepository, RatingRep
 
 pub struct PublicService {
     plan_repo: Arc<dyn PlanRepository>,
+    #[allow(dead_code)]
     point_repo: Arc<dyn PointRepository>,
     rating_repo: Arc<dyn RatingRepository>,
     comment_repo: Arc<dyn CommentRepository>,

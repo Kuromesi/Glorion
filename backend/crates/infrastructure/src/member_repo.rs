@@ -20,11 +20,11 @@ impl PgMemberRepository {
 }
 
 fn str_to_role(s: &str) -> Result<MemberRole, DomainError> {
-    MemberRole::from_str(s).ok_or_else(|| DomainError::Internal(format!("unknown role value: {s}")))
+    MemberRole::parse(s).ok_or_else(|| DomainError::Internal(format!("unknown role value: {s}")))
 }
 
 fn str_to_status(s: &str) -> Result<MemberStatus, DomainError> {
-    MemberStatus::from_str(s)
+    MemberStatus::parse(s)
         .ok_or_else(|| DomainError::Internal(format!("unknown status value: {s}")))
 }
 

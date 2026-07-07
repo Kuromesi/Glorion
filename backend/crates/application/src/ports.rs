@@ -247,6 +247,7 @@ pub trait MessageRepository: Send + Sync {
 }
 
 #[async_trait]
+#[allow(clippy::too_many_arguments)]
 pub trait CustomModelRepository: Send + Sync {
     async fn list_by_user(
         &self,

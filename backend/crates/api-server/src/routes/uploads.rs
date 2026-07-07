@@ -44,11 +44,10 @@ pub async fn upload_point_photos(
             .map_err(|e| ApiError(DomainError::Validation(format!("read field bytes: {e}"))))?;
         if data.len() > MAX_BYTES {
             return Err(ApiError(DomainError::Validation(format!(
-                "file too large (max {} bytes)",
-                MAX_BYTES
+                "file too large (max {MAX_BYTES} bytes)"
             ))));
         }
-        let fname = format!("{}.{}", Uuid::new_v4(), ext);
+        let fname = format!("{}.{ext}", Uuid::new_v4());
         tokio::fs::write(format!("{UPLOAD_DIR}/{fname}"), &data)
             .await
             .map_err(|e| ApiError(DomainError::Internal(format!("write file: {e}"))))?;

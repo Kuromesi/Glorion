@@ -11,8 +11,8 @@ ARG VITE_AMAP_SECURITY_JSCODE=""
 ENV VITE_AMAP_JS_KEY=$VITE_AMAP_JS_KEY
 ENV VITE_AMAP_SECURITY_JSCODE=$VITE_AMAP_SECURITY_JSCODE
 
-COPY package.json package-lock.json ./
-RUN npm ci
+COPY package.json package-lock.json .npmrc ./
+RUN npm ci --no-audit --no-fund
 
 COPY . .
 RUN npm run build

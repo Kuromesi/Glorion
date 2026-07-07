@@ -169,10 +169,10 @@ impl PointService {
             .map_err(|e| DomainError::Validation(e.to_string()))?;
 
         let allowed_types = ["scenic", "food", "hotel", "transit"];
-        if let Some(point_type) = req.point_type.as_deref() {
-            if !allowed_types.contains(&point_type) {
-                return Err(DomainError::Validation("invalid point_type".into()));
-            }
+        if let Some(point_type) = req.point_type.as_deref()
+            && !allowed_types.contains(&point_type)
+        {
+            return Err(DomainError::Validation("invalid point_type".into()));
         }
 
         self.verify_ownership(plan_id, user_id).await?;

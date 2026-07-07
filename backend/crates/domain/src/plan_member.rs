@@ -17,7 +17,7 @@ impl MemberRole {
         }
     }
 
-    pub fn from_str(s: &str) -> Option<Self> {
+    pub fn parse(s: &str) -> Option<Self> {
         match s {
             "owner" => Some(MemberRole::Owner),
             "editor" => Some(MemberRole::Editor),
@@ -45,7 +45,7 @@ impl MemberStatus {
         }
     }
 
-    pub fn from_str(s: &str) -> Option<Self> {
+    pub fn parse(s: &str) -> Option<Self> {
         match s {
             "pending" => Some(MemberStatus::Pending),
             "accepted" => Some(MemberStatus::Accepted),

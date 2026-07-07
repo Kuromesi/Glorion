@@ -20,7 +20,7 @@ impl PgRouteRepository {
 
 fn map_row_to_plan_route(row: &PgRow) -> Result<PlanRoute, DomainError> {
     let mode_str: String = row.try_get("mode").map_err(crate::map_db_err)?;
-    let mode = RouteMode::from_str(&mode_str)
+    let mode = RouteMode::parse(&mode_str)
         .ok_or_else(|| DomainError::Internal(format!("unknown route mode: {mode_str}")))?;
 
     Ok(PlanRoute {

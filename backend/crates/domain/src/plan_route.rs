@@ -21,7 +21,7 @@ impl RouteMode {
         }
     }
 
-    pub fn from_str(s: &str) -> Option<Self> {
+    pub fn parse(s: &str) -> Option<Self> {
         match s {
             "walking" => Some(RouteMode::Walking),
             "driving" => Some(RouteMode::Driving),

@@ -86,6 +86,7 @@ pub struct CalculateRouteParams {
 
 #[derive(Clone)]
 pub struct TripPlanMcpServer {
+    #[allow(dead_code)]
     auth_service: Arc<AuthService>,
     plan_service: Arc<PlanService>,
     point_service: Arc<PointService>,
@@ -297,7 +298,7 @@ impl TripPlanMcpServer {
             Ok(id) => id,
             Err(_) => return "Invalid plan_id".to_string(),
         };
-        let mode = match domain::plan_route::RouteMode::from_str(&params.0.mode) {
+        let mode = match domain::plan_route::RouteMode::parse(&params.0.mode) {
             Some(m) => m,
             None => return "Invalid mode. Use: walking, driving, bicycling, transit".to_string(),
         };

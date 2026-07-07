@@ -188,7 +188,7 @@ impl PlanRepository for PgPlanRepository {
             param_idx += 1;
         }
         // Always bump version
-        sets.push(format!("version = version + 1"));
+        sets.push("version = version + 1".to_string());
 
         let set_clause = sets.join(", ");
         let sql = format!(

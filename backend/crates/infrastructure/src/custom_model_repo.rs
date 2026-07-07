@@ -37,6 +37,7 @@ fn map_row(row: &PgRow) -> Result<CustomModel, DomainError> {
 }
 
 #[async_trait]
+#[allow(clippy::too_many_arguments)]
 impl CustomModelRepository for PgCustomModelRepository {
     async fn list_by_user(&self, user_id: Uuid) -> Result<Vec<CustomModel>, DomainError> {
         let rows =

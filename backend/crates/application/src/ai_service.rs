@@ -111,6 +111,7 @@ const SUMMARY_LINE_MAX_CHARS: usize = 240;
 const STREAM_IDLE_TIMEOUT_SECS: u64 = 60;
 
 impl AiService {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         conversation_repo: Arc<dyn ConversationRepository>,
         message_repo: Arc<dyn MessageRepository>,
@@ -149,17 +150,16 @@ impl AiService {
         }
 
         // 2. Look up custom model by model_id and user_id
-        if let Ok(custom_models) = self.custom_model_service.list(user_id).await {
-            if let Some(cm) = custom_models.iter().find(|cm| cm.model_id == model) {
-                if let Ok(api_key) = self.custom_model_service.decrypt_key(cm.id, user_id).await {
-                    return LlmProviderConfig {
-                        format: LlmApiFormat::from_config(&cm.api_format),
-                        api_key,
-                        base_url: cm.base_url.clone(),
-                        max_tokens: self.default_provider.max_tokens,
-                    };
-                }
-            }
+        if let Ok(custom_models) = self.custom_model_service.list(user_id).await
+            && let Some(cm) = custom_models.iter().find(|cm| cm.model_id == model)
+            && let Ok(api_key) = self.custom_model_service.decrypt_key(cm.id, user_id).await
+        {
+            return LlmProviderConfig {
+                format: LlmApiFormat::from_config(&cm.api_format),
+                api_key,
+                base_url: cm.base_url.clone(),
+                max_tokens: self.default_provider.max_tokens,
+            };
         }
 
         // 3. Fall back to default
@@ -182,14 +182,13 @@ impl AiService {
             )));
         }
 
-        if let Some(plan_id) = req.plan_id {
-            if let Some(existing) = self
+        if let Some(plan_id) = req.plan_id
+            && let Some(existing) = self
                 .conversation_repo
                 .find_by_plan(user_id, plan_id, &req.conv_type)
                 .await?
-            {
-                return Ok(existing);
-            }
+        {
+            return Ok(existing);
         }
 
         self.conversation_repo
@@ -567,13 +566,13 @@ impl AiService {
                 ));
 
                 if let Some(start) = plan.start_date {
-                    preamble.push_str(&format!("- 开始日期: {}\n", start));
+                    preamble.push_str(&format!("- 开始日期: {start}\n"));
                 }
                 if let Some(end) = plan.end_date {
-                    preamble.push_str(&format!("- 结束日期: {}\n", end));
+                    preamble.push_str(&format!("- 结束日期: {end}\n"));
                 }
                 if let Some(desc) = &plan.description {
-                    preamble.push_str(&format!("- 描述: {}\n", desc));
+                    preamble.push_str(&format!("- 描述: {desc}\n"));
                 }
 
                 let points = match self.point_service.list_points(plan_id, conv.user_id).await {
@@ -783,15 +782,15 @@ struct StreamOutcome {
 /// `None` when there is nothing structured to persist.
 fn assistant_tool_calls(outcome: &StreamOutcome) -> Option<serde_json::Value> {
     let mut meta = serde_json::Map::new();
-    if let Some(question) = &outcome.question {
-        if let Ok(value) = serde_json::to_value(question) {
-            meta.insert("question".to_string(), value);
-        }
+    if let Some(question) = &outcome.question
+        && let Ok(value) = serde_json::to_value(question)
+    {
+        meta.insert("question".to_string(), value);
     }
-    if let Some(plan_options) = &outcome.plan_options {
-        if let Ok(value) = serde_json::to_value(plan_options) {
-            meta.insert("plan_options".to_string(), value);
-        }
+    if let Some(plan_options) = &outcome.plan_options
+        && let Ok(value) = serde_json::to_value(plan_options)
+    {
+        meta.insert("plan_options".to_string(), value);
     }
     if meta.is_empty() {
         None
@@ -840,28 +839,26 @@ where
                 }
                 StreamedAssistantContent::ToolCall { tool_call, .. } => {
                     tool_call_count += 1;
-                    if tool_call.function.name == "ask_user" {
-                        if let Some(question) =
+                    if tool_call.function.name == "ask_user"
+                        && let Some(question) =
                             question_from_tool_args(&tool_call.function.arguments)
-                        {
-                            let content = question.question.clone();
-                            let _ = tx.send(SseEvent::Question(question.clone())).await;
-                            return StreamOutcome {
-                                content,
-                                question: Some(question),
-                                plan_options,
-                                status: StreamStatus::Completed,
-                                tool_call_count,
-                            };
-                        }
+                    {
+                        let content = question.question.clone();
+                        let _ = tx.send(SseEvent::Question(question.clone())).await;
+                        return StreamOutcome {
+                            content,
+                            question: Some(question),
+                            plan_options,
+                            status: StreamStatus::Completed,
+                            tool_call_count,
+                        };
                     }
-                    if tool_call.function.name == "preview_plan_options" {
-                        if let Some(options) =
+                    if tool_call.function.name == "preview_plan_options"
+                        && let Some(options) =
                             plan_options_from_tool_args(&tool_call.function.arguments)
-                        {
-                            let _ = tx.send(SseEvent::PlanOptions(options.clone())).await;
-                            plan_options = Some(options);
-                        }
+                    {
+                        let _ = tx.send(SseEvent::PlanOptions(options.clone())).await;
+                        plan_options = Some(options);
                     }
                     let label =
                         tool_status_label(&tool_call.function.name, &tool_call.function.arguments);
@@ -1087,7 +1084,7 @@ mod tests {
 
     #[test]
     fn tool_turn_budget_supports_multi_day_planning() {
-        assert!(
+        const _: () = assert!(
             LLM_TOOL_MAX_TURNS >= 16,
             "multi-day planning needs enough tool rounds for search, cleanup, save, and validation"
         );

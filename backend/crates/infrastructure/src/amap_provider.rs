@@ -229,7 +229,9 @@ struct AMapTransitSegment {
 
 #[derive(Deserialize)]
 struct AMapTransitWalking {
+    #[allow(dead_code)]
     distance: Option<serde_json::Value>,
+    #[allow(dead_code)]
     duration: Option<serde_json::Value>,
     steps: Option<Vec<AMapStep>>,
 }

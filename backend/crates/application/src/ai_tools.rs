@@ -945,7 +945,7 @@ impl Tool for CalculateRouteTool {
     }
 
     async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
-        let mode = RouteMode::from_str(&args.mode).ok_or_else(|| {
+        let mode = RouteMode::parse(&args.mode).ok_or_else(|| {
             AiToolError("invalid mode; use walking, driving, bicycling, or transit".to_string())
         })?;
         let route = self

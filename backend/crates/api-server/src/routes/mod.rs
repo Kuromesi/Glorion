@@ -7,6 +7,7 @@ pub mod members;
 pub mod plans;
 pub mod points;
 pub mod public;
+#[allow(clippy::module_inception)]
 pub mod routes;
 pub mod settings;
 pub mod uploads;

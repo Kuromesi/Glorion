@@ -19,10 +19,10 @@ pub fn http_client() -> reqwest::Client {
 /// tell "already exists" apart from a genuine failure; everything else is
 /// `Internal` (whose detail is logged, not returned to clients).
 pub fn map_db_err(e: sqlx::Error) -> DomainError {
-    if let sqlx::Error::Database(db) = &e {
-        if db.code().as_deref() == Some("23505") {
-            return DomainError::Conflict("resource already exists".into());
-        }
+    if let sqlx::Error::Database(db) = &e
+        && db.code().as_deref() == Some("23505")
+    {
+        return DomainError::Conflict("resource already exists".into());
     }
     DomainError::Internal(e.to_string())
 }

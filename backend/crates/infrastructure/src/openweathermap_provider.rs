@@ -55,6 +55,7 @@ struct OwmForecastResponse {
 
 #[derive(Deserialize)]
 struct OwmForecastItem {
+    #[allow(dead_code)]
     dt: i64,
     dt_txt: String,
     main: OwmMain,
