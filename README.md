@@ -10,6 +10,20 @@ Glorion is a map-first travel planning app for building trip plans around real p
 
 The stack does **not** handle TLS itself. Terminate TLS in front of the stack using a cloud load balancer, CDN, or reverse proxy (e.g. Caddy, Nginx). The backend emits `Strict-Transport-Security` headers and trusts `X-Forwarded-Proto` from the upstream proxy — make sure your proxy forwards it.
 
+### Rate limiting and client IP
+
+The backend rate limiters key on the client IP taken from `X-Forwarded-For`. The bundled `frontend/nginx.conf` **overwrites** that header with the direct peer (`$remote_addr`) rather than appending to it, so a client cannot spoof `X-Forwarded-For` to get unlimited fresh rate-limit buckets.
+
+If you put a **separate upstream TLS terminator / load balancer in front of this stack**, nginx's `$remote_addr` becomes the LB's IP — so all clients would share one bucket. In that case, configure nginx (inside the `http` or `server` block) to trust the LB and recover the real client IP:
+
+```nginx
+set_real_ip_from <trusted-LB-CIDR>;   # e.g. 10.0.0.0/8 — your LB's subnet
+real_ip_header   X-Forwarded-For;
+real_ip_recursive on;
+```
+
+Only trust XFF from CIDRs you control; never from the open internet.
+
 ### AMap key domain whitelist
 
 `VITE_AMAP_JS_KEY` and `VITE_AMAP_SECURITY_JSCODE` are baked into the frontend bundle at build time and are publicly visible to anyone who loads the page. In the [AMap console](https://console.amap.com/), configure a **domain whitelist** for these keys so they cannot be reused on other sites.
