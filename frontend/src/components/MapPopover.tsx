@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState, type CSSProperties } from 'react'
+import { useRef, useEffect, type CSSProperties } from 'react'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
 import type { PlanPoint } from '../api/points'
@@ -15,7 +15,7 @@ import Dropdown from './Dropdown'
 import BubbleTypeSelector from './BubbleTypeSelector'
 import { usePoiDetail } from '../hooks/use-poi-detail'
 import { useBubbleClamp } from '../hooks/use-bubble-clamp'
-import { bubblePanel, bubbleCaret, bubbleShellY } from '../utils/bubble-styles'
+import { bubblePanel, bubbleCaret } from '../utils/bubble-styles'
 
 gsap.registerPlugin(useGSAP)
 
@@ -80,14 +80,10 @@ export default function MapPopover({
   const cardRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
-  const [above, setAbove] = useState(true)
-  // Horizontal clamp: keep the bubble inside the map container (which clips overflow),
-  // while the caret still points at the pin. `ref` goes on the positioned shell.
-  const { ref, shellLeft, shellTransform, caret: caretPos } = useBubbleClamp(x, y, above)
-
-  useEffect(() => {
-    setAbove(y > 140)
-  }, [y])
+  // Clamp keeps the bubble fully inside the map container (which clips overflow) on both
+  // axes, flipping/pinning vertically so neither top nor bottom is cut off, while the
+  // caret still points at the pin. `ref` goes on the positioned shell.
+  const { ref, shellLeft, shellTop, shellTransform, above, caret: caretPos } = useBubbleClamp(x, y)
 
   useGSAP(
     () => {
@@ -126,7 +122,7 @@ export default function MapPopover({
   const shell: CSSProperties = {
     position: 'absolute',
     left: shellLeft,
-    top: bubbleShellY(y, above),
+    top: shellTop,
     transform: shellTransform,
     zIndex: 100,
   }
