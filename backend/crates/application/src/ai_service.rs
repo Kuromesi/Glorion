@@ -30,7 +30,9 @@ use crate::ai_tools::{
 use crate::custom_model_service::CustomModelService;
 use crate::plan_service::PlanService;
 use crate::point_service::PointService;
-use crate::ports::{AiUsageRepository, ConversationRepository, MapProvider, MessageRepository, WeatherProvider};
+use crate::ports::{
+    AiUsageRepository, ConversationRepository, MapProvider, MessageRepository, WeatherProvider,
+};
 use crate::route_service::RouteService;
 use crate::settings_service::SettingsService;
 

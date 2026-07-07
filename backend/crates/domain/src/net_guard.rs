@@ -5,8 +5,7 @@ use url::{Host, Url};
 /// Validate a user-supplied outbound base URL to prevent SSRF.
 /// Only public https endpoints are permitted.
 pub fn validate_public_https_url(raw: &str) -> Result<(), DomainError> {
-    let url = Url::parse(raw)
-        .map_err(|_| DomainError::Validation("invalid base_url".into()))?;
+    let url = Url::parse(raw).map_err(|_| DomainError::Validation("invalid base_url".into()))?;
 
     if url.scheme() != "https" {
         return Err(DomainError::Validation("base_url must use https".into()));
@@ -47,7 +46,7 @@ fn reject_private_v4(ip: Ipv4Addr) -> Result<(), DomainError> {
         || ip.is_unspecified()
         || ip.is_broadcast()
         || ip.is_documentation()
-        // 169.254.169.254 is link_local, already covered.
+    // 169.254.169.254 is link_local, already covered.
     {
         return Err(DomainError::Validation("base_url host not allowed".into()));
     }

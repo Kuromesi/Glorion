@@ -70,7 +70,11 @@ pub struct AuthService {
 }
 
 impl AuthService {
-    pub fn new(user_repo: Arc<dyn UserRepository>, jwt_secret: String, access_token_ttl: i64) -> Self {
+    pub fn new(
+        user_repo: Arc<dyn UserRepository>,
+        jwt_secret: String,
+        access_token_ttl: i64,
+    ) -> Self {
         Self {
             user_repo,
             jwt_secret,

@@ -24,9 +24,9 @@ use axum::{
     routing::{delete, get, patch, post, put},
 };
 use std::sync::Arc;
+use tower_governor::GovernorLayer;
 use tower_governor::governor::GovernorConfigBuilder;
 use tower_governor::key_extractor::SmartIpKeyExtractor;
-use tower_governor::GovernorLayer;
 use tower_http::cors::{AllowHeaders, AllowMethods, AllowOrigin, CorsLayer};
 use tower_http::services::ServeDir;
 use tower_http::trace::TraceLayer;
@@ -42,7 +42,10 @@ use tower_http::trace::TraceLayer;
 /// which is the inverse of a rate — so we convert rps → a per-token period of
 /// `1000 / rps` milliseconds. Getting this wrong throttles far harder than
 /// intended (e.g. `per_second(20)` = one token every 20s, not 20/s).
-fn governor_layer(rps: u64, burst: u32) -> GovernorLayer<SmartIpKeyExtractor, ::governor::middleware::NoOpMiddleware> {
+fn governor_layer(
+    rps: u64,
+    burst: u32,
+) -> GovernorLayer<SmartIpKeyExtractor, ::governor::middleware::NoOpMiddleware> {
     // Clamp to a minimum of 1 so a misconfigured `RATE_LIMIT_*=0` degrades to the
     // strictest usable limit instead of crashing the server at `finish()`.
     if rps == 0 || burst == 0 {
@@ -108,7 +111,10 @@ pub fn create_router(
     let auth_routes = Router::new()
         .route("/register", post(routes::auth::register))
         .route("/login", post(routes::auth::login))
-        .layer(governor_layer(rate_limit.auth_per_sec, rate_limit.auth_burst))
+        .layer(governor_layer(
+            rate_limit.auth_per_sec,
+            rate_limit.auth_burst,
+        ))
         .with_state(auth_service.clone());
 
     let user_routes = Router::new()

@@ -46,8 +46,7 @@ pub async fn upload_point_photos(
                 limits.max_file_bytes
             ))));
         }
-        let kind = infer::get(&data)
-            .filter(|k| k.matcher_type() == infer::MatcherType::Image);
+        let kind = infer::get(&data).filter(|k| k.matcher_type() == infer::MatcherType::Image);
         let ext = match kind.map(|k| k.mime_type()) {
             Some("image/png") => "png",
             Some("image/webp") => "webp",
@@ -56,7 +55,7 @@ pub async fn upload_point_photos(
             _ => {
                 return Err(ApiError(DomainError::Validation(
                     "only PNG/JPEG/WebP/GIF images are allowed".into(),
-                )))
+                )));
             }
         };
         let fname = format!("{}.{ext}", Uuid::new_v4());

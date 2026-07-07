@@ -291,9 +291,5 @@ pub trait CustomModelRepository: Send + Sync {
 #[async_trait]
 pub trait AiUsageRepository: Send + Sync {
     /// Atomically bump today's counter and return the post-increment value.
-    async fn increment_and_get(
-        &self,
-        user_id: Uuid,
-        day: NaiveDate,
-    ) -> Result<i32, DomainError>;
+    async fn increment_and_get(&self, user_id: Uuid, day: NaiveDate) -> Result<i32, DomainError>;
 }

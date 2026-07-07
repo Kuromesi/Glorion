@@ -101,7 +101,9 @@ pub async fn send_message_stream(
         .send_message_stream(conversation_id, user_id, req)
         .await
         .map(|ev| Ok::<Event, Infallible>(to_sse_event(ev)));
-    Sse::new(stream).keep_alive(KeepAlive::default()).into_response()
+    Sse::new(stream)
+        .keep_alive(KeepAlive::default())
+        .into_response()
 }
 
 // DELETE /api/v1/ai/conversations/{conversation_id}

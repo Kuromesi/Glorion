@@ -271,7 +271,10 @@ api_format = "openai"
     fn unparseable_or_nonpositive_env_is_ignored() {
         let mut c = AppConfig::parse(FULL).unwrap();
         let map = HashMap::from([
-            ("RATE_LIMIT_GLOBAL_PER_SEC".to_string(), "notanumber".to_string()),
+            (
+                "RATE_LIMIT_GLOBAL_PER_SEC".to_string(),
+                "notanumber".to_string(),
+            ),
             ("AI_DAILY_LIMIT".to_string(), "0".to_string()), // filtered: must be > 0
         ]);
         c.apply_env_overrides(|k| map.get(k).cloned());
