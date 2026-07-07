@@ -263,6 +263,7 @@ pub fn create_router(
         .nest("/api/v1/weather", weather_routes)
         .nest("/api/v1/users", user_settings_routes)
         .nest_service("/uploads", ServeDir::new("./data/uploads"))
+        .layer(axum::extract::DefaultBodyLimit::max(20 * 1024 * 1024))
         .layer(Extension(auth_service))
         .layer(governor_layer(global_rps, global_burst))
         .layer(TraceLayer::new_for_http())

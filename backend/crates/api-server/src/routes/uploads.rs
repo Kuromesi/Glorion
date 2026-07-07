@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 const UPLOAD_DIR: &str = "./data/uploads";
 const MAX_BYTES: usize = 5 * 1024 * 1024;
+const MAX_FILES: usize = 9;
 
 pub async fn upload_point_photos(
     State(svc): State<Arc<PointService>>,
@@ -21,23 +22,18 @@ pub async fn upload_point_photos(
         .map_err(|e| ApiError(DomainError::Internal(format!("create upload dir: {e}"))))?;
 
     let mut urls = Vec::new();
+    let mut count = 0usize;
     while let Some(field) = multipart
         .next_field()
         .await
         .map_err(|e| ApiError(DomainError::Validation(format!("multipart read: {e}"))))?
     {
-        let ct = field.content_type().unwrap_or("").to_string();
-        if !ct.starts_with("image/") {
-            return Err(ApiError(DomainError::Validation(
-                "only image files are allowed".into(),
-            )));
+        count += 1;
+        if count > MAX_FILES {
+            return Err(ApiError(DomainError::Validation(format!(
+                "too many files (max {MAX_FILES})"
+            ))));
         }
-        let ext = match ct.as_str() {
-            "image/png" => "png",
-            "image/webp" => "webp",
-            "image/gif" => "gif",
-            _ => "jpg",
-        };
         let data = field
             .bytes()
             .await
@@ -47,6 +43,19 @@ pub async fn upload_point_photos(
                 "file too large (max {MAX_BYTES} bytes)"
             ))));
         }
+        let kind = infer::get(&data)
+            .filter(|k| k.matcher_type() == infer::MatcherType::Image);
+        let ext = match kind.map(|k| k.mime_type()) {
+            Some("image/png") => "png",
+            Some("image/webp") => "webp",
+            Some("image/gif") => "gif",
+            Some("image/jpeg") => "jpg",
+            _ => {
+                return Err(ApiError(DomainError::Validation(
+                    "only PNG/JPEG/WebP/GIF images are allowed".into(),
+                )))
+            }
+        };
         let fname = format!("{}.{ext}", Uuid::new_v4());
         tokio::fs::write(format!("{UPLOAD_DIR}/{fname}"), &data)
             .await
