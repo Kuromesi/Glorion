@@ -35,6 +35,18 @@ use tower_http::trace::TraceLayer;
 /// Uses `SmartIpKeyExtractor` so that nginx's `X-Forwarded-For` / `X-Real-IP`
 /// headers are honored (falling back to peer IP when not present).
 fn governor_layer(per_second: u64, burst: u32) -> GovernorLayer<SmartIpKeyExtractor, ::governor::middleware::NoOpMiddleware> {
+    // `GovernorConfigBuilder::finish()` returns None (→ panic below) when either
+    // value is 0. Clamp to a minimum of 1 so a misconfigured `RATE_LIMIT_*=0`
+    // degrades to the strictest possible limit instead of crashing the server.
+    if per_second == 0 || burst == 0 {
+        tracing::warn!(
+            per_second,
+            burst,
+            "rate-limit value of 0 is invalid; clamping to 1 (strictest limit)"
+        );
+    }
+    let per_second = per_second.max(1);
+    let burst = burst.max(1);
     let config = Arc::new(
         GovernorConfigBuilder::default()
             .per_second(per_second)
