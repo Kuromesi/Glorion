@@ -39,6 +39,9 @@ impl CustomModelService {
         let api_key = req
             .api_key
             .ok_or_else(|| DomainError::Validation("api_key is required".into()))?;
+        if let Some(url) = req.base_url.as_deref() {
+            domain::net_guard::validate_public_https_url(url)?;
+        }
         self.validate_api_key(&req.api_format, req.base_url.as_deref(), &api_key)
             .await?;
         let encrypted = domain::crypto::encrypt(api_key.as_bytes(), &self.encryption_key)?;
@@ -65,6 +68,9 @@ impl CustomModelService {
         Self::validate_format(&req.api_format)?;
         let enc_owned;
         let (encrypted, hint) = if let Some(ref key) = req.api_key {
+            if let Some(url) = req.base_url.as_deref() {
+                domain::net_guard::validate_public_https_url(url)?;
+            }
             self.validate_api_key(&req.api_format, req.base_url.as_deref(), key)
                 .await?;
             enc_owned = domain::crypto::encrypt(key.as_bytes(), &self.encryption_key)?;
@@ -118,7 +124,11 @@ impl CustomModelService {
         base_url: Option<&str>,
         api_key: &str,
     ) -> Result<(), DomainError> {
+        if let Some(url) = base_url {
+            domain::net_guard::validate_public_https_url(url)?;
+        }
         let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .timeout(std::time::Duration::from_secs(15))
             .build()
             .map_err(|e| DomainError::Internal(format!("build http client: {e}")))?;
