@@ -66,11 +66,11 @@ impl CustomModelService {
         req: UpsertCustomModelRequest,
     ) -> Result<CustomModel, DomainError> {
         Self::validate_format(&req.api_format)?;
+        if let Some(url) = req.base_url.as_deref() {
+            domain::net_guard::validate_public_https_url(url)?;
+        }
         let enc_owned;
         let (encrypted, hint) = if let Some(ref key) = req.api_key {
-            if let Some(url) = req.base_url.as_deref() {
-                domain::net_guard::validate_public_https_url(url)?;
-            }
             self.validate_api_key(&req.api_format, req.base_url.as_deref(), key)
                 .await?;
             enc_owned = domain::crypto::encrypt(key.as_bytes(), &self.encryption_key)?;
