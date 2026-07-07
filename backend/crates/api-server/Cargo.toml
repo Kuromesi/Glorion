@@ -25,3 +25,5 @@ dotenvy = { workspace = true }
 thiserror = { workspace = true }
 validator = { workspace = true }
 toml = { workspace = true }
+tower_governor = { workspace = true }
+governor = { workspace = true }

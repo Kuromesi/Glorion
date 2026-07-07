@@ -23,9 +23,28 @@ use axum::{
     routing::{delete, get, patch, post, put},
 };
 use std::sync::Arc;
+use tower_governor::governor::GovernorConfigBuilder;
+use tower_governor::key_extractor::SmartIpKeyExtractor;
+use tower_governor::GovernorLayer;
 use tower_http::cors::{AllowHeaders, AllowMethods, AllowOrigin, CorsLayer};
 use tower_http::services::ServeDir;
 use tower_http::trace::TraceLayer;
+
+/// Build an IP-based rate-limiting layer using `tower_governor`.
+///
+/// Uses `SmartIpKeyExtractor` so that nginx's `X-Forwarded-For` / `X-Real-IP`
+/// headers are honored (falling back to peer IP when not present).
+fn governor_layer(per_second: u64, burst: u32) -> GovernorLayer<SmartIpKeyExtractor, ::governor::middleware::NoOpMiddleware> {
+    let config = Arc::new(
+        GovernorConfigBuilder::default()
+            .per_second(per_second)
+            .burst_size(burst)
+            .key_extractor(SmartIpKeyExtractor)
+            .finish()
+            .expect("valid governor config: per_second and burst must be > 0"),
+    );
+    GovernorLayer { config }
+}
 
 #[allow(clippy::too_many_arguments)]
 pub fn create_router(
@@ -62,9 +81,28 @@ pub fn create_router(
         origins
     }
 
+    // Rate-limiting configuration (env-overridable).
+    let auth_rps = std::env::var("RATE_LIMIT_AUTH_PER_SEC")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1u64);
+    let auth_burst = std::env::var("RATE_LIMIT_AUTH_BURST")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(5u32);
+    let global_rps = std::env::var("RATE_LIMIT_GLOBAL_PER_SEC")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(20u64);
+    let global_burst = std::env::var("RATE_LIMIT_GLOBAL_BURST")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(60u32);
+
     let auth_routes = Router::new()
         .route("/register", post(routes::auth::register))
         .route("/login", post(routes::auth::login))
+        .layer(governor_layer(auth_rps, auth_burst))
         .with_state(auth_service.clone());
 
     let user_routes = Router::new()
@@ -226,6 +264,7 @@ pub fn create_router(
         .nest("/api/v1/users", user_settings_routes)
         .nest_service("/uploads", ServeDir::new("./data/uploads"))
         .layer(Extension(auth_service))
+        .layer(governor_layer(global_rps, global_burst))
         .layer(TraceLayer::new_for_http())
         .layer(
             CorsLayer::new()
