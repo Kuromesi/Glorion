@@ -21,6 +21,7 @@ FROM debian:bookworm-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
+    curl \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -28,5 +29,12 @@ WORKDIR /app
 COPY --from=builder /build/target/release/api-server /app/api-server
 COPY --from=builder /build/models.toml               /app/models.toml
 
+# Uploaded files land in ./data/uploads (i.e. /app/data); mount a volume there to persist them.
+RUN mkdir -p /app/data/uploads
+
 EXPOSE 3000
+
+HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=5 \
+    CMD curl -fsS http://localhost:3000/health || exit 1
+
 CMD ["/app/api-server"]

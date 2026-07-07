@@ -204,6 +204,7 @@ pub fn create_router(
         .with_state(custom_model_service);
 
     Router::new()
+        .route("/health", get(|| async { "ok" }))
         .nest("/api/v1/auth", auth_routes)
         .nest("/api/v1/users", user_routes)
         .nest("/api/v1/plans", plan_routes)
