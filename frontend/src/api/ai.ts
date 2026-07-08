@@ -151,7 +151,9 @@ export const aiApi = {
     client.post<ApiResponse<{ title: string }>>(
       '/ai/plan-title',
       { prompt },
-      { timeout: 8000 },
+      // Generous: this runs in the background (editor already open) and the
+      // configured model can take ~30s; a short timeout would abort a good call.
+      { timeout: 45000 },
     ),
 
   getSettings: () => client.get<ApiResponse<UserSettings>>('/users/me/settings'),

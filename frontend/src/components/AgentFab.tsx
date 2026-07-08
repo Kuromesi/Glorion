@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { plansApi } from '../api/plans'
-import { aiApi } from '../api/ai'
 import { spawnGlowPulse } from '../utils/ripple'
 import { PLACEHOLDER_CITY } from '../utils/agent-intent'
 import AgentSheet from './AgentSheet'
@@ -17,16 +16,19 @@ export default function AgentFab() {
     setSubmitting(true)
     setError(null)
     try {
-      const { data: titleRes } = await aiApi.generatePlanTitle(text)
-      const title = titleRes.data.title
+      // Create the plan immediately with a neutral placeholder and go straight to
+      // the editor — the AI title is generated in the background there and patched
+      // in (the model can take ~30s, too long to block the homepage on).
       const { data } = await plansApi.create({
-        title,
+        title: '新规划',
         destination_city: PLACEHOLDER_CITY,
       })
       setOpen(false)
-      navigate(`/plans/${data.data.id}/edit`, { state: { openAI: true, initialPrompt: text } })
+      navigate(`/plans/${data.data.id}/edit`, {
+        state: { openAI: true, initialPrompt: text, generateTitle: true },
+      })
     } catch {
-      setError('规划创建失败，请重试')
+      setError('创建失败，请重试')
     } finally {
       setSubmitting(false)
     }

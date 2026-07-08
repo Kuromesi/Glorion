@@ -147,7 +147,7 @@ export default function AgentSheet({ onSubmit, onClose, submitting, error }: Age
               textAlign: 'center',
             }}
           >
-            {error ?? '正在生成规划标题…'}
+            {error ?? '正在创建规划…'}
           </div>
         )}
       </div>

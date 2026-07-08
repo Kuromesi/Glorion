@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { plansApi } from '../api/plans'
+import { aiApi } from '../api/ai'
 import { pointsApi, type PlanPoint, type CreatePointRequest, type UpdatePointRequest } from '../api/points'
 import { connectionsApi } from '../api/connections'
 import { mapApi, type PlaceResult } from '../api/map'
@@ -42,6 +43,13 @@ export default function PlanEditPage() {
   const [initialAiPrompt] = useState<string | undefined>(
     () => (location.state as { initialPrompt?: string } | null)?.initialPrompt,
   )
+  // One-shot: when the homepage agent created this plan with a placeholder title,
+  // it passes generateTitle + the prompt so the editor can fetch an AI title in the
+  // background and patch it in. Captured before the effect below clears the state.
+  const [titlePrompt] = useState<string | undefined>(() => {
+    const st = location.state as { generateTitle?: boolean; initialPrompt?: string } | null
+    return st?.generateTitle ? st.initialPrompt : undefined
+  })
   useEffect(() => {
     const st = location.state as { openAI?: boolean; initialPrompt?: string } | null
     if (st?.openAI) setShowAI(true)
@@ -56,6 +64,28 @@ export default function PlanEditPage() {
   useEffect(() => {
     planRef.current = plan
   }, [plan])
+
+  // Background AI title generation for plans created from the homepage agent.
+  // Runs once, after the plan has loaded. Best-effort: on failure (or a version
+  // conflict) the placeholder title simply stays. Patching setPlan updates the
+  // header live since the plan is held in local state, not a shared cache.
+  const titleGenRef = useRef(false)
+  useEffect(() => {
+    if (titleGenRef.current || !titlePrompt || !id || !plan) return
+    titleGenRef.current = true
+    ;(async () => {
+      try {
+        const { data: titleRes } = await aiApi.generatePlanTitle(titlePrompt)
+        const title = titleRes.data.title?.trim()
+        const cur = planRef.current
+        if (!title || !cur) return
+        const { data } = await plansApi.update(id, { title, version: cur.version })
+        setPlan(data.data)
+      } catch {
+        // best-effort — keep the placeholder title
+      }
+    })()
+  }, [titlePrompt, id, plan, setPlan])
 
   const [showSearch, setShowSearch] = useState(false)
   // TODO: re-enable once polished
