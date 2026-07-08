@@ -79,6 +79,19 @@ jobs:
     environment: production
 
     steps:
+      - uses: actions/checkout@v4
+
+      - name: Sync deploy config to server
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H ${{ secrets.SSH_HOST }} >> ~/.ssh/known_hosts 2>/dev/null
+          for f in deploy/docker/docker-compose.yml deploy/docker/config.toml; do
+            ssh -i ~/.ssh/deploy_key "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
+              "cat > /opt/glorion/$f" < "$f"
+          done
+
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1
         with:
@@ -86,11 +99,6 @@ jobs:
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script: |
-            # Pull latest code (includes docker-compose.yml)
-            cd /opt/glorion
-            git fetch origin main
-            git reset --hard origin/main
-
             # Deploy with release tag (workflow_dispatch: uses image_tag input, defaults to latest)
             cd /opt/glorion/deploy/docker
             IMAGE_TAG=${{ inputs.image_tag || github.ref_name }} docker compose pull
