@@ -22,7 +22,7 @@ concurrency:
 jobs:
   build-and-push:
     name: Build & Push Images
-    if: inputs.skip_build != 'true'
+    if: inputs.skip_build != true
     runs-on: ubuntu-latest
     strategy:
       matrix:
