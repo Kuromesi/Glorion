@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { plansApi } from '../api/plans'
 import { pointsApi, type PlanPoint, type CreatePointRequest, type UpdatePointRequest } from '../api/points'
 import { connectionsApi } from '../api/connections'
@@ -35,6 +35,21 @@ import { spawnRipple } from '../utils/ripple'
 export default function PlanEditPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const location = useLocation()
+  // One-shot handoff from the homepage agent entry: open the AI panel and remember
+  // the first prompt to auto-send. Captured once; state is cleared so a refresh or
+  // back-nav does not re-trigger it.
+  const [initialAiPrompt] = useState<string | undefined>(
+    () => (location.state as { initialPrompt?: string } | null)?.initialPrompt,
+  )
+  useEffect(() => {
+    const st = location.state as { openAI?: boolean } | null
+    if (st?.openAI) setShowAI(true)
+    if (st && (st.openAI || (st as { initialPrompt?: string }).initialPrompt)) {
+      navigate(location.pathname, { replace: true, state: null })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const { plan, setPlan, points, setPoints, connections, setConnections, pointTypes, setPointTypes } = usePlanData(id)
 
   const planRef = useRef<TripPlan | null>(plan)
@@ -1358,6 +1373,7 @@ export default function PlanEditPage() {
           <AIChatPanel
             plan={plan}
             points={points}
+            initialPrompt={initialAiPrompt}
             onClose={() => setShowAI(false)}
             onPendingPoints={handleAiPendingPoints}
             onPreviewPlanOption={handlePreviewPlanOption}

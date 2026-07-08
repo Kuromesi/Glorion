@@ -34,6 +34,7 @@ interface Props {
   onAdoptPlanOption?: (option: AiPlanOption) => void
   activePreviewPlanOptionId?: string | null
   adoptedPlanOptionId?: string | null
+  initialPrompt?: string
 }
 
 export default function AIChatPanel({
@@ -46,6 +47,7 @@ export default function AIChatPanel({
   onAdoptPlanOption,
   activePreviewPlanOptionId,
   adoptedPlanOptionId,
+  initialPrompt,
 }: Props) {
   const [messages, setMessages] = useState<ChatPanelMessage[]>([initialAiMessage])
   const [input, setInput] = useState('')
@@ -57,6 +59,7 @@ export default function AIChatPanel({
   // Synchronous re-entrancy lock: `loading` state updates asynchronously, so a
   // rapid double-click can pass the loading guard twice before React re-renders.
   const sendingRef = useRef(false)
+  const initialSentRef = useRef(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const { showToast } = useToast()
 
@@ -123,6 +126,16 @@ export default function AIChatPanel({
   }, [messages, loading])
 
   useEffect(() => () => abortRef.current?.abort(), [])
+
+  // Auto-send the homepage agent prompt once, after the (new) conversation's history
+  // has loaded. Guarded so re-renders / refreshes never re-send.
+  useEffect(() => {
+    if (initialSentRef.current) return
+    if (historyLoading || !initialPrompt?.trim()) return
+    initialSentRef.current = true
+    void sendText(initialPrompt)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [historyLoading, initialPrompt])
 
   const ensureConversation = async (model: string): Promise<string> => {
     if (conversationId) return conversationId
