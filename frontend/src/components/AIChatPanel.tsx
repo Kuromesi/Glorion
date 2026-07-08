@@ -250,15 +250,35 @@ export default function AIChatPanel({
       )
     } catch (err: any) {
       setToolStatus(null)
-      appendToLastAi(
-        prev => (prev ? `${prev}\n\n⚠️ ${err.message ?? '请求失败'}` : `⚠️ ${err.message ?? '请求失败'}`),
-        true,
-      )
+      if (controller.signal.aborted) {
+        // User-initiated stop: preserve partial text, append marker, close streaming
+        setMessages(prev => {
+          const next = [...prev]
+          for (let i = next.length - 1; i >= 0; i--) {
+            if (next[i].role === 'ai') {
+              const text = next[i].text || ''
+              next[i] = { ...next[i], text: text + '\n\n⏹ 已停止生成', streaming: false }
+              break
+            }
+          }
+          return next
+        })
+      } else {
+        // Genuine error: append error message as before
+        appendToLastAi(
+          prev => (prev ? `${prev}\n\n⚠️ ${err.message ?? '请求失败'}` : `⚠️ ${err.message ?? '请求失败'}`),
+          true,
+        )
+      }
     } finally {
       setLoading(false)
       sendingRef.current = false
       abortRef.current = null
     }
+  }
+
+  const handleStop = () => {
+    abortRef.current?.abort()
   }
 
   // Auto-send the homepage agent prompt once, after the (new) conversation's history
@@ -706,35 +726,56 @@ export default function AIChatPanel({
             color: 'var(--text)',
           }}
         />
-        <button
-          onClick={handleSend}
-          disabled={loading || historyLoading || !input.trim()}
-          style={{
-            width: 44,
-            height: 44,
-            borderRadius: '50%',
-            background: input.trim() && !loading && !historyLoading ? 'var(--primary)' : 'var(--border)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            border: 'none',
-            cursor: input.trim() && !loading && !historyLoading ? 'pointer' : 'default',
-            flexShrink: 0,
-            transition: 'background 0.2s',
-          }}
-          aria-label="发送消息"
-        >
-          <div
+        {loading ? (
+          <button
+            onClick={handleStop}
+            aria-label="停止生成"
             style={{
-              width: 0,
-              height: 0,
-              borderLeft: '7px solid #fff',
-              borderTop: '5px solid transparent',
-              borderBottom: '5px solid transparent',
-              marginLeft: 2,
+              width: 44,
+              height: 44,
+              borderRadius: '50%',
+              background: 'var(--danger, #d9534f)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              border: 'none',
+              cursor: 'pointer',
+              flexShrink: 0,
             }}
-          />
-        </button>
+          >
+            <div style={{ width: 8, height: 8, background: '#fff', borderRadius: 1 }} />
+          </button>
+        ) : (
+          <button
+            onClick={handleSend}
+            disabled={historyLoading || !input.trim()}
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: '50%',
+              background: input.trim() && !historyLoading ? 'var(--primary)' : 'var(--border)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              border: 'none',
+              cursor: input.trim() && !historyLoading ? 'pointer' : 'default',
+              flexShrink: 0,
+              transition: 'background 0.2s',
+            }}
+            aria-label="发送消息"
+          >
+            <div
+              style={{
+                width: 0,
+                height: 0,
+                borderLeft: '7px solid #fff',
+                borderTop: '5px solid transparent',
+                borderBottom: '5px solid transparent',
+                marginLeft: 2,
+              }}
+            />
+          </button>
+        )}
       </div>
     </div>
   )
