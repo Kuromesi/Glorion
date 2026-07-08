@@ -504,9 +504,13 @@ a {
   color: var(--surface);
   background: radial-gradient(120% 120% at 30% 25%, color-mix(in srgb, var(--primary) 82%, #fff 18%), var(--primary) 58%, color-mix(in srgb, var(--primary) 72%, #000 28%));
   box-shadow: 0 12px 26px -8px color-mix(in srgb, var(--primary) 50%, transparent), 0 0 16px 2px color-mix(in srgb, var(--primary) 18%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  /* Everything is glow-only: the icon and button geometry never move. The base
-     animation is the idle breath; hover/press swap to a stronger/tighter glow. */
+  /* Everything is glow-only: the icon and button geometry never move. The idle
+     breath rides on box-shadow (below); the interaction glow rides on `filter`
+     (a separate property) so hover-in AND hover-out transition smoothly instead
+     of snapping. */
   animation: agentGlowBreathe 4.4s ease-in-out infinite;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--primary) 0%, transparent));
+  transition: filter 0.55s var(--ease-out);
 }
 
 /* Idle: a soft aura slowly breathes out and back — box-shadow only. */
@@ -523,37 +527,20 @@ a {
   }
 }
 
-/* Hover (pointer devices): the aura swells brighter and wider. Swapping the
-   whole animation avoids fighting the idle keyframes' box-shadow. */
+/* Hover (pointer devices): an extra aura fades in. Because it's a `filter`
+   transition (0.55s, from .agent-fab), mouse-leave fades it back out over the
+   same duration instead of snapping. */
 @media (hover: hover) {
   .agent-fab:hover {
-    animation: agentGlowWake 0.55s var(--ease-out) forwards;
-  }
-}
-@keyframes agentGlowWake {
-  from {
-    box-shadow: 0 12px 26px -8px color-mix(in srgb, var(--primary) 50%, transparent),
-                0 0 16px 2px color-mix(in srgb, var(--primary) 18%, transparent),
-                inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  }
-  to {
-    box-shadow: 0 16px 34px -8px color-mix(in srgb, var(--primary) 72%, transparent),
-                0 0 40px 14px color-mix(in srgb, var(--primary) 40%, transparent),
-                inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    filter: drop-shadow(0 0 18px color-mix(in srgb, var(--primary) 45%, transparent));
   }
 }
 
-/* Press: the aura contracts and dims for tactile feedback (works on touch too,
-   since it is not gated behind hover). */
+/* Press: the aura tightens briefly, with a quicker transition for tactile snap.
+   Works on touch too — not gated behind hover. */
 .agent-fab:active {
-  animation: agentGlowPress 0.25s var(--ease-out) forwards;
-}
-@keyframes agentGlowPress {
-  to {
-    box-shadow: 0 8px 16px -8px color-mix(in srgb, var(--primary) 50%, transparent),
-                0 0 10px 1px color-mix(in srgb, var(--primary) 18%, transparent),
-                inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  }
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--primary) 55%, transparent));
+  transition: filter 0.14s var(--ease-out);
 }
 
 /* Keyboard focus uses outline, not box-shadow: the glow animation owns
