@@ -87,7 +87,7 @@ jobs:
           echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -H ${{ secrets.SSH_HOST }} >> ~/.ssh/known_hosts 2>/dev/null
-          for f in deploy/docker/docker-compose.yml deploy/docker/config.toml; do
+          for f in deploy/docker/docker-compose.yml; do
             ssh -i ~/.ssh/deploy_key "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
               "cat > /opt/glorion/$f" < "$f"
           done
