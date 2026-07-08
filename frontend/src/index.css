@@ -487,6 +487,13 @@ a {
   }
 }
 
+@keyframes fabIn {
+  from { transform: scale(0.8); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+.agent-fab { animation: fabIn 0.4s var(--ease-spring) backwards; }
+.agent-fab:active { transform: scale(0.94); }
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
