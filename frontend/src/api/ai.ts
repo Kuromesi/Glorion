@@ -147,6 +147,15 @@ export function parseAiStreamEvent(event: string, rawData: string): AiStreamEven
 export const aiApi = {
   getModels: () => client.get<ApiResponse<{ models: AvailableModel[] }>>('/ai/models'),
 
+  generatePlanTitle: (prompt: string) =>
+    client.post<ApiResponse<{ title: string }>>(
+      '/ai/plan-title',
+      { prompt },
+      // Generous: this runs in the background (editor already open) and the
+      // configured model can take ~30s; a short timeout would abort a good call.
+      { timeout: 45000 },
+    ),
+
   getSettings: () => client.get<ApiResponse<UserSettings>>('/users/me/settings'),
 
   updateSettings: (data: { default_model: string }) =>

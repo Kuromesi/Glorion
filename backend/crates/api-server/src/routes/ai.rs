@@ -25,6 +25,11 @@ fn default_limit() -> i64 {
     50
 }
 
+#[derive(Deserialize)]
+pub struct GeneratePlanTitleRequest {
+    pub prompt: String,
+}
+
 // POST /api/v1/ai/conversations
 pub async fn create_conversation(
     State(service): State<Arc<AiService>>,
@@ -33,6 +38,16 @@ pub async fn create_conversation(
 ) -> Result<ApiCreated<serde_json::Value>, ApiError> {
     let conv = service.create_conversation(user_id, req).await?;
     Ok(ApiCreated(serde_json::json!(conv)))
+}
+
+// POST /api/v1/ai/plan-title
+pub async fn generate_plan_title(
+    State(service): State<Arc<AiService>>,
+    AuthUser(user_id): AuthUser,
+    Json(req): Json<GeneratePlanTitleRequest>,
+) -> Result<ApiResponse<serde_json::Value>, ApiError> {
+    let title = service.generate_plan_title(user_id, &req.prompt).await?;
+    Ok(ApiResponse(serde_json::json!({ "title": title })))
 }
 
 // GET /api/v1/ai/conversations

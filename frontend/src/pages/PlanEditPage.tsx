@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { plansApi } from '../api/plans'
+import { aiApi } from '../api/ai'
 import { pointsApi, type PlanPoint, type CreatePointRequest, type UpdatePointRequest } from '../api/points'
 import { connectionsApi } from '../api/connections'
 import { mapApi, type PlaceResult } from '../api/map'
@@ -30,17 +31,61 @@ import LocateButton from '../components/LocateButton'
 import { ConfirmModals } from '../components/plan-edit/ConfirmModals'
 import { useToast } from '../components/toast-context'
 import { usePlanData } from '../hooks/use-plan-data'
-import { spawnRipple } from '../utils/ripple'
+import { spawnGlowPulse } from '../utils/ripple'
 
 export default function PlanEditPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const location = useLocation()
+  // One-shot handoff from the homepage agent entry: open the AI panel and remember
+  // the first prompt to auto-send. Captured once; state is cleared so a refresh or
+  // back-nav does not re-trigger it.
+  const [initialAiPrompt] = useState<string | undefined>(
+    () => (location.state as { initialPrompt?: string } | null)?.initialPrompt,
+  )
+  // One-shot: when the homepage agent created this plan with a placeholder title,
+  // it passes generateTitle + the prompt so the editor can fetch an AI title in the
+  // background and patch it in. Captured before the effect below clears the state.
+  const [titlePrompt] = useState<string | undefined>(() => {
+    const st = location.state as { generateTitle?: boolean; initialPrompt?: string } | null
+    return st?.generateTitle ? st.initialPrompt : undefined
+  })
+  useEffect(() => {
+    const st = location.state as { openAI?: boolean; initialPrompt?: string } | null
+    if (st?.openAI) setShowAI(true)
+    if (st && (st.openAI || st.initialPrompt)) {
+      navigate(location.pathname, { replace: true, state: null })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const { plan, setPlan, points, setPoints, connections, setConnections, pointTypes, setPointTypes } = usePlanData(id)
 
   const planRef = useRef<TripPlan | null>(plan)
   useEffect(() => {
     planRef.current = plan
   }, [plan])
+
+  // Background AI title generation for plans created from the homepage agent.
+  // Runs once, after the plan has loaded. Best-effort: on failure (or a version
+  // conflict) the placeholder title simply stays. Patching setPlan updates the
+  // header live since the plan is held in local state, not a shared cache.
+  const titleGenRef = useRef(false)
+  useEffect(() => {
+    if (titleGenRef.current || !titlePrompt || !id || !plan) return
+    titleGenRef.current = true
+    ;(async () => {
+      try {
+        const { data: titleRes } = await aiApi.generatePlanTitle(titlePrompt)
+        const title = titleRes.data.title?.trim()
+        const cur = planRef.current
+        if (!title || !cur) return
+        const { data } = await plansApi.update(id, { title, version: cur.version })
+        setPlan(data.data)
+      } catch {
+        // best-effort — keep the placeholder title
+      }
+    })()
+  }, [titlePrompt, id, plan, setPlan])
 
   const [showSearch, setShowSearch] = useState(false)
   // TODO: re-enable once polished
@@ -1114,31 +1159,14 @@ export default function PlanEditPage() {
         {!showAI && !connectingFrom && (
           <button
             aria-label="打开 AI 旅行助手"
-            className="fab"
+            className="agent-fab agent-fab--map"
             onClick={e => {
-              spawnRipple(e)
+              spawnGlowPulse(e)
               setShowAI(true)
             }}
-            style={{
-              position: 'absolute',
-              bottom: 80,
-              right: 14,
-              zIndex: 8,
-              width: 44,
-              height: 44,
-              borderRadius: '50%',
-              background: 'var(--primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              border: 'none',
-              cursor: 'pointer',
-              boxShadow: '0 6px 20px color-mix(in srgb, var(--primary) 35%, transparent)',
-            }}
           >
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#fff" strokeWidth="1.8">
-              <path d="M4 4h12v10H8l-4 3V4z" />
-              <path d="M7 8h6M7 11h4" />
+            <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 3v3m0 12v3m9-9h-3M6 12H3m13.5-6.5-2 2m-5 5-2 2m0-9 2 2m5 5 2 2" />
             </svg>
           </button>
         )}
@@ -1358,6 +1386,7 @@ export default function PlanEditPage() {
           <AIChatPanel
             plan={plan}
             points={points}
+            initialPrompt={initialAiPrompt}
             onClose={() => setShowAI(false)}
             onPendingPoints={handleAiPendingPoints}
             onPreviewPlanOption={handlePreviewPlanOption}

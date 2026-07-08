@@ -8,7 +8,6 @@ import { useAuthStore } from '../stores/auth-store'
 import Modal from '../components/Modal'
 import { useToast } from '../components/toast-context'
 import { greeting } from '../utils/greeting'
-import { spawnRipple } from '../utils/ripple'
 import { PlanListSkeleton } from '../components/Skeleton'
 
 const MAP_COLORS = [
@@ -187,7 +186,7 @@ export default function PlansPage() {
               {initial}
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 20 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>
               <strong
                 style={{
@@ -202,6 +201,29 @@ export default function PlansPage() {
               </strong>{' '}
               个规划
             </span>
+            <button
+              aria-label="新建规划"
+              onClick={() => setShowCreateModal(true)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                minHeight: 36,
+                padding: '0 14px',
+                borderRadius: 999,
+                border: '1px solid color-mix(in srgb, var(--primary) 20%, var(--border))',
+                background: 'color-mix(in srgb, var(--primary) 10%, transparent)',
+                color: 'var(--primary)',
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              新建
+            </button>
           </div>
         </div>
       </div>
@@ -213,7 +235,7 @@ export default function PlansPage() {
         ) : plans.length === 0 ? (
           <div style={{ textAlign: 'center', marginTop: 60 }}>
             <p style={{ fontSize: 40, marginBottom: 12 }}>🗺️</p>
-            <p style={{ color: 'var(--text-faint)' }}>还没有规划，点击右下角创建第一个</p>
+            <p style={{ color: 'var(--text-faint)' }}>还没有规划，点上方「新建」或右下角问 Glorion 开始</p>
           </div>
         ) : (
           <div>
@@ -320,35 +342,6 @@ export default function PlansPage() {
           </div>
         )}
       </div>
-
-      {/* FAB */}
-      <button
-        aria-label="创建规划"
-        className="fab"
-        onClick={e => {
-          spawnRipple(e)
-          setShowCreateModal(true)
-        }}
-        style={{
-          position: 'fixed',
-          bottom: 88,
-          right: 24,
-          width: 52,
-          height: 52,
-          borderRadius: 16,
-          background: 'var(--accent)',
-          color: '#fff',
-          border: 'none',
-          fontSize: 24,
-          cursor: 'pointer',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          boxShadow: '0 6px 20px color-mix(in srgb, var(--accent) 35%, transparent)',
-        }}
-      >
-        <span className="fab-glyph">+</span>
-      </button>
 
       {showCreateModal && (
         <Modal

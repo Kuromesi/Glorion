@@ -17,7 +17,7 @@ use tokio_stream::wrappers::ReceiverStream;
 
 use rig_core::agent::{Agent, AgentBuilder, MultiTurnStreamItem, StreamingResult};
 use rig_core::client::CompletionClient;
-use rig_core::completion::{CompletionModel, Message};
+use rig_core::completion::{CompletionModel, Message, Prompt};
 use rig_core::providers::{anthropic, openai};
 use rig_core::streaming::{StreamedAssistantContent, StreamingChat};
 
@@ -103,6 +103,10 @@ pub struct AiService {
     ai_usage_repo: Arc<dyn AiUsageRepository>,
     daily_limit: i32,
     default_model_id: String,
+    /// General-purpose fast/cheap model for lightweight tasks (plan-title
+    /// generation, and future summarize/classify); may differ from
+    /// `default_model_id`.
+    fast_model_id: String,
     providers: Arc<HashMap<String, LlmProviderConfig>>,
     default_provider: LlmProviderConfig,
 }
@@ -114,6 +118,10 @@ const SUMMARY_LINE_MAX_CHARS: usize = 240;
 /// Abort the stream if no item arrives within this window. Covers a hung LLM
 /// provider or a stuck tool call, since neither produces stream items.
 const STREAM_IDLE_TIMEOUT_SECS: u64 = 60;
+
+const PLAN_TITLE_PREAMBLE: &str =
+    "你是旅行规划助手。根据用户的请求生成一个简洁、具体的中文规划标题，8–16 个汉字，\
+     能体现目的地或主题。只输出标题本身，不要标点、引号、书名号或多余文字。";
 
 impl AiService {
     #[allow(clippy::too_many_arguments)]
@@ -130,6 +138,7 @@ impl AiService {
         ai_usage_repo: Arc<dyn AiUsageRepository>,
         daily_limit: i32,
         default_model_id: String,
+        fast_model_id: String,
         providers: HashMap<String, LlmProviderConfig>,
         default_provider: LlmProviderConfig,
     ) -> Self {
@@ -146,6 +155,7 @@ impl AiService {
             ai_usage_repo,
             daily_limit,
             default_model_id,
+            fast_model_id,
             providers: Arc::new(providers),
             default_provider,
         }
@@ -265,6 +275,49 @@ impl AiService {
         self.conversation_repo
             .create(user_id, req.plan_id, &req.conv_type, &req.model)
             .await
+    }
+
+    /// Generate a concise plan title from the user's homepage prompt using a
+    /// tools-less, non-streaming LLM call. Uses the platform default model and is
+    /// intentionally exempt from the daily quota (tiny internal helper). Returns
+    /// a validation error when the model yields an unusable (empty) title.
+    pub async fn generate_plan_title(
+        &self,
+        user_id: Uuid,
+        prompt: &str,
+    ) -> Result<String, DomainError> {
+        let model = self.fast_model_id.clone();
+        let cfg = self.provider_for(&model, user_id).await;
+
+        let raw = match cfg.format {
+            LlmApiFormat::Anthropic => {
+                let client = build_anthropic_client(&cfg)?;
+                let agent = client
+                    .agent(&model)
+                    .preamble(PLAN_TITLE_PREAMBLE)
+                    .max_tokens(64)
+                    .build();
+                agent
+                    .prompt(prompt)
+                    .await
+                    .map_err(|e| DomainError::Internal(user_facing_error("generate title", e)))?
+            }
+            LlmApiFormat::OpenAI => {
+                let client = build_openai_client(&cfg)?;
+                let agent = client
+                    .agent(&model)
+                    .preamble(PLAN_TITLE_PREAMBLE)
+                    .max_tokens(64)
+                    .build();
+                agent
+                    .prompt(prompt)
+                    .await
+                    .map_err(|e| DomainError::Internal(user_facing_error("generate title", e)))?
+            }
+        };
+
+        sanitize_plan_title(&raw)
+            .ok_or_else(|| DomainError::Internal("生成标题失败，请重试".to_string()))
     }
 
     pub async fn send_message_stream(
@@ -758,6 +811,33 @@ fn user_facing_error(context: &str, detail: impl std::fmt::Display) -> String {
     "服务暂时不可用，请稍后重试".to_string()
 }
 
+/// Max characters for a generated plan title (matches the plan title domain cap
+/// being generous; we target far shorter). Chinese-aware (counts chars).
+const PLAN_TITLE_MAX_CHARS: usize = 40;
+
+/// Clean a raw model-produced title into a storable plan title. Trims, removes
+/// wrapping quotes / 书名号, collapses all internal whitespace (including
+/// newlines) to single spaces, and caps length. Returns None when the result is
+/// empty, so the caller can treat it as a generation failure.
+fn sanitize_plan_title(raw: &str) -> Option<String> {
+    let mut s = raw.trim().to_string();
+    // Strip one layer of common wrapping quotes/brackets.
+    let pairs = [('"', '"'), ('\'', '\''), ('\u{201C}', '\u{201D}'), ('「', '」'), ('《', '》')];
+    for (open, close) in pairs {
+        if s.starts_with(open) && s.ends_with(close) && s.chars().count() >= 2 {
+            let inner: String = s.chars().skip(1).take(s.chars().count() - 2).collect();
+            s = inner.trim().to_string();
+        }
+    }
+    // Collapse any whitespace run to a single space.
+    let collapsed = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.is_empty() {
+        return None;
+    }
+    let capped: String = collapsed.chars().take(PLAN_TITLE_MAX_CHARS).collect();
+    Some(capped)
+}
+
 fn take_pending_points(
     pending_points: &PendingAiPoints,
 ) -> Result<Vec<PendingAiPoint>, DomainError> {
@@ -1184,7 +1264,7 @@ mod tests {
         LLM_TOOL_MAX_TURNS, RECENT_HISTORY_MESSAGE_LIMIT, SseQuestion, SseQuestionOption,
         StreamOutcome, StreamStatus, assistant_tool_calls, build_history_summary,
         compact_chat_history, history_summary_after_turn, plan_options_from_tool_args,
-        question_from_tool_args, tool_status_label,
+        question_from_tool_args, sanitize_plan_title, tool_status_label,
     };
     use chrono::Utc;
     use domain::ai_conversation::AiMessage;
@@ -1517,5 +1597,34 @@ mod tests {
             .map(|idx| test_message("user", &format!("message {idx}")))
             .collect();
         assert!(history_summary_after_turn(&prior, "q", "a").is_none());
+    }
+
+    #[test]
+    fn sanitize_plan_title_strips_quotes_and_whitespace() {
+        assert_eq!(
+            sanitize_plan_title("  \u{201C}东京五日赏樱之旅\u{201D}\n"),
+            Some("东京五日赏樱之旅".to_string())
+        );
+        assert_eq!(
+            sanitize_plan_title("《周末近郊徒步》"),
+            Some("周末近郊徒步".to_string())
+        );
+        assert_eq!(
+            sanitize_plan_title("大阪\n美食  之旅"),
+            Some("大阪 美食 之旅".to_string())
+        );
+    }
+
+    #[test]
+    fn sanitize_plan_title_empty_is_none() {
+        assert_eq!(sanitize_plan_title("   \n  "), None);
+        assert_eq!(sanitize_plan_title("\"\""), None);
+    }
+
+    #[test]
+    fn sanitize_plan_title_caps_length() {
+        let long = "城".repeat(60);
+        let out = sanitize_plan_title(&long).expect("some");
+        assert_eq!(out.chars().count(), 40);
     }
 }

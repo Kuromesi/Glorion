@@ -487,6 +487,162 @@ a {
   }
 }
 
+.agent-fab {
+  position: fixed;
+  bottom: 88px;
+  right: 24px;
+  z-index: 55;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--surface);
+  background: radial-gradient(120% 120% at 30% 25%, color-mix(in srgb, var(--primary) 82%, #fff 18%), var(--primary) 58%, color-mix(in srgb, var(--primary) 72%, #000 28%));
+  box-shadow: 0 12px 26px -8px color-mix(in srgb, var(--primary) 50%, transparent), 0 0 16px 2px color-mix(in srgb, var(--primary) 18%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  /* Everything is glow-only: the icon and button geometry never move. The idle
+     breath rides on box-shadow (below); the interaction glow rides on `filter`
+     (a separate property) so hover-in AND hover-out transition smoothly instead
+     of snapping. */
+  animation: agentGlowBreathe 4.4s ease-in-out infinite;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--primary) 0%, transparent));
+  transition: filter 0.55s var(--ease-out);
+}
+
+/* Map variant: same glow launcher, but pinned inside the map container rather
+   than the viewport, sized to 52px so it pairs 1:1 with the glass locate button
+   stacked above it, and sitting below the map's own panels/overlays. */
+.agent-fab--map {
+  position: absolute;
+  bottom: 80px;
+  right: 14px;
+  z-index: 8;
+  width: 52px;
+  height: 52px;
+}
+
+/* Idle: a soft aura slowly breathes out and back — box-shadow only. */
+@keyframes agentGlowBreathe {
+  0%, 100% {
+    box-shadow: 0 12px 26px -8px color-mix(in srgb, var(--primary) 50%, transparent),
+                0 0 16px 2px color-mix(in srgb, var(--primary) 18%, transparent),
+                inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+  50% {
+    box-shadow: 0 14px 28px -8px color-mix(in srgb, var(--primary) 60%, transparent),
+                0 0 30px 9px color-mix(in srgb, var(--primary) 28%, transparent),
+                inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+}
+
+/* Hover (pointer devices): an extra aura fades in. Because it's a `filter`
+   transition (0.55s, from .agent-fab), mouse-leave fades it back out over the
+   same duration instead of snapping. */
+@media (hover: hover) {
+  .agent-fab:hover {
+    filter: drop-shadow(0 0 18px color-mix(in srgb, var(--primary) 45%, transparent));
+  }
+}
+
+/* Press: the aura tightens briefly, with a quicker transition for tactile snap.
+   Works on touch too — not gated behind hover. */
+.agent-fab:active {
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--primary) 55%, transparent));
+  transition: filter 0.14s var(--ease-out);
+}
+
+/* Keyboard focus uses outline, not box-shadow: the glow animation owns
+   box-shadow, so a box-shadow ring would be overridden and never show. */
+.agent-fab:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Icon stays above the click glow pulse. */
+.agent-fab svg {
+  position: relative;
+  z-index: 1;
+}
+
+/* Click feedback: a soft, same-hue aura pulses out from the centre and fades —
+   the glow language answering the tap, replacing the white material ripple.
+   Spawned by spawnGlowPulse(); relies on the FAB not clipping overflow so the
+   glow can spread beyond the button. */
+.agent-glow-pulse {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(circle,
+    color-mix(in srgb, var(--primary) 42%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 22%, transparent) 42%,
+    transparent 66%);
+  transform: translate(-50%, -50%) scale(0.7);
+  animation: agentClickGlow 0.7s var(--ease-out) forwards;
+}
+@keyframes agentClickGlow {
+  to { transform: translate(-50%, -50%) scale(2.5); opacity: 0; }
+}
+
+/* Locate control: the quiet glass sibling of .agent-fab. Same corner column,
+   deliberately subordinate — no fill, no glow; the hierarchy is carried by the
+   treatment alone. Its compass arrow rotates with the map heading (real info),
+   so the button geometry stays put and only light/shadow answer interaction —
+   the same "geometry never moves" philosophy as .agent-fab. */
+.locate-fab {
+  position: absolute;
+  right: 14px; /* same width & right edge as .agent-fab--map → centres line up */
+  bottom: 146px; /* stacks above .agent-fab--map (80 + 52) with a 14px gap */
+  z-index: 8;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--primary) 10%, transparent);
+  background: var(--glass-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  cursor: pointer;
+  box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  transition: box-shadow 0.4s var(--ease-out), background 0.25s var(--ease-out);
+}
+
+/* Hover (pointer only): the glass lifts via shadow + a faint primary rim — no move. */
+@media (hover: hover) {
+  .locate-fab:hover {
+    box-shadow: 0 10px 24px -6px rgba(0, 0, 0, 0.22),
+                0 0 0 1px color-mix(in srgb, var(--primary) 16%, transparent),
+                inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  }
+}
+
+/* Press: shadow tightens so the glass reads as sinking — no geometry shift. */
+.locate-fab:active {
+  box-shadow: 0 3px 10px -4px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  transition: box-shadow 0.14s var(--ease-out);
+}
+
+.locate-fab:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Locating: a faint primary wash signals work in progress. */
+.locate-fab.is-locating {
+  background: var(--primary-05);
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

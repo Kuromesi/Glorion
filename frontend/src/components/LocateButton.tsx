@@ -34,7 +34,10 @@ export default function LocateButton({ map, AMap, ready }: Props) {
     if (!m || !A || locating) return
 
     setLocating(true)
-    if (btnRef.current) {
+    // One-shot tactile pop. Owns `transform` outright — the .locate-fab CSS
+    // states only touch box-shadow/background, so nothing competes with GSAP here.
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (btnRef.current && !reduceMotion) {
       gsap.fromTo(btnRef.current, { scale: 0.9 }, { scale: 1, duration: 0.4, ease: 'back.out(2)' })
     }
 
@@ -96,29 +99,9 @@ export default function LocateButton({ map, AMap, ready }: Props) {
     }
   }, [rotation])
 
-  const style: CSSProperties = {
-    position: 'absolute',
-    bottom: 124,
-    right: 14,
-    zIndex: 8,
-    width: 44,
-    height: 44,
-    borderRadius: '50%',
-    background: locating ? 'var(--primary-05)' : 'var(--glass-bg)',
-    backdropFilter: 'blur(12px)',
-    WebkitBackdropFilter: 'blur(12px)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    boxShadow: '0 3px 14px rgba(0,0,0,0.1)',
-    border: 'none',
-    cursor: 'pointer',
-    transition: 'background 0.2s',
-  }
-
   const toastStyle: CSSProperties = {
     position: 'absolute',
-    bottom: 176,
+    bottom: 206,
     right: 14,
     zIndex: 8,
     background: 'rgba(43,45,46,0.88)',
@@ -136,8 +119,13 @@ export default function LocateButton({ map, AMap, ready }: Props) {
   return (
     <>
       {error && <div style={toastStyle}>{error}</div>}
-      <button ref={btnRef} aria-label="定位到当前位置" onClick={handleClick} style={style}>
-        <svg ref={arrowRef} width="20" height="20" viewBox="0 0 24 24" fill="none">
+      <button
+        ref={btnRef}
+        aria-label="定位到当前位置"
+        onClick={handleClick}
+        className={`locate-fab${locating ? ' is-locating' : ''}`}
+      >
+        <svg ref={arrowRef} width="22" height="22" viewBox="0 0 24 24" fill="none">
           <path
             d="M12 3L4.5 20.5L12 17L19.5 20.5L12 3Z"
             fill="var(--primary)"
