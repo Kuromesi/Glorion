@@ -43,9 +43,9 @@ export default function PlanEditPage() {
     () => (location.state as { initialPrompt?: string } | null)?.initialPrompt,
   )
   useEffect(() => {
-    const st = location.state as { openAI?: boolean } | null
+    const st = location.state as { openAI?: boolean; initialPrompt?: string } | null
     if (st?.openAI) setShowAI(true)
-    if (st && (st.openAI || (st as { initialPrompt?: string }).initialPrompt)) {
+    if (st && (st.openAI || st.initialPrompt)) {
       navigate(location.pathname, { replace: true, state: null })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

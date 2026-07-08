@@ -127,16 +127,6 @@ export default function AIChatPanel({
 
   useEffect(() => () => abortRef.current?.abort(), [])
 
-  // Auto-send the homepage agent prompt once, after the (new) conversation's history
-  // has loaded. Guarded so re-renders / refreshes never re-send.
-  useEffect(() => {
-    if (initialSentRef.current) return
-    if (historyLoading || !initialPrompt?.trim()) return
-    initialSentRef.current = true
-    void sendText(initialPrompt)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [historyLoading, initialPrompt])
-
   const ensureConversation = async (model: string): Promise<string> => {
     if (conversationId) return conversationId
     const { data } = await aiApi.createConversation({
@@ -270,6 +260,16 @@ export default function AIChatPanel({
       abortRef.current = null
     }
   }
+
+  // Auto-send the homepage agent prompt once, after the (new) conversation's history
+  // has loaded. Guarded so re-renders / refreshes never re-send.
+  useEffect(() => {
+    if (initialSentRef.current) return
+    if (historyLoading || !initialPrompt?.trim()) return
+    initialSentRef.current = true
+    void sendText(initialPrompt)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [historyLoading, initialPrompt])
 
   const handleSend = async () => {
     await sendText(input)
