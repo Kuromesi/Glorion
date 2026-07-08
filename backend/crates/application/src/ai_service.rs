@@ -103,6 +103,10 @@ pub struct AiService {
     ai_usage_repo: Arc<dyn AiUsageRepository>,
     daily_limit: i32,
     default_model_id: String,
+    /// General-purpose fast/cheap model for lightweight tasks (plan-title
+    /// generation, and future summarize/classify); may differ from
+    /// `default_model_id`.
+    fast_model_id: String,
     providers: Arc<HashMap<String, LlmProviderConfig>>,
     default_provider: LlmProviderConfig,
 }
@@ -134,6 +138,7 @@ impl AiService {
         ai_usage_repo: Arc<dyn AiUsageRepository>,
         daily_limit: i32,
         default_model_id: String,
+        fast_model_id: String,
         providers: HashMap<String, LlmProviderConfig>,
         default_provider: LlmProviderConfig,
     ) -> Self {
@@ -150,6 +155,7 @@ impl AiService {
             ai_usage_repo,
             daily_limit,
             default_model_id,
+            fast_model_id,
             providers: Arc::new(providers),
             default_provider,
         }
@@ -280,7 +286,7 @@ impl AiService {
         user_id: Uuid,
         prompt: &str,
     ) -> Result<String, DomainError> {
-        let model = self.default_model_id.clone();
+        let model = self.fast_model_id.clone();
         let cfg = self.provider_for(&model, user_id).await;
 
         let raw = match cfg.format {

@@ -208,6 +208,10 @@ async fn main() {
         ai_usage_repo,
         ai_daily_limit,
         models_config.default_model.clone(),
+        models_config
+            .fast_model
+            .clone()
+            .unwrap_or_else(|| models_config.default_model.clone()),
         llm_providers,
         default_provider,
     ));

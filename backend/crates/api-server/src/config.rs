@@ -101,6 +101,13 @@ pub struct RawModel {
 #[derive(Debug, Clone, Deserialize)]
 pub struct ModelsConfig {
     pub default_model: String,
+    /// General-purpose fast/cheap model for lightweight, latency-sensitive or
+    /// background tasks (e.g. plan-title generation; future summarize/classify).
+    /// Falls back to `default_model` when unset. The id must be resolvable:
+    /// either a `[[models.list]]` entry, or any model the default LLM gateway
+    /// (`LLM_BASE_URL`) serves.
+    #[serde(default)]
+    pub fast_model: Option<String>,
     #[serde(default = "default_api_format")]
     pub api_format: String,
     /// `[[models.list]]` entries.

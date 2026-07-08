@@ -31,6 +31,12 @@ access_token_ttl_secs = 900  # env: AUTH_ACCESS_TOKEN_TTL_SECS — JWT lifetime 
 # ── Models (required) ────────────────────────────────────────────────────────
 [models]
 default_model = "qwen3.7-plus"
+# General-purpose fast/cheap model for lightweight or background tasks
+# (plan-title generation now; summarize/classify later). Falls back to
+# default_model if unset. The id must be resolvable: either a [[models.list]]
+# entry below, or any model your default LLM_BASE_URL gateway already serves
+# (no list entry needed in that case).
+# fast_model = "qwen-turbo"
 # Global provider format fallback ("openai" or "anthropic"). Each model may
 # override it, along with base_url / api_key_env / max_tokens, so models from
 # different providers can coexist. Unset per-model fields fall back to this
