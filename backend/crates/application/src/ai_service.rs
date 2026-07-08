@@ -758,6 +758,33 @@ fn user_facing_error(context: &str, detail: impl std::fmt::Display) -> String {
     "服务暂时不可用，请稍后重试".to_string()
 }
 
+/// Max characters for a generated plan title (matches the plan title domain cap
+/// being generous; we target far shorter). Chinese-aware (counts chars).
+const PLAN_TITLE_MAX_CHARS: usize = 40;
+
+/// Clean a raw model-produced title into a storable plan title. Trims, removes a
+/// single layer of wrapping quotes / 书名号, collapses all internal whitespace
+/// (including newlines) to single spaces, and caps length. Returns None when the
+/// result is empty, so the caller can treat it as a generation failure.
+fn sanitize_plan_title(raw: &str) -> Option<String> {
+    let mut s = raw.trim().to_string();
+    // Strip one layer of common wrapping quotes/brackets.
+    let pairs = [('"', '"'), ('\'', '\''), ('\u{201C}', '\u{201D}'), ('「', '」'), ('《', '》')];
+    for (open, close) in pairs {
+        if s.chars().next() == Some(open) && s.chars().last() == Some(close) && s.chars().count() >= 2 {
+            let inner: String = s.chars().skip(1).take(s.chars().count() - 2).collect();
+            s = inner.trim().to_string();
+        }
+    }
+    // Collapse any whitespace run to a single space.
+    let collapsed = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.is_empty() {
+        return None;
+    }
+    let capped: String = collapsed.chars().take(PLAN_TITLE_MAX_CHARS).collect();
+    Some(capped)
+}
+
 fn take_pending_points(
     pending_points: &PendingAiPoints,
 ) -> Result<Vec<PendingAiPoint>, DomainError> {
@@ -1184,7 +1211,7 @@ mod tests {
         LLM_TOOL_MAX_TURNS, RECENT_HISTORY_MESSAGE_LIMIT, SseQuestion, SseQuestionOption,
         StreamOutcome, StreamStatus, assistant_tool_calls, build_history_summary,
         compact_chat_history, history_summary_after_turn, plan_options_from_tool_args,
-        question_from_tool_args, tool_status_label,
+        question_from_tool_args, sanitize_plan_title, tool_status_label,
     };
     use chrono::Utc;
     use domain::ai_conversation::AiMessage;
@@ -1517,5 +1544,34 @@ mod tests {
             .map(|idx| test_message("user", &format!("message {idx}")))
             .collect();
         assert!(history_summary_after_turn(&prior, "q", "a").is_none());
+    }
+
+    #[test]
+    fn sanitize_plan_title_strips_quotes_and_whitespace() {
+        assert_eq!(
+            sanitize_plan_title("  \u{201C}东京五日赏樱之旅\u{201D}\n"),
+            Some("东京五日赏樱之旅".to_string())
+        );
+        assert_eq!(
+            sanitize_plan_title("《周末近郊徒步》"),
+            Some("周末近郊徒步".to_string())
+        );
+        assert_eq!(
+            sanitize_plan_title("大阪\n美食  之旅"),
+            Some("大阪 美食 之旅".to_string())
+        );
+    }
+
+    #[test]
+    fn sanitize_plan_title_empty_is_none() {
+        assert_eq!(sanitize_plan_title("   \n  "), None);
+        assert_eq!(sanitize_plan_title("\"\""), None);
+    }
+
+    #[test]
+    fn sanitize_plan_title_caps_length() {
+        let long = "城".repeat(60);
+        let out = sanitize_plan_title(&long).expect("some");
+        assert_eq!(out.chars().count(), 40);
     }
 }
