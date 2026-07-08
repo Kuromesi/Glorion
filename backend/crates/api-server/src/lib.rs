@@ -227,6 +227,7 @@ pub fn create_router(
             "/conversations/{conversation_id}/messages/stream",
             post(routes::ai::send_message_stream),
         )
+        .route("/plan-title", post(routes::ai::generate_plan_title))
         .with_state(ai_service);
 
     let user_settings_routes = Router::new()
