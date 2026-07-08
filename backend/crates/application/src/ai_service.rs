@@ -809,16 +809,16 @@ fn user_facing_error(context: &str, detail: impl std::fmt::Display) -> String {
 /// being generous; we target far shorter). Chinese-aware (counts chars).
 const PLAN_TITLE_MAX_CHARS: usize = 40;
 
-/// Clean a raw model-produced title into a storable plan title. Trims, removes a
-/// single layer of wrapping quotes / 书名号, collapses all internal whitespace
-/// (including newlines) to single spaces, and caps length. Returns None when the
-/// result is empty, so the caller can treat it as a generation failure.
+/// Clean a raw model-produced title into a storable plan title. Trims, removes
+/// wrapping quotes / 书名号, collapses all internal whitespace (including
+/// newlines) to single spaces, and caps length. Returns None when the result is
+/// empty, so the caller can treat it as a generation failure.
 fn sanitize_plan_title(raw: &str) -> Option<String> {
     let mut s = raw.trim().to_string();
     // Strip one layer of common wrapping quotes/brackets.
     let pairs = [('"', '"'), ('\'', '\''), ('\u{201C}', '\u{201D}'), ('「', '」'), ('《', '》')];
     for (open, close) in pairs {
-        if s.chars().next() == Some(open) && s.chars().last() == Some(close) && s.chars().count() >= 2 {
+        if s.starts_with(open) && s.ends_with(close) && s.chars().count() >= 2 {
             let inner: String = s.chars().skip(1).take(s.chars().count() - 2).collect();
             s = inner.trim().to_string();
         }

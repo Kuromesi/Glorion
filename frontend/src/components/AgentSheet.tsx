@@ -108,7 +108,8 @@ export default function AgentSheet({ onSubmit, onClose, submitting, error }: Age
             onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) submit(text) }}
             placeholder="问我任何关于旅行的事"
             autoFocus
-            style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', outline: 'none', fontSize: 13, color: 'var(--text)' }}
+            disabled={submitting}
+            style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', outline: 'none', fontSize: 13, color: 'var(--text)', opacity: submitting ? 0.6 : 1 }}
           />
           <button
             type="button"
