@@ -31,7 +31,7 @@ import LocateButton from '../components/LocateButton'
 import { ConfirmModals } from '../components/plan-edit/ConfirmModals'
 import { useToast } from '../components/toast-context'
 import { usePlanData } from '../hooks/use-plan-data'
-import { spawnRipple } from '../utils/ripple'
+import { spawnGlowPulse } from '../utils/ripple'
 
 export default function PlanEditPage() {
   const { id } = useParams<{ id: string }>()
@@ -1159,31 +1159,14 @@ export default function PlanEditPage() {
         {!showAI && !connectingFrom && (
           <button
             aria-label="打开 AI 旅行助手"
-            className="fab"
+            className="agent-fab agent-fab--map"
             onClick={e => {
-              spawnRipple(e)
+              spawnGlowPulse(e)
               setShowAI(true)
             }}
-            style={{
-              position: 'absolute',
-              bottom: 80,
-              right: 14,
-              zIndex: 8,
-              width: 44,
-              height: 44,
-              borderRadius: '50%',
-              background: 'var(--primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              border: 'none',
-              cursor: 'pointer',
-              boxShadow: '0 6px 20px color-mix(in srgb, var(--primary) 35%, transparent)',
-            }}
           >
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#fff" strokeWidth="1.8">
-              <path d="M4 4h12v10H8l-4 3V4z" />
-              <path d="M7 8h6M7 11h4" />
+            <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 3v3m0 12v3m9-9h-3M6 12H3m13.5-6.5-2 2m-5 5-2 2m0-9 2 2m5 5 2 2" />
             </svg>
           </button>
         )}
