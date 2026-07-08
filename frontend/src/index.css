@@ -494,6 +494,8 @@ a {
 .agent-fab { animation: fabIn 0.4s var(--ease-spring) backwards; }
 .agent-fab:active { transform: scale(0.94); }
 
+@keyframes spin { to { transform: rotate(360deg); } }
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

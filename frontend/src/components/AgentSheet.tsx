@@ -5,6 +5,7 @@ interface AgentSheetProps {
   onSubmit: (text: string) => void
   onClose: () => void
   submitting: boolean
+  error: string | null
 }
 
 const SparkIcon = () => (
@@ -13,7 +14,7 @@ const SparkIcon = () => (
   </svg>
 )
 
-export default function AgentSheet({ onSubmit, onClose, submitting }: AgentSheetProps) {
+export default function AgentSheet({ onSubmit, onClose, submitting, error }: AgentSheetProps) {
   const [text, setText] = useState('')
   const canSubmit = !!text.trim() && !submitting
 
@@ -120,11 +121,34 @@ export default function AgentSheet({ onSubmit, onClose, submitting }: AgentSheet
               display: 'grid', placeItems: 'center', cursor: canSubmit ? 'pointer' : 'default',
             }}
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M5 12h14m-6-6 6 6-6 6" />
-            </svg>
+            {submitting ? (
+              <span
+                aria-hidden
+                style={{
+                  width: 16, height: 16, borderRadius: '50%',
+                  border: '2px solid rgba(255,255,255,0.4)', borderTopColor: '#fff',
+                  animation: 'spin 0.7s linear infinite',
+                }}
+              />
+            ) : (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M5 12h14m-6-6 6 6-6 6" />
+              </svg>
+            )}
           </button>
         </div>
+        {(submitting || error) && (
+          <div
+            role={error ? 'alert' : 'status'}
+            style={{
+              marginTop: 8, minHeight: 16, fontSize: 12,
+              color: error ? 'var(--danger, #d9534f)' : 'var(--text-muted)',
+              textAlign: 'center',
+            }}
+          >
+            {error ?? '正在生成规划标题…'}
+          </div>
+        )}
       </div>
     </>
   )
