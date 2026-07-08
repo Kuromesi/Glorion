@@ -119,8 +119,7 @@ const SUMMARY_LINE_MAX_CHARS: usize = 240;
 /// provider or a stuck tool call, since neither produces stream items.
 const STREAM_IDLE_TIMEOUT_SECS: u64 = 60;
 
-const PLAN_TITLE_PREAMBLE: &str =
-    "你是旅行规划助手。根据用户的请求生成一个简洁、具体的中文规划标题，8–16 个汉字，\
+const PLAN_TITLE_PREAMBLE: &str = "你是旅行规划助手。根据用户的请求生成一个简洁、具体的中文规划标题，8–16 个汉字，\
      能体现目的地或主题。只输出标题本身，不要标点、引号、书名号或多余文字。";
 
 impl AiService {
@@ -289,32 +288,31 @@ impl AiService {
         let model = self.fast_model_id.clone();
         let cfg = self.provider_for(&model, user_id).await;
 
-        let raw = match cfg.format {
-            LlmApiFormat::Anthropic => {
-                let client = build_anthropic_client(&cfg)?;
-                let agent = client
-                    .agent(&model)
-                    .preamble(PLAN_TITLE_PREAMBLE)
-                    .max_tokens(64)
-                    .build();
-                agent
-                    .prompt(prompt)
-                    .await
-                    .map_err(|e| DomainError::Internal(user_facing_error("generate title", e)))?
-            }
-            LlmApiFormat::OpenAI => {
-                let client = build_openai_client(&cfg)?;
-                let agent = client
-                    .agent(&model)
-                    .preamble(PLAN_TITLE_PREAMBLE)
-                    .max_tokens(64)
-                    .build();
-                agent
-                    .prompt(prompt)
-                    .await
-                    .map_err(|e| DomainError::Internal(user_facing_error("generate title", e)))?
-            }
-        };
+        let raw =
+            match cfg.format {
+                LlmApiFormat::Anthropic => {
+                    let client = build_anthropic_client(&cfg)?;
+                    let agent = client
+                        .agent(&model)
+                        .preamble(PLAN_TITLE_PREAMBLE)
+                        .max_tokens(64)
+                        .build();
+                    agent.prompt(prompt).await.map_err(|e| {
+                        DomainError::Internal(user_facing_error("generate title", e))
+                    })?
+                }
+                LlmApiFormat::OpenAI => {
+                    let client = build_openai_client(&cfg)?;
+                    let agent = client
+                        .agent(&model)
+                        .preamble(PLAN_TITLE_PREAMBLE)
+                        .max_tokens(64)
+                        .build();
+                    agent.prompt(prompt).await.map_err(|e| {
+                        DomainError::Internal(user_facing_error("generate title", e))
+                    })?
+                }
+            };
 
         sanitize_plan_title(&raw)
             .ok_or_else(|| DomainError::Internal("生成标题失败，请重试".to_string()))
@@ -822,7 +820,13 @@ const PLAN_TITLE_MAX_CHARS: usize = 40;
 fn sanitize_plan_title(raw: &str) -> Option<String> {
     let mut s = raw.trim().to_string();
     // Strip one layer of common wrapping quotes/brackets.
-    let pairs = [('"', '"'), ('\'', '\''), ('\u{201C}', '\u{201D}'), ('「', '」'), ('《', '》')];
+    let pairs = [
+        ('"', '"'),
+        ('\'', '\''),
+        ('\u{201C}', '\u{201D}'),
+        ('「', '」'),
+        ('《', '》'),
+    ];
     for (open, close) in pairs {
         if s.starts_with(open) && s.ends_with(close) && s.chars().count() >= 2 {
             let inner: String = s.chars().skip(1).take(s.chars().count() - 2).collect();
