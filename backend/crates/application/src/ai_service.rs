@@ -17,7 +17,7 @@ use tokio_stream::wrappers::ReceiverStream;
 
 use rig_core::agent::{Agent, AgentBuilder, MultiTurnStreamItem, StreamingResult};
 use rig_core::client::CompletionClient;
-use rig_core::completion::{CompletionModel, Message};
+use rig_core::completion::{CompletionModel, Message, Prompt};
 use rig_core::providers::{anthropic, openai};
 use rig_core::streaming::{StreamedAssistantContent, StreamingChat};
 
@@ -114,6 +114,10 @@ const SUMMARY_LINE_MAX_CHARS: usize = 240;
 /// Abort the stream if no item arrives within this window. Covers a hung LLM
 /// provider or a stuck tool call, since neither produces stream items.
 const STREAM_IDLE_TIMEOUT_SECS: u64 = 60;
+
+const PLAN_TITLE_PREAMBLE: &str =
+    "你是旅行规划助手。根据用户的请求生成一个简洁、具体的中文规划标题，8–16 个汉字，\
+     能体现目的地或主题。只输出标题本身，不要标点、引号、书名号或多余文字。";
 
 impl AiService {
     #[allow(clippy::too_many_arguments)]
@@ -265,6 +269,49 @@ impl AiService {
         self.conversation_repo
             .create(user_id, req.plan_id, &req.conv_type, &req.model)
             .await
+    }
+
+    /// Generate a concise plan title from the user's homepage prompt using a
+    /// tools-less, non-streaming LLM call. Uses the platform default model and is
+    /// intentionally exempt from the daily quota (tiny internal helper). Returns
+    /// a validation error when the model yields an unusable (empty) title.
+    pub async fn generate_plan_title(
+        &self,
+        user_id: Uuid,
+        prompt: &str,
+    ) -> Result<String, DomainError> {
+        let model = self.default_model_id.clone();
+        let cfg = self.provider_for(&model, user_id).await;
+
+        let raw = match cfg.format {
+            LlmApiFormat::Anthropic => {
+                let client = build_anthropic_client(&cfg)?;
+                let agent = client
+                    .agent(&model)
+                    .preamble(PLAN_TITLE_PREAMBLE)
+                    .max_tokens(64)
+                    .build();
+                agent
+                    .prompt(prompt)
+                    .await
+                    .map_err(|e| DomainError::Internal(user_facing_error("generate title", e)))?
+            }
+            LlmApiFormat::OpenAI => {
+                let client = build_openai_client(&cfg)?;
+                let agent = client
+                    .agent(&model)
+                    .preamble(PLAN_TITLE_PREAMBLE)
+                    .max_tokens(64)
+                    .build();
+                agent
+                    .prompt(prompt)
+                    .await
+                    .map_err(|e| DomainError::Internal(user_facing_error("generate title", e)))?
+            }
+        };
+
+        sanitize_plan_title(&raw)
+            .ok_or_else(|| DomainError::Internal("生成标题失败，请重试".to_string()))
     }
 
     pub async fn send_message_stream(
