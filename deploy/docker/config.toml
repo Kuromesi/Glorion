@@ -1,0 +1,39 @@
+# Glorion DEPLOY-TIME configuration.
+#
+# Mounted read-only over /app/config.toml by docker-compose.yml, overriding the
+# image's baked-in default (backend/config.toml). Edit + `docker compose up -d`
+# to change values without rebuilding the image.
+#
+# Precedence: built-in defaults < this file < environment variables.
+# Secrets (JWT_SECRET, API_KEY_SECRET, DATABASE_URL, LLM_*, AMAP_*) stay in .env.
+
+[rate_limit]
+auth_per_sec = 1     # env: RATE_LIMIT_AUTH_PER_SEC
+auth_burst = 5       # env: RATE_LIMIT_AUTH_BURST
+global_per_sec = 20  # env: RATE_LIMIT_GLOBAL_PER_SEC
+global_burst = 60    # env: RATE_LIMIT_GLOBAL_BURST
+
+[ai]
+daily_limit = 50     # env: AI_DAILY_LIMIT
+
+[uploads]
+max_files = 9              # env: UPLOAD_MAX_FILES
+max_file_bytes = 5242880   # env: UPLOAD_MAX_FILE_BYTES  (5 MiB)
+max_body_bytes = 20971520  # env: UPLOAD_MAX_BODY_BYTES  (20 MiB)
+
+[auth]
+access_token_ttl_secs = 900  # env: AUTH_ACCESS_TOKEN_TTL_SECS
+
+# ── Models (required) ────────────────────────────────────────────────────────
+# default_model must be resolvable: either a [[models.list]] entry below, or any
+# model the default LLM_BASE_URL gateway already serves.
+[models]
+default_model = "qwen3.6-flash"
+api_format = "openai"
+
+  [[models.list]]
+  id = "qwen3.6-flash"
+  name = "Qwen 3.6 Flash"
+  provider = "Local OpenAI"
+  description = "快速轻量模型，适合行程规划与编辑辅助。"
+  tags = ["推荐", "快速"]
