@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { plansApi } from '../api/plans'
 import { aiApi } from '../api/ai'
-import { spawnRipple } from '../utils/ripple'
+import { spawnGlowPulse } from '../utils/ripple'
 import { PLACEHOLDER_CITY } from '../utils/agent-intent'
 import AgentSheet from './AgentSheet'
 
@@ -38,7 +38,7 @@ export default function AgentFab() {
         aria-label="问 Glorion 助手"
         className="agent-fab"
         onClick={e => {
-          spawnRipple(e)
+          spawnGlowPulse(e)
           setError(null)
           setOpen(true)
         }}

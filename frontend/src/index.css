@@ -497,7 +497,6 @@ a {
   border-radius: 50%;
   border: none;
   cursor: pointer;
-  overflow: hidden; /* required for spawnRipple */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -548,6 +547,36 @@ a {
 .agent-fab:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
+}
+
+/* Icon stays above the click glow pulse. */
+.agent-fab svg {
+  position: relative;
+  z-index: 1;
+}
+
+/* Click feedback: a soft, same-hue aura pulses out from the centre and fades —
+   the glow language answering the tap, replacing the white material ripple.
+   Spawned by spawnGlowPulse(); relies on the FAB not clipping overflow so the
+   glow can spread beyond the button. */
+.agent-glow-pulse {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(circle,
+    color-mix(in srgb, var(--primary) 42%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 22%, transparent) 42%,
+    transparent 66%);
+  transform: translate(-50%, -50%) scale(0.7);
+  animation: agentClickGlow 0.7s var(--ease-out) forwards;
+}
+@keyframes agentClickGlow {
+  to { transform: translate(-50%, -50%) scale(2.5); opacity: 0; }
 }
 
 @keyframes spin { to { transform: rotate(360deg); } }
