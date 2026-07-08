@@ -491,8 +491,68 @@ a {
   from { transform: scale(0.8); opacity: 0; }
   to { transform: scale(1); opacity: 1; }
 }
-.agent-fab { animation: fabIn 0.4s var(--ease-spring) backwards; }
-.agent-fab:active { transform: scale(0.94); }
+
+.agent-fab {
+  position: fixed;
+  bottom: 88px;
+  right: 24px;
+  z-index: 55;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  overflow: hidden; /* required for spawnRipple */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--surface);
+  background: radial-gradient(120% 120% at 30% 25%, color-mix(in srgb, var(--primary) 82%, #fff 18%), var(--primary) 58%, color-mix(in srgb, var(--primary) 72%, #000 28%));
+  box-shadow: 0 12px 26px -8px color-mix(in srgb, var(--primary) 58%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  animation: fabIn 0.4s var(--ease-spring) backwards;
+  transition: transform 0.22s var(--ease-spring), box-shadow 0.25s ease;
+}
+
+/* Idle: the sparkle gently breathes. Animating the SVG child (not the button)
+   keeps it clear of the button's own transform states. */
+.agent-fab svg {
+  transform-origin: center;
+  animation: agentTwinkle 3.2s ease-in-out infinite;
+}
+@keyframes agentTwinkle {
+  0%, 100% { transform: scale(1); opacity: 0.82; }
+  50%      { transform: scale(1.08); opacity: 1; }
+}
+
+/* Interaction: swap the whole animation on hover so the transform doesn't fight
+   the idle keyframes. Pointer devices only. */
+@media (hover: hover) {
+  .agent-fab:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 18px 34px -8px color-mix(in srgb, var(--primary) 68%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  }
+  .agent-fab:hover svg {
+    opacity: 1;
+    animation: agentWake 0.45s var(--ease-spring) forwards;
+  }
+}
+@keyframes agentWake {
+  from { transform: scale(1) rotate(0deg); }
+  to   { transform: scale(1.14) rotate(90deg); }
+}
+
+.agent-fab:active { transform: scale(0.95); }
+
+.agent-fab:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 40%, transparent), 0 12px 26px -8px color-mix(in srgb, var(--primary) 58%, transparent);
+}
+
+/* Rest the icon at full opacity when motion is reduced (the global reset only
+   shortens durations; without this the twinkle freezes mid-dim). */
+@media (prefers-reduced-motion: reduce) {
+  .agent-fab svg { animation: none; opacity: 1; }
+}
 
 @keyframes spin { to { transform: rotate(360deg); } }
 
