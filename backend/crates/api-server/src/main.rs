@@ -59,6 +59,8 @@ async fn main() {
     tracing::info!("Migrations applied successfully");
 
     let user_repo = Arc::new(PgUserRepository::new(pool.clone()));
+    let system_settings_repo =
+        Arc::new(infrastructure::system_settings_repo::PgSystemSettingsRepository::new(pool.clone()));
     let plan_repo: Arc<PgPlanRepository> = Arc::new(PgPlanRepository::new(pool.clone()));
     let point_repo: Arc<PgPointRepository> = Arc::new(PgPointRepository::new(pool.clone()));
     let route_repo = Arc::new(PgRouteRepository::new(pool.clone()));
@@ -79,6 +81,7 @@ async fn main() {
 
     let auth_service = Arc::new(AuthService::new(
         user_repo.clone(),
+        system_settings_repo.clone(),
         jwt_secret,
         config.auth.access_token_ttl_secs,
     ));
