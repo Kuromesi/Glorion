@@ -27,6 +27,8 @@ fn map_row_to_user(row: &PgRow) -> Result<User, DomainError> {
         password_hash: row.try_get("password_hash").map_err(crate::map_db_err)?,
         display_name: row.try_get("display_name").map_err(crate::map_db_err)?,
         avatar_url: row.try_get("avatar_url").map_err(crate::map_db_err)?,
+        role: row.try_get("role").map_err(crate::map_db_err)?,
+        status: row.try_get("status").map_err(crate::map_db_err)?,
         created_at: row
             .try_get::<DateTime<Utc>, _>("created_at")
             .map_err(crate::map_db_err)?,
