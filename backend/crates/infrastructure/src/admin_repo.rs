@@ -50,8 +50,7 @@ impl AdminRepository for PgAdminRepository {
             .fetch_one(&self.pool)
             .await,
         )?;
-        // ai_usage stores per-user/day counts; sum today's rows. Adjust column
-        // names to match 019_ai_usage.sql if they differ (e.g. `day`/`count`).
+        // ai_usage stores per-user/day counts; sum today's rows.
         let ai_calls_today = scalar_i64(
             sqlx::query(
                 "SELECT COALESCE(SUM(count), 0)::bigint FROM ai_usage WHERE day = CURRENT_DATE",
