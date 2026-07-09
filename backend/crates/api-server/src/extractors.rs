@@ -37,3 +37,28 @@ where
         Ok(AuthUser(user_id))
     }
 }
+
+pub struct AdminUser(pub Uuid);
+
+impl<S> FromRequestParts<S> for AdminUser
+where
+    S: Send + Sync,
+{
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        // Reuse AuthUser to verify the JWT, then check the role.
+        let AuthUser(user_id) = AuthUser::from_request_parts(parts, state).await?;
+
+        let auth_service = parts
+            .extensions
+            .get::<Arc<AuthService>>()
+            .cloned()
+            .ok_or(ApiError(DomainError::Internal(
+                "auth service not configured".into(),
+            )))?;
+
+        auth_service.require_admin(user_id).await?;
+        Ok(AdminUser(user_id))
+    }
+}

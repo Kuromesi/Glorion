@@ -15,7 +15,7 @@ use domain::user::{AuthTokens, LoginRequest, RegisterRequest, UserProfile};
 
 use crate::ports::{SystemSettingsRepository, UserRepository};
 use domain::system_setting::KEY_REGISTRATION_ENABLED;
-use domain::user::STATUS_DISABLED;
+use domain::user::{ROLE_ADMIN, STATUS_ACTIVE, STATUS_DISABLED};
 
 const JWT_ISSUER: &str = "glorion";
 const JWT_AUDIENCE: &str = "glorion-web";
@@ -164,6 +164,19 @@ impl AuthService {
 
         Ok(UserProfile::from(user))
     }
+
+    /// Authorize an admin action: the user must exist, be an admin, and be active.
+    pub async fn require_admin(&self, user_id: Uuid) -> Result<Uuid, DomainError> {
+        let user = self
+            .user_repo
+            .find_by_id(user_id)
+            .await?
+            .ok_or(DomainError::Forbidden("admin access required".into()))?;
+        if user.role != ROLE_ADMIN || user.status != STATUS_ACTIVE {
+            return Err(DomainError::Forbidden("admin access required".into()));
+        }
+        Ok(user_id)
+    }
 }
 
 #[cfg(test)]
@@ -191,7 +204,7 @@ mod enforcement_tests {
     use crate::ports::SystemSettingsRepository;
     use async_trait::async_trait;
     use chrono::Utc;
-    use domain::user::{ROLE_USER, STATUS_ACTIVE, STATUS_DISABLED, User};
+    use domain::user::{ROLE_ADMIN, ROLE_USER, STATUS_ACTIVE, STATUS_DISABLED, User};
     use std::sync::Arc;
 
     const SECRET: &str = "test-secret-at-least-32-chars-long-xx";
@@ -336,5 +349,50 @@ mod enforcement_tests {
             .await
             .unwrap();
         assert!(!tokens.access_token.is_empty());
+    }
+
+    fn admin_user(role: &str, status: &str) -> User {
+        User {
+            id: Uuid::new_v4(),
+            email: Some("admin@b.com".into()),
+            phone: None,
+            password_hash: None,
+            display_name: "Admin".into(),
+            avatar_url: None,
+            role: role.into(),
+            status: status.into(),
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+        }
+    }
+
+    #[tokio::test]
+    async fn require_admin_accepts_active_admin() {
+        let u = admin_user(ROLE_ADMIN, STATUS_ACTIVE);
+        let id = u.id;
+        let svc = service(MockUsers { existing: Some(u) }, true);
+        assert_eq!(svc.require_admin(id).await.unwrap(), id);
+    }
+
+    #[tokio::test]
+    async fn require_admin_rejects_non_admin() {
+        let u = admin_user(ROLE_USER, STATUS_ACTIVE);
+        let id = u.id;
+        let svc = service(MockUsers { existing: Some(u) }, true);
+        assert!(matches!(
+            svc.require_admin(id).await.unwrap_err(),
+            DomainError::Forbidden(_)
+        ));
+    }
+
+    #[tokio::test]
+    async fn require_admin_rejects_disabled_admin() {
+        let u = admin_user(ROLE_ADMIN, STATUS_DISABLED);
+        let id = u.id;
+        let svc = service(MockUsers { existing: Some(u) }, true);
+        assert!(matches!(
+            svc.require_admin(id).await.unwrap_err(),
+            DomainError::Forbidden(_)
+        ));
     }
 }
