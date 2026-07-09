@@ -17,6 +17,8 @@ export interface UserProfile {
   email: string | null
   display_name: string
   avatar_url: string | null
+  role: string
+  status: string
   created_at: string
 }
 
