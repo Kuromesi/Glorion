@@ -296,6 +296,34 @@ pub trait SystemSettingsRepository: Send + Sync {
     async fn set_bool(&self, key: &str, value: bool) -> Result<(), DomainError>;
 }
 
+#[derive(Debug, Clone)]
+pub struct AdminStats {
+    pub total_users: i64,
+    pub new_users_this_week: i64,
+    pub total_plans: i64,
+    pub public_plans: i64,
+    pub ai_calls_today: i64,
+    pub custom_models: i64,
+}
+
+#[async_trait]
+pub trait AdminRepository: Send + Sync {
+    async fn stats(&self) -> Result<AdminStats, DomainError>;
+    async fn list_users(
+        &self,
+        search: Option<&str>,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<User>, DomainError>;
+    async fn count_users(&self, search: Option<&str>) -> Result<i64, DomainError>;
+    async fn update_user_role_status(
+        &self,
+        id: Uuid,
+        role: Option<&str>,
+        status: Option<&str>,
+    ) -> Result<User, DomainError>;
+}
+
 #[async_trait]
 pub trait AiUsageRepository: Send + Sync {
     /// Atomically bump today's counter and return the post-increment value.

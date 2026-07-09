@@ -19,7 +19,7 @@ impl PgUserRepository {
     }
 }
 
-fn map_row_to_user(row: &PgRow) -> Result<User, DomainError> {
+pub(crate) fn map_row_to_user(row: &PgRow) -> Result<User, DomainError> {
     Ok(User {
         id: row.try_get("id").map_err(crate::map_db_err)?,
         email: row.try_get("email").map_err(crate::map_db_err)?,
