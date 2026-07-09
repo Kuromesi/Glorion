@@ -78,7 +78,7 @@ export default function LoginPage() {
         </div>
 
         <h1 className="login-title">Glorion</h1>
-        <p className="login-tagline">和搭子一起，规划下一段旅程</p>
+        <p className="login-tagline">Plan, pin, and explore.</p>
 
         <form onSubmit={handleSubmit}>
           <div className="login-field">

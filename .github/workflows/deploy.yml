@@ -71,9 +71,29 @@ jobs:
             VITE_AMAP_JS_KEY=${{ secrets.VITE_AMAP_JS_KEY }}
             VITE_AMAP_SECURITY_JSCODE=${{ secrets.VITE_AMAP_SECURITY_JSCODE }}
 
+  sync-agentgateway:
+    name: Sync agentgateway to ACR
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Login to Alibaba Cloud Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: registry.cn-hangzhou.aliyuncs.com
+          username: ${{ secrets.ACR_USERNAME }}
+          password: ${{ secrets.ACR_PASSWORD }}
+
+      - name: Mirror agentgateway image to ACR
+        run: |
+          UPSTREAM="cr.agentgateway.dev/agentgateway:v1.3.1"
+          ACR="registry.cn-hangzhou.aliyuncs.com/kuromesi/agentgateway:v1.3.1"
+          docker pull "$UPSTREAM"
+          docker tag "$UPSTREAM" "$ACR"
+          docker push "$ACR"
+
   deploy:
     name: Deploy to Server
-    needs: build-and-push
+    needs: [build-and-push, sync-agentgateway]
     if: always() && (needs.build-and-push.result == 'success' || needs.build-and-push.result == 'skipped')
     runs-on: ubuntu-latest
     environment: production
@@ -101,6 +121,6 @@ jobs:
           script: |
             # Deploy with release tag (workflow_dispatch: uses image_tag input, defaults to latest)
             cd /opt/glorion/deploy/docker
-            IMAGE_TAG=${{ inputs.image_tag || github.ref_name }} docker compose pull
-            IMAGE_TAG=${{ inputs.image_tag || github.ref_name }} docker compose up -d --remove-orphans
+            IMAGE_TAG=${{ inputs.image_tag || github.ref_name }} docker compose --profile agentgateway pull
+            IMAGE_TAG=${{ inputs.image_tag || github.ref_name }} docker compose --profile agentgateway up -d --remove-orphans
             docker image prune -f

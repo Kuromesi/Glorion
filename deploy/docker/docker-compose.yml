@@ -14,6 +14,25 @@ services:
       timeout: 3s
       retries: 5
 
+  agentgateway:
+    # Optional LLM proxy — enable with: docker compose --profile agentgateway up -d
+    # Without this profile, backend connects directly to LLM_BASE_URL from .env.
+    # With it, set LLM_BASE_URL=http://agentgateway:4000/v1 in .env.
+    # Docs: https://agentgateway.dev
+    # NOTE: No healthcheck — the chainguard-based image has no shell or curl.
+    image: registry.cn-hangzhou.aliyuncs.com/kuromesi/agentgateway:v1.3.1
+    profiles: ["agentgateway"]
+    restart: unless-stopped
+    environment:
+      QWEN_API_KEY: ${LLM_API_KEY:?LLM_API_KEY must be set}
+    volumes:
+      - ./agentgateway/config.yaml:/etc/agentgateway/config.yaml:ro
+    command: ["-f", "/etc/agentgateway/config.yaml"]
+    expose:
+      - "4000"
+    ports:
+      - "127.0.0.1:${AGENTGATEWAY_PORT:-4000}:4000"
+
   backend:
     # Pull the image built & pushed by the docker.yml workflow. Falls back to a
     # local build when the image is absent (e.g. `docker compose up --build`).
@@ -24,11 +43,6 @@ services:
     environment:
       DATABASE_URL: postgres://glorion:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set (see .env.example)}@postgres:5432/glorion
       RUST_LOG: ${RUST_LOG:-api_server=info,tower_http=info}
-      AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-50}
-      RATE_LIMIT_AUTH_PER_SEC: ${RATE_LIMIT_AUTH_PER_SEC:-1}
-      RATE_LIMIT_AUTH_BURST: ${RATE_LIMIT_AUTH_BURST:-5}
-      RATE_LIMIT_GLOBAL_PER_SEC: ${RATE_LIMIT_GLOBAL_PER_SEC:-20}
-      RATE_LIMIT_GLOBAL_BURST: ${RATE_LIMIT_GLOBAL_BURST:-60}
     volumes:
       - backend_data:/app/data
       # Deploy-time config overriding the image's baked-in /app/config.toml
