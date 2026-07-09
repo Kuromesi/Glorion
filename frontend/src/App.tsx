@@ -4,11 +4,13 @@ import LoginPage from './pages/LoginPage'
 import PlansPage from './pages/PlansPage'
 import PlanEditPage from './pages/PlanEditPage'
 import InvitePage from './pages/InvitePage'
+import AdminPage from './pages/AdminPage'
 // TODO: re-enable once polished
 // import ExplorePage from './pages/ExplorePage'
 // import ExploreDetailPage from './pages/ExploreDetailPage'
 import SettingsPage from './pages/SettingsPage'
 import ProtectedRoute from './components/ProtectedRoute'
+import AdminRoute from './components/AdminRoute'
 import TabLayout from './components/TabLayout'
 import { ToastProvider } from './components/Toast'
 
@@ -49,6 +51,14 @@ export default function App() {
                 <ProtectedRoute>
                   <InvitePage />
                 </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin"
+              element={
+                <AdminRoute>
+                  <AdminPage />
+                </AdminRoute>
               }
             />
             <Route path="*" element={<Navigate to="/plans" replace />} />
