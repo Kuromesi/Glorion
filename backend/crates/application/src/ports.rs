@@ -289,6 +289,14 @@ pub trait CustomModelRepository: Send + Sync {
 }
 
 #[async_trait]
+pub trait SystemSettingsRepository: Send + Sync {
+    /// Return the stored bool for `key`, or `default` when the key is absent.
+    async fn get_bool(&self, key: &str, default: bool) -> Result<bool, DomainError>;
+    /// Upsert `key` = `value`.
+    async fn set_bool(&self, key: &str, value: bool) -> Result<(), DomainError>;
+}
+
+#[async_trait]
 pub trait AiUsageRepository: Send + Sync {
     /// Atomically bump today's counter and return the post-increment value.
     async fn increment_and_get(&self, user_id: Uuid, day: NaiveDate) -> Result<i32, DomainError>;

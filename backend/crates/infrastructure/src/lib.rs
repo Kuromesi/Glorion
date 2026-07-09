@@ -44,5 +44,6 @@ pub mod point_repo;
 pub mod rating_repo;
 pub mod route_repo;
 pub mod settings_repo;
+pub mod system_settings_repo;
 pub mod user_repo;
 pub mod weather_support;
