@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, Link } from 'react-router-dom'
 import { useAuthStore } from '../stores/auth-store'
+import { canAccessAdmin } from '../lib/admin-access'
 import { authApi } from '../api/auth'
 import { aiApi } from '../api/ai'
 import { customModelsApi } from '../api/custom-models'
@@ -251,6 +252,28 @@ export default function SettingsPage() {
               loading={modelLoading}
             />
           </div>
+        )}
+
+        {/* Admin entry — only visible to active admins */}
+        {canAccessAdmin(user) && (
+          <Link
+            to="/admin"
+            className="card"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '16px 20px',
+              marginBottom: 16,
+              textDecoration: 'none',
+              fontSize: 15,
+              color: 'var(--text)',
+              fontWeight: 500,
+            }}
+          >
+            <span>管理后台</span>
+            <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>→</span>
+          </Link>
         )}
 
         {/* Actions */}

@@ -1,13 +1,36 @@
+import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useAuthStore } from '../stores/auth-store'
+import { authApi } from '../api/auth'
 import { canAccessAdmin } from '../lib/admin-access'
 
 export default function AdminRoute({ children }: { children: React.ReactNode }) {
   const token = useAuthStore(s => s.token)
   const user = useAuthStore(s => s.user)
+  const setAuth = useAuthStore(s => s.setAuth)
+  const [bootstrapping, setBootstrapping] = useState(false)
+
+  // After a hard refresh the store has a token but user is null.
+  // Refetch /users/me once so we can make an informed access decision
+  // instead of immediately bouncing a real admin to /plans.
+  useEffect(() => {
+    if (token && !user) {
+      setBootstrapping(true)
+      authApi.me()
+        .then(({ data }) => setAuth(data.data, token))
+        .catch(() => {/* let the redirect below handle it */})
+        .finally(() => setBootstrapping(false))
+    }
+  }, [token, user, setAuth])
+
   if (!token) return <Navigate to="/login" replace />
-  // user may be briefly null right after a reload before /users/me resolves;
-  // treat "not yet an admin" as no access and send them to their plans.
+
+  // While rehydrating user from /users/me, show a minimal loading state
+  // rather than redirecting prematurely.
+  if (bootstrapping || (token && !user)) {
+    return <div className="admin-page"><div className="page-loading">加载中…</div></div>
+  }
+
   if (!canAccessAdmin(user)) return <Navigate to="/plans" replace />
   return <>{children}</>
 }
