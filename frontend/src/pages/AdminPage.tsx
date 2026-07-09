@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import './AdminPage.css'
 import { useAdminStats, useAdminUsers, useAdminSettings, useUpdateUser, useSetRegistration } from '../hooks/admin'
 import { useToast } from '../components/toast-context'
@@ -23,6 +24,8 @@ export default function AdminPage() {
   const [filter, setFilter] = useState('all')
   const { showToast } = useToast()
   const user = useAuthStore(s => s.user)
+  const logout = useAuthStore(s => s.logout)
+  const navigate = useNavigate()
 
   const stats = useAdminStats()
   const users = useAdminUsers(search)
@@ -106,6 +109,13 @@ export default function AdminPage() {
               <div className="admin-role-label">管理员</div>
             </div>
           </div>
+          <button
+            type="button"
+            className="admin-logout"
+            onClick={() => { logout(); navigate('/login', { replace: true }) }}
+          >
+            退出登录
+          </button>
         </div>
       </aside>
 
@@ -177,7 +187,7 @@ export default function AdminPage() {
                     type="checkbox"
                     checked={settings.data?.registration_enabled ?? false}
                     onChange={onToggleRegistration}
-                    disabled={setRegistration.isPending}
+                    disabled={!settings.data || setRegistration.isPending}
                   />
                   <span className="toggle-track" />
                 </label>
