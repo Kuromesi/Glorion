@@ -66,6 +66,14 @@ impl Room {
         self.users.write().await.remove(&user_id);
     }
 
+    /// Update a connected user's focus (the resource they are currently editing).
+    /// No-op if the user is not present in the room.
+    pub async fn update_focus(&self, user_id: Uuid, focus: Option<Uuid>) {
+        if let Some(user) = self.users.write().await.get_mut(&user_id) {
+            user.focus = focus;
+        }
+    }
+
     /// Snapshot of everyone currently connected, for the `users_online` roster.
     pub async fn get_online_users(&self) -> Vec<OnlineUser> {
         self.users
@@ -214,6 +222,43 @@ mod tests {
         let room = Room::new(Uuid::new_v4());
         // Removing someone who never joined must not panic.
         room.remove_user(Uuid::new_v4()).await;
+        assert!(room.get_online_users().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn update_focus_sets_users_focus() {
+        let room = Room::new(Uuid::new_v4());
+        let user_id = Uuid::new_v4();
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        room.add_user(user_id, "Ada".into(), tx).await;
+
+        let target = Uuid::new_v4();
+        room.update_focus(user_id, Some(target)).await;
+
+        let online = room.get_online_users().await;
+        assert_eq!(online[0].focus, Some(target));
+    }
+
+    #[tokio::test]
+    async fn update_focus_can_clear_focus() {
+        let room = Room::new(Uuid::new_v4());
+        let user_id = Uuid::new_v4();
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        room.add_user(user_id, "Ada".into(), tx).await;
+
+        room.update_focus(user_id, Some(Uuid::new_v4())).await;
+        room.update_focus(user_id, None).await;
+
+        let online = room.get_online_users().await;
+        assert!(online[0].focus.is_none());
+    }
+
+    #[tokio::test]
+    async fn update_focus_for_absent_user_is_noop() {
+        let room = Room::new(Uuid::new_v4());
+        // Updating focus for someone who never joined must not panic and must
+        // not create a phantom roster entry.
+        room.update_focus(Uuid::new_v4(), Some(Uuid::new_v4())).await;
         assert!(room.get_online_users().await.is_empty());
     }
 

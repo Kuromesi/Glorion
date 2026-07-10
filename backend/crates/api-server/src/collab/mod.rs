@@ -221,8 +221,20 @@ async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>
                                 }
                             }
                         }
-                        // Presence and Ping are handled in later tasks.
-                        ClientMessage::Presence { .. } | ClientMessage::Ping => {}
+                        // Presence: record this user's new focus and tell the
+                        // rest of the room, skipping the sender (they already
+                        // know their own focus).
+                        ClientMessage::Presence { focus } => {
+                            ops_room.update_focus(user_id, focus).await;
+                            let presence_msg = ServerMessage::Presence {
+                                user_id,
+                                display_name: ops_display_name.clone(),
+                                focus,
+                            };
+                            ops_room.broadcast(&presence_msg, Some(user_id)).await;
+                        }
+                        // Ping is handled in a later task.
+                        ClientMessage::Ping => {}
                     }
                 }
                 Ok(Message::Close(_)) | Err(_) => break,
