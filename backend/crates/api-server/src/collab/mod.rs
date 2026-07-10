@@ -165,6 +165,48 @@ async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>
                                         *user_display_name = ops_display_name.clone();
                                     }
                                     ops_room.broadcast(&ack, None).await;
+
+                                    // CASCADE fan-out: a point.delete takes down
+                                    // every connection that referenced the point
+                                    // (DB ON DELETE CASCADE). Replay each removed
+                                    // connection to the room as a synthetic
+                                    // connection.delete ack so clients drop the
+                                    // now-dangling edges.
+                                    if let ServerMessage::OpAck {
+                                        op_type,
+                                        resource_id: point_id,
+                                        result,
+                                        ..
+                                    } = &ack
+                                        && op_type == "point.delete"
+                                    {
+                                        let cascaded = result
+                                            .get("cascaded_connections")
+                                            .and_then(|v| v.as_array());
+                                        if let Some(cascaded) = cascaded {
+                                            for conn in cascaded {
+                                                let Some(conn_id) = conn
+                                                    .as_str()
+                                                    .and_then(|s| Uuid::parse_str(s).ok())
+                                                else {
+                                                    continue;
+                                                };
+                                                let cascade_ack = ServerMessage::OpAck {
+                                                    client_op_id: String::new(),
+                                                    op_type: "connection.delete".to_string(),
+                                                    resource_id: conn_id,
+                                                    result: serde_json::json!({
+                                                        "deleted": true,
+                                                        "cascaded_by": point_id,
+                                                    }),
+                                                    resource_version: 0,
+                                                    user_id,
+                                                    user_display_name: ops_display_name.clone(),
+                                                };
+                                                ops_room.broadcast(&cascade_ack, None).await;
+                                            }
+                                        }
+                                    }
                                 }
                                 // Failure: echo the op id and send only to this client.
                                 Err(mut reject) => {

@@ -163,18 +163,30 @@ impl OpHandler {
         plan_id: Uuid,
         point_id: Uuid,
     ) -> Result<ServerMessage, ServerMessage> {
+        // Enumerate the connections that reference this point BEFORE the delete:
+        // the database CASCADE-removes them, so once `delete_point` runs they can
+        // no longer be queried. A lookup failure degrades to "no cascade" rather
+        // than blocking the delete. `handle_socket` fans these ids out as
+        // synthetic `connection.delete` acks.
+        let cascaded_connections = self
+            .point_service
+            .get_affected_connections(plan_id, point_id)
+            .await
+            .unwrap_or_default();
+
         match self
             .point_service
             .delete_point(plan_id, point_id, user_id)
             .await
         {
-            // CASCADE fan-out (broadcasting the connections a deleted point took
-            // down) is Task 8. For now the ack just confirms the delete.
             Ok(()) => Ok(ServerMessage::OpAck {
                 client_op_id: String::new(),
                 op_type: "point.delete".to_string(),
                 resource_id: point_id,
-                result: serde_json::json!({ "deleted": true }),
+                result: serde_json::json!({
+                    "deleted": true,
+                    "cascaded_connections": cascaded_connections,
+                }),
                 resource_version: 0,
                 user_id,
                 user_display_name: String::new(),
@@ -900,6 +912,19 @@ mod tests {
                 plan: sample_plan(owner_id, plan_id),
             }),
             Arc::new(FakeMemberRepo::default()),
+            // Seed one connection that references `point_id`, so deleting the
+            // point reports `conn_id` as a CASCADE-affected connection.
+            Arc::new(FakeConnectionRepo {
+                connection_id: conn_id,
+                connections: vec![sample_connection(
+                    conn_id,
+                    plan_id,
+                    owner_id,
+                    point_id,
+                    Uuid::new_v4(),
+                    "driving",
+                )],
+            }),
         );
         let connection_service = ConnectionService::new(
             Arc::new(FakeConnectionRepo {
@@ -1066,6 +1091,13 @@ mod tests {
                 assert_eq!(op_type, "point.delete");
                 assert_eq!(resource_id, point);
                 assert_eq!(result["deleted"], true);
+                // The seeded connection references the deleted point, so it is
+                // reported for CASCADE fan-out.
+                let cascaded = result["cascaded_connections"]
+                    .as_array()
+                    .expect("cascaded_connections is an array");
+                assert_eq!(cascaded.len(), 1);
+                assert_eq!(cascaded[0], serde_json::json!(conn));
             }
             other => panic!("expected OpAck, got {other:?}"),
         }

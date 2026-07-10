@@ -9,7 +9,7 @@ use domain::plan_point::{
     UpdatePointRequest,
 };
 
-use crate::ports::{MemberRepository, PlanRepository, PointRepository};
+use crate::ports::{ConnectionRepository, MemberRepository, PlanRepository, PointRepository};
 
 const DUPLICATE_COORD_THRESHOLD: f64 = 0.0002;
 const MAX_POINTS_PER_BATCH: usize = 100;
@@ -18,6 +18,7 @@ pub struct PointService {
     point_repo: Arc<dyn PointRepository>,
     plan_repo: Arc<dyn PlanRepository>,
     member_repo: Arc<dyn MemberRepository>,
+    connection_repo: Arc<dyn ConnectionRepository>,
 }
 
 impl PointService {
@@ -25,11 +26,13 @@ impl PointService {
         point_repo: Arc<dyn PointRepository>,
         plan_repo: Arc<dyn PlanRepository>,
         member_repo: Arc<dyn MemberRepository>,
+        connection_repo: Arc<dyn ConnectionRepository>,
     ) -> Self {
         Self {
             point_repo,
             plan_repo,
             member_repo,
+            connection_repo,
         }
     }
 
@@ -176,6 +179,24 @@ impl PointService {
         self.point_repo.delete(plan_id, point_id).await
     }
 
+    /// Return the ids of connections that reference `point_id` (as either
+    /// endpoint) and would therefore be CASCADE-deleted when the point is
+    /// removed. Callers query this BEFORE `delete_point` so the deleted rows
+    /// can still be enumerated for a fan-out broadcast.
+    pub async fn get_affected_connections(
+        &self,
+        plan_id: Uuid,
+        point_id: Uuid,
+    ) -> Result<Vec<Uuid>, DomainError> {
+        let connections = self.connection_repo.list_by_plan(plan_id).await?;
+        let affected: Vec<Uuid> = connections
+            .into_iter()
+            .filter(|c| c.from_point_id == point_id || c.to_point_id == point_id)
+            .map(|c| c.id)
+            .collect();
+        Ok(affected)
+    }
+
     pub async fn update_point(
         &self,
         plan_id: Uuid,
@@ -299,6 +320,7 @@ mod tests {
     use chrono::Utc;
     use domain::{
         pagination::{PaginatedResult, PaginationParams},
+        plan_connection::{CreateConnectionRequest, PlanConnection},
         plan_member::PlanMember,
         trip_plan::{CreatePlanRequest, PlanVisibility, TripPlan, UpdatePlanRequest},
     };
@@ -498,6 +520,63 @@ mod tests {
         }
     }
 
+    /// Connection fake for `get_affected_connections`: `list_by_plan` returns
+    /// the seeded rows; every mutating method fails loudly so an unexpected call
+    /// surfaces as a test failure.
+    #[derive(Default)]
+    struct MockConnectionRepo {
+        connections: Vec<PlanConnection>,
+    }
+
+    #[async_trait]
+    impl ConnectionRepository for MockConnectionRepo {
+        async fn create(
+            &self,
+            _plan_id: Uuid,
+            _created_by: Uuid,
+            _req: &CreateConnectionRequest,
+        ) -> Result<PlanConnection, DomainError> {
+            unimplemented!()
+        }
+
+        async fn list_by_plan(&self, _plan_id: Uuid) -> Result<Vec<PlanConnection>, DomainError> {
+            Ok(self.connections.clone())
+        }
+
+        async fn update_mode(
+            &self,
+            _plan_id: Uuid,
+            _id: Uuid,
+            _mode: &str,
+        ) -> Result<PlanConnection, DomainError> {
+            unimplemented!()
+        }
+
+        async fn delete(&self, _plan_id: Uuid, _id: Uuid) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+    }
+
+    fn make_connection(
+        id: Uuid,
+        plan_id: Uuid,
+        from_point_id: Uuid,
+        to_point_id: Uuid,
+    ) -> PlanConnection {
+        PlanConnection {
+            id,
+            plan_id,
+            from_point_id,
+            to_point_id,
+            mode: "driving".into(),
+            resource_version: 1,
+            created_by: Uuid::new_v4(),
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+            deleted_at: None,
+        }
+    }
+
     #[tokio::test]
     async fn add_point_rejects_duplicate_amap_poi_id() {
         let owner_id = Uuid::new_v4();
@@ -677,6 +756,71 @@ mod tests {
 
         let result = service.delete_point(plan_id, point_id, editor_id).await;
         assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn get_affected_connections_returns_connections_touching_point() {
+        let owner_id = Uuid::new_v4();
+        let plan_id = Uuid::new_v4();
+        let point_id = Uuid::new_v4();
+        let other_a = Uuid::new_v4();
+        let other_b = Uuid::new_v4();
+
+        let touches_from = Uuid::new_v4();
+        let touches_to = Uuid::new_v4();
+        let unrelated = Uuid::new_v4();
+
+        let service = make_service_full(
+            owner_id,
+            plan_id,
+            vec![],
+            None,
+            vec![
+                // point_id as the "from" endpoint -> affected
+                make_connection(touches_from, plan_id, point_id, other_a),
+                // point_id as the "to" endpoint -> affected
+                make_connection(touches_to, plan_id, other_a, point_id),
+                // neither endpoint is point_id -> not affected
+                make_connection(unrelated, plan_id, other_a, other_b),
+            ],
+        );
+
+        let affected = service
+            .get_affected_connections(plan_id, point_id)
+            .await
+            .expect("query succeeds");
+
+        assert_eq!(affected.len(), 2);
+        assert!(affected.contains(&touches_from));
+        assert!(affected.contains(&touches_to));
+        assert!(!affected.contains(&unrelated));
+    }
+
+    #[tokio::test]
+    async fn get_affected_connections_returns_empty_when_none_reference_point() {
+        let owner_id = Uuid::new_v4();
+        let plan_id = Uuid::new_v4();
+        let point_id = Uuid::new_v4();
+
+        let service = make_service_full(
+            owner_id,
+            plan_id,
+            vec![],
+            None,
+            vec![make_connection(
+                Uuid::new_v4(),
+                plan_id,
+                Uuid::new_v4(),
+                Uuid::new_v4(),
+            )],
+        );
+
+        let affected = service
+            .get_affected_connections(plan_id, point_id)
+            .await
+            .expect("query succeeds");
+
+        assert!(affected.is_empty());
     }
 
     #[tokio::test]
@@ -936,12 +1080,23 @@ mod tests {
         points: Vec<PlanPoint>,
         membership: Option<PlanMember>,
     ) -> PointService {
+        make_service_full(owner_id, plan_id, points, membership, vec![])
+    }
+
+    fn make_service_full(
+        owner_id: Uuid,
+        plan_id: Uuid,
+        points: Vec<PlanPoint>,
+        membership: Option<PlanMember>,
+        connections: Vec<PlanConnection>,
+    ) -> PointService {
         PointService::new(
             Arc::new(MockPointRepo { points }),
             Arc::new(MockPlanRepo {
                 plan: sample_plan(owner_id, plan_id),
             }),
             Arc::new(MockMemberRepo { membership }),
+            Arc::new(MockConnectionRepo { connections }),
         )
     }
 
