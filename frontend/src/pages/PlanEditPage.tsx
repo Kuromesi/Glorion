@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { aiApi } from '../api/ai'
 import { pointsApi, type PlanPoint, type CreatePointRequest, type UpdatePointRequest } from '../api/points'
 import { mapApi, type PlaceResult } from '../api/map'
@@ -21,22 +22,25 @@ import { amapTypeToPointType } from '../utils/poi-type'
 import { optionalText, optionalNumber } from '../utils/optional-helpers'
 import { isDuplicateSavedPoint } from '../utils/point-dedup'
 import SearchPanel from '../components/SearchPanel'
-// TODO: re-enable once polished
-// import SharePanel from '../components/SharePanel'
+import SharePanel from '../components/SharePanel'
 import AIChatPanel from '../components/AIChatPanel'
 import PlanDrawer from '../components/PlanDrawer'
 import LocateButton from '../components/LocateButton'
 import { ConfirmModals } from '../components/plan-edit/ConfirmModals'
+import PresenceCluster from '../components/PresenceCluster'
 import { useToast } from '../components/toast-context'
 import { useCollab } from '../hooks/use-collab'
 import { useAuthStore } from '../stores/auth-store'
 import { spawnGlowPulse } from '../utils/ripple'
+import { plansQueryKey } from '../hooks/use-plans'
 
 export default function PlanEditPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const location = useLocation()
   const { user, token } = useAuthStore()
+  const { showToast } = useToast()
   // One-shot handoff from the homepage agent entry: open the AI panel and remember
   // the first prompt to auto-send. Captured once; state is cleared so a refresh or
   // back-nav does not re-trigger it.
@@ -67,6 +71,7 @@ export default function PlanEditPage() {
     connections: connectionsDto,
     usersOnline,
     connected,
+    terminalCloseReason,
     addPoint,
     updatePoint,
     deletePoint,
@@ -79,6 +84,13 @@ export default function PlanEditPage() {
     reconnect,
     refresh,
   } = useCollab(id ?? '', token ?? '')
+
+  useEffect(() => {
+    if (!terminalCloseReason) return
+    void queryClient.invalidateQueries({ queryKey: plansQueryKey })
+    showToast('共享权限已失效', 'error')
+    navigate('/plans', { replace: true })
+  }, [terminalCloseReason, navigate, queryClient, showToast])
 
   // Adapter (B2): the page + map overlays consume `MapConnection` ({ id, fromId,
   // toId, mode }); the collab hook returns the wire `PlanConnectionDto`.
@@ -125,8 +137,7 @@ export default function PlanEditPage() {
   }, [titlePrompt, id, plan, updatePlan])
 
   const [showSearch, setShowSearch] = useState(false)
-  // TODO: re-enable once polished
-  // const [showShare, setShowShare] = useState(false)
+  const [showShare, setShowShare] = useState(false)
   const [showAI, setShowAI] = useState(false)
   const [showGuide, setShowGuide] = useState(() => localStorage.getItem('plan_edit_guide_seen') !== '1')
   const [detailPoint, setDetailPoint] = useState<PlanPoint | null>(null)
@@ -163,7 +174,6 @@ export default function PlanEditPage() {
   } | null>(null)
   const pendingBlankClickRef = useRef(pendingBlankClick)
   pendingBlankClickRef.current = pendingBlankClick
-  const { showToast } = useToast()
 
   const dismissGuide = useCallback(() => {
     localStorage.setItem('plan_edit_guide_seen', '1')
@@ -192,8 +202,7 @@ export default function PlanEditPage() {
 
   // Presence: broadcast which point this client is focused on (the open popover /
   // detail sheet). Peers render a colored badge for it.
-  const focusedPointId =
-    popover?.type === 'point' ? popover.point.id : detailPoint?.id ?? null
+  const focusedPointId = popover?.type === 'point' ? popover.point.id : (detailPoint?.id ?? null)
   useEffect(() => {
     setFocus(focusedPointId)
   }, [focusedPointId, setFocus])
@@ -731,10 +740,17 @@ export default function PlanEditPage() {
 
   // Peers currently connected to this room, excluding this client.
   const otherUsers = usersOnline.filter(u => u.user_id !== user?.id)
+  const canManageShare = plan.owner_id === user?.id
 
   return (
     <div
-      style={{ height: '100vh', display: 'flex', flexDirection: 'column', position: 'relative', background: 'var(--bg)' }}
+      style={{
+        height: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+        position: 'relative',
+        background: 'var(--bg)',
+      }}
     >
       {/* Connection-lost banner — collab socket is down, reconnect in progress */}
       {!connected && (
@@ -831,7 +847,9 @@ export default function PlanEditPage() {
                 }}
               />
               {saving ? '保存中…' : '已保存'} · {points.length} 标点 ·
-              <span style={{ color: plan.visibility === 'public' ? 'var(--accent)' : 'var(--primary)', fontWeight: 600 }}>
+              <span
+                style={{ color: plan.visibility === 'public' ? 'var(--accent)' : 'var(--primary)', fontWeight: 600 }}
+              >
                 {plan.visibility === 'public' ? '公开' : '私密'}
               </span>
             </div>
@@ -849,7 +867,10 @@ export default function PlanEditPage() {
                 width: 44,
                 height: 44,
                 borderRadius: '50%',
-                background: plan.visibility === 'public' ? 'color-mix(in srgb, var(--accent) 10%, transparent)' : 'rgba(136,136,136,0.1)',
+                background:
+                  plan.visibility === 'public'
+                    ? 'color-mix(in srgb, var(--accent) 10%, transparent)'
+                    : 'rgba(136,136,136,0.1)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -863,32 +884,51 @@ export default function PlanEditPage() {
                   <path d="M2 10h16M10 2c2.5 2.5 3.5 5 3.5 8s-1 5.5-3.5 8c-2.5-2.5-3.5-5-3.5-8s1-5.5 3.5-8z" />
                 </svg>
               ) : (
-                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="var(--text-muted)" strokeWidth="1.6">
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="var(--text-muted)"
+                  strokeWidth="1.6"
+                >
                   <rect x="4" y="9" width="12" height="9" rx="1" />
                   <path d="M7 9V6a3 3 0 016 0v3" />
                 </svg>
               )}
             </button>
-            {/* TODO: re-enable once polished */}
-            {/* <button
-              aria-label="打开共享面板"
-              onClick={() => setShowShare(true)}
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: '50%',
-                background: 'transparent',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                border: 'none',
-                cursor: 'pointer',
-              }}
-            >
-              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="var(--text-muted)" strokeWidth="1.6">
-                <path d="M16 11c0 3-2.7 5.5-6 5.5a6.6 6.6 0 01-2.3-.4L4 17.5l1.2-3A5.1 5.1 0 014 11c0-3 2.7-5.5 6-5.5s6 2.5 6 5.5z" />
-              </svg>
-            </button> */}
+            {canManageShare && (
+              <button
+                className="plan-share-trigger"
+                aria-label="邀请搭子"
+                onClick={() => setShowShare(true)}
+                style={{
+                  minHeight: 44,
+                  padding: '0 12px',
+                  borderRadius: 16,
+                  background: 'color-mix(in srgb, var(--primary) 9%, transparent)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  border: 'none',
+                  cursor: 'pointer',
+                  color: 'var(--primary)',
+                  flexShrink: 0,
+                }}
+              >
+                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7">
+                  <circle cx="7" cy="7" r="3" />
+                  <path d="M2.5 16c.4-3 2-4.5 4.5-4.5s4.1 1.5 4.5 4.5M14 6v6M11 9h6" />
+                </svg>
+                <span
+                  className="plan-share-trigger__label"
+                  style={{ fontSize: 12, fontWeight: 650, whiteSpace: 'nowrap' }}
+                >
+                  邀请搭子
+                </span>
+              </button>
+            )}
             <button
               aria-label="添加地点"
               onClick={() => setShowSearch(true)}
@@ -914,84 +954,6 @@ export default function PlanEditPage() {
         </div>
       </div>
 
-      {/* Presence: online peers + what each is focused on */}
-      {otherUsers.length > 0 && !previewPlanOption && (
-        <div
-          style={{
-            position: 'absolute',
-            top: connected ? 98 : 130,
-            right: 12,
-            zIndex: 19,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 6,
-            alignItems: 'flex-end',
-            pointerEvents: 'none',
-            maxWidth: 'calc(100% - 24px)',
-          }}
-        >
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-            {otherUsers.map(u => (
-              <div
-                key={u.user_id}
-                title={u.display_name}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  padding: '4px 9px',
-                  background: u.color,
-                  color: '#fff',
-                  borderRadius: 12,
-                  fontSize: 11,
-                  fontWeight: 600,
-                  boxShadow: '0 2px 8px var(--shadow)',
-                  maxWidth: 120,
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#fff', flexShrink: 0 }} />
-                {u.display_name}
-              </div>
-            ))}
-          </div>
-          {/* Focus highlights: which point each peer is viewing (border color + name) */}
-          {otherUsers.map(u => {
-            if (!u.focus) return null
-            const fp = points.find(p => p.id === u.focus)
-            if (!fp) return null
-            return (
-              <div
-                key={`focus-${u.user_id}`}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  padding: '3px 9px',
-                  background: 'var(--glass-bg)',
-                  backdropFilter: 'blur(8px)',
-                  WebkitBackdropFilter: 'blur(8px)',
-                  borderLeft: `3px solid ${u.color}`,
-                  borderRadius: 8,
-                  fontSize: 10,
-                  color: 'var(--text)',
-                  boxShadow: '0 2px 8px var(--shadow)',
-                  maxWidth: 200,
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                <span style={{ color: u.color, fontWeight: 700 }}>{u.display_name}</span>
-                正在查看 {fp.name}
-              </div>
-            )
-          })}
-        </div>
-      )}
-
       {/* Map */}
       <div
         ref={containerRef}
@@ -1003,6 +965,9 @@ export default function PlanEditPage() {
           position: 'relative',
         }}
       >
+        {/* Presence: compact map overlay with a detailed collaborator list on demand */}
+        {otherUsers.length > 0 && !previewPlanOption && <PresenceCluster users={otherUsers} points={points} />}
+
         {/* Map popover */}
         {popover && (
           <MapPopover
@@ -1104,7 +1069,16 @@ export default function PlanEditPage() {
               setShowAI(true)
             }}
           >
-            <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg
+              width="25"
+              height="25"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
               <path d="M12 3v3m0 12v3m9-9h-3M6 12H3m13.5-6.5-2 2m-5 5-2 2m0-9 2 2m5 5 2 2" />
             </svg>
           </button>
@@ -1340,8 +1314,9 @@ export default function PlanEditPage() {
       )}
 
       {showSearch && <SearchPanel onSelect={handleSearchSelect} onClose={() => setShowSearch(false)} />}
-      {/* TODO: re-enable once polished */}
-      {/* {showShare && id && <SharePanel planId={id} onClose={() => setShowShare(false)} />} */}
+      {showShare && id && canManageShare && (
+        <SharePanel planId={id} canManage={canManageShare} onClose={() => setShowShare(false)} />
+      )}
 
       <ConfirmModals
         plan={plan}

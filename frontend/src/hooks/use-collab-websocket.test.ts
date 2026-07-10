@@ -135,6 +135,22 @@ describe('useCollabWebSocket', () => {
     }
   })
 
+  it('should stop reconnecting after a policy close', () => {
+    vi.useFakeTimers()
+    try {
+      const { result } = renderHook(() => useCollabWebSocket('plan-123', 'token-abc'))
+
+      act(() => getHandler('close')({ code: 1008, reason: 'forbidden' }))
+
+      expect(result.current.connected).toBe(false)
+      expect(result.current.terminalCloseReason).toBe('forbidden')
+      act(() => vi.advanceTimersByTime(60_000))
+      expect(WebSocket).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('should not reconnect after an intentional teardown (unmount)', () => {
     vi.useFakeTimers()
     try {

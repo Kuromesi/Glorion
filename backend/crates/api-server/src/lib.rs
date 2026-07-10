@@ -127,6 +127,7 @@ pub fn create_router(
 
     let plan_service_for_collab = plan_service.clone();
     let auth_service_for_collab = auth_service.clone();
+    let room_manager = Arc::new(RoomManager::new());
 
     let plan_routes = Router::new()
         .route(
@@ -196,7 +197,10 @@ pub fn create_router(
         .route("/", get(routes::members::list_members))
         .route("/{member_id}", patch(routes::members::update_member))
         .route("/{member_id}", delete(routes::members::remove_member))
-        .with_state(member_service);
+        .with_state(Arc::new(routes::members::MemberRouteState {
+            service: member_service,
+            room_manager: room_manager.clone(),
+        }));
 
     let public_service_clone = public_service.clone();
 
@@ -332,7 +336,7 @@ pub fn create_router(
     // limiting doesn't apply, and SmartIpKeyExtractor would reject the upgrade
     // for the same keyless-request reason as /health.
     let collab_state = Arc::new(CollabState {
-        room_manager: Arc::new(RoomManager::new()),
+        room_manager,
         op_handler: Arc::new(collab::handler::OpHandler::new(
             point_service_for_collab.clone(),
             connection_service_for_collab.clone(),

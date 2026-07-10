@@ -10,9 +10,8 @@ use domain::trip_plan::{CreatePlanRequest, TripPlan, UpdatePlanRequest};
 
 use crate::ports::{MemberRepository, PlanRepository};
 
-/// Upper bound on owned plans folded into `list_accessible`. The owner listing is
-/// paginated at the repository layer; a single page is fetched here.
-const OWNED_PLANS_PAGE_SIZE: i64 = 100;
+/// Batch size used while folding repository pages into the accessible-plan list.
+const OWNED_PLANS_BATCH_SIZE: i64 = 100;
 
 pub struct PlanService {
     plan_repo: Arc<dyn PlanRepository>,
@@ -95,31 +94,52 @@ impl PlanService {
         self.plan_repo.list_by_owner(owner_id, &params).await
     }
 
-    /// Every plan the user can access: owned plans (as `Owner`) followed by plans
-    /// shared with them via an accepted membership (with the granting role).
+    /// Every plan the user can access, newest first: owned plans (as `Owner`) and
+    /// plans shared with them via an accepted editor membership.
     pub async fn list_accessible(
         &self,
         user_id: Uuid,
     ) -> Result<Vec<(TripPlan, MemberRole)>, DomainError> {
-        let owned = self
+        let first_page = self
             .plan_repo
             .list_by_owner(
                 user_id,
                 &PaginationParams {
                     page: 1,
-                    page_size: OWNED_PLANS_PAGE_SIZE,
+                    page_size: OWNED_PLANS_BATCH_SIZE,
                 },
             )
             .await?;
 
-        let mut accessible: Vec<(TripPlan, MemberRole)> = owned
-            .items
+        let owned_total = first_page.pagination.total;
+        let mut owned_plans = first_page.items;
+        let mut page = 2;
+        while owned_plans.len() < owned_total as usize {
+            let next = self
+                .plan_repo
+                .list_by_owner(
+                    user_id,
+                    &PaginationParams {
+                        page,
+                        page_size: OWNED_PLANS_BATCH_SIZE,
+                    },
+                )
+                .await?;
+            if next.items.is_empty() {
+                break;
+            }
+            owned_plans.extend(next.items);
+            page += 1;
+        }
+
+        let mut accessible: Vec<(TripPlan, MemberRole)> = owned_plans
             .into_iter()
             .map(|p| (p, MemberRole::Owner))
             .collect();
 
         let shared = self.member_repo.list_plans_for_user(user_id).await?;
         accessible.extend(shared);
+        accessible.sort_by(|(left, _), (right, _)| right.created_at.cmp(&left.created_at));
 
         Ok(accessible)
     }
@@ -529,9 +549,11 @@ mod tests {
         let result = svc.list_accessible(user_id).await.unwrap();
 
         assert_eq!(result.len(), 2);
-        assert_eq!(result[0].0.id, owned_id);
-        assert_eq!(result[0].1, MemberRole::Owner);
-        assert_eq!(result[1].0.id, shared_id);
-        assert_eq!(result[1].1, MemberRole::Editor);
+        assert!(result.iter().any(|(plan, role)| {
+            plan.id == owned_id && *role == MemberRole::Owner
+        }));
+        assert!(result.iter().any(|(plan, role)| {
+            plan.id == shared_id && *role == MemberRole::Editor
+        }));
     }
 }

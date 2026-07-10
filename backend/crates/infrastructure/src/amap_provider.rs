@@ -123,9 +123,14 @@ struct AMapRegeocode {
 
 #[derive(Deserialize)]
 struct AMapAddressComponent {
+    #[serde(default)]
     city: serde_json::Value,
+    #[serde(default)]
     district: serde_json::Value,
+    #[serde(default)]
     streetname: serde_json::Value,
+    #[serde(rename = "streetNumber", default)]
+    street_number: serde_json::Value,
 }
 
 fn parse_location(location: &str) -> Result<(f64, f64), DomainError> {
@@ -148,6 +153,35 @@ fn json_value_to_string(v: &serde_json::Value) -> String {
     match v {
         serde_json::Value::String(s) => s.clone(),
         _ => String::new(),
+    }
+}
+
+fn reverse_geocode_street(component: &AMapAddressComponent) -> String {
+    let legacy_street = json_value_to_string(&component.streetname);
+    if !legacy_street.is_empty() {
+        return legacy_street;
+    }
+
+    component
+        .street_number
+        .get("street")
+        .map(json_value_to_string)
+        .unwrap_or_default()
+}
+
+fn reqwest_error_kind(error: &reqwest::Error) -> &'static str {
+    if error.is_timeout() {
+        "timeout"
+    } else if error.is_connect() {
+        "connect"
+    } else if error.is_decode() {
+        "decode"
+    } else if error.is_request() {
+        "request"
+    } else if error.is_body() {
+        "body"
+    } else {
+        "unknown"
     }
 }
 
@@ -425,10 +459,20 @@ impl MapProvider for AMapProvider {
             ])
             .send()
             .await
-            .map_err(|e| DomainError::Internal(format!("amap request failed: {e}")))?
+            .map_err(|e| {
+                DomainError::Internal(format!(
+                    "amap reverse geocode request failed: {}",
+                    reqwest_error_kind(&e)
+                ))
+            })?
             .json::<AMapReverseGeocodeResponse>()
             .await
-            .map_err(|e| DomainError::Internal(format!("amap parse failed: {e}")))?;
+            .map_err(|e| {
+                DomainError::Internal(format!(
+                    "amap reverse geocode parse failed: {}",
+                    reqwest_error_kind(&e)
+                ))
+            })?;
 
         if resp.status != "1" {
             let info = resp.info.as_deref().unwrap_or("unknown");
@@ -446,7 +490,7 @@ impl MapProvider for AMapProvider {
             formatted_address: regeo.formatted_address,
             city: json_value_to_string(&regeo.address_component.city),
             district: json_value_to_string(&regeo.address_component.district),
-            street: json_value_to_string(&regeo.address_component.streetname),
+            street: reverse_geocode_street(&regeo.address_component),
         })
     }
 
@@ -640,6 +684,35 @@ impl AMapProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reverse_geocode_response_accepts_nested_street_number() {
+        let payload = r#"{
+            "status": "1",
+            "info": "OK",
+            "infocode": "10000",
+            "regeocode": {
+                "formatted_address": "北京市东城区东华门街道天安门",
+                "addressComponent": {
+                    "city": [],
+                    "district": "东城区",
+                    "streetNumber": {
+                        "street": "东长安街",
+                        "number": "1号"
+                    }
+                }
+            }
+        }"#;
+
+        let response = serde_json::from_str::<AMapReverseGeocodeResponse>(payload)
+            .expect("actual AMap response should deserialize");
+        let component = &response
+            .regeocode
+            .expect("response should contain regeocode")
+            .address_component;
+
+        assert_eq!(reverse_geocode_street(component), "东长安街");
+    }
 
     #[test]
     fn str_opt_blank_is_none() {

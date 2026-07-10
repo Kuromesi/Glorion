@@ -33,6 +33,7 @@ test-results/
 
 # Local automation artifacts
 .dev/
+.codex/
 .playwright-mcp/
 .playwright-cli/
 .superpowers/

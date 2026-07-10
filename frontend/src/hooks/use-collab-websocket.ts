@@ -38,6 +38,7 @@ export function useCollabWebSocket(
   const teardownRef = useRef<(() => void) | null>(null)
   const [connected, setConnected] = useState(false)
   const [shouldReconnect, setShouldReconnect] = useState(false)
+  const [terminalCloseReason, setTerminalCloseReason] = useState<string | null>(null)
 
   // Keep the latest callback in a ref so an inline `onMessage` from the caller
   // doesn't force `connect` to change identity and reconnect every render.
@@ -65,8 +66,13 @@ export function useCollabWebSocket(
       setConnected(true)
       setShouldReconnect(false)
     }
-    const handleClose = () => {
+    const handleClose = (event?: CloseEvent) => {
       setConnected(false)
+      if (event?.code === 1008) {
+        setTerminalCloseReason(event.reason || 'forbidden')
+        setShouldReconnect(false)
+        return
+      }
       setShouldReconnect(true)
     }
     const handleMessage = (event: MessageEvent) => {
@@ -91,12 +97,13 @@ export function useCollabWebSocket(
   }, [planId, token])
 
   useEffect(() => {
+    setTerminalCloseReason(null)
     connect()
     return () => {
       teardownRef.current?.()
       wsRef.current = null
     }
-  }, [connect])
+  }, [connect, planId, token])
 
   // Only drive reconnection while we're actually down; a live socket must never
   // schedule an attempt.
@@ -119,5 +126,5 @@ export function useCollabWebSocket(
   // `reconnect` tears down the live socket and opens a fresh one, which makes the
   // server replay a full `init`. Used to reconcile after an out-of-band REST batch
   // (e.g. AI adopt-plan) that the op stream never saw.
-  return { connected, send, retryCount, reconnect: connect }
+  return { connected, send, retryCount, reconnect: connect, terminalCloseReason }
 }

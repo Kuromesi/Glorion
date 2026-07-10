@@ -25,6 +25,7 @@ export interface UseCollabReturn {
   connections: PlanConnectionDto[]
   usersOnline: OnlineUser[]
   connected: boolean
+  terminalCloseReason: string | null
   addPoint: (point: Partial<PlanPoint>) => void
   updatePoint: (pointId: string, updates: Partial<PlanPoint>) => void
   deletePoint: (pointId: string) => void
@@ -252,7 +253,7 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
     [handleOpAck, handleOpReject],
   )
 
-  const { connected, send, reconnect } = useCollabWebSocket(planId, token, { onMessage })
+  const { connected, send, reconnect, terminalCloseReason } = useCollabWebSocket(planId, token, { onMessage })
 
   const addPoint = useCallback(
     (point: Partial<PlanPoint>) => {
@@ -528,6 +529,7 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
     connections,
     usersOnline,
     connected,
+    terminalCloseReason,
     addPoint,
     updatePoint,
     deletePoint,

@@ -37,6 +37,7 @@ describe('useCollab', () => {
         send: mockSend as (message: unknown) => void,
         retryCount: 0,
         reconnect: () => {},
+        terminalCloseReason: null,
       }
     })
   }

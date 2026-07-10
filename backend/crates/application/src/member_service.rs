@@ -2,7 +2,9 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use domain::error::DomainError;
-use domain::plan_member::{InviteMemberRequest, MemberStatus, PlanMember, UpdateMemberRequest};
+use domain::plan_member::{
+    InviteMemberRequest, MemberRole, MemberStatus, PlanMember, UpdateMemberRequest,
+};
 
 use crate::ports::{MemberRepository, PlanRepository, UserRepository};
 
@@ -31,6 +33,12 @@ impl MemberService {
         user_id: Uuid,
         req: InviteMemberRequest,
     ) -> Result<PlanMember, DomainError> {
+        if req.role != MemberRole::Editor {
+            return Err(DomainError::Validation(
+                "plan memberships only support the editor role".into(),
+            ));
+        }
+
         // Check plan exists and user is owner
         let plan = self
             .plan_repo
@@ -84,17 +92,12 @@ impl MemberService {
             return Err(DomainError::NotFound("plan not found".into()));
         }
 
-        // User must be owner or an accepted member
+        // The management roster includes invitation metadata and email addresses,
+        // so it is intentionally owner-only. Editors use the presence roster.
         if plan.owner_id != user_id {
-            let membership = self.member_repo.find_membership(plan_id, user_id).await?;
-            match membership {
-                Some(m) if m.status == MemberStatus::Accepted => {}
-                _ => {
-                    return Err(DomainError::Forbidden(
-                        "you do not have access to this plan's members".into(),
-                    ));
-                }
-            }
+            return Err(DomainError::Forbidden(
+                "only the plan owner can list members".into(),
+            ));
         }
 
         self.member_repo.list_by_plan(plan_id).await
@@ -106,6 +109,12 @@ impl MemberService {
         user_id: Uuid,
         req: UpdateMemberRequest,
     ) -> Result<PlanMember, DomainError> {
+        if req.role == Some(MemberRole::Owner) {
+            return Err(DomainError::Validation(
+                "plan memberships only support the editor role".into(),
+            ));
+        }
+
         let member = self
             .member_repo
             .find_by_id(member_id)
@@ -169,7 +178,7 @@ impl MemberService {
         plan_id: Uuid,
         member_id: Uuid,
         user_id: Uuid,
-    ) -> Result<(), DomainError> {
+    ) -> Result<Uuid, DomainError> {
         // Check plan ownership
         let plan = self
             .plan_repo
@@ -196,7 +205,8 @@ impl MemberService {
             ));
         }
 
-        self.member_repo.delete(member_id).await
+        self.member_repo.delete(member_id).await?;
+        Ok(member.user_id)
     }
 
     pub async fn accept_invite(

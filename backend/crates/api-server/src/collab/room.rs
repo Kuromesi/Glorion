@@ -25,6 +25,7 @@ pub struct UserState {
     /// Bounded so a slow consumer can't make messages pile up without limit; when
     /// the buffer is full the sender drops the message rather than block or grow.
     pub sender: tokio::sync::mpsc::Sender<String>,
+    supersede: tokio::sync::watch::Sender<bool>,
 }
 
 impl Room {
@@ -37,14 +38,32 @@ impl Room {
 
     /// Register a user's connection, assigning a presence color, and return the
     /// public [`OnlineUser`] view of them (for inclusion in the online roster).
-    pub async fn add_user(
+    #[cfg(test)]
+    async fn add_user(
         &self,
         user_id: Uuid,
         display_name: String,
         sender: tokio::sync::mpsc::Sender<String>,
     ) -> OnlineUser {
+        self.register_user(user_id, display_name, sender).await.0
+    }
+
+    async fn register_user(
+        &self,
+        user_id: Uuid,
+        display_name: String,
+        sender: tokio::sync::mpsc::Sender<String>,
+    ) -> (OnlineUser, tokio::sync::watch::Receiver<bool>) {
         let mut users = self.users.write().await;
-        let color = generate_color(users.len());
+        // Preserve a user's color when a reconnect replaces their sender.
+        let color = users
+            .get(&user_id)
+            .map(|state| state.color.clone())
+            .unwrap_or_else(|| generate_color(users.len()));
+        if let Some(previous) = users.get(&user_id) {
+            let _ = previous.supersede.send(true);
+        }
+        let (supersede, superseded) = tokio::sync::watch::channel(false);
         users.insert(
             user_id,
             UserState {
@@ -52,20 +71,75 @@ impl Room {
                 focus: None,
                 color: color.clone(),
                 sender,
+                supersede,
             },
         );
 
-        OnlineUser {
-            user_id,
-            display_name,
-            focus: None,
-            color,
-        }
+        (
+            OnlineUser {
+                user_id,
+                display_name,
+                focus: None,
+                color,
+            },
+            superseded,
+        )
     }
 
     /// Drop a user's connection from the room. No-op if they were not present.
-    pub async fn remove_user(&self, user_id: Uuid) {
+    #[cfg(test)]
+    async fn remove_user(&self, user_id: Uuid) {
         self.users.write().await.remove(&user_id);
+    }
+
+    pub async fn is_current_connection(
+        &self,
+        user_id: Uuid,
+        sender: &tokio::sync::mpsc::Sender<String>,
+    ) -> bool {
+        self.users
+            .read()
+            .await
+            .get(&user_id)
+            .is_some_and(|state| state.sender.same_channel(sender))
+    }
+
+    /// Queue a message only when `sender` still owns the user's active room
+    /// entry. This linearizes the initial snapshot against access revocation:
+    /// either the snapshot queues first, or eviction removes the entry first.
+    pub async fn send_to_user_if_current(
+        &self,
+        user_id: Uuid,
+        sender: &tokio::sync::mpsc::Sender<String>,
+        message: &ServerMessage,
+    ) -> bool {
+        let Ok(json) = serde_json::to_string(message) else {
+            return false;
+        };
+        let users = self.users.read().await;
+        let Some(state) = users.get(&user_id) else {
+            return false;
+        };
+        if !state.sender.same_channel(sender) {
+            return false;
+        }
+        state.sender.try_send(json).is_ok()
+    }
+
+    /// Remove a user only if `sender` still identifies their active socket.
+    pub async fn remove_user_if_current(
+        &self,
+        user_id: Uuid,
+        sender: &tokio::sync::mpsc::Sender<String>,
+    ) -> bool {
+        let mut users = self.users.write().await;
+        let is_current = users
+            .get(&user_id)
+            .is_some_and(|state| state.sender.same_channel(sender));
+        if is_current {
+            users.remove(&user_id);
+        }
+        is_current
     }
 
     /// Update a connected user's focus (the resource they are currently editing).
@@ -140,6 +214,7 @@ impl RoomManager {
     }
 
     /// Return the existing room for `plan_id`, creating an empty one if none exists.
+    #[cfg(test)]
     pub async fn get_or_create(&self, plan_id: Uuid) -> Arc<Room> {
         let mut rooms = self.rooms.write().await;
         rooms
@@ -148,11 +223,80 @@ impl RoomManager {
             .clone()
     }
 
+    /// Resolve the room and register the socket atomically with respect to
+    /// empty-room reclamation, preventing reconnects from joining an orphan Arc.
+    pub async fn join_user(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+        display_name: String,
+        sender: tokio::sync::mpsc::Sender<String>,
+    ) -> (Arc<Room>, tokio::sync::watch::Receiver<bool>) {
+        let mut rooms = self.rooms.write().await;
+        let room = rooms
+            .entry(plan_id)
+            .or_insert_with(|| Arc::new(Room::new(plan_id)))
+            .clone();
+        let (_, superseded) = room
+            .register_user(user_id, display_name, sender)
+            .await;
+        (room, superseded)
+    }
+
+    /// Remove this exact socket and reclaim the room under the same registry
+    /// lock used by `join_user`.
+    pub async fn leave_user_if_current(
+        &self,
+        plan_id: Uuid,
+        room: &Arc<Room>,
+        user_id: Uuid,
+        sender: &tokio::sync::mpsc::Sender<String>,
+    ) -> bool {
+        let mut rooms = self.rooms.write().await;
+        let Some(current_room) = rooms.get(&plan_id) else {
+            return false;
+        };
+        if !Arc::ptr_eq(current_room, room) {
+            return false;
+        }
+
+        let removed = room.remove_user_if_current(user_id, sender).await;
+        if removed && room.is_empty().await {
+            rooms.remove(&plan_id);
+        }
+        removed
+    }
+
+    /// Revoke a user's live access to a plan. The watch signal terminates the
+    /// active socket, and the remaining users receive the updated roster.
+    pub async fn evict_user(&self, plan_id: Uuid, user_id: Uuid) -> bool {
+        let mut rooms = self.rooms.write().await;
+        let Some(room) = rooms.get(&plan_id).cloned() else {
+            return false;
+        };
+        let removed = room.users.write().await.remove(&user_id);
+        let Some(removed) = removed else {
+            return false;
+        };
+        let _ = removed.supersede.send(true);
+        let left = ServerMessage::UserLeft {
+            user_id,
+            display_name: removed.display_name,
+            users_online: room.get_online_users().await,
+        };
+        room.broadcast(&left, None).await;
+        if room.is_empty().await {
+            rooms.remove(&plan_id);
+        }
+        true
+    }
+
     /// Drop the room for `plan_id` from the registry if it has no connected users.
     /// Called on the departure path so empty rooms don't accumulate unbounded. The
     /// emptiness check runs while holding the registry write lock, so it can't race
     /// a concurrent `get_or_create` inserting into the same slot. Any still-held
     /// `Arc<Room>` (e.g. the departing connection's) keeps working until dropped.
+    #[cfg(test)]
     pub async fn remove_if_empty(&self, plan_id: Uuid) {
         let mut rooms = self.rooms.write().await;
         if let Some(room) = rooms.get(&plan_id) {
@@ -245,6 +389,68 @@ mod tests {
         room.remove_user(user_id).await;
 
         assert!(room.get_online_users().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn stale_disconnect_does_not_remove_a_reconnected_user() {
+        let room = Room::new(Uuid::new_v4());
+        let user_id = Uuid::new_v4();
+        let (old_tx, _old_rx) = tokio::sync::mpsc::channel(16);
+        let old_connection = old_tx.clone();
+        let (_, mut old_superseded) = room.register_user(user_id, "Ada".into(), old_tx).await;
+
+        let (new_tx, _new_rx) = tokio::sync::mpsc::channel(16);
+        let new_connection = new_tx.clone();
+        room.register_user(user_id, "Ada".into(), new_tx).await;
+
+        old_superseded.changed().await.expect("old socket is cancelled");
+        assert!(*old_superseded.borrow());
+        assert!(!room.remove_user_if_current(user_id, &old_connection).await);
+        assert!(room.is_current_connection(user_id, &new_connection).await);
+        assert!(room.remove_user_if_current(user_id, &new_connection).await);
+        assert!(room.get_online_users().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn manager_join_and_leave_keep_registry_in_sync() {
+        let manager = RoomManager::new();
+        let plan_id = Uuid::new_v4();
+        let user_id = Uuid::new_v4();
+        let (tx, _rx) = tokio::sync::mpsc::channel(16);
+        let connection = tx.clone();
+
+        let (room, _superseded) = manager.join_user(plan_id, user_id, "Ada".into(), tx).await;
+        assert_eq!(manager.room_count().await, 1);
+        assert!(manager
+            .leave_user_if_current(plan_id, &room, user_id, &connection)
+            .await);
+        assert_eq!(manager.room_count().await, 0);
+    }
+
+    #[tokio::test]
+    async fn evict_user_cancels_socket_and_broadcasts_roster() {
+        let manager = RoomManager::new();
+        let plan_id = Uuid::new_v4();
+        let kept_user = Uuid::new_v4();
+        let evicted_user = Uuid::new_v4();
+        let (kept_tx, mut kept_rx) = tokio::sync::mpsc::channel(16);
+        manager
+            .join_user(plan_id, kept_user, "One".into(), kept_tx)
+            .await;
+        let (evicted_tx, _evicted_rx) = tokio::sync::mpsc::channel(16);
+        let (_, mut evicted) = manager
+            .join_user(plan_id, evicted_user, "Two".into(), evicted_tx)
+            .await;
+
+        assert!(manager.evict_user(plan_id, evicted_user).await);
+        evicted.changed().await.expect("evicted socket is cancelled");
+        assert!(*evicted.borrow());
+        let message = kept_rx.recv().await.expect("remaining user gets roster update");
+        let message: serde_json::Value = serde_json::from_str(&message).unwrap();
+        assert_eq!(message["type"], "user_left");
+        assert_eq!(message["user_id"], evicted_user.to_string());
+        assert_eq!(message["users_online"].as_array().unwrap().len(), 1);
+        assert_eq!(message["users_online"][0]["user_id"], kept_user.to_string());
     }
 
     #[tokio::test]

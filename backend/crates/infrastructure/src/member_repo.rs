@@ -215,7 +215,8 @@ impl MemberRepository for PgMemberRepository {
                     tp.created_at, tp.updated_at, tp.deleted_at, pm.role::TEXT as role \
              FROM plan_members pm \
              JOIN trip_plans tp ON tp.id = pm.plan_id \
-             WHERE pm.user_id = $1 AND pm.status = 'accepted' AND tp.deleted_at IS NULL \
+             WHERE pm.user_id = $1 AND pm.status = 'accepted' AND pm.role = 'editor' \
+               AND tp.deleted_at IS NULL \
              ORDER BY tp.created_at DESC",
         )
         .bind(user_id)

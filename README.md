@@ -1,7 +1,7 @@
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/glorion-mark-dark.svg" />
-    <img src="docs/brand/glorion-mark.svg" width="120" alt="Glorion mark" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/glorion-mark-dark.svg" />
+    <img src="assets/logo/glorion-mark.svg" width="120" alt="Glorion mark" />
   </picture>
   <h1>Glorion</h1>
   <p><strong>Map the journey. Shape it with AI.</strong></p>
@@ -77,6 +77,31 @@ To use the optional Agent Gateway profile:
 
 ```bash
 docker compose --profile agentgateway up -d
+```
+
+To expose Glorion with automatically managed HTTPS, point a domain's DNS A record
+at the server (and add AAAA only when IPv6 is publicly reachable), then set these
+values in `deploy/docker/.env`:
+
+```dotenv
+CADDY_DOMAIN=glorion.example.com
+FRONTEND_URL=https://glorion.example.com
+FRONTEND_PORT=127.0.0.1:8080
+```
+
+Start the optional Caddy profile:
+
+```bash
+docker compose --profile caddy up -d
+```
+
+Caddy owns public ports 80/443, obtains and renews the certificate, redirects
+HTTP to HTTPS, and proxies API, upload, SSE, and WebSocket traffic. Keep ports
+80 and 443 reachable from the internet for certificate issuance. To combine
+both optional services, enable both profiles:
+
+```bash
+docker compose --profile caddy --profile agentgateway up -d
 ```
 
 ## Local development
@@ -161,7 +186,7 @@ together/
 │       ├── api-server/        Axum handlers and middleware
 │       ├── mcp-server/        Model Context Protocol server
 │       └── migration/         Database migrations
-├── deploy/docker/             Compose, Nginx, and gateway config
+├── deploy/docker/             Compose, optional Caddy, Nginx, and gateway config
 └── Makefile                   Local service orchestration
 ```
 
@@ -173,7 +198,7 @@ together/
 | Backend | Rust 2024, Axum 0.8, Tokio, SQLx, JWT, Argon2 |
 | Data | PostgreSQL 16 |
 | AI | OpenAI-compatible and Anthropic formats, multi-model configuration, MCP |
-| Delivery | Docker Compose, Nginx, non-root containers |
+| Delivery | Docker Compose, optional Caddy HTTPS, Nginx, non-root containers |
 
 ## Configuration
 
@@ -203,7 +228,7 @@ Model definitions and the optional bootstrap administrator remain in TOML; their
 
 ## Deployment notes
 
-- **Terminate TLS upstream.** The Compose stack expects a load balancer, CDN, Caddy, or Nginx instance to provide HTTPS.
+- **Terminate TLS upstream.** Enable the optional Compose `caddy` profile, or put a trusted load balancer/CDN/reverse proxy in front of the stack.
 - **Restrict browser map keys.** `VITE_AMAP_JS_KEY` and `VITE_AMAP_SECURITY_JSCODE` are compiled into the frontend and are public by design; apply an AMap domain whitelist.
 - **Trust proxies deliberately.** Only accept `X-Forwarded-For` from load balancer CIDRs you control.
 - **Never commit secrets.** Keep production credentials outside TOML files and rotate any credential that is exposed.

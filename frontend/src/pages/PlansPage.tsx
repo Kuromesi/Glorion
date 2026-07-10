@@ -219,7 +219,15 @@ export default function PlansPage() {
                 cursor: 'pointer',
               }}
             >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+              >
                 <path d="M12 5v14M5 12h14" />
               </svg>
               新建
@@ -241,9 +249,21 @@ export default function PlansPage() {
           <div>
             {plans.map((p, idx) => {
               const days = getPlanDayCount(p)
-              const badgeClass =
-                p.visibility === 'public' ? 'badge-public' : p.visibility === 'shared' ? 'badge-ai' : 'badge-active'
-              const badgeText = p.visibility === 'public' ? '已公开' : p.visibility === 'shared' ? '已共享' : '编辑中'
+              const isOwner = p.owner_id === user?.id
+              const badgeClass = !isOwner
+                ? 'badge-ai'
+                : p.visibility === 'public'
+                  ? 'badge-public'
+                  : p.visibility === 'shared'
+                    ? 'badge-ai'
+                    : 'badge-active'
+              const badgeText = !isOwner
+                ? '与我共享'
+                : p.visibility === 'public'
+                  ? '已公开'
+                  : p.visibility === 'shared'
+                    ? '已共享'
+                    : '编辑中'
               return (
                 <div
                   key={p.id}
@@ -275,27 +295,35 @@ export default function PlansPage() {
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                         <span className={`badge ${badgeClass}`}>{badgeText}</span>
-                        <button
-                          aria-label={`删除规划 ${p.title}`}
-                          onClick={e => handleDelete(p.id, e)}
-                          style={{
-                            background: 'none',
-                            border: 'none',
-                            color: 'var(--text-faint)',
-                            cursor: 'pointer',
-                            fontSize: 16,
-                            lineHeight: 1,
-                            minWidth: 44,
-                            minHeight: 44,
-                          }}
-                        >
-                          ×
-                        </button>
+                        {isOwner && (
+                          <button
+                            aria-label={`删除规划 ${p.title}`}
+                            onClick={e => handleDelete(p.id, e)}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              color: 'var(--text-faint)',
+                              cursor: 'pointer',
+                              fontSize: 16,
+                              lineHeight: 1,
+                              minWidth: 44,
+                              minHeight: 44,
+                            }}
+                          >
+                            ×
+                          </button>
+                        )}
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: 14, marginTop: 10 }}>
                       <span
-                        style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 3 }}
+                        style={{
+                          fontSize: 11,
+                          color: 'var(--text-muted)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 3,
+                        }}
                       >
                         <svg
                           width="12"
@@ -383,7 +411,9 @@ export default function PlansPage() {
           onConfirm={confirmDelete}
           onCancel={() => setDeleteTarget(null)}
         >
-          <p style={{ color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.7 }}>删除后无法恢复：{deleteTarget.title}</p>
+          <p style={{ color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.7 }}>
+            删除后无法恢复：{deleteTarget.title}
+          </p>
         </Modal>
       )}
     </div>

@@ -127,6 +127,21 @@ fn access_reason(err: DomainError) -> &'static str {
     }
 }
 
+fn logged_op_type(op_type: &str) -> &'static str {
+    match op_type {
+        "point.add" => "point.add",
+        "point.update" => "point.update",
+        "point.delete" => "point.delete",
+        "point.reorder" => "point.reorder",
+        "point.move_day" => "point.move_day",
+        "connection.add" => "connection.add",
+        "connection.update_mode" => "connection.update_mode",
+        "connection.delete" => "connection.delete",
+        "plan.update" => "plan.update",
+        _ => "unknown",
+    }
+}
+
 /// Upgrade an HTTP request on `/plans/{plan_id}/collab` to a WebSocket. No token
 /// rides on the handshake URL; authentication happens over the socket via the
 /// client's first frame (see [`handle_socket`]).
@@ -202,6 +217,14 @@ async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>
         }
     };
 
+    tracing::debug!(
+        %plan_id,
+        %user_id,
+        point_count = points.len(),
+        connection_count = connections.len(),
+        "collab authentication and init snapshot loaded"
+    );
+
     // Per-connection outbound channel: anything pushed here is forwarded to this
     // user's socket by the send task below. Bounded so a slow client can't make
     // the queue grow without limit; a full queue drops messages.
@@ -210,9 +233,25 @@ async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>
     // A clone of the outbound sender for the receive task, so op rejects (which go
     // only to the originating client) can be pushed without touching the room.
     let tx_for_ops = tx.clone();
+    let connection_sender = tx.clone();
 
-    let room = state.room_manager.get_or_create(plan_id).await;
-    room.add_user(user_id, display_name.clone(), tx).await;
+    let (room, mut superseded) = state
+        .room_manager
+        .join_user(plan_id, user_id, display_name.clone(), tx)
+        .await;
+
+    // Close the authenticate-before-join revocation window. If membership was
+    // removed after the first snapshot load but before registration, this final
+    // access check catches it. A later revoke sees the registered room entry and
+    // `evict_user` cancels this socket.
+    if state.plan_service.get_plan(plan_id, user_id).await.is_err() {
+        state
+            .room_manager
+            .leave_user_if_current(plan_id, &room, user_id, &connection_sender)
+            .await;
+        close_policy(&mut sink, "forbidden").await;
+        return;
+    }
 
     // Send the joining client its initial snapshot: the real plan, points, and
     // connections loaded during authentication, plus the current roster.
@@ -222,8 +261,12 @@ async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>
         connections,
         users_online: room.get_online_users().await,
     };
-    if let Ok(init_json) = serde_json::to_string(&init_msg) {
-        let _ = sink.send(Message::Text(init_json.into())).await;
+    if !room
+        .send_to_user_if_current(user_id, &connection_sender, &init_msg)
+        .await
+    {
+        close_policy(&mut sink, "forbidden").await;
+        return;
     }
 
     // Tell everyone else the roster changed.
@@ -240,8 +283,17 @@ async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>
     let ops_state = state.clone();
     let ops_room = room.clone();
     let ops_display_name = display_name.clone();
+    let ops_connection_sender = connection_sender.clone();
     let mut recv_task = tokio::spawn(async move {
         while let Some(frame) = stream.next().await {
+            // A reconnect replaces the sender for this user. Stop accepting
+            // frames from the superseded socket once the new one is registered.
+            if !ops_room
+                .is_current_connection(user_id, &ops_connection_sender)
+                .await
+            {
+                break;
+            }
             match frame {
                 Ok(Message::Text(text)) => {
                     let Ok(client_msg) = serde_json::from_str::<ClientMessage>(&text) else {
@@ -359,6 +411,15 @@ async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>
                                 }
                                 // Failure: echo the op id and send only to this client.
                                 Err(mut reject) => {
+                                    if let ServerMessage::OpReject { reason, .. } = &reject {
+                                        tracing::debug!(
+                                            %plan_id,
+                                            %user_id,
+                                            op_type = logged_op_type(&op_type),
+                                            reason = %reason,
+                                            "collab op rejected"
+                                        );
+                                    }
                                     if let ServerMessage::OpReject { client_op_id: id, .. } =
                                         &mut reject
                                     {
@@ -423,9 +484,20 @@ async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>
     // Outbound task: forward queued messages to the socket until the channel or
     // socket closes.
     let mut send_task = tokio::spawn(async move {
-        while let Some(msg) = rx.recv().await {
-            if sink.send(Message::Text(msg.into())).await.is_err() {
-                break;
+        loop {
+            tokio::select! {
+                queued = rx.recv() => {
+                    let Some(msg) = queued else { break };
+                    if sink.send(Message::Text(msg.into())).await.is_err() {
+                        break;
+                    }
+                }
+                changed = superseded.changed() => {
+                    if changed.is_ok() {
+                        close_policy(&mut sink, "access_revoked").await;
+                    }
+                    break;
+                }
             }
         }
     });
@@ -440,15 +512,16 @@ async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>
     // Departure cleanup runs unconditionally once, regardless of which half
     // ended first, so the roster never leaks a ghost user and `UserLeft` is
     // always broadcast.
-    room.remove_user(user_id).await;
-    let left_msg = ServerMessage::UserLeft {
-        user_id,
-        display_name,
-        users_online: room.get_online_users().await,
-    };
-    room.broadcast(&left_msg, None).await;
-
-    // Reclaim the room if this was the last participant, so empty rooms don't
-    // accumulate in the registry for the lifetime of the process.
-    state.room_manager.remove_if_empty(plan_id).await;
+    if state
+        .room_manager
+        .leave_user_if_current(plan_id, &room, user_id, &connection_sender)
+        .await
+    {
+        let left_msg = ServerMessage::UserLeft {
+            user_id,
+            display_name,
+            users_online: room.get_online_users().await,
+        };
+        room.broadcast(&left_msg, None).await;
+    }
 }
