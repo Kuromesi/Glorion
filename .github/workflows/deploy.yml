@@ -6,25 +6,151 @@ on:
   workflow_dispatch:
     inputs:
       image_tag:
-        description: "Image tag to deploy (defaults to latest)"
-        default: latest
+        description: "Existing sha-<40 hex> commit tag (required with skip_build)"
         required: false
+        type: string
       skip_build:
-        description: "Skip building images (use existing tag)"
+        description: "Skip building images and deploy an existing tag"
+        type: boolean
+        default: false
+        required: false
+      enable_agentgateway:
+        description: "Enable the optional agentgateway profile"
+        type: boolean
+        default: false
+        required: false
+      enable_caddy:
+        description: "Enable the optional Caddy HTTPS profile"
         type: boolean
         default: false
         required: false
 
+permissions:
+  contents: read
+
 concurrency:
-  group: deploy
+  group: deploy-production
   cancel-in-progress: false
 
 jobs:
+  quality-gate:
+    name: Quality Gate
+    if: github.event_name != 'release' || github.event.release.prerelease == false
+    uses: ./.github/workflows/build.yml
+
+  resolve:
+    name: Resolve Release
+    if: github.event_name != 'release' || github.event.release.prerelease == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      deploy_tag: ${{ steps.release.outputs.deploy_tag }}
+      release_alias: ${{ steps.release.outputs.release_alias }}
+      enable_agentgateway: ${{ steps.release.outputs.enable_agentgateway }}
+      enable_caddy: ${{ steps.release.outputs.enable_caddy }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate deployment inputs
+        id: release
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_IMAGE_TAG: ${{ inputs.image_tag }}
+          INPUT_SKIP_BUILD: ${{ inputs.skip_build }}
+          INPUT_AGENTGATEWAY: ${{ inputs.enable_agentgateway }}
+          INPUT_CADDY: ${{ inputs.enable_caddy }}
+          DEFAULT_AGENTGATEWAY: ${{ vars.DEPLOY_AGENTGATEWAY }}
+          DEFAULT_CADDY: ${{ vars.DEPLOY_CADDY }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          DEPLOY_URL: ${{ vars.DEPLOY_URL }}
+        run: |
+          set -Eeuo pipefail
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            [[ "$GITHUB_REF" == "refs/heads/main" ]] || {
+              echo "Manual production deployments must be dispatched from main." >&2
+              exit 1
+            }
+            if [[ "$INPUT_SKIP_BUILD" == "true" ]]; then
+              [[ "$INPUT_IMAGE_TAG" =~ ^sha-[0-9a-f]{40}$ ]] || {
+                echo "skip_build requires a sha-<40 hex> commit image tag." >&2
+                exit 1
+              }
+              deploy_tag="$INPUT_IMAGE_TAG"
+            else
+              [[ -z "$INPUT_IMAGE_TAG" ]] || {
+                echo "image_tag is only accepted when skip_build is enabled." >&2
+                exit 1
+              }
+              deploy_tag="sha-$GITHUB_SHA"
+            fi
+            release_alias=""
+            enable_agentgateway="${INPUT_AGENTGATEWAY:-false}"
+            enable_caddy="${INPUT_CADDY:-false}"
+          else
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
+              echo "Release commit must be reachable from main." >&2
+              exit 1
+            }
+            deploy_tag="sha-$GITHUB_SHA"
+            release_alias="$RELEASE_TAG"
+            enable_agentgateway="${DEFAULT_AGENTGATEWAY:-false}"
+            enable_caddy="${DEFAULT_CADDY:-false}"
+          fi
+
+          [[ "$deploy_tag" =~ ^sha-[0-9a-f]{40}$ ]] || {
+            echo "Invalid commit deployment tag: $deploy_tag" >&2
+            exit 1
+          }
+          if [[ -n "$release_alias" && ! "$release_alias" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+            echo "Invalid release alias: $release_alias" >&2
+            exit 1
+          fi
+          [[ "$enable_agentgateway" == "true" || "$enable_agentgateway" == "false" ]] || {
+            echo "DEPLOY_AGENTGATEWAY must be true or false." >&2
+            exit 1
+          }
+          [[ "$enable_caddy" == "true" || "$enable_caddy" == "false" ]] || {
+            echo "DEPLOY_CADDY must be true or false." >&2
+            exit 1
+          }
+          if [[ "$enable_caddy" == "true" && -z "$DEPLOY_URL" ]]; then
+            echo "DEPLOY_URL must be configured when Caddy is enabled." >&2
+            exit 1
+          fi
+          if [[ -n "$DEPLOY_URL" && ! "$DEPLOY_URL" =~ ^https://[^[:space:]]+$ ]]; then
+            echo "DEPLOY_URL must be an HTTPS URL without whitespace." >&2
+            exit 1
+          fi
+
+          {
+            echo "deploy_tag=$deploy_tag"
+            echo "release_alias=$release_alias"
+            echo "enable_agentgateway=$enable_agentgateway"
+            echo "enable_caddy=$enable_caddy"
+          } >> "$GITHUB_OUTPUT"
+
+  production-approval:
+    name: Production Approval
+    needs: [quality-gate, resolve]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    steps:
+      - name: Confirm protected deployment
+        run: echo "Production deployment approved."
+
   build-and-push:
-    name: Build & Push Images
+    name: Build & Push ${{ matrix.name }}
+    needs: [production-approval, resolve]
     if: inputs.skip_build != true
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
+      fail-fast: false
       matrix:
         include:
           - name: glorion-frontend
@@ -35,29 +161,31 @@ jobs:
             dockerfile: ./backend/Dockerfile
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
 
       - name: Login to Alibaba Cloud Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: registry.cn-hangzhou.aliyuncs.com
           username: ${{ secrets.ACR_USERNAME }}
           password: ${{ secrets.ACR_PASSWORD }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       - name: Extract metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
         with:
           images: registry.cn-hangzhou.aliyuncs.com/kuromesi/${{ matrix.name }}
           tags: |
-            type=ref,event=tag
-            type=raw,value=latest
+            type=raw,value=${{ needs.resolve.outputs.deploy_tag }}
+            type=raw,value=${{ needs.resolve.outputs.release_alias }},enable=${{ needs.resolve.outputs.release_alias != '' }}
 
       - name: Build and push
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
@@ -65,19 +193,21 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
           build-args: |
             VITE_AMAP_JS_KEY=${{ secrets.VITE_AMAP_JS_KEY }}
             VITE_AMAP_SECURITY_JSCODE=${{ secrets.VITE_AMAP_SECURITY_JSCODE }}
 
   sync-agentgateway:
     name: Sync agentgateway to ACR
+    needs: [production-approval, resolve]
+    if: needs.resolve.outputs.enable_agentgateway == 'true'
     runs-on: ubuntu-latest
-
+    timeout-minutes: 20
     steps:
       - name: Login to Alibaba Cloud Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: registry.cn-hangzhou.aliyuncs.com
           username: ${{ secrets.ACR_USERNAME }}
@@ -85,42 +215,227 @@ jobs:
 
       - name: Mirror agentgateway image to ACR
         run: |
-          UPSTREAM="cr.agentgateway.dev/agentgateway:v1.3.1"
-          ACR="registry.cn-hangzhou.aliyuncs.com/kuromesi/agentgateway:v1.3.1"
-          docker pull "$UPSTREAM"
-          docker tag "$UPSTREAM" "$ACR"
-          docker push "$ACR"
+          set -Eeuo pipefail
+          upstream="cr.agentgateway.dev/agentgateway@sha256:2e25455a0185f3c5a0e0f5e0f36ccc860c754d4d26632bfa5cc41c2f5bd35141"
+          target="registry.cn-hangzhou.aliyuncs.com/kuromesi/agentgateway:v1.3.1-amd64-sha256-2e25455a0185"
+          docker pull "$upstream"
+          docker tag "$upstream" "$target"
+          docker push "$target"
 
   deploy:
     name: Deploy to Server
-    needs: [build-and-push, sync-agentgateway]
-    if: always() && (needs.build-and-push.result == 'success' || needs.build-and-push.result == 'skipped')
+    needs: [quality-gate, resolve, production-approval, build-and-push, sync-agentgateway]
+    if: >-
+      always() &&
+      (github.event_name != 'release' || github.event.release.prerelease == false) &&
+      needs.quality-gate.result == 'success' &&
+      needs.resolve.result == 'success' &&
+      needs.production-approval.result == 'success' &&
+      (needs.build-and-push.result == 'success' || needs.build-and-push.result == 'skipped') &&
+      (needs.sync-agentgateway.result == 'success' || needs.sync-agentgateway.result == 'skipped')
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment: production
 
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Sync deploy config to server
-        run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H ${{ secrets.SSH_HOST }} >> ~/.ssh/known_hosts 2>/dev/null
-          for f in deploy/docker/docker-compose.yml; do
-            ssh -i ~/.ssh/deploy_key "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
-              "cat > /opt/glorion/$f" < "$f"
-          done
-
-      - name: Deploy via SSH
-        uses: appleboy/ssh-action@v1
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          script: |
-            # Deploy with release tag (workflow_dispatch: uses image_tag input, defaults to latest)
-            cd /opt/glorion/deploy/docker
-            IMAGE_TAG=${{ inputs.image_tag || github.ref_name }} docker compose --profile agentgateway pull
-            IMAGE_TAG=${{ inputs.image_tag || github.ref_name }} docker compose --profile agentgateway up -d --remove-orphans
-            docker image prune -f
+          persist-credentials: false
+
+      - name: Configure SSH trust
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          set -Eeuo pipefail
+          [[ -n "$SSH_PRIVATE_KEY" && -n "$SSH_KNOWN_HOSTS" ]]
+          install -m 700 -d ~/.ssh
+          install -m 600 /dev/null ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Sync deployment bundle
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$SSH_HOST" =~ ^[A-Za-z0-9.-]+$ ]]
+          [[ "$SSH_USER" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]]
+          ssh_options=(-i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts")
+          bundle="$(mktemp)"
+          trap 'rm -f "$bundle"' EXIT
+          remote_bundle="/tmp/glorion-deploy-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.tgz"
+          tar -czf "$bundle" \
+            deploy/docker/docker-compose.yml \
+            deploy/docker/config.toml \
+            deploy/docker/agentgateway/config.yaml \
+            deploy/docker/caddy/Caddyfile
+          scp "${ssh_options[@]}" "$bundle" "$SSH_USER@$SSH_HOST:$remote_bundle"
+
+      - name: Deploy and verify
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          DEPLOY_TAG: ${{ needs.resolve.outputs.deploy_tag }}
+          ENABLE_AGENTGATEWAY: ${{ needs.resolve.outputs.enable_agentgateway }}
+          ENABLE_CADDY: ${{ needs.resolve.outputs.enable_caddy }}
+          DEPLOY_URL: ${{ vars.DEPLOY_URL }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$SSH_HOST" =~ ^[A-Za-z0-9.-]+$ ]]
+          [[ "$SSH_USER" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]]
+          ssh_options=(-i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts")
+          deploy_url_b64="$(printf '%s' "$DEPLOY_URL" | base64 -w 0)"
+          deploy_url_arg="${deploy_url_b64:-_}"
+          ssh "${ssh_options[@]}" "$SSH_USER@$SSH_HOST" bash -s -- \
+            "$DEPLOY_TAG" "$ENABLE_AGENTGATEWAY" "$ENABLE_CADDY" "$deploy_url_arg" \
+            "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" <<'REMOTE'
+          set -Eeuo pipefail
+          deploy_tag="$1"
+          enable_agentgateway="$2"
+          enable_caddy="$3"
+          if [[ "$4" == "_" ]]; then
+            deploy_url=""
+          else
+            deploy_url="$(printf '%s' "$4" | base64 --decode)"
+          fi
+          deployment_id="$5"
+
+          [[ "$deploy_tag" =~ ^sha-[0-9a-f]{40}$ ]]
+          [[ "$deployment_id" =~ ^[0-9]+-[0-9]+$ ]]
+          root=/opt/glorion
+          live="$root/deploy/docker"
+          stage="$root/releases/$deployment_id"
+          backup="$root/backups/$deployment_id"
+          remote_bundle="/tmp/glorion-deploy-$deployment_id.tgz"
+
+          deployment_complete=false
+          live_mutated=false
+          rollback_needed=false
+          rollback_tag="rollback-$deployment_id"
+
+          finish() {
+            status=$?
+            trap - EXIT HUP INT TERM
+            if [[ "$live_mutated" == "true" && "$deployment_complete" != "true" ]]; then
+              echo "Deployment interrupted; restoring the previous bundle." >&2
+              cp -a "$backup/." "$live/"
+              if [[ "$rollback_needed" == "true" ]]; then
+                cd "$live"
+                export IMAGE_TAG="$rollback_tag"
+                docker compose "${previous_profiles[@]}" up -d --remove-orphans --wait --wait-timeout 180 || true
+              else
+                echo "No previous application containers were available to restart." >&2
+              fi
+            fi
+            rm -rf "$stage" "$backup"
+            if [[ "$deployment_complete" == "true" ]]; then
+              docker image rm \
+                "registry.cn-hangzhou.aliyuncs.com/kuromesi/glorion-frontend:$rollback_tag" \
+                "registry.cn-hangzhou.aliyuncs.com/kuromesi/glorion-backend:$rollback_tag" \
+                >/dev/null 2>&1 || true
+            fi
+            exit "$status"
+          }
+          trap finish EXIT HUP INT TERM
+
+          install -d -m 700 "$stage" "$backup"
+          tar -xzf "$remote_bundle" -C "$stage"
+          rm -f "$remote_bundle"
+          [[ -f "$live/.env" ]] || {
+            echo "$live/.env is required for production deployment." >&2
+            exit 1
+          }
+          install -m 600 "$live/.env" "$stage/deploy/docker/.env"
+
+          compose_version="$(docker compose version --short | sed 's/^v//')"
+          minimum_compose=2.20.0
+          [[ "$(printf '%s\n' "$minimum_compose" "$compose_version" | sort -V | head -n 1)" == "$minimum_compose" ]] || {
+            echo "Docker Compose $minimum_compose or newer is required; found $compose_version." >&2
+            exit 1
+          }
+
+          profiles=()
+          [[ "$enable_agentgateway" == "true" ]] && profiles+=(--profile agentgateway)
+          [[ "$enable_caddy" == "true" ]] && profiles+=(--profile caddy)
+
+          cd "$stage/deploy/docker"
+          export IMAGE_TAG="$deploy_tag"
+          if [[ "$enable_caddy" == "true" ]]; then
+            grep -Eq '^FRONTEND_PORT=127\.0\.0\.1:[0-9]+$' .env || {
+              echo "Caddy requires FRONTEND_PORT=127.0.0.1:<port> in the production .env." >&2
+              exit 1
+            }
+            grep -Eq '^CADDY_DOMAIN=[A-Za-z0-9.-]+$' .env || {
+              echo "A valid CADDY_DOMAIN is required in the production .env." >&2
+              exit 1
+            }
+            ! grep -Eq '^CADDY_DOMAIN=localhost$' .env
+          fi
+          docker compose "${profiles[@]}" config --quiet
+          docker compose "${profiles[@]}" pull
+          if [[ "$enable_caddy" == "true" ]]; then
+            docker compose --profile caddy run --rm --no-deps caddy \
+              validate --config /etc/caddy/Caddyfile
+          fi
+
+          cd "$live"
+          running_services="$(docker compose ps --services --filter status=running 2>/dev/null || true)"
+          previous_frontend_image_id="$(docker inspect --format '{{.Image}}' "$(docker compose ps -q frontend)" 2>/dev/null || true)"
+          previous_backend_image_id="$(docker inspect --format '{{.Image}}' "$(docker compose ps -q backend)" 2>/dev/null || true)"
+          if [[ -n "$previous_frontend_image_id" && -n "$previous_backend_image_id" ]]; then
+            docker image tag "$previous_frontend_image_id" \
+              "registry.cn-hangzhou.aliyuncs.com/kuromesi/glorion-frontend:$rollback_tag"
+            docker image tag "$previous_backend_image_id" \
+              "registry.cn-hangzhou.aliyuncs.com/kuromesi/glorion-backend:$rollback_tag"
+          fi
+          previous_profiles=()
+          grep -qx agentgateway <<< "$running_services" && previous_profiles+=(--profile agentgateway)
+          grep -qx caddy <<< "$running_services" && previous_profiles+=(--profile caddy)
+          cp -a "$live/." "$backup/"
+          if [[ -n "$previous_frontend_image_id" && -n "$previous_backend_image_id" ]]; then
+            rollback_needed=true
+          fi
+          live_mutated=true
+
+          install -m 644 "$stage/deploy/docker/docker-compose.yml" "$live/docker-compose.yml"
+          install -m 644 "$stage/deploy/docker/config.toml" "$live/config.toml"
+          install -d -m 755 "$live/agentgateway" "$live/caddy"
+          install -m 644 "$stage/deploy/docker/agentgateway/config.yaml" "$live/agentgateway/config.yaml"
+          install -m 644 "$stage/deploy/docker/caddy/Caddyfile" "$live/caddy/Caddyfile"
+
+          cd "$live"
+          export IMAGE_TAG="$deploy_tag"
+          docker compose "${profiles[@]}" config --quiet
+          docker compose "${profiles[@]}" up -d --remove-orphans --wait --wait-timeout 180
+
+          docker compose exec -T backend curl -fsS http://localhost:3000/health
+          docker compose exec -T backend curl -fsS http://frontend:8080/ >/dev/null
+          if [[ "$enable_agentgateway" == "true" ]]; then
+            docker compose exec -T backend \
+              curl -fsS -o /dev/null http://agentgateway:19001/
+          fi
+          if [[ -n "$deploy_url" ]]; then
+            curl --fail --silent --show-error --location --retry 5 --retry-connrefused "$deploy_url" >/dev/null
+          fi
+
+          deployment_complete=true
+          REMOTE
+
+      - name: Deployment summary
+        env:
+          DEPLOY_TAG: ${{ needs.resolve.outputs.deploy_tag }}
+          ENABLE_AGENTGATEWAY: ${{ needs.resolve.outputs.enable_agentgateway }}
+          ENABLE_CADDY: ${{ needs.resolve.outputs.enable_caddy }}
+        run: |
+          {
+            echo "### Production deployment"
+            echo "- Commit image tag: \`$DEPLOY_TAG\`"
+            echo "- agentgateway: \`$ENABLE_AGENTGATEWAY\`"
+            echo "- Caddy: \`$ENABLE_CADDY\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove ephemeral SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
