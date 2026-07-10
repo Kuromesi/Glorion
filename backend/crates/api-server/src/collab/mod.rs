@@ -6,53 +6,163 @@
 //! `user_joined` to the rest, then pumps frames until the socket closes and
 //! broadcasts `user_left`.
 //!
-//! Two placeholders remain for later tasks: identity is stubbed (real JWT auth
-//! is wired later), and the `init` snapshot carries empty plan data until the
-//! op-handling tasks (6-8) load it from the database.
+//! Connections are authenticated before joining a room: the `token` query
+//! parameter is verified as a JWT, the user's identity is resolved, and access to
+//! the plan (owner or accepted editor) is confirmed. The `init` snapshot then
+//! carries the real plan, points, and connections loaded from the database.
 
 pub mod handler;
 pub mod message;
 pub mod room;
 
+use application::auth_service::AuthService;
+use application::connection_service::ConnectionService;
+use application::plan_service::PlanService;
+use application::point_service::PointService;
 use axum::{
     extract::{
-        ws::{Message, WebSocket},
-        Path, State, WebSocketUpgrade,
+        ws::{close_code, CloseFrame, Message, WebSocket},
+        Path, Query, State, WebSocketUpgrade,
     },
     response::IntoResponse,
 };
-use chrono::Utc;
-use domain::trip_plan::{PlanVisibility, TripPlan};
+use domain::error::DomainError;
+use domain::plan_connection::PlanConnection;
+use domain::plan_point::PlanPoint;
+use domain::trip_plan::TripPlan;
 use futures::{SinkExt, StreamExt};
 use message::{ClientMessage, ServerMessage};
+use serde::Deserialize;
 use std::sync::Arc;
 use uuid::Uuid;
 
 /// Shared state injected into the WebSocket handler.
 ///
-/// Owns the room registry plus the [`handler::OpHandler`] that applies incoming
-/// point, connection, and plan ops.
+/// Owns the room registry, the [`handler::OpHandler`] that applies incoming point,
+/// connection, and plan ops, plus the services used at connect time to
+/// authenticate the user and load the initial plan snapshot.
 pub struct CollabState {
     pub room_manager: Arc<room::RoomManager>,
     pub op_handler: Arc<handler::OpHandler>,
+    pub auth_service: Arc<AuthService>,
+    pub plan_service: Arc<PlanService>,
+    pub point_service: Arc<PointService>,
+    pub connection_service: Arc<ConnectionService>,
 }
 
-/// Upgrade an HTTP request on `/plans/{plan_id}/collab` to a WebSocket.
+/// Query string of the collab upgrade request. The JWT rides in `token` because a
+/// browser `WebSocket` cannot set an `Authorization` header on the handshake.
+#[derive(Deserialize)]
+pub struct CollabQuery {
+    token: Option<String>,
+}
+
+/// Everything resolved from a successful handshake: the authenticated identity and
+/// the plan snapshot to seed the joining client with.
+struct AuthContext {
+    user_id: Uuid,
+    display_name: String,
+    plan: TripPlan,
+    points: Vec<PlanPoint>,
+    connections: Vec<PlanConnection>,
+}
+
+/// Verify the JWT, resolve the user's display name, confirm plan access, and load
+/// the plan snapshot. Returns a stable machine-readable reason on failure so the
+/// caller can close the socket with a policy-violation frame.
+async fn authenticate(
+    state: &CollabState,
+    plan_id: Uuid,
+    token: Option<&str>,
+) -> Result<AuthContext, &'static str> {
+    let token = token.ok_or("missing_token")?;
+    let user_id = state
+        .auth_service
+        .verify_token(token)
+        .map_err(|_| "unauthorized")?;
+    let display_name = state
+        .auth_service
+        .get_profile(user_id)
+        .await
+        .map_err(|_| "unauthorized")?
+        .display_name;
+    // `get_plan` enforces owner-or-accepted-editor access and returns the plan, so
+    // it doubles as the access gate and the first slice of the init snapshot.
+    let plan = state
+        .plan_service
+        .get_plan(plan_id, user_id)
+        .await
+        .map_err(access_reason)?;
+    let points = state
+        .point_service
+        .list_points(plan_id, user_id)
+        .await
+        .map_err(access_reason)?;
+    let connections = state
+        .connection_service
+        .list_connections(plan_id, user_id)
+        .await
+        .map_err(access_reason)?;
+    Ok(AuthContext {
+        user_id,
+        display_name,
+        plan,
+        points,
+        connections,
+    })
+}
+
+/// Map a domain error from the access/load path to a close-frame reason.
+fn access_reason(err: DomainError) -> &'static str {
+    match err {
+        DomainError::NotFound(_) => "not_found",
+        DomainError::Forbidden(_) => "forbidden",
+        DomainError::Unauthorized => "unauthorized",
+        _ => "internal",
+    }
+}
+
+/// Upgrade an HTTP request on `/plans/{plan_id}/collab` to a WebSocket. The token
+/// is pulled from the query string here, before the upgrade, because the standard
+/// header extractors are unavailable once the connection is handed to the socket.
 pub async fn ws_handler(
     Path(plan_id): Path<Uuid>,
+    Query(query): Query<CollabQuery>,
     ws: WebSocketUpgrade,
     State(state): State<Arc<CollabState>>,
 ) -> impl IntoResponse {
-    ws.on_upgrade(move |socket| handle_socket(socket, plan_id, state))
+    ws.on_upgrade(move |socket| handle_socket(socket, plan_id, query.token, state))
 }
 
-async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>) {
+async fn handle_socket(
+    socket: WebSocket,
+    plan_id: Uuid,
+    token: Option<String>,
+    state: Arc<CollabState>,
+) {
     let (mut sink, mut stream) = socket.split();
 
-    // TODO(auth): identity is stubbed. Extract the real user from the JWT once
-    // WebSocket authentication is wired up.
-    let user_id = Uuid::new_v4();
-    let display_name = "Test User".to_string();
+    // Authenticate and load the plan snapshot before joining the room. Any failure
+    // closes the socket with a policy-violation frame carrying the reason, so the
+    // client never joins the room or receives an init frame.
+    let AuthContext {
+        user_id,
+        display_name,
+        plan,
+        points,
+        connections,
+    } = match authenticate(&state, plan_id, token.as_deref()).await {
+        Ok(ctx) => ctx,
+        Err(reason) => {
+            let _ = sink
+                .send(Message::Close(Some(CloseFrame {
+                    code: close_code::POLICY,
+                    reason: reason.into(),
+                })))
+                .await;
+            return;
+        }
+    };
 
     // Per-connection outbound channel: anything pushed here is forwarded to this
     // user's socket by the send task below.
@@ -65,12 +175,12 @@ async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>
     let room = state.room_manager.get_or_create(plan_id).await;
     room.add_user(user_id, display_name.clone(), tx).await;
 
-    // Send the joining client its initial snapshot. Plan data is a placeholder
-    // until Tasks 6-8 load the real plan/points/connections from the database.
+    // Send the joining client its initial snapshot: the real plan, points, and
+    // connections loaded during authentication, plus the current roster.
     let init_msg = ServerMessage::Init {
-        plan: placeholder_plan(plan_id),
-        points: vec![],
-        connections: vec![],
+        plan,
+        points,
+        connections,
         users_online: room.get_online_users().await,
     };
     if let Ok(init_json) = serde_json::to_string(&init_msg) {
@@ -270,27 +380,4 @@ async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>
         users_online: room.get_online_users().await,
     };
     room.broadcast(&left_msg, None).await;
-}
-
-/// Empty stand-in plan for the `init` snapshot, carrying only the known
-/// `plan_id`. Replaced by a real database load in Tasks 6-8.
-fn placeholder_plan(plan_id: Uuid) -> TripPlan {
-    let now = Utc::now();
-    TripPlan {
-        id: plan_id,
-        owner_id: Uuid::nil(),
-        title: String::new(),
-        destination_city: String::new(),
-        start_date: None,
-        end_date: None,
-        description: None,
-        visibility: PlanVisibility::Private,
-        cover_image_url: None,
-        day_count: 0,
-        resource_version: 0,
-        published_at: None,
-        created_at: now,
-        updated_at: now,
-        deleted_at: None,
-    }
 }

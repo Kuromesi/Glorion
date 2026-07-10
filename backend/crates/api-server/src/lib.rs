@@ -126,6 +126,7 @@ pub fn create_router(
         .with_state(auth_service.clone());
 
     let plan_service_for_collab = plan_service.clone();
+    let auth_service_for_collab = auth_service.clone();
 
     let plan_routes = Router::new()
         .route(
@@ -333,10 +334,14 @@ pub fn create_router(
     let collab_state = Arc::new(CollabState {
         room_manager: Arc::new(RoomManager::new()),
         op_handler: Arc::new(collab::handler::OpHandler::new(
-            point_service_for_collab,
-            connection_service_for_collab,
-            plan_service_for_collab,
+            point_service_for_collab.clone(),
+            connection_service_for_collab.clone(),
+            plan_service_for_collab.clone(),
         )),
+        auth_service: auth_service_for_collab,
+        plan_service: plan_service_for_collab,
+        point_service: point_service_for_collab,
+        connection_service: connection_service_for_collab,
     });
     let collab_routes = Router::new()
         .route("/plans/{plan_id}/collab", get(collab::ws_handler))
