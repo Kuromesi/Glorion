@@ -1307,6 +1307,8 @@ export default function PlanEditPage() {
         <PlanDrawer
           points={points}
           plan={plan}
+          usersOnline={otherUsers}
+          setFocus={setFocus}
           onPatchPoint={handleDrawerPatchPoint}
           onReorder={handleDrawerReorder}
           onMovePointToDay={handleDrawerMovePointToDay}

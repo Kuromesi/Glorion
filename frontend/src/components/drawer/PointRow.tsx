@@ -2,6 +2,7 @@ import { type CSSProperties } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { PlanPoint } from '../../api/points'
+import type { OnlineUser } from '../../hooks/use-collab'
 import { typeMeta, TYPE_UNSET } from '../../utils/constants'
 import PoiRatingTag from '../PoiRatingTag'
 
@@ -9,9 +10,13 @@ interface Props {
   point: PlanPoint
   editing: boolean
   onToggle: () => void
+  /** A peer currently focused on this point (already excludes the current user). */
+  focusUser?: OnlineUser | null
+  /** Broadcast this client's focus on hover; null clears it. */
+  setFocus?: (pointId: string | null) => void
 }
 
-export default function PointRow({ point, editing, onToggle }: Props) {
+export default function PointRow({ point, editing, onToggle, focusUser = null, setFocus }: Props) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: point.id })
 
   const meta = typeMeta(point.point_type)
@@ -21,7 +26,13 @@ export default function PointRow({ point, editing, onToggle }: Props) {
 
   const rootStyle: CSSProperties = {
     borderRadius: 12,
-    background: editing ? 'color-mix(in srgb, var(--primary) 3.5%, transparent)' : 'transparent',
+    background: editing
+      ? 'color-mix(in srgb, var(--primary) 3.5%, transparent)'
+      : focusUser
+        ? `color-mix(in srgb, ${focusUser.color} 9%, transparent)`
+        : 'transparent',
+    // Inset ring reads as a colored border without shifting the row's layout.
+    boxShadow: focusUser ? `inset 0 0 0 2px ${focusUser.color}` : undefined,
     transform: CSS.Transform.toString(transform),
     transition,
     opacity: isDragging ? 0.4 : 1,
@@ -66,7 +77,13 @@ export default function PointRow({ point, editing, onToggle }: Props) {
   }
 
   return (
-    <div ref={setNodeRef} style={rootStyle} {...attributes}>
+    <div
+      ref={setNodeRef}
+      style={rootStyle}
+      onMouseEnter={() => setFocus?.(point.id)}
+      onMouseLeave={() => setFocus?.(null)}
+      {...attributes}
+    >
       <div style={rowStyle}>
         {/* drag handle — spread listeners here only, NOT on the row body */}
         <span style={dragStyle} {...listeners}>
@@ -117,6 +134,31 @@ export default function PointRow({ point, editing, onToggle }: Props) {
             {point.amap_poi_id && <PoiRatingTag poiId={point.amap_poi_id} />}
           </span>
         </button>
+
+        {focusUser && (
+          <span
+            title={`${focusUser.display_name} 正在查看`}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              flexShrink: 0,
+              maxWidth: 92,
+              padding: '2px 7px',
+              borderRadius: 8,
+              background: focusUser.color,
+              color: '#fff',
+              fontSize: 10,
+              fontWeight: 700,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#fff', flexShrink: 0 }} />
+            {focusUser.display_name}
+          </span>
+        )}
 
         <span style={chevronStyle}>›</span>
       </div>

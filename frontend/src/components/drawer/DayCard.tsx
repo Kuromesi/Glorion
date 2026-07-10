@@ -2,6 +2,7 @@ import { type CSSProperties } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import type { PlanPoint } from '../../api/points'
+import type { OnlineUser } from '../../hooks/use-collab'
 import { dayColor } from '../../utils/constants'
 import PointRow from './PointRow'
 import PointEditor from './PointEditor'
@@ -13,6 +14,8 @@ interface Props {
   editingId: string | null
   dayCount: number
   collapsed: boolean
+  /** Peers connected to the room (already excludes the current user). */
+  usersOnline: OnlineUser[]
   onToggleCollapse: () => void
   onDeleteDay: () => void
   onToggleEdit: (id: string) => void
@@ -20,6 +23,8 @@ interface Props {
   onAddPhotos: (id: string, files: File[]) => void
   onRemovePhoto: (id: string, index: number) => void
   onDeletePoint: (id: string) => void
+  /** Broadcast this client's focus when a row is hovered. */
+  setFocus: (pointId: string | null) => void
 }
 
 const cardStyle: CSSProperties = {
@@ -61,6 +66,7 @@ export default function DayCard({
   editingId,
   dayCount,
   collapsed,
+  usersOnline,
   onToggleCollapse,
   onDeleteDay,
   onToggleEdit,
@@ -68,6 +74,7 @@ export default function DayCard({
   onAddPhotos,
   onRemovePhoto,
   onDeletePoint,
+  setFocus,
 }: Props) {
   const dc = dayColor(dayIndex)
   const droppableId = `day-${dayIndex}`
@@ -165,7 +172,13 @@ export default function DayCard({
             <SortableContext items={points.map(p => p.id)} strategy={verticalListSortingStrategy}>
               {points.map(pt => (
                 <div key={pt.id}>
-                  <PointRow point={pt} editing={editingId === pt.id} onToggle={() => onToggleEdit(pt.id)} />
+                  <PointRow
+                    point={pt}
+                    editing={editingId === pt.id}
+                    onToggle={() => onToggleEdit(pt.id)}
+                    focusUser={usersOnline.find(u => u.focus === pt.id) ?? null}
+                    setFocus={setFocus}
+                  />
                   {editingId === pt.id && (
                     <PointEditor
                       point={pt}
