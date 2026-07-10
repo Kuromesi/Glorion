@@ -8,7 +8,7 @@ import type { OnlineUser } from '../../hooks/use-collab'
 
 // A minimal point — PointRow only reads id/name/point_type/photos/amap_poi_id.
 // amap_poi_id is null so the PoiRatingTag (which fetches) never mounts.
-const makePoint = (over: Partial<PlanPoint> = {}): PlanPoint =>
+const makePoint = (_over: Partial<PlanPoint> = {}): PlanPoint =>
   ({
     id: 'point-1',
     name: '外滩',
