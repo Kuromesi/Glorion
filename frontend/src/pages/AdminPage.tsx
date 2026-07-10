@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import './AdminPage.css'
-import { useAdminStats, useAdminUsers, useAdminSettings, useUpdateUser, useSetRegistration } from '../hooks/admin'
+import { useAdminStats, useAdminUsers, useAdminSettings, useUpdateUser, useSetRegistration, useSetRequireApproval, useApproveUser, useRejectUser } from '../hooks/admin'
 import { useToast } from '../components/toast-context'
 import { useAuthStore } from '../stores/auth-store'
 import type { UserProfile } from '../types/api'
@@ -12,6 +12,7 @@ const roleFilters = [
   { key: 'all', label: '全部' },
   { key: 'admin', label: '管理员' },
   { key: 'user', label: '用户' },
+  { key: 'pending', label: '待审批' },
   { key: 'disabled', label: '已停用' },
 ]
 
@@ -32,10 +33,14 @@ export default function AdminPage() {
   const settings = useAdminSettings()
   const updateUser = useUpdateUser()
   const setRegistration = useSetRegistration()
+  const setRequireApproval = useSetRequireApproval()
+  const approveUser = useApproveUser()
+  const rejectUser = useRejectUser()
 
   const rows: UserProfile[] = (users.data?.users ?? []).filter(u => {
     if (filter === 'all') return true
     if (filter === 'disabled') return u.status === 'disabled'
+    if (filter === 'pending') return u.status === 'pending'
     return u.role === filter
   })
 
@@ -44,6 +49,34 @@ export default function AdminPage() {
     try {
       await setRegistration.mutateAsync(next)
       showToast(next ? '已开放注册' : '已关闭注册', 'success')
+    } catch {
+      showToast('操作失败，请重试', 'error')
+    }
+  }
+
+  const onToggleRequireApproval = async () => {
+    const next = !(settings.data?.require_approval ?? false)
+    try {
+      await setRequireApproval.mutateAsync(next)
+      showToast(next ? '已启用审批' : '已关闭审批', 'success')
+    } catch {
+      showToast('操作失败，请重试', 'error')
+    }
+  }
+
+  const onApprove = async (u: UserProfile) => {
+    try {
+      await approveUser.mutateAsync(u.id)
+      showToast('已批准用户', 'success')
+    } catch {
+      showToast('操作失败，请重试', 'error')
+    }
+  }
+
+  const onReject = async (u: UserProfile) => {
+    try {
+      await rejectUser.mutateAsync(u.id)
+      showToast('已拒绝用户', 'success')
     } catch {
       showToast('操作失败，请重试', 'error')
     }
@@ -185,6 +218,21 @@ export default function AdminPage() {
                 <label className="toggle-switch">
                   <input
                     type="checkbox"
+                    checked={settings.data?.require_approval ?? false}
+                    onChange={onToggleRequireApproval}
+                    disabled={!settings.data || setRequireApproval.isPending}
+                  />
+                  <span className="toggle-track" />
+                </label>
+                <div className="toggle-text">
+                  <span className="toggle-label">需要审批</span>
+                  <span className="toggle-sublabel">新用户需管理员批准后才能使用</span>
+                </div>
+              </div>
+              <div className="toggle-row">
+                <label className="toggle-switch">
+                  <input
+                    type="checkbox"
                     checked={settings.data?.registration_enabled ?? false}
                     onChange={onToggleRegistration}
                     disabled={!settings.data || setRegistration.isPending}
@@ -238,26 +286,47 @@ export default function AdminPage() {
                       </td>
                       <td>{u.created_at.slice(0, 10)}</td>
                       <td>
-                        <span className={`badge ${u.status === 'disabled' ? 'badge-disabled' : 'badge-active'}`}>
-                          {u.status === 'disabled' ? '停用' : '活跃'}
+                        <span className={`badge ${u.status === 'disabled' ? 'badge-disabled' : u.status === 'pending' ? 'badge-pending' : 'badge-active'}`}>
+                          {u.status === 'disabled' ? '停用' : u.status === 'pending' ? '待审批' : '活跃'}
                         </span>
                       </td>
                       <td>
                         <div className="row-actions">
-                          <button
-                            className="btn-ghost"
-                            onClick={() => onPromote(u)}
-                            disabled={updateUser.isPending}
-                          >
-                            {u.role === 'admin' ? '取消管理员' : '设为管理员'}
-                          </button>
-                          <button
-                            className={`btn-ghost${u.status !== 'disabled' ? ' danger' : ''}`}
-                            onClick={() => onToggleStatus(u)}
-                            disabled={updateUser.isPending}
-                          >
-                            {u.status === 'disabled' ? '启用' : '停用'}
-                          </button>
+                          {u.status === 'pending' ? (
+                            <>
+                              <button
+                                className="btn-ghost"
+                                onClick={() => onApprove(u)}
+                                disabled={approveUser.isPending}
+                              >
+                                批准
+                              </button>
+                              <button
+                                className="btn-ghost danger"
+                                onClick={() => onReject(u)}
+                                disabled={rejectUser.isPending}
+                              >
+                                拒绝
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                className="btn-ghost"
+                                onClick={() => onPromote(u)}
+                                disabled={updateUser.isPending}
+                              >
+                                {u.role === 'admin' ? '取消管理员' : '设为管理员'}
+                              </button>
+                              <button
+                                className={`btn-ghost${u.status !== 'disabled' ? ' danger' : ''}`}
+                                onClick={() => onToggleStatus(u)}
+                                disabled={updateUser.isPending}
+                              >
+                                {u.status === 'disabled' ? '启用' : '停用'}
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>

@@ -58,7 +58,7 @@ async fn bootstrap_admin(
                 .expect("admin password hashing failed")
                 .to_string();
             let created = user_repo
-                .create(&cfg.email, &hash, &cfg.display_name)
+                .create(&cfg.email, &hash, &cfg.display_name, STATUS_ACTIVE)
                 .await
                 .expect("failed to create admin");
             admin_repo

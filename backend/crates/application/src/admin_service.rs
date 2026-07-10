@@ -4,7 +4,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use domain::error::DomainError;
-use domain::system_setting::KEY_REGISTRATION_ENABLED;
+use domain::system_setting::{KEY_REGISTRATION_ENABLED, KEY_REQUIRE_APPROVAL};
 use domain::user::{ROLE_ADMIN, ROLE_USER, STATUS_ACTIVE, STATUS_DISABLED, UserProfile};
 
 use crate::ports::{AdminRepository, AdminStats, SystemSettingsRepository};
@@ -46,6 +46,7 @@ pub struct AdminSecretHint {
 #[derive(Debug, Serialize)]
 pub struct AdminSettings {
     pub registration_enabled: bool,
+    pub require_approval: bool,
     pub system_config: AdminConfigSnapshot,
 }
 
@@ -119,8 +120,13 @@ impl AdminService {
             .settings_repo
             .get_bool(KEY_REGISTRATION_ENABLED, true)
             .await?;
+        let require_approval = self
+            .settings_repo
+            .get_bool(KEY_REQUIRE_APPROVAL, false)
+            .await?;
         Ok(AdminSettings {
             registration_enabled,
+            require_approval,
             system_config: self.config_snapshot.clone(),
         })
     }
@@ -129,6 +135,28 @@ impl AdminService {
         self.settings_repo
             .set_bool(KEY_REGISTRATION_ENABLED, enabled)
             .await
+    }
+
+    pub async fn set_require_approval(&self, enabled: bool) -> Result<(), DomainError> {
+        self.settings_repo
+            .set_bool(KEY_REQUIRE_APPROVAL, enabled)
+            .await
+    }
+
+    pub async fn approve_user(&self, id: Uuid) -> Result<UserProfile, DomainError> {
+        let user = self
+            .admin_repo
+            .update_user_role_status(id, None, Some(STATUS_ACTIVE))
+            .await?;
+        Ok(UserProfile::from(user))
+    }
+
+    pub async fn reject_user(&self, id: Uuid) -> Result<UserProfile, DomainError> {
+        let user = self
+            .admin_repo
+            .update_user_role_status(id, None, Some(STATUS_DISABLED))
+            .await?;
+        Ok(UserProfile::from(user))
     }
 }
 

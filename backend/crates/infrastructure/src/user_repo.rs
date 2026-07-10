@@ -45,13 +45,15 @@ impl UserRepository for PgUserRepository {
         email: &str,
         password_hash: &str,
         display_name: &str,
+        status: &str,
     ) -> Result<User, DomainError> {
         let row = sqlx::query(
-            "INSERT INTO users (email, password_hash, display_name) VALUES ($1, $2, $3) RETURNING *",
+            "INSERT INTO users (email, password_hash, display_name, status) VALUES ($1, $2, $3, $4) RETURNING *",
         )
         .bind(email)
         .bind(password_hash)
         .bind(display_name)
+        .bind(status)
         .fetch_one(&self.pool)
         .await
         .map_err(|e| match e {

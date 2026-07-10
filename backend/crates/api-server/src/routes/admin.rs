@@ -26,7 +26,8 @@ pub struct UpdateUserRequest {
 
 #[derive(Debug, Deserialize)]
 pub struct UpdateSettingsRequest {
-    pub registration_enabled: bool,
+    pub registration_enabled: Option<bool>,
+    pub require_approval: Option<bool>,
 }
 
 pub async fn stats(
@@ -78,7 +79,30 @@ pub async fn update_settings(
     _admin: AdminUser,
     Json(req): Json<UpdateSettingsRequest>,
 ) -> Result<ApiResponse<serde_json::Value>, ApiError> {
-    service.set_registration(req.registration_enabled).await?;
+    if let Some(enabled) = req.registration_enabled {
+        service.set_registration(enabled).await?;
+    }
+    if let Some(approval) = req.require_approval {
+        service.set_require_approval(approval).await?;
+    }
     let settings = service.get_settings().await?;
     Ok(ApiResponse(serde_json::json!(settings)))
+}
+
+pub async fn approve_user(
+    State(service): State<Arc<AdminService>>,
+    _admin: AdminUser,
+    Path(id): Path<Uuid>,
+) -> Result<ApiResponse<serde_json::Value>, ApiError> {
+    let user = service.approve_user(id).await?;
+    Ok(ApiResponse(serde_json::json!(user)))
+}
+
+pub async fn reject_user(
+    State(service): State<Arc<AdminService>>,
+    _admin: AdminUser,
+    Path(id): Path<Uuid>,
+) -> Result<ApiResponse<serde_json::Value>, ApiError> {
+    let user = service.reject_user(id).await?;
+    Ok(ApiResponse(serde_json::json!(user)))
 }

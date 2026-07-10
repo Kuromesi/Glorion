@@ -260,6 +260,8 @@ pub fn create_router(
         .route("/stats", get(routes::admin::stats))
         .route("/users", get(routes::admin::list_users))
         .route("/users/{id}", patch(routes::admin::update_user))
+        .route("/users/{id}/approve", post(routes::admin::approve_user))
+        .route("/users/{id}/reject", post(routes::admin::reject_user))
         .route(
             "/settings",
             get(routes::admin::get_settings).patch(routes::admin::update_settings),

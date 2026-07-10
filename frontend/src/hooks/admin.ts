@@ -42,3 +42,33 @@ export function useSetRegistration() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'settings'] }),
   })
 }
+
+export function useSetRequireApproval() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (enabled: boolean) => adminApi.setRequireApproval(enabled),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'settings'] }),
+  })
+}
+
+export function useApproveUser() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => adminApi.approveUser(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'users'] })
+      qc.invalidateQueries({ queryKey: ['admin', 'stats'] })
+    },
+  })
+}
+
+export function useRejectUser() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => adminApi.rejectUser(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'users'] })
+      qc.invalidateQueries({ queryKey: ['admin', 'stats'] })
+    },
+  })
+}

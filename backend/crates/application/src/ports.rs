@@ -23,6 +23,7 @@ pub trait UserRepository: Send + Sync {
         email: &str,
         password_hash: &str,
         display_name: &str,
+        status: &str,
     ) -> Result<User, DomainError>;
     async fn find_by_id(&self, id: Uuid) -> Result<Option<User>, DomainError>;
     async fn find_by_email(&self, email: &str) -> Result<Option<User>, DomainError>;

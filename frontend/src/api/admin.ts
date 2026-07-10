@@ -45,6 +45,7 @@ export interface AdminConfigSnapshot {
 
 export interface AdminSettings {
   registration_enabled: boolean
+  require_approval: boolean
   system_config: AdminConfigSnapshot
 }
 
@@ -59,4 +60,10 @@ export const adminApi = {
     client.patch<ApiResponse<AdminSettings>>('/admin/settings', {
       registration_enabled: enabled,
     }),
+  setRequireApproval: (enabled: boolean) =>
+    client.patch<ApiResponse<AdminSettings>>('/admin/settings', {
+      require_approval: enabled,
+    }),
+  approveUser: (id: string) => client.post<ApiResponse<UserProfile>>(`/admin/users/${id}/approve`),
+  rejectUser: (id: string) => client.post<ApiResponse<UserProfile>>(`/admin/users/${id}/reject`),
 }

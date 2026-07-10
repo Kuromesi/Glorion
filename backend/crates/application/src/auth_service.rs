@@ -14,8 +14,8 @@ use domain::error::DomainError;
 use domain::user::{AuthTokens, LoginRequest, RegisterRequest, UserProfile};
 
 use crate::ports::{SystemSettingsRepository, UserRepository};
-use domain::system_setting::KEY_REGISTRATION_ENABLED;
-use domain::user::{ROLE_ADMIN, STATUS_ACTIVE, STATUS_DISABLED};
+use domain::system_setting::{KEY_REGISTRATION_ENABLED, KEY_REQUIRE_APPROVAL};
+use domain::user::{ROLE_ADMIN, STATUS_ACTIVE, STATUS_DISABLED, STATUS_PENDING};
 
 const JWT_ISSUER: &str = "glorion";
 const JWT_AUDIENCE: &str = "glorion-web";
@@ -104,6 +104,17 @@ impl AuthService {
             return Err(DomainError::Conflict("email already registered".into()));
         }
 
+        // Check if approval is required
+        let require_approval = self
+            .settings_repo
+            .get_bool(KEY_REQUIRE_APPROVAL, false)
+            .await?;
+        let status = if require_approval {
+            STATUS_PENDING
+        } else {
+            STATUS_ACTIVE
+        };
+
         // Hash password with Argon2
         let salt = SaltString::generate(&mut OsRng);
         let argon2 = Argon2::default();
@@ -114,7 +125,7 @@ impl AuthService {
 
         let user = self
             .user_repo
-            .create(&req.email, &password_hash, &req.display_name)
+            .create(&req.email, &password_hash, &req.display_name, status)
             .await?;
 
         Ok(UserProfile::from(user))
@@ -129,6 +140,10 @@ impl AuthService {
 
         if user.status == STATUS_DISABLED {
             return Err(DomainError::Unauthorized);
+        }
+
+        if user.status == STATUS_PENDING {
+            return Err(DomainError::Forbidden("账户待审批，请联系管理员".into()));
         }
 
         let stored_hash = user
@@ -236,6 +251,7 @@ mod enforcement_tests {
             email: &str,
             password_hash: &str,
             display_name: &str,
+            status: &str,
         ) -> Result<User, DomainError> {
             Ok(User {
                 id: Uuid::new_v4(),
@@ -245,7 +261,7 @@ mod enforcement_tests {
                 display_name: display_name.into(),
                 avatar_url: None,
                 role: ROLE_USER.into(),
-                status: STATUS_ACTIVE.into(),
+                status: status.into(),
                 created_at: Utc::now(),
                 updated_at: Utc::now(),
             })
