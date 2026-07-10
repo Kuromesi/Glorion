@@ -208,14 +208,11 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
 
   const updatePoint = useCallback(
     (pointId: string, updates: Partial<PlanPoint>) => {
-      let version = 0
-      setPoints(prev =>
-        prev.map(p => {
-          if (p.id !== pointId) return p
-          version = p.resource_version
-          return { ...p, ...updates }
-        }),
-      )
+      // Read the version from current state, not from inside the setState updater:
+      // React defers the updater when another update is already queued on this
+      // hook in the same tick, so a smuggled-out value would be a stale 0.
+      const version = points.find(p => p.id === pointId)?.resource_version ?? 0
+      setPoints(prev => prev.map(p => (p.id === pointId ? { ...p, ...updates } : p)))
 
       send({
         type: 'op',
@@ -226,17 +223,13 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         payload: updates,
       })
     },
-    [send],
+    [send, points],
   )
 
   const deletePoint = useCallback(
     (pointId: string) => {
-      let version = 0
-      setPoints(prev => {
-        const found = prev.find(p => p.id === pointId)
-        if (found) version = found.resource_version
-        return prev.filter(p => p.id !== pointId)
-      })
+      const version = points.find(p => p.id === pointId)?.resource_version ?? 0
+      setPoints(prev => prev.filter(p => p.id !== pointId))
 
       send({
         type: 'op',
@@ -247,21 +240,21 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         payload: {},
       })
     },
-    [send],
+    [send, points],
   )
 
   const reorderPoints = useCallback(
     (orderedIds: string[]) => {
       const orderMap = new Map(orderedIds.map((id, index) => [id, index]))
       const versions: Record<string, number> = {}
+      for (const p of points) versions[p.id] = p.resource_version
 
-      setPoints(prev => {
-        for (const p of prev) versions[p.id] = p.resource_version
-        return prev.map(p => {
+      setPoints(prev =>
+        prev.map(p => {
           const order = orderMap.get(p.id)
           return order === undefined ? p : { ...p, sort_order: order }
-        })
-      })
+        }),
+      )
 
       send({
         type: 'op',
@@ -272,7 +265,7 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         payload: { ordered_point_ids: orderedIds, versions },
       })
     },
-    [send],
+    [send, points],
   )
 
   const addConnection = useCallback(
@@ -304,29 +297,28 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
 
   const deleteConnection = useCallback(
     (connectionId: string) => {
+      const version = connections.find(c => c.id === connectionId)?.resource_version ?? 0
       setConnections(prev => prev.filter(c => c.id !== connectionId))
 
       send({
         type: 'op',
         op_type: 'connection.delete',
         resource_id: connectionId,
-        resource_version: 0,
+        resource_version: version,
         client_op_id: crypto.randomUUID(),
         payload: {},
       })
     },
-    [send],
+    [send, connections],
   )
 
   const updateConnectionMode = useCallback(
     (connectionId: string, mode: string) => {
-      let version = 0
+      const version = connections.find(c => c.id === connectionId)?.resource_version ?? 0
       setConnections(prev =>
-        prev.map(c => {
-          if (c.id !== connectionId) return c
-          version = c.resource_version
-          return { ...c, mode: mode as PlanConnectionDto['mode'] }
-        }),
+        prev.map(c =>
+          c.id === connectionId ? { ...c, mode: mode as PlanConnectionDto['mode'] } : c,
+        ),
       )
 
       send({
@@ -338,20 +330,15 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         payload: { mode },
       })
     },
-    [send],
+    [send, connections],
   )
 
   const updatePlan = useCallback(
     (updates: Partial<TripPlan>) => {
-      let targetId = ''
-      let version = 0
-      setPlan(prev => {
-        if (!prev) return prev
-        targetId = prev.id
-        version = prev.resource_version
-        return { ...prev, ...updates }
-      })
-      if (!targetId) return
+      if (!plan) return
+      const targetId = plan.id
+      const version = plan.resource_version
+      setPlan(prev => (prev ? { ...prev, ...updates } : prev))
 
       send({
         type: 'op',
@@ -362,7 +349,7 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         payload: updates,
       })
     },
-    [send],
+    [send, plan],
   )
 
   const setFocus = useCallback(

@@ -338,6 +338,84 @@ describe('useCollab', () => {
     expect(result.current.usersOnline[0].user_id).toBe('user-1')
   })
 
+  // Regression: `resource_version` must be read from current state, not smuggled
+  // out of a setState updater. When a second op is dispatched on the same state
+  // hook in the same tick, React defers the first updater (no eager-state
+  // bailout), so a smuggled value would still be its initial 0 — producing a
+  // spurious version_conflict reject on the backend's optimistic-concurrency check.
+  it('should send the real resource_version for back-to-back updatePoint calls', () => {
+    const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
+
+    act(() => {
+      onMessageCallback({
+        type: 'init',
+        plan: { id: 'plan-123' },
+        points: [{ id: 'point-1', name: 'Original', resource_version: 5 }],
+        connections: [],
+        users_online: [],
+      })
+    })
+
+    // Two synchronous dispatches on the same `points` hook in one tick.
+    act(() => {
+      result.current.updatePoint('point-1', { name: 'A' })
+      result.current.updatePoint('point-1', { name: 'B' })
+    })
+
+    // Both ops must carry the server-known version (5), never a stale 0.
+    expect(mockSend.mock.calls[0][0].resource_version).toBe(5)
+    expect(mockSend.mock.calls[1][0].resource_version).toBe(5)
+  })
+
+  it('should send the real resource_version for concurrent plan / connection ops', () => {
+    const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
+
+    act(() => {
+      onMessageCallback({
+        type: 'init',
+        plan: { id: 'plan-123', title: 'T', resource_version: 7 },
+        points: [],
+        connections: [{ id: 'conn-1', mode: 'walking', resource_version: 3 }],
+        users_online: [],
+      })
+    })
+
+    act(() => {
+      result.current.updatePlan({ title: 'X' })
+      result.current.updateConnectionMode('conn-1', 'driving')
+    })
+
+    const planOp = mockSend.mock.calls.find(c => c[0].op_type === 'plan.update')![0]
+    const connOp = mockSend.mock.calls.find(c => c[0].op_type === 'connection.update_mode')![0]
+    expect(planOp.resource_version).toBe(7)
+    expect(connOp.resource_version).toBe(3)
+  })
+
+  it('should send per-point versions in reorder even when dispatched after another op', () => {
+    const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
+
+    act(() => {
+      onMessageCallback({
+        type: 'init',
+        plan: { id: 'plan-123' },
+        points: [
+          { id: 'point-1', sort_order: 0, resource_version: 4 },
+          { id: 'point-2', sort_order: 1, resource_version: 6 },
+        ],
+        connections: [],
+        users_online: [],
+      })
+    })
+
+    act(() => {
+      result.current.updatePoint('point-1', { name: 'A' })
+      result.current.reorderPoints(['point-2', 'point-1'])
+    })
+
+    const reorderOp = mockSend.mock.calls.find(c => c[0].op_type === 'point.reorder')![0]
+    expect(reorderOp.payload.versions).toEqual({ 'point-1': 4, 'point-2': 6 })
+  })
+
   it('should send presence op on setFocus', () => {
     const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
 
