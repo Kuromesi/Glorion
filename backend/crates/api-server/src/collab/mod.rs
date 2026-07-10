@@ -31,7 +31,7 @@ use uuid::Uuid;
 /// Shared state injected into the WebSocket handler.
 ///
 /// Owns the room registry plus the [`handler::OpHandler`] that applies incoming
-/// point ops. Plan/connection op handling is added in later tasks.
+/// point, connection, and plan ops.
 pub struct CollabState {
     pub room_manager: Arc<room::RoomManager>,
     pub op_handler: Arc<handler::OpHandler>,
@@ -107,17 +107,49 @@ async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>
                             client_op_id,
                             payload,
                         } => {
-                            let outcome = ops_state
-                                .op_handler
-                                .handle_point_op(
-                                    user_id,
-                                    plan_id,
-                                    &op_type,
+                            // Route by op namespace: point.* / connection.* / plan.*.
+                            let handler = &ops_state.op_handler;
+                            let outcome = if op_type.starts_with("point.") {
+                                handler
+                                    .handle_point_op(
+                                        user_id,
+                                        plan_id,
+                                        &op_type,
+                                        resource_id,
+                                        resource_version,
+                                        payload,
+                                    )
+                                    .await
+                            } else if op_type.starts_with("connection.") {
+                                handler
+                                    .handle_connection_op(
+                                        user_id,
+                                        plan_id,
+                                        &op_type,
+                                        resource_id,
+                                        resource_version,
+                                        payload,
+                                    )
+                                    .await
+                            } else if op_type.starts_with("plan.") {
+                                handler
+                                    .handle_plan_op(
+                                        user_id,
+                                        plan_id,
+                                        &op_type,
+                                        resource_version,
+                                        payload,
+                                    )
+                                    .await
+                            } else {
+                                Err(ServerMessage::OpReject {
+                                    client_op_id: String::new(),
+                                    op_type: op_type.clone(),
                                     resource_id,
-                                    resource_version,
-                                    payload,
-                                )
-                                .await;
+                                    reason: "unknown_op_type".to_string(),
+                                    current: serde_json::Value::Null,
+                                })
+                            };
 
                             match outcome {
                                 // Success: stamp the echoed op id and this user's

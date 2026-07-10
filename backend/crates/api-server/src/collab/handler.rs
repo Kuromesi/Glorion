@@ -13,28 +13,48 @@
 //! ## resource_version
 //!
 //! The wire carries a `client_version` per op, but optimistic-locking enforcement
-//! is not yet wired at the data layer: `PointRepository::update` neither checks nor
-//! bumps `resource_version` (see `infrastructure/src/point_repo.rs`). Until that lands
-//! the handler forwards the server's stored `resource_version` on every ack and does
-//! not reject on a stale `client_version`. The parameter is kept on the signature so
-//! the guard can be added in one place once the repo supports `WHERE resource_version = $n`.
+//! at the data layer is uneven. `PointRepository::update` and
+//! `ConnectionRepository::update_mode` neither check nor bump `resource_version`,
+//! so point and connection ops forward the server's stored version on every ack and
+//! never reject on a stale `client_version` (the parameter is kept on the signature
+//! so the guard can be added in one place once the repos support
+//! `WHERE resource_version = $n`). Plan updates are the exception: `PlanService::update_plan`
+//! already enforces the version via `UpdatePlanRequest.resource_version`, so
+//! [`OpHandler::handle_plan_op`] stamps the frame's `client_version` into the request
+//! and surfaces a `version_conflict` reject (carrying the server's `current` plan) on
+//! mismatch.
 
 use std::sync::Arc;
 
+use application::connection_service::ConnectionService;
+use application::plan_service::PlanService;
 use application::point_service::PointService;
 use domain::error::DomainError;
+use domain::plan_connection::{CreateConnectionRequest, UpdateConnectionRequest};
 use domain::plan_point::{CreatePointRequest, UpdatePointRequest};
+use domain::trip_plan::UpdatePlanRequest;
+use serde::Serialize;
 use uuid::Uuid;
 
 use super::message::ServerMessage;
 
 pub struct OpHandler {
     point_service: Arc<PointService>,
+    connection_service: Arc<ConnectionService>,
+    plan_service: Arc<PlanService>,
 }
 
 impl OpHandler {
-    pub fn new(point_service: Arc<PointService>) -> Self {
-        Self { point_service }
+    pub fn new(
+        point_service: Arc<PointService>,
+        connection_service: Arc<ConnectionService>,
+        plan_service: Arc<PlanService>,
+    ) -> Self {
+        Self {
+            point_service,
+            connection_service,
+            plan_service,
+        }
     }
 
     /// Dispatch one point op. `Ok(OpAck)` should be broadcast to the room;
@@ -85,7 +105,13 @@ impl OpHandler {
         })?;
 
         match self.point_service.add_point(plan_id, user_id, req).await {
-            Ok(point) => Ok(ack("point.add", point.id, &point, user_id)),
+            Ok(point) => Ok(ack(
+                "point.add",
+                point.id,
+                &point,
+                point.resource_version,
+                user_id,
+            )),
             Err(e) => Err(reject(
                 "point.add",
                 Uuid::nil(),
@@ -117,7 +143,13 @@ impl OpHandler {
             .update_point(plan_id, point_id, user_id, req)
             .await
         {
-            Ok(point) => Ok(ack("point.update", point.id, &point, user_id)),
+            Ok(point) => Ok(ack(
+                "point.update",
+                point.id,
+                &point,
+                point.resource_version,
+                user_id,
+            )),
             Err(e) => {
                 let current = self.current_point(plan_id, user_id, point_id).await;
                 Err(reject("point.update", point_id, reject_reason(&e), current))
@@ -247,7 +279,13 @@ impl OpHandler {
             .update_point(plan_id, point_id, user_id, req)
             .await
         {
-            Ok(point) => Ok(ack("point.move_day", point.id, &point, user_id)),
+            Ok(point) => Ok(ack(
+                "point.move_day",
+                point.id,
+                &point,
+                point.resource_version,
+                user_id,
+            )),
             Err(e) => {
                 let current = self.current_point(plan_id, user_id, point_id).await;
                 Err(reject("point.move_day", point_id, reject_reason(&e), current))
@@ -273,22 +311,263 @@ impl OpHandler {
             Err(_) => serde_json::Value::Null,
         }
     }
+
+    // --- Connection ops ------------------------------------------------------
+
+    /// Dispatch one connection op. `Ok(OpAck)` should be broadcast to the room;
+    /// `Err(OpReject)` should be sent back to the originating client only.
+    pub async fn handle_connection_op(
+        &self,
+        user_id: Uuid,
+        plan_id: Uuid,
+        op_type: &str,
+        resource_id: Uuid,
+        client_version: i32,
+        payload: serde_json::Value,
+    ) -> Result<ServerMessage, ServerMessage> {
+        match op_type {
+            "connection.add" => self.handle_connection_add(user_id, plan_id, payload).await,
+            "connection.update_mode" => {
+                self.handle_connection_update_mode(
+                    user_id,
+                    plan_id,
+                    resource_id,
+                    client_version,
+                    payload,
+                )
+                .await
+            }
+            "connection.delete" => {
+                self.handle_connection_delete(user_id, plan_id, resource_id)
+                    .await
+            }
+            _ => Err(reject(
+                op_type,
+                resource_id,
+                "unknown_op_type".to_string(),
+                serde_json::Value::Null,
+            )),
+        }
+    }
+
+    async fn handle_connection_add(
+        &self,
+        user_id: Uuid,
+        plan_id: Uuid,
+        payload: serde_json::Value,
+    ) -> Result<ServerMessage, ServerMessage> {
+        let req: CreateConnectionRequest = serde_json::from_value(payload).map_err(|e| {
+            reject(
+                "connection.add",
+                Uuid::nil(),
+                format!("invalid_payload: {e}"),
+                serde_json::Value::Null,
+            )
+        })?;
+
+        match self
+            .connection_service
+            .add_connection(plan_id, user_id, req)
+            .await
+        {
+            Ok(conn) => Ok(ack(
+                "connection.add",
+                conn.id,
+                &conn,
+                conn.resource_version,
+                user_id,
+            )),
+            Err(e) => Err(reject(
+                "connection.add",
+                Uuid::nil(),
+                reject_reason(&e),
+                serde_json::Value::Null,
+            )),
+        }
+    }
+
+    async fn handle_connection_update_mode(
+        &self,
+        user_id: Uuid,
+        plan_id: Uuid,
+        connection_id: Uuid,
+        _client_version: i32,
+        payload: serde_json::Value,
+    ) -> Result<ServerMessage, ServerMessage> {
+        let req: UpdateConnectionRequest = serde_json::from_value(payload).map_err(|e| {
+            reject(
+                "connection.update_mode",
+                connection_id,
+                format!("invalid_payload: {e}"),
+                serde_json::Value::Null,
+            )
+        })?;
+
+        match self
+            .connection_service
+            .update_connection(plan_id, connection_id, user_id, req)
+            .await
+        {
+            Ok(conn) => Ok(ack(
+                "connection.update_mode",
+                conn.id,
+                &conn,
+                conn.resource_version,
+                user_id,
+            )),
+            Err(e) => {
+                let current = self.current_connection(plan_id, user_id, connection_id).await;
+                Err(reject(
+                    "connection.update_mode",
+                    connection_id,
+                    reject_reason(&e),
+                    current,
+                ))
+            }
+        }
+    }
+
+    async fn handle_connection_delete(
+        &self,
+        user_id: Uuid,
+        plan_id: Uuid,
+        connection_id: Uuid,
+    ) -> Result<ServerMessage, ServerMessage> {
+        match self
+            .connection_service
+            .delete_connection(plan_id, connection_id, user_id)
+            .await
+        {
+            Ok(()) => Ok(ServerMessage::OpAck {
+                client_op_id: String::new(),
+                op_type: "connection.delete".to_string(),
+                resource_id: connection_id,
+                result: serde_json::json!({ "deleted": true }),
+                resource_version: 0,
+                user_id,
+                user_display_name: String::new(),
+            }),
+            Err(e) => Err(reject(
+                "connection.delete",
+                connection_id,
+                reject_reason(&e),
+                serde_json::Value::Null,
+            )),
+        }
+    }
+
+    /// Best-effort server snapshot of a connection for an `OpReject.current`
+    /// payload. There is no `get_connection`, so this lists the plan's
+    /// connections and picks the match; any failure degrades to `null`.
+    async fn current_connection(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+        connection_id: Uuid,
+    ) -> serde_json::Value {
+        match self
+            .connection_service
+            .list_connections(plan_id, user_id)
+            .await
+        {
+            Ok(conns) => conns
+                .into_iter()
+                .find(|c| c.id == connection_id)
+                .and_then(|c| serde_json::to_value(&c).ok())
+                .unwrap_or(serde_json::Value::Null),
+            Err(_) => serde_json::Value::Null,
+        }
+    }
+
+    // --- Plan ops ------------------------------------------------------------
+
+    /// Dispatch one plan op. `Ok(OpAck)` should be broadcast to the room;
+    /// `Err(OpReject)` should be sent back to the originating client only.
+    pub async fn handle_plan_op(
+        &self,
+        user_id: Uuid,
+        plan_id: Uuid,
+        op_type: &str,
+        client_version: i32,
+        payload: serde_json::Value,
+    ) -> Result<ServerMessage, ServerMessage> {
+        match op_type {
+            "plan.update" => {
+                self.handle_plan_update(user_id, plan_id, client_version, payload)
+                    .await
+            }
+            _ => Err(reject(
+                op_type,
+                plan_id,
+                "unknown_op_type".to_string(),
+                serde_json::Value::Null,
+            )),
+        }
+    }
+
+    async fn handle_plan_update(
+        &self,
+        user_id: Uuid,
+        plan_id: Uuid,
+        client_version: i32,
+        mut payload: serde_json::Value,
+    ) -> Result<ServerMessage, ServerMessage> {
+        // The op frame's `resource_version` is authoritative for optimistic
+        // locking, so stamp it into the request the service version-checks
+        // against rather than trusting a duplicate in the payload body.
+        if let serde_json::Value::Object(map) = &mut payload {
+            map.insert(
+                "resource_version".to_string(),
+                serde_json::json!(client_version),
+            );
+        }
+
+        let req: UpdatePlanRequest = serde_json::from_value(payload).map_err(|e| {
+            reject(
+                "plan.update",
+                plan_id,
+                format!("invalid_payload: {e}"),
+                serde_json::Value::Null,
+            )
+        })?;
+
+        match self.plan_service.update_plan(plan_id, user_id, req).await {
+            Ok(plan) => Ok(ack(
+                "plan.update",
+                plan.id,
+                &plan,
+                plan.resource_version,
+                user_id,
+            )),
+            Err(e) => {
+                let current = self
+                    .plan_service
+                    .get_plan(plan_id, user_id)
+                    .await
+                    .ok()
+                    .and_then(|p| serde_json::to_value(&p).ok())
+                    .unwrap_or(serde_json::Value::Null);
+                Err(reject("plan.update", plan_id, reject_reason(&e), current))
+            }
+        }
+    }
 }
 
-/// Build an `OpAck` from a persisted point. `client_op_id`/`user_display_name`
+/// Build an `OpAck` from a persisted resource. `client_op_id`/`user_display_name`
 /// are filled by the socket layer.
-fn ack(
+fn ack<T: Serialize>(
     op_type: &str,
     resource_id: Uuid,
-    point: &domain::plan_point::PlanPoint,
+    resource: &T,
+    resource_version: i32,
     user_id: Uuid,
 ) -> ServerMessage {
     ServerMessage::OpAck {
         client_op_id: String::new(),
         op_type: op_type.to_string(),
         resource_id,
-        result: serde_json::to_value(point).unwrap_or(serde_json::Value::Null),
-        resource_version: point.resource_version,
+        result: serde_json::to_value(resource).unwrap_or(serde_json::Value::Null),
+        resource_version,
         user_id,
         user_display_name: String::new(),
     }
@@ -328,10 +607,13 @@ fn reject_reason(err: &DomainError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use application::ports::{MemberRepository, PlanRepository, PointRepository};
+    use application::ports::{
+        ConnectionRepository, MemberRepository, PlanRepository, PointRepository,
+    };
     use async_trait::async_trait;
     use chrono::Utc;
     use domain::pagination::{PaginatedResult, PaginationParams};
+    use domain::plan_connection::PlanConnection;
     use domain::plan_member::{MemberRole, MemberStatus, PlanMember};
     use domain::plan_point::PlanPoint;
     use domain::trip_plan::{CreatePlanRequest, PlanVisibility, TripPlan, UpdatePlanRequest};
@@ -359,8 +641,15 @@ mod tests {
         ) -> Result<PaginatedResult<TripPlan>, DomainError> {
             unimplemented!()
         }
-        async fn update(&self, _id: Uuid, _r: &UpdatePlanRequest) -> Result<TripPlan, DomainError> {
-            unimplemented!()
+        async fn update(&self, _id: Uuid, r: &UpdatePlanRequest) -> Result<TripPlan, DomainError> {
+            // Echo an updated plan the way the real repo would: apply changed
+            // fields and bump the version so the ack carries the new value.
+            let mut updated = self.plan.clone();
+            if let Some(title) = &r.title {
+                updated.title = title.clone();
+            }
+            updated.resource_version += 1;
+            Ok(updated)
         }
         async fn list_public(
             &self,
@@ -426,6 +715,51 @@ mod tests {
             Ok(())
         }
         async fn reorder(&self, _plan_id: Uuid, _ids: &[Uuid]) -> Result<(), DomainError> {
+            Ok(())
+        }
+    }
+
+    struct FakeConnectionRepo {
+        connection_id: Uuid,
+        connections: Vec<PlanConnection>,
+    }
+
+    #[async_trait]
+    impl ConnectionRepository for FakeConnectionRepo {
+        async fn create(
+            &self,
+            plan_id: Uuid,
+            created_by: Uuid,
+            req: &CreateConnectionRequest,
+        ) -> Result<PlanConnection, DomainError> {
+            Ok(sample_connection(
+                self.connection_id,
+                plan_id,
+                created_by,
+                req.from_point_id,
+                req.to_point_id,
+                req.mode.as_deref().unwrap_or("driving"),
+            ))
+        }
+        async fn list_by_plan(&self, _plan_id: Uuid) -> Result<Vec<PlanConnection>, DomainError> {
+            Ok(self.connections.clone())
+        }
+        async fn update_mode(
+            &self,
+            plan_id: Uuid,
+            id: Uuid,
+            mode: &str,
+        ) -> Result<PlanConnection, DomainError> {
+            Ok(sample_connection(
+                id,
+                plan_id,
+                Uuid::new_v4(),
+                Uuid::new_v4(),
+                Uuid::new_v4(),
+                mode,
+            ))
+        }
+        async fn delete(&self, _plan_id: Uuid, _id: Uuid) -> Result<(), DomainError> {
             Ok(())
         }
     }
@@ -512,6 +846,28 @@ mod tests {
         }
     }
 
+    fn sample_connection(
+        id: Uuid,
+        plan_id: Uuid,
+        created_by: Uuid,
+        from_point_id: Uuid,
+        to_point_id: Uuid,
+        mode: &str,
+    ) -> PlanConnection {
+        PlanConnection {
+            id,
+            plan_id,
+            from_point_id,
+            to_point_id,
+            mode: mode.into(),
+            resource_version: 4,
+            created_by,
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+            deleted_at: None,
+        }
+    }
+
     fn sample_plan(owner_id: Uuid, plan_id: Uuid) -> TripPlan {
         TripPlan {
             id: plan_id,
@@ -532,10 +888,10 @@ mod tests {
         }
     }
 
-    /// Handler whose plan is owned by `owner_id`; `point_id` is the id echoed by
-    /// create/update. No membership, so non-owners are non-members.
-    fn make_handler(owner_id: Uuid, plan_id: Uuid, point_id: Uuid) -> OpHandler {
-        let service = PointService::new(
+    /// Handler whose plan is owned by `owner_id`; `point_id`/`conn_id` are the ids
+    /// echoed by create/update. No membership, so non-owners are non-members.
+    fn make_handler(owner_id: Uuid, plan_id: Uuid, point_id: Uuid, conn_id: Uuid) -> OpHandler {
+        let point_service = PointService::new(
             Arc::new(FakePointRepo {
                 point_id,
                 points: vec![sample_point(point_id, plan_id, owner_id, "西湖", 1)],
@@ -545,7 +901,33 @@ mod tests {
             }),
             Arc::new(FakeMemberRepo::default()),
         );
-        OpHandler::new(Arc::new(service))
+        let connection_service = ConnectionService::new(
+            Arc::new(FakeConnectionRepo {
+                connection_id: conn_id,
+                connections: vec![sample_connection(
+                    conn_id,
+                    plan_id,
+                    owner_id,
+                    Uuid::new_v4(),
+                    Uuid::new_v4(),
+                    "driving",
+                )],
+            }),
+            Arc::new(FakePlanRepo {
+                plan: sample_plan(owner_id, plan_id),
+            }),
+        );
+        let plan_service = PlanService::new(
+            Arc::new(FakePlanRepo {
+                plan: sample_plan(owner_id, plan_id),
+            }),
+            Arc::new(FakeMemberRepo::default()),
+        );
+        OpHandler::new(
+            Arc::new(point_service),
+            Arc::new(connection_service),
+            Arc::new(plan_service),
+        )
     }
 
     fn add_payload(day_index: i32) -> serde_json::Value {
@@ -560,8 +942,9 @@ mod tests {
 
     #[tokio::test]
     async fn unknown_op_type_is_rejected() {
-        let (owner, plan, point) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
-        let handler = make_handler(owner, plan, point);
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let handler = make_handler(owner, plan, point, conn);
 
         let result = handler
             .handle_point_op(owner, plan, "point.frobnicate", point, 1, serde_json::json!({}))
@@ -578,8 +961,9 @@ mod tests {
 
     #[tokio::test]
     async fn point_add_returns_ack_with_server_version() {
-        let (owner, plan, point) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
-        let handler = make_handler(owner, plan, point);
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let handler = make_handler(owner, plan, point, conn);
 
         let result = handler
             .handle_point_op(owner, plan, "point.add", Uuid::nil(), 0, add_payload(2))
@@ -606,8 +990,9 @@ mod tests {
 
     #[tokio::test]
     async fn point_add_invalid_payload_is_rejected() {
-        let (owner, plan, point) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
-        let handler = make_handler(owner, plan, point);
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let handler = make_handler(owner, plan, point, conn);
 
         // Missing required fields (name, coords) -> deserialization fails.
         let result = handler
@@ -624,9 +1009,10 @@ mod tests {
 
     #[tokio::test]
     async fn point_add_by_non_member_is_forbidden() {
-        let (owner, plan, point) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
         let stranger = Uuid::new_v4();
-        let handler = make_handler(owner, plan, point);
+        let handler = make_handler(owner, plan, point, conn);
 
         let result = handler
             .handle_point_op(stranger, plan, "point.add", Uuid::nil(), 0, add_payload(1))
@@ -640,8 +1026,9 @@ mod tests {
 
     #[tokio::test]
     async fn point_update_returns_ack() {
-        let (owner, plan, point) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
-        let handler = make_handler(owner, plan, point);
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let handler = make_handler(owner, plan, point, conn);
 
         let result = handler
             .handle_point_op(
@@ -665,8 +1052,9 @@ mod tests {
 
     #[tokio::test]
     async fn point_delete_returns_ack() {
-        let (owner, plan, point) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
-        let handler = make_handler(owner, plan, point);
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let handler = make_handler(owner, plan, point, conn);
 
         let result = handler
             .handle_point_op(owner, plan, "point.delete", point, 0, serde_json::Value::Null)
@@ -684,8 +1072,9 @@ mod tests {
 
     #[tokio::test]
     async fn point_reorder_returns_ack() {
-        let (owner, plan, point) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
-        let handler = make_handler(owner, plan, point);
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let handler = make_handler(owner, plan, point, conn);
 
         let payload = serde_json::json!({ "ordered_point_ids": [point, Uuid::new_v4()] });
         let result = handler
@@ -703,8 +1092,9 @@ mod tests {
 
     #[tokio::test]
     async fn point_reorder_missing_ids_is_rejected() {
-        let (owner, plan, point) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
-        let handler = make_handler(owner, plan, point);
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let handler = make_handler(owner, plan, point, conn);
 
         // Missing ordered_point_ids key -> reject instead of a false ack.
         let result = handler
@@ -721,8 +1111,9 @@ mod tests {
 
     #[tokio::test]
     async fn point_reorder_malformed_ids_is_rejected() {
-        let (owner, plan, point) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
-        let handler = make_handler(owner, plan, point);
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let handler = make_handler(owner, plan, point, conn);
 
         // Wrong-typed value (not an array of UUIDs) -> deserialization fails.
         let payload = serde_json::json!({ "ordered_point_ids": "not-an-array" });
@@ -740,8 +1131,9 @@ mod tests {
 
     #[tokio::test]
     async fn point_move_day_updates_day_index() {
-        let (owner, plan, point) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
-        let handler = make_handler(owner, plan, point);
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let handler = make_handler(owner, plan, point, conn);
 
         let result = handler
             .handle_point_op(
@@ -765,8 +1157,9 @@ mod tests {
 
     #[tokio::test]
     async fn point_move_day_missing_index_is_rejected() {
-        let (owner, plan, point) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
-        let handler = make_handler(owner, plan, point);
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let handler = make_handler(owner, plan, point, conn);
 
         let result = handler
             .handle_point_op(owner, plan, "point.move_day", point, 7, serde_json::json!({}))
@@ -776,6 +1169,305 @@ mod tests {
             Err(ServerMessage::OpReject { reason, .. }) => {
                 assert!(reason.starts_with("invalid_payload"), "got {reason}");
             }
+            other => panic!("expected OpReject, got {other:?}"),
+        }
+    }
+
+    // --- Connection ops ------------------------------------------------------
+
+    fn conn_add_payload() -> serde_json::Value {
+        serde_json::json!({
+            "from_point_id": Uuid::new_v4(),
+            "to_point_id": Uuid::new_v4(),
+            "mode": "walking"
+        })
+    }
+
+    #[tokio::test]
+    async fn connection_unknown_op_type_is_rejected() {
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let handler = make_handler(owner, plan, point, conn);
+
+        let result = handler
+            .handle_connection_op(
+                owner,
+                plan,
+                "connection.frobnicate",
+                conn,
+                1,
+                serde_json::json!({}),
+            )
+            .await;
+
+        match result {
+            Err(ServerMessage::OpReject { reason, op_type, .. }) => {
+                assert_eq!(reason, "unknown_op_type");
+                assert_eq!(op_type, "connection.frobnicate");
+            }
+            other => panic!("expected OpReject, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn connection_add_returns_ack_with_server_version() {
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let handler = make_handler(owner, plan, point, conn);
+
+        let result = handler
+            .handle_connection_op(owner, plan, "connection.add", Uuid::nil(), 0, conn_add_payload())
+            .await;
+
+        match result {
+            Ok(ServerMessage::OpAck {
+                op_type,
+                resource_id,
+                resource_version,
+                user_id,
+                client_op_id,
+                ..
+            }) => {
+                assert_eq!(op_type, "connection.add");
+                assert_eq!(resource_id, conn);
+                assert_eq!(resource_version, 4, "ack carries the server's stored version");
+                assert_eq!(user_id, owner);
+                assert!(client_op_id.is_empty(), "socket layer fills client_op_id");
+            }
+            other => panic!("expected OpAck, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn connection_add_invalid_payload_is_rejected() {
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let handler = make_handler(owner, plan, point, conn);
+
+        // Missing from_point_id/to_point_id -> deserialization fails.
+        let result = handler
+            .handle_connection_op(
+                owner,
+                plan,
+                "connection.add",
+                Uuid::nil(),
+                0,
+                serde_json::json!({ "mode": "walking" }),
+            )
+            .await;
+
+        match result {
+            Err(ServerMessage::OpReject { reason, .. }) => {
+                assert!(reason.starts_with("invalid_payload"), "got {reason}");
+            }
+            other => panic!("expected OpReject, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn connection_add_by_non_owner_is_forbidden() {
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let stranger = Uuid::new_v4();
+        let handler = make_handler(owner, plan, point, conn);
+
+        let result = handler
+            .handle_connection_op(
+                stranger,
+                plan,
+                "connection.add",
+                Uuid::nil(),
+                0,
+                conn_add_payload(),
+            )
+            .await;
+
+        match result {
+            Err(ServerMessage::OpReject { reason, .. }) => assert_eq!(reason, "forbidden"),
+            other => panic!("expected OpReject, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn connection_update_mode_returns_ack() {
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let handler = make_handler(owner, plan, point, conn);
+
+        let result = handler
+            .handle_connection_op(
+                owner,
+                plan,
+                "connection.update_mode",
+                conn,
+                4,
+                serde_json::json!({ "mode": "transit" }),
+            )
+            .await;
+
+        match result {
+            Ok(ServerMessage::OpAck { op_type, resource_id, result, .. }) => {
+                assert_eq!(op_type, "connection.update_mode");
+                assert_eq!(resource_id, conn);
+                assert_eq!(result["mode"], "transit");
+            }
+            other => panic!("expected OpAck, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn connection_update_mode_invalid_mode_is_rejected() {
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let handler = make_handler(owner, plan, point, conn);
+
+        // "flying" is not an accepted mode -> service validation fails, and the
+        // reject carries the server's current connection for reconciliation.
+        let result = handler
+            .handle_connection_op(
+                owner,
+                plan,
+                "connection.update_mode",
+                conn,
+                4,
+                serde_json::json!({ "mode": "flying" }),
+            )
+            .await;
+
+        match result {
+            Err(ServerMessage::OpReject { reason, resource_id, current, .. }) => {
+                assert_eq!(reason, "validation");
+                assert_eq!(resource_id, conn);
+                assert_eq!(current["id"], serde_json::json!(conn));
+            }
+            other => panic!("expected OpReject, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn connection_delete_returns_ack() {
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let handler = make_handler(owner, plan, point, conn);
+
+        let result = handler
+            .handle_connection_op(
+                owner,
+                plan,
+                "connection.delete",
+                conn,
+                0,
+                serde_json::Value::Null,
+            )
+            .await;
+
+        match result {
+            Ok(ServerMessage::OpAck { op_type, resource_id, result, .. }) => {
+                assert_eq!(op_type, "connection.delete");
+                assert_eq!(resource_id, conn);
+                assert_eq!(result["deleted"], true);
+            }
+            other => panic!("expected OpAck, got {other:?}"),
+        }
+    }
+
+    // --- Plan ops ------------------------------------------------------------
+
+    #[tokio::test]
+    async fn plan_unknown_op_type_is_rejected() {
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let handler = make_handler(owner, plan, point, conn);
+
+        let result = handler
+            .handle_plan_op(owner, plan, "plan.frobnicate", 1, serde_json::json!({}))
+            .await;
+
+        match result {
+            Err(ServerMessage::OpReject { reason, op_type, resource_id, .. }) => {
+                assert_eq!(reason, "unknown_op_type");
+                assert_eq!(op_type, "plan.frobnicate");
+                assert_eq!(resource_id, plan);
+            }
+            other => panic!("expected OpReject, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn plan_update_returns_ack_with_bumped_version() {
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let handler = make_handler(owner, plan, point, conn);
+
+        // sample_plan's resource_version is 1, so client_version 1 matches.
+        let result = handler
+            .handle_plan_op(
+                owner,
+                plan,
+                "plan.update",
+                1,
+                serde_json::json!({ "title": "新标题" }),
+            )
+            .await;
+
+        match result {
+            Ok(ServerMessage::OpAck { op_type, resource_id, result, resource_version, .. }) => {
+                assert_eq!(op_type, "plan.update");
+                assert_eq!(resource_id, plan);
+                assert_eq!(result["title"], "新标题");
+                assert_eq!(resource_version, 2, "ack carries the bumped version");
+            }
+            other => panic!("expected OpAck, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn plan_update_version_conflict_carries_current() {
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let handler = make_handler(owner, plan, point, conn);
+
+        // Stale client_version (2) != server version (1) -> version_conflict,
+        // and the reject carries the server's current plan for reconciliation.
+        let result = handler
+            .handle_plan_op(
+                owner,
+                plan,
+                "plan.update",
+                2,
+                serde_json::json!({ "title": "新标题" }),
+            )
+            .await;
+
+        match result {
+            Err(ServerMessage::OpReject { reason, resource_id, current, .. }) => {
+                assert_eq!(reason, "version_conflict");
+                assert_eq!(resource_id, plan);
+                assert_eq!(current["resource_version"], 1);
+            }
+            other => panic!("expected OpReject, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn plan_update_by_non_member_is_forbidden() {
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let stranger = Uuid::new_v4();
+        let handler = make_handler(owner, plan, point, conn);
+
+        let result = handler
+            .handle_plan_op(
+                stranger,
+                plan,
+                "plan.update",
+                1,
+                serde_json::json!({ "title": "新标题" }),
+            )
+            .await;
+
+        match result {
+            Err(ServerMessage::OpReject { reason, .. }) => assert_eq!(reason, "forbidden"),
             other => panic!("expected OpReject, got {other:?}"),
         }
     }
