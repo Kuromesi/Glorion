@@ -162,10 +162,24 @@ impl OpHandler {
         plan_id: Uuid,
         payload: serde_json::Value,
     ) -> Result<ServerMessage, ServerMessage> {
-        let ordered_ids: Vec<Uuid> = payload
-            .get("ordered_point_ids")
-            .and_then(|v| serde_json::from_value(v.clone()).ok())
-            .unwrap_or_default();
+        let ordered_ids: Vec<Uuid> = match payload.get("ordered_point_ids") {
+            Some(v) => serde_json::from_value(v.clone()).map_err(|e| {
+                reject(
+                    "point.reorder",
+                    Uuid::nil(),
+                    format!("invalid_payload: {e}"),
+                    serde_json::Value::Null,
+                )
+            })?,
+            None => {
+                return Err(reject(
+                    "point.reorder",
+                    Uuid::nil(),
+                    "invalid_payload: missing ordered_point_ids".to_string(),
+                    serde_json::Value::Null,
+                ));
+            }
+        };
 
         match self
             .point_service
@@ -684,6 +698,43 @@ mod tests {
                 assert_eq!(result["reordered"], true);
             }
             other => panic!("expected OpAck, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn point_reorder_missing_ids_is_rejected() {
+        let (owner, plan, point) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let handler = make_handler(owner, plan, point);
+
+        // Missing ordered_point_ids key -> reject instead of a false ack.
+        let result = handler
+            .handle_point_op(owner, plan, "point.reorder", Uuid::nil(), 0, serde_json::json!({}))
+            .await;
+
+        match result {
+            Err(ServerMessage::OpReject { reason, .. }) => {
+                assert!(reason.starts_with("invalid_payload"), "got {reason}");
+            }
+            other => panic!("expected OpReject, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn point_reorder_malformed_ids_is_rejected() {
+        let (owner, plan, point) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let handler = make_handler(owner, plan, point);
+
+        // Wrong-typed value (not an array of UUIDs) -> deserialization fails.
+        let payload = serde_json::json!({ "ordered_point_ids": "not-an-array" });
+        let result = handler
+            .handle_point_op(owner, plan, "point.reorder", Uuid::nil(), 0, payload)
+            .await;
+
+        match result {
+            Err(ServerMessage::OpReject { reason, .. }) => {
+                assert!(reason.starts_with("invalid_payload"), "got {reason}");
+            }
+            other => panic!("expected OpReject, got {other:?}"),
         }
     }
 
