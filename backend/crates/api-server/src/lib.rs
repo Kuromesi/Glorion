@@ -6,6 +6,7 @@ pub mod middleware;
 pub mod response;
 pub mod routes;
 
+use collab::{room::RoomManager, CollabState};
 use application::{
     admin_service::AdminService,
     ai_service::AiService,
@@ -320,6 +321,17 @@ pub fn create_router(
                 ])),
         );
 
+    // Collaborative-editing WebSocket. Kept outside the `api` block's governor
+    // layer: a long-lived socket upgrade is one request, so per-request rate
+    // limiting doesn't apply, and SmartIpKeyExtractor would reject the upgrade
+    // for the same keyless-request reason as /health.
+    let collab_state = Arc::new(CollabState {
+        room_manager: Arc::new(RoomManager::new()),
+    });
+    let collab_routes = Router::new()
+        .route("/plans/{plan_id}/collab", get(collab::ws_handler))
+        .with_state(collab_state);
+
     // /health must sit OUTSIDE the governor layer. The deploy healthcheck curls it
     // from inside the container with no X-Forwarded-For, and SmartIpKeyExtractor
     // returns 500 ("Unable To Extract Key") on a keyless request. Merging the route
@@ -327,4 +339,5 @@ pub fn create_router(
     Router::new()
         .route("/health", get(|| async { "ok" }))
         .merge(api)
+        .merge(collab_routes)
 }

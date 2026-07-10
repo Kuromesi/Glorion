@@ -2,9 +2,9 @@
 //!
 //! Each plan being edited collaboratively maps to one [`Room`]. A [`Room`]
 //! tracks the users currently connected and the channel used to push
-//! [`crate::collab::message::ServerMessage`]s to each of them. Connection
-//! lifecycle (add/remove/broadcast) is implemented in Task 5.
+//! [`crate::collab::message::ServerMessage`]s to each of them.
 
+use super::message::{OnlineUser, ServerMessage};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
@@ -32,6 +32,81 @@ impl Room {
             users: RwLock::new(HashMap::new()),
         }
     }
+
+    /// Register a user's connection, assigning a presence color, and return the
+    /// public [`OnlineUser`] view of them (for inclusion in the online roster).
+    pub async fn add_user(
+        &self,
+        user_id: Uuid,
+        display_name: String,
+        sender: tokio::sync::mpsc::UnboundedSender<String>,
+    ) -> OnlineUser {
+        let mut users = self.users.write().await;
+        let color = generate_color(users.len());
+        users.insert(
+            user_id,
+            UserState {
+                display_name: display_name.clone(),
+                focus: None,
+                color: color.clone(),
+                sender,
+            },
+        );
+
+        OnlineUser {
+            user_id,
+            display_name,
+            focus: None,
+            color,
+        }
+    }
+
+    /// Drop a user's connection from the room. No-op if they were not present.
+    pub async fn remove_user(&self, user_id: Uuid) {
+        self.users.write().await.remove(&user_id);
+    }
+
+    /// Snapshot of everyone currently connected, for the `users_online` roster.
+    pub async fn get_online_users(&self) -> Vec<OnlineUser> {
+        self.users
+            .read()
+            .await
+            .iter()
+            .map(|(id, state)| OnlineUser {
+                user_id: *id,
+                display_name: state.display_name.clone(),
+                focus: state.focus,
+                color: state.color.clone(),
+            })
+            .collect()
+    }
+
+    /// Serialize `message` once and push it to every connected user, optionally
+    /// skipping `exclude` (e.g. the user who triggered the event). Sends to
+    /// closed channels are ignored; the disconnect path removes those users.
+    pub async fn broadcast(&self, message: &ServerMessage, exclude: Option<Uuid>) {
+        let msg_json = match serde_json::to_string(message) {
+            Ok(json) => json,
+            Err(err) => {
+                tracing::error!(%err, "failed to serialize ServerMessage for broadcast");
+                return;
+            }
+        };
+        let users = self.users.read().await;
+        for (user_id, state) in users.iter() {
+            if exclude == Some(*user_id) {
+                continue;
+            }
+            let _ = state.sender.send(msg_json.clone());
+        }
+    }
+}
+
+/// Deterministically pick a presence color for the nth user in a room, cycling
+/// through a fixed palette so colors stay stable and readable.
+fn generate_color(index: usize) -> String {
+    const COLORS: &[&str] = &["#FF6B6B", "#4ECDC4", "#45B7D1", "#FFA07A", "#98D8C8"];
+    COLORS[index % COLORS.len()].to_string()
 }
 
 /// Owns the set of active [`Room`]s, keyed by plan id.
@@ -92,5 +167,98 @@ mod tests {
     async fn new_room_starts_empty() {
         let room = Room::new(Uuid::new_v4());
         assert!(room.users.read().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn add_user_registers_and_returns_online_view() {
+        let room = Room::new(Uuid::new_v4());
+        let user_id = Uuid::new_v4();
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+
+        let online = room.add_user(user_id, "Ada".into(), tx).await;
+
+        assert_eq!(online.user_id, user_id);
+        assert_eq!(online.display_name, "Ada");
+        assert!(online.focus.is_none());
+        assert_eq!(online.color, "#FF6B6B", "first user gets the first color");
+        assert_eq!(room.get_online_users().await.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn add_user_assigns_distinct_colors_by_join_order() {
+        let room = Room::new(Uuid::new_v4());
+        let (tx1, _r1) = tokio::sync::mpsc::unbounded_channel();
+        let (tx2, _r2) = tokio::sync::mpsc::unbounded_channel();
+
+        let first = room.add_user(Uuid::new_v4(), "One".into(), tx1).await;
+        let second = room.add_user(Uuid::new_v4(), "Two".into(), tx2).await;
+
+        assert_eq!(first.color, "#FF6B6B");
+        assert_eq!(second.color, "#4ECDC4");
+    }
+
+    #[tokio::test]
+    async fn remove_user_drops_from_roster() {
+        let room = Room::new(Uuid::new_v4());
+        let user_id = Uuid::new_v4();
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+
+        room.add_user(user_id, "Ada".into(), tx).await;
+        room.remove_user(user_id).await;
+
+        assert!(room.get_online_users().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn remove_absent_user_is_noop() {
+        let room = Room::new(Uuid::new_v4());
+        // Removing someone who never joined must not panic.
+        room.remove_user(Uuid::new_v4()).await;
+        assert!(room.get_online_users().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn broadcast_delivers_to_all_users() {
+        let room = Room::new(Uuid::new_v4());
+        let (tx1, mut rx1) = tokio::sync::mpsc::unbounded_channel();
+        let (tx2, mut rx2) = tokio::sync::mpsc::unbounded_channel();
+        let u1 = Uuid::new_v4();
+        let u2 = Uuid::new_v4();
+        room.add_user(u1, "One".into(), tx1).await;
+        room.add_user(u2, "Two".into(), tx2).await;
+
+        let msg = ServerMessage::Presence {
+            user_id: u1,
+            display_name: "One".into(),
+            focus: None,
+        };
+        room.broadcast(&msg, None).await;
+
+        let expected = serde_json::to_string(&msg).unwrap();
+        assert_eq!(rx1.recv().await.unwrap(), expected);
+        assert_eq!(rx2.recv().await.unwrap(), expected);
+    }
+
+    #[tokio::test]
+    async fn broadcast_skips_excluded_user() {
+        let room = Room::new(Uuid::new_v4());
+        let (tx1, mut rx1) = tokio::sync::mpsc::unbounded_channel();
+        let (tx2, mut rx2) = tokio::sync::mpsc::unbounded_channel();
+        let u1 = Uuid::new_v4();
+        let u2 = Uuid::new_v4();
+        room.add_user(u1, "One".into(), tx1).await;
+        room.add_user(u2, "Two".into(), tx2).await;
+
+        let msg = ServerMessage::UserJoined {
+            user_id: u1,
+            display_name: "One".into(),
+            users_online: room.get_online_users().await,
+        };
+        room.broadcast(&msg, Some(u1)).await;
+
+        // u2 receives it; u1 was excluded and its channel stays empty.
+        assert!(rx2.recv().await.is_some());
+        drop(room); // close senders so the excluded receiver terminates
+        assert!(rx1.recv().await.is_none());
     }
 }
