@@ -19,6 +19,7 @@ use infrastructure::{
     route_repo::PgRouteRepository, settings_repo::PgSettingsRepository,
     user_repo::PgUserRepository,
 };
+use tracing_subscriber::Layer;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
@@ -74,12 +75,16 @@ async fn bootstrap_admin(
 async fn main() {
     dotenvy::dotenv().ok();
 
+    // App log ring buffer — must be created before tracing init so it captures events from startup.
+    let app_log_buffer = infrastructure::app_log_buffer::AppLogBuffer::new(2000);
+
     tracing_subscriber::registry()
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| "api_server=info,tower_http=info".into()),
         )
         .with(tracing_subscriber::fmt::layer())
+        .with(app_log_buffer.clone().with_filter(tracing_subscriber::filter::LevelFilter::INFO))
         .init();
 
     let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
@@ -114,6 +119,7 @@ async fn main() {
     let member_repo = Arc::new(PgMemberRepository::new(pool.clone()));
 
     let admin_repo = Arc::new(infrastructure::admin_repo::PgAdminRepository::new(pool.clone()));
+    let audit_log_repo = Arc::new(infrastructure::audit_log_repo::PgAuditLogRepository::new(pool.clone()));
 
     // Bootstrap the configured admin (identity in config.toml, password in env).
     if let Some(admin_cfg) = &config.admin {
@@ -175,6 +181,8 @@ async fn main() {
     let admin_service = Arc::new(application::admin_service::AdminService::new(
         admin_repo.clone(),
         system_settings_repo.clone(),
+        audit_log_repo,
+        Arc::new(app_log_buffer.clone()),
         admin_config_snapshot,
     ));
 

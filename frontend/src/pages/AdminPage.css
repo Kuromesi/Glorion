@@ -500,6 +500,11 @@
   color: var(--info);
 }
 
+.admin-page .badge-rejected {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
 .admin-page .badge-readonly {
   background: color-mix(in srgb, var(--text-muted) 10%, transparent);
   color: var(--text-muted);
@@ -661,4 +666,304 @@
   .admin-page .stat-value { font-size: 24px; }
   .admin-page .config-grid { grid-template-columns: 1fr; }
   .admin-page .data-table-wrap { overflow-x: auto; }
+}
+
+/* ═══════════════════════════════════════════════════════
+   LOG VIEWER
+   ═══════════════════════════════════════════════════════ */
+
+/* ── Tab bar ── */
+.admin-page .log-tabs {
+  display: flex; align-items: center; gap: 2px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.admin-page .log-tab {
+  padding: 10px 18px; font-size: 13px; font-weight: 500;
+  color: var(--text-muted); background: none; border: none;
+  cursor: pointer; font-family: var(--font-body);
+  border-bottom: 2px solid transparent;
+  transition: all 0.2s var(--ease-out);
+  position: relative; bottom: -1px;
+}
+.admin-page .log-tab:hover { color: var(--text); }
+.admin-page .log-tab.active {
+  color: var(--primary); font-weight: 600;
+  border-bottom-color: var(--primary);
+}
+.admin-page .log-tab .tab-count {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text-muted) 12%, transparent);
+  font-size: 10px; font-weight: 600; margin-left: 6px;
+  color: var(--text-muted);
+}
+.admin-page .log-tab.active .tab-count {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--primary);
+}
+
+/* ── Filter bar ── */
+.admin-page .log-filter-bar {
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 16px; flex-wrap: wrap;
+}
+.admin-page .log-search {
+  position: relative; flex: 0 1 240px;
+}
+.admin-page .log-search input {
+  width: 100%; height: 36px; padding: 0 12px 0 34px;
+  border: 1.5px solid var(--border); border-radius: var(--radius-md);
+  background: var(--surface); font-size: 12px; color: var(--text);
+  font-family: var(--font-body);
+  transition: border-color 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out);
+}
+.admin-page .log-search input::placeholder { color: var(--text-faint); }
+.admin-page .log-search input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 12%, transparent);
+  outline: none;
+}
+.admin-page .log-search svg {
+  position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+  width: 14px; height: 14px; color: var(--text-faint); pointer-events: none;
+}
+
+.admin-page .filter-chip {
+  padding: 6px 14px; border-radius: var(--radius-pill);
+  font-size: 12px; font-weight: 500;
+  border: 1.5px solid var(--border); background: transparent;
+  color: var(--text-muted); cursor: pointer; font-family: var(--font-body);
+  transition: all 0.2s var(--ease-out);
+}
+.admin-page .filter-chip:hover { border-color: var(--primary); color: var(--primary); }
+.admin-page .filter-chip.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+.admin-page .level-pill {
+  padding: 6px 14px; border-radius: var(--radius-pill);
+  font-size: 11px; font-weight: 500; letter-spacing: 0.03em;
+  border: 1.5px solid var(--border); background: transparent;
+  color: var(--text-muted); cursor: pointer;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+  transition: all 0.2s var(--ease-out);
+}
+.admin-page .level-pill:hover { border-color: var(--text-muted); }
+.admin-page .level-pill.active.level-info { background: color-mix(in srgb, var(--info) 12%, transparent); border-color: var(--info); color: var(--info); font-weight: 600; }
+.admin-page .level-pill.active.level-warn { background: color-mix(in srgb, #d4a843 12%, transparent); border-color: #d4a843; color: #d4a843; font-weight: 600; }
+.admin-page .level-pill.active.level-error { background: color-mix(in srgb, var(--accent) 12%, transparent); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.admin-page .level-pill.active.level-debug { background: color-mix(in srgb, #8b7ec8 12%, transparent); border-color: #8b7ec8; color: #8b7ec8; font-weight: 600; }
+
+.admin-page .filter-sep { width: 1px; height: 20px; background: var(--border); flex-shrink: 0; }
+.admin-page .filter-spacer { flex: 1; }
+
+/* ── Live toggle ── */
+.admin-page .live-toggle {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12px; color: var(--text-muted); font-weight: 500;
+}
+.admin-page .live-toggle-switch {
+  position: relative; width: 36px; height: 20px; flex-shrink: 0;
+}
+.admin-page .live-toggle-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+.admin-page .live-track {
+  position: absolute; inset: 0;
+  background: var(--border); border-radius: var(--radius-pill);
+  cursor: pointer; transition: background 0.2s var(--ease-out);
+}
+.admin-page .live-track::after {
+  content: ''; position: absolute; top: 2px; left: 2px;
+  width: 16px; height: 16px; background: #fff; border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+  transition: transform 0.2s var(--ease-out);
+}
+.admin-page .live-toggle-switch input:checked + .live-track { background: var(--primary); }
+.admin-page .live-toggle-switch input:checked + .live-track::after { transform: translateX(16px); }
+.admin-page .live-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--primary); display: none;
+}
+.admin-page .live-dot.visible {
+  display: inline-block;
+  animation: live-pulse 1.5s ease-in-out infinite;
+}
+@keyframes live-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.8); }
+}
+
+/* ═══════════════════════════════════════════════
+   AUDIT LOG
+   ═══════════════════════════════════════════════ */
+.admin-page .audit-log {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); overflow: hidden;
+}
+.admin-page .audit-entry {
+  display: flex; align-items: flex-start; gap: 14px;
+  padding: 16px 20px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
+  transition: background 0.15s var(--ease-out);
+}
+.admin-page .audit-entry:last-child { border-bottom: none; }
+.admin-page .audit-entry:hover { background: color-mix(in srgb, var(--primary) 2%, transparent); }
+
+.admin-page .audit-actor-dot {
+  width: 32px; height: 32px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; color: #fff; flex-shrink: 0;
+  margin-top: 2px;
+}
+.admin-page .audit-actor-dot.type-admin { background: #5b4cb8; }
+.admin-page .audit-actor-dot.type-user { background: var(--primary); }
+.admin-page .audit-actor-dot.type-system { background: #8b7ec8; }
+.admin-page .audit-actor-dot.type-agent { background: var(--info); }
+
+.admin-page .audit-body { flex: 1; min-width: 0; }
+.admin-page .audit-line { font-size: 13px; color: var(--text); line-height: 1.5; }
+.admin-page .audit-line .actor-name { font-weight: 600; }
+.admin-page .audit-line .action-verb { font-weight: 600; color: var(--primary); }
+.admin-page .audit-line .action-verb.destructive { color: var(--accent); }
+.admin-page .audit-line .target { font-weight: 500; }
+.admin-page .audit-line .target-badge {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 1px 7px; border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--text-muted) 8%, transparent);
+  font-size: 11px; font-weight: 500; color: var(--text-muted);
+}
+
+.admin-page .audit-meta {
+  display: flex; align-items: center; gap: 12px;
+  margin-top: 4px; font-size: 11px; color: var(--text-faint);
+}
+.admin-page .audit-meta .meta-time {
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+  font-size: 11px;
+}
+.admin-page .audit-meta .meta-type {
+  padding: 1px 6px; border-radius: var(--radius-pill);
+  font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em;
+}
+.admin-page .meta-type.type-admin { background: color-mix(in srgb, #5b4cb8 10%, transparent); color: #5b4cb8; }
+.admin-page .meta-type.type-user { background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--primary); }
+.admin-page .meta-type.type-system { background: color-mix(in srgb, #8b7ec8 10%, transparent); color: #8b7ec8; }
+.admin-page .meta-type.type-agent { background: color-mix(in srgb, var(--info) 10%, transparent); color: var(--info); }
+
+.admin-page .audit-time-col {
+  flex-shrink: 0; text-align: right; min-width: 80px;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+  font-size: 11px; color: var(--text-faint);
+  padding-top: 4px;
+}
+
+.admin-page .audit-detail {
+  margin-top: 8px; padding: 10px 14px;
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+  border-radius: var(--radius-sm); border: 1px solid var(--border);
+  font-size: 12px; color: var(--text-muted);
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+  line-height: 1.7;
+}
+.admin-page .audit-detail kbd {
+  display: inline-block; padding: 0 4px; border-radius: 3px;
+  background: var(--surface); border: 1px solid var(--border);
+  font-family: inherit; font-size: 11px; color: var(--text);
+}
+
+.admin-page .log-empty {
+  padding: 48px 20px; text-align: center;
+  font-size: 13px; color: var(--text-muted);
+}
+.admin-page .log-pagination {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 20px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
+  font-size: 12px; color: var(--text-muted);
+}
+
+/* ═══════════════════════════════════════════════
+   APP LOG — refined terminal stream
+   ═══════════════════════════════════════════════ */
+.admin-page .app-log {
+  background: #1e1d1a;
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: var(--radius-lg); overflow: hidden;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+}
+.admin-page .app-log-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 20px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  background: rgba(255,255,255,0.03);
+}
+.admin-page .app-log-title {
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+  font-size: 12px; font-weight: 600; color: #b8b4a8;
+  display: flex; align-items: center; gap: 8px;
+}
+.admin-page .app-log-title .term-icon { width: 16px; height: 16px; opacity: 0.5; }
+.admin-page .app-log-stats {
+  display: flex; gap: 16px;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+  font-size: 11px;
+}
+.admin-page .app-log-stat { color: #7a766c; }
+.admin-page .app-log-stat .stat-num { font-weight: 600; }
+.admin-page .app-log-stat .stat-num.s-error { color: var(--accent); }
+.admin-page .app-log-stat .stat-num.s-warn { color: #d4a843; }
+.admin-page .app-log-stat .stat-num.s-info { color: var(--info); }
+
+.admin-page .app-log-body {
+  max-height: 560px; overflow-y: auto;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+  font-size: 12px; line-height: 1.65;
+}
+.admin-page .app-log-body::-webkit-scrollbar { width: 6px; }
+.admin-page .app-log-body::-webkit-scrollbar-track { background: transparent; }
+.admin-page .app-log-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 3px; }
+
+.admin-page .log-line {
+  display: flex; align-items: stretch;
+  border-bottom: 1px solid rgba(255,255,255,0.03);
+  transition: background 0.1s;
+}
+.admin-page .log-line:hover { background: #33322d; }
+.admin-page .log-line:hover .log-severity-bar { box-shadow: 0 0 8px currentColor; }
+
+.admin-page .log-severity-bar { width: 3px; flex-shrink: 0; transition: box-shadow 0.2s; }
+.admin-page .log-severity-bar.s-info { background: var(--info); color: var(--info); }
+.admin-page .log-severity-bar.s-warn { background: #d4a843; color: #d4a843; }
+.admin-page .log-severity-bar.s-error { background: var(--accent); color: var(--accent); }
+.admin-page .log-severity-bar.s-debug { background: #8b7ec8; color: #8b7ec8; }
+
+.admin-page .log-line-content {
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 5px 16px 5px 14px; flex: 1; min-width: 0;
+}
+.admin-page .log-timestamp {
+  color: #5a574e; flex-shrink: 0;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.admin-page .log-level {
+  width: 42px; text-align: center; flex-shrink: 0;
+  font-weight: 600; font-size: 10px; letter-spacing: 0.04em;
+  text-transform: uppercase; padding: 1px 0; border-radius: 3px;
+}
+.admin-page .log-level.s-info { color: var(--info); background: color-mix(in srgb, var(--info) 10%, transparent); }
+.admin-page .log-level.s-warn { color: #d4a843; background: rgba(212,168,67,0.1); }
+.admin-page .log-level.s-error { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.admin-page .log-level.s-debug { color: #8b7ec8; background: rgba(139,126,200,0.1); }
+
+.admin-page .log-module {
+  color: #6a665c; flex-shrink: 0; width: 120px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.admin-page .log-message {
+  color: #c8c4b8; flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.admin-page .log-line.is-error .log-message { color: #e8c4b8; }
+.admin-page .log-empty-dark {
+  padding: 48px 20px; text-align: center;
+  font-size: 13px; color: #5a574e;
 }

@@ -5,9 +5,9 @@ use uuid::Uuid;
 
 use domain::error::DomainError;
 use domain::system_setting::{KEY_REGISTRATION_ENABLED, KEY_REQUIRE_APPROVAL};
-use domain::user::{ROLE_ADMIN, ROLE_USER, STATUS_ACTIVE, STATUS_DISABLED, UserProfile};
+use domain::user::{ROLE_ADMIN, ROLE_USER, STATUS_ACTIVE, STATUS_DISABLED, STATUS_REJECTED, UserProfile};
 
-use crate::ports::{AdminRepository, AdminStats, SystemSettingsRepository};
+use crate::ports::{AdminRepository, AdminStats, AuditLogEntry, AuditLogRepository, AppLogEntry, SystemSettingsRepository};
 
 /// Read-only snapshot of tunable system config for the admin UI. Secrets are
 /// pre-masked by the caller (main.rs) into `*_hint` fields; full values never
@@ -53,18 +53,40 @@ pub struct AdminSettings {
 pub struct AdminService {
     admin_repo: Arc<dyn AdminRepository>,
     settings_repo: Arc<dyn SystemSettingsRepository>,
+    audit_log_repo: Arc<dyn AuditLogRepository>,
+    app_log_provider: Arc<dyn AppLogProvider>,
     config_snapshot: AdminConfigSnapshot,
+}
+
+/// Trait to abstract over the in-memory app log buffer so the application layer
+/// doesn't depend on infrastructure types.
+pub trait AppLogProvider: Send + Sync {
+    fn entries(&self, level: Option<&str>, search: Option<&str>, limit: usize) -> Vec<AppLogEntry>;
+    fn stats(&self) -> AppLogStats;
+    fn clear(&self);
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct AppLogStats {
+    pub error: u64,
+    pub warn: u64,
+    pub info: u64,
+    pub debug: u64,
 }
 
 impl AdminService {
     pub fn new(
         admin_repo: Arc<dyn AdminRepository>,
         settings_repo: Arc<dyn SystemSettingsRepository>,
+        audit_log_repo: Arc<dyn AuditLogRepository>,
+        app_log_provider: Arc<dyn AppLogProvider>,
         config_snapshot: AdminConfigSnapshot,
     ) -> Self {
         Self {
             admin_repo,
             settings_repo,
+            audit_log_repo,
+            app_log_provider,
             config_snapshot,
         }
     }
@@ -101,7 +123,7 @@ impl AdminService {
             }
         }
         if let Some(s) = status.as_deref() {
-            if s != STATUS_ACTIVE && s != STATUS_DISABLED {
+            if s != STATUS_ACTIVE && s != STATUS_DISABLED && s != STATUS_REJECTED {
                 return Err(DomainError::Validation(format!("invalid status: {s}")));
             }
         }
@@ -154,9 +176,49 @@ impl AdminService {
     pub async fn reject_user(&self, id: Uuid) -> Result<UserProfile, DomainError> {
         let user = self
             .admin_repo
-            .update_user_role_status(id, None, Some(STATUS_DISABLED))
+            .update_user_role_status(id, None, Some(STATUS_REJECTED))
             .await?;
         Ok(UserProfile::from(user))
+    }
+
+    // ── Logs ──
+
+    pub async fn list_audit_logs(
+        &self,
+        search: Option<String>,
+        action: Option<String>,
+        limit: i64,
+        offset: i64,
+    ) -> Result<(Vec<AuditLogEntry>, i64), DomainError> {
+        let limit = limit.clamp(1, 100);
+        let offset = offset.max(0);
+        let entries = self
+            .audit_log_repo
+            .list(search.as_deref(), action.as_deref(), limit, offset)
+            .await?;
+        let total = self
+            .audit_log_repo
+            .count(search.as_deref(), action.as_deref())
+            .await?;
+        Ok((entries, total))
+    }
+
+    pub fn list_app_logs(
+        &self,
+        level: Option<String>,
+        search: Option<String>,
+        limit: usize,
+    ) -> (Vec<AppLogEntry>, AppLogStats) {
+        let limit = limit.min(500);
+        let entries = self
+            .app_log_provider
+            .entries(level.as_deref(), search.as_deref(), limit);
+        let stats = self.app_log_provider.stats();
+        (entries, stats)
+    }
+
+    pub fn flush_app_logs(&self) {
+        self.app_log_provider.clear();
     }
 }
 
@@ -262,12 +324,41 @@ mod tests {
         }
     }
 
+    struct MockAuditLog;
+
+    #[async_trait]
+    impl AuditLogRepository for MockAuditLog {
+        async fn list(&self, _s: Option<&str>, _a: Option<&str>, _l: i64, _o: i64) -> Result<Vec<AuditLogEntry>, DomainError> {
+            Ok(vec![])
+        }
+        async fn count(&self, _s: Option<&str>, _a: Option<&str>) -> Result<i64, DomainError> {
+            Ok(0)
+        }
+        async fn insert(&self, _entry: &AuditLogEntry) -> Result<(), DomainError> {
+            Ok(())
+        }
+    }
+
+    struct MockAppLog;
+
+    impl AppLogProvider for MockAppLog {
+        fn entries(&self, _level: Option<&str>, _search: Option<&str>, _limit: usize) -> Vec<AppLogEntry> {
+            vec![]
+        }
+        fn stats(&self) -> AppLogStats {
+            AppLogStats::default()
+        }
+        fn clear(&self) {}
+    }
+
     fn service(users: Vec<User>, registration: bool) -> AdminService {
         AdminService::new(
             Arc::new(MockAdmin { users }),
             Arc::new(MockSettings {
                 value: Mutex::new(registration),
             }),
+            Arc::new(MockAuditLog),
+            Arc::new(MockAppLog),
             snapshot(),
         )
     }

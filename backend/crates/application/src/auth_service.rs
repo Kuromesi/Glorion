@@ -15,7 +15,7 @@ use domain::user::{AuthTokens, LoginRequest, RegisterRequest, UserProfile};
 
 use crate::ports::{SystemSettingsRepository, UserRepository};
 use domain::system_setting::{KEY_REGISTRATION_ENABLED, KEY_REQUIRE_APPROVAL};
-use domain::user::{ROLE_ADMIN, STATUS_ACTIVE, STATUS_DISABLED, STATUS_PENDING};
+use domain::user::{ROLE_ADMIN, STATUS_ACTIVE, STATUS_DISABLED, STATUS_PENDING, STATUS_REJECTED};
 
 const JWT_ISSUER: &str = "glorion";
 const JWT_AUDIENCE: &str = "glorion-web";
@@ -144,6 +144,10 @@ impl AuthService {
 
         if user.status == STATUS_PENDING {
             return Err(DomainError::Forbidden("账户待审批，请联系管理员".into()));
+        }
+
+        if user.status == STATUS_REJECTED {
+            return Err(DomainError::Forbidden("账户已被拒绝，请联系管理员".into()));
         }
 
         let stored_hash = user

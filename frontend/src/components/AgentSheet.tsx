@@ -78,7 +78,7 @@ export default function AgentSheet({ onSubmit, onClose, submitting, error }: Age
           </div>
         </div>
 
-        {/* 帮我发现 — disabled this phase */}
+        {/* 帮我发现 — disabled this phase
         <div style={{ marginTop: 16 }}>
           <div style={{ fontSize: 10.5, letterSpacing: '0.06em', fontWeight: 700, color: 'var(--text-faint)', margin: '0 2px 8px', display: 'flex', gap: 6, alignItems: 'center' }}>
             帮我发现
@@ -99,6 +99,7 @@ export default function AgentSheet({ onSubmit, onClose, submitting, error }: Age
             ))}
           </div>
         </div>
+        */}
 
         {/* composer */}
         <div style={{ marginTop: 16, display: 'flex', alignItems: 'center', gap: 9, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 16, padding: '9px 9px 9px 14px' }}>

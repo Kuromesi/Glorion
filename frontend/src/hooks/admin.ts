@@ -72,3 +72,31 @@ export function useRejectUser() {
     },
   })
 }
+
+// ── Logs ──
+
+export function useAuditLogs(params: { search?: string; action?: string; limit?: number; offset?: number }) {
+  return useQuery({
+    queryKey: ['admin', 'audit-logs', params],
+    queryFn: async () =>
+      (await adminApi.listAuditLogs({ ...params, limit: params.limit ?? 30, offset: params.offset ?? 0 }))
+        .data.data,
+  })
+}
+
+export function useAppLogs(params: { level?: string; search?: string; limit?: number }) {
+  return useQuery({
+    queryKey: ['admin', 'app-logs', params],
+    queryFn: async () =>
+      (await adminApi.listAppLogs({ ...params, limit: params.limit ?? 200 })).data.data,
+    refetchInterval: 5000,
+  })
+}
+
+export function useFlushAppLogs() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => adminApi.flushAppLogs(),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'app-logs'] }),
+  })
+}

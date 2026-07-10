@@ -106,3 +106,52 @@ pub async fn reject_user(
     let user = service.reject_user(id).await?;
     Ok(ApiResponse(serde_json::json!(user)))
 }
+
+// ── Logs ──
+
+#[derive(Debug, Deserialize)]
+pub struct AuditLogsQuery {
+    pub search: Option<String>,
+    pub action: Option<String>,
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AppLogsQuery {
+    pub level: Option<String>,
+    pub search: Option<String>,
+    pub limit: Option<usize>,
+}
+
+pub async fn list_audit_logs(
+    State(service): State<Arc<AdminService>>,
+    _admin: AdminUser,
+    Query(q): Query<AuditLogsQuery>,
+) -> Result<ApiResponse<serde_json::Value>, ApiError> {
+    let (entries, total) = service
+        .list_audit_logs(q.search, q.action, q.limit.unwrap_or(30), q.offset.unwrap_or(0))
+        .await?;
+    Ok(ApiResponse(serde_json::json!({ "entries": entries, "total": total })))
+}
+
+pub async fn list_app_logs(
+    State(service): State<Arc<AdminService>>,
+    _admin: AdminUser,
+    Query(q): Query<AppLogsQuery>,
+) -> Result<ApiResponse<serde_json::Value>, ApiError> {
+    let (entries, stats) = service.list_app_logs(q.level, q.search, q.limit.unwrap_or(200));
+    Ok(ApiResponse(serde_json::json!({
+        "entries": entries,
+        "total": entries.len(),
+        "stats": stats,
+    })))
+}
+
+pub async fn flush_app_logs(
+    State(service): State<Arc<AdminService>>,
+    _admin: AdminUser,
+) -> Result<ApiResponse<serde_json::Value>, ApiError> {
+    service.flush_app_logs();
+    Ok(ApiResponse(serde_json::json!({ "message": "logs flushed" })))
+}

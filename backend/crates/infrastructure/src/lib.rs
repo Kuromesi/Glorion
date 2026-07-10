@@ -30,6 +30,8 @@ pub fn map_db_err(e: sqlx::Error) -> DomainError {
 pub mod admin_repo;
 pub mod ai_usage_repo;
 pub mod amap_provider;
+pub mod app_log_buffer;
+pub mod audit_log_repo;
 pub mod comment_repo;
 pub mod connection_repo;
 pub mod conversation_repo;

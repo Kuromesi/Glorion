@@ -325,6 +325,45 @@ pub trait AdminRepository: Send + Sync {
     ) -> Result<User, DomainError>;
 }
 
+// ── Audit Logs ──
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct AuditLogEntry {
+    pub id: Uuid,
+    pub actor_user_id: Option<Uuid>,
+    pub actor_type: String,
+    pub actor_name: String,
+    pub action: String,
+    pub target_type: String,
+    pub target_id: Option<String>,
+    pub target_name: Option<String>,
+    pub metadata: serde_json::Value,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
+#[async_trait]
+pub trait AuditLogRepository: Send + Sync {
+    async fn list(
+        &self,
+        search: Option<&str>,
+        action: Option<&str>,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<AuditLogEntry>, DomainError>;
+    async fn count(&self, search: Option<&str>, action: Option<&str>) -> Result<i64, DomainError>;
+    async fn insert(&self, entry: &AuditLogEntry) -> Result<(), DomainError>;
+}
+
+// ── App Logs (in-memory ring buffer) ──
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct AppLogEntry {
+    pub timestamp: String,
+    pub level: String,
+    pub module: String,
+    pub message: String,
+}
+
 #[async_trait]
 pub trait AiUsageRepository: Send + Sync {
     /// Atomically bump today's counter and return the post-increment value.

@@ -266,6 +266,11 @@ pub fn create_router(
             "/settings",
             get(routes::admin::get_settings).patch(routes::admin::update_settings),
         )
+        .route("/audit-logs", get(routes::admin::list_audit_logs))
+        .route(
+            "/app-logs",
+            get(routes::admin::list_app_logs).delete(routes::admin::flush_app_logs),
+        )
         .with_state(admin_service);
 
     let api = Router::new()

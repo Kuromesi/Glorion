@@ -8,6 +8,7 @@ pub const ROLE_ADMIN: &str = "admin";
 pub const STATUS_ACTIVE: &str = "active";
 pub const STATUS_DISABLED: &str = "disabled";
 pub const STATUS_PENDING: &str = "pending";
+pub const STATUS_REJECTED: &str = "rejected";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct User {

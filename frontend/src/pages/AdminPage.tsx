@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import './AdminPage.css'
-import { useAdminStats, useAdminUsers, useAdminSettings, useUpdateUser, useSetRegistration, useSetRequireApproval, useApproveUser, useRejectUser } from '../hooks/admin'
+import { useAdminStats, useAdminUsers, useAdminSettings, useUpdateUser, useSetRegistration, useSetRequireApproval, useApproveUser, useRejectUser, useAuditLogs, useAppLogs, useFlushAppLogs } from '../hooks/admin'
 import { useToast } from '../components/toast-context'
 import { useAuthStore } from '../stores/auth-store'
+import Modal from '../components/Modal'
 import type { UserProfile } from '../types/api'
-import type { AdminConfigSnapshot } from '../api/admin'
+import type { AdminConfigSnapshot, AuditLogEntry, AppLogEntry, AppLogLevel } from '../api/admin'
 
 const PIN_COLORS = ['#E86F5A', '#1A5C4C', '#5BA4B5', '#F0C27F', '#9B59B6', '#3498DB']
 const roleFilters = [
@@ -13,8 +14,17 @@ const roleFilters = [
   { key: 'admin', label: '管理员' },
   { key: 'user', label: '用户' },
   { key: 'pending', label: '待审批' },
+  { key: 'rejected', label: '已拒绝' },
   { key: 'disabled', label: '已停用' },
 ]
+
+type PendingAction =
+  | { kind: 'approve'; user: UserProfile }
+  | { kind: 'reject'; user: UserProfile }
+  | { kind: 'toggle-approval'; next: boolean }
+  | { kind: 'toggle-registration'; next: boolean }
+  | { kind: 'flush-logs' }
+  | null
 
 function initials(name: string): string {
   return name.trim().slice(0, 1) || '?'
@@ -23,6 +33,13 @@ function initials(name: string): string {
 export default function AdminPage() {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
+  const [pendingAction, setPendingAction] = useState<PendingAction>(null)
+  const [logTab, setLogTab] = useState<'audit' | 'app'>('audit')
+  const [auditSearch, setAuditSearch] = useState('')
+  const [auditActionFilter, setAuditActionFilter] = useState('')
+  const [appSearch, setAppSearch] = useState('')
+  const [appLevelFilter, setAppLevelFilter] = useState<AppLogLevel | ''>('')
+  const [appLive, setAppLive] = useState(true)
   const { showToast } = useToast()
   const user = useAuthStore(s => s.user)
   const logout = useAuthStore(s => s.logout)
@@ -36,49 +53,59 @@ export default function AdminPage() {
   const setRequireApproval = useSetRequireApproval()
   const approveUser = useApproveUser()
   const rejectUser = useRejectUser()
+  const auditLogs = useAuditLogs({ search: auditSearch || undefined, action: auditActionFilter || undefined })
+  const appLogs = useAppLogs({ level: appLevelFilter || undefined, search: appSearch || undefined })
+  const flushAppLogs = useFlushAppLogs()
 
   const rows: UserProfile[] = (users.data?.users ?? []).filter(u => {
     if (filter === 'all') return true
     if (filter === 'disabled') return u.status === 'disabled'
     if (filter === 'pending') return u.status === 'pending'
+    if (filter === 'rejected') return u.status === 'rejected'
     return u.role === filter
   })
 
-  const onToggleRegistration = async () => {
+  const onToggleRegistration = () => {
     const next = !(settings.data?.registration_enabled ?? true)
-    try {
-      await setRegistration.mutateAsync(next)
-      showToast(next ? '已开放注册' : '已关闭注册', 'success')
-    } catch {
-      showToast('操作失败，请重试', 'error')
-    }
+    setPendingAction({ kind: 'toggle-registration', next })
   }
 
-  const onToggleRequireApproval = async () => {
+  const onToggleRequireApproval = () => {
     const next = !(settings.data?.require_approval ?? false)
-    try {
-      await setRequireApproval.mutateAsync(next)
-      showToast(next ? '已启用审批' : '已关闭审批', 'success')
-    } catch {
-      showToast('操作失败，请重试', 'error')
-    }
+    setPendingAction({ kind: 'toggle-approval', next })
   }
 
-  const onApprove = async (u: UserProfile) => {
-    try {
-      await approveUser.mutateAsync(u.id)
-      showToast('已批准用户', 'success')
-    } catch {
-      showToast('操作失败，请重试', 'error')
-    }
+  const onApprove = (u: UserProfile) => {
+    setPendingAction({ kind: 'approve', user: u })
   }
 
-  const onReject = async (u: UserProfile) => {
+  const onReject = (u: UserProfile) => {
+    setPendingAction({ kind: 'reject', user: u })
+  }
+
+  const confirmPendingAction = async () => {
+    if (!pendingAction) return
     try {
-      await rejectUser.mutateAsync(u.id)
-      showToast('已拒绝用户', 'success')
+      if (pendingAction.kind === 'approve') {
+        await approveUser.mutateAsync(pendingAction.user.id)
+        showToast('已批准用户', 'success')
+      } else if (pendingAction.kind === 'reject') {
+        await rejectUser.mutateAsync(pendingAction.user.id)
+        showToast('已拒绝用户', 'success')
+      } else if (pendingAction.kind === 'toggle-approval') {
+        await setRequireApproval.mutateAsync(pendingAction.next)
+        showToast(pendingAction.next ? '已启用审批' : '已关闭审批', 'success')
+      } else if (pendingAction.kind === 'toggle-registration') {
+        await setRegistration.mutateAsync(pendingAction.next)
+        showToast(pendingAction.next ? '已开放注册' : '已关闭注册', 'success')
+      } else if (pendingAction.kind === 'flush-logs') {
+        await flushAppLogs.mutateAsync()
+        showToast('已清空应用日志', 'success')
+      }
     } catch {
       showToast('操作失败，请重试', 'error')
+    } finally {
+      setPendingAction(null)
     }
   }
 
@@ -130,6 +157,12 @@ export default function AdminPage() {
             <a href="#config">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
               系统配置
+            </a>
+          </li>
+          <li>
+            <a href="#logs">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+              日志
             </a>
           </li>
         </ul>
@@ -269,7 +302,7 @@ export default function AdminPage() {
                     <tr><td colSpan={6} className="empty">没有匹配的用户。换个搜索词试试。</td></tr>
                   )}
                   {rows.map((u, i) => (
-                    <tr key={u.id} className={u.status === 'disabled' ? 'row-muted' : ''}>
+                    <tr key={u.id} className={u.status === 'disabled' || u.status === 'rejected' ? 'row-muted' : ''}>
                       <td>
                         <div className="user-cell">
                           <div className="avatar" style={{ background: PIN_COLORS[i % PIN_COLORS.length] }}>
@@ -286,8 +319,8 @@ export default function AdminPage() {
                       </td>
                       <td>{u.created_at.slice(0, 10)}</td>
                       <td>
-                        <span className={`badge ${u.status === 'disabled' ? 'badge-disabled' : u.status === 'pending' ? 'badge-pending' : 'badge-active'}`}>
-                          {u.status === 'disabled' ? '停用' : u.status === 'pending' ? '待审批' : '活跃'}
+                        <span className={`badge ${u.status === 'disabled' ? 'badge-disabled' : u.status === 'pending' ? 'badge-pending' : u.status === 'rejected' ? 'badge-rejected' : 'badge-active'}`}>
+                          {u.status === 'disabled' ? '停用' : u.status === 'pending' ? '待审批' : u.status === 'rejected' ? '已拒绝' : '活跃'}
                         </span>
                       </td>
                       <td>
@@ -309,6 +342,14 @@ export default function AdminPage() {
                                 拒绝
                               </button>
                             </>
+                          ) : u.status === 'rejected' ? (
+                            <button
+                              className="btn-ghost"
+                              onClick={() => onApprove(u)}
+                              disabled={approveUser.isPending}
+                            >
+                              批准
+                            </button>
                           ) : (
                             <>
                               <button
@@ -347,8 +388,200 @@ export default function AdminPage() {
             {settings.isError && <div className="stat-loading">加载配置失败，请刷新重试。</div>}
             {settings.data && <ConfigGrid config={settings.data.system_config} />}
           </section>
+
+          {/* ── 日志 ── */}
+          <section id="logs">
+            <div className="section-header">
+              <h2 className="section-title">日志</h2>
+              <div className="section-subtitle">审计记录与应用运行日志</div>
+            </div>
+
+            {/* Tab bar */}
+            <div className="log-tabs">
+              <button className={`log-tab${logTab === 'audit' ? ' active' : ''}`} onClick={() => setLogTab('audit')}>
+                审计日志
+                <span className="tab-count">{auditLogs.data?.total ?? '—'}</span>
+              </button>
+              <button className={`log-tab${logTab === 'app' ? ' active' : ''}`} onClick={() => setLogTab('app')}>
+                应用日志
+                <span className="tab-count">{appLogs.data?.total ?? '—'}</span>
+              </button>
+            </div>
+
+            {/* ── Audit Log Panel ── */}
+            {logTab === 'audit' && (
+              <>
+                <div className="log-filter-bar">
+                  <div className="log-search">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input
+                      type="text"
+                      placeholder="搜索操作、用户或目标…"
+                      value={auditSearch}
+                      onChange={e => setAuditSearch(e.target.value)}
+                    />
+                  </div>
+                  {[
+                    { key: '', label: '全部' },
+                    { key: 'approve', label: '审批' },
+                    { key: 'login', label: '登录' },
+                    { key: 'settings', label: '配置' },
+                    { key: 'user_update', label: '用户管理' },
+                  ].map(f => (
+                    <button
+                      key={f.key}
+                      className={`filter-chip${auditActionFilter === f.key ? ' active' : ''}`}
+                      onClick={() => setAuditActionFilter(f.key)}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="audit-log">
+                  {auditLogs.isLoading && <div className="log-empty">加载中…</div>}
+                  {auditLogs.isError && <div className="log-empty">加载审计日志失败，请刷新重试。</div>}
+                  {!auditLogs.isLoading && !auditLogs.isError && (auditLogs.data?.entries.length ?? 0) === 0 && (
+                    <div className="log-empty">暂无审计日志。</div>
+                  )}
+                  {auditLogs.data?.entries.map(entry => (
+                    <AuditEntry key={entry.id} entry={entry} />
+                  ))}
+                  {auditLogs.data && auditLogs.data.total > 30 && (
+                    <div className="log-pagination">
+                      <span>显示 1–{Math.min(30, auditLogs.data.total)} / 共 {auditLogs.data.total} 条</span>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+
+            {/* ── App Log Panel ── */}
+            {logTab === 'app' && (
+              <>
+                <div className="log-filter-bar">
+                  <div className="log-search">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input
+                      type="text"
+                      placeholder="搜索日志内容…"
+                      value={appSearch}
+                      onChange={e => setAppSearch(e.target.value)}
+                    />
+                  </div>
+                  {(['error', 'warn', 'info', 'debug'] as const).map(level => (
+                    <button
+                      key={level}
+                      className={`level-pill${appLevelFilter === level ? ' active' : ''} level-${level}`}
+                      onClick={() => setAppLevelFilter(appLevelFilter === level ? '' : level)}
+                    >
+                      {level.toUpperCase()}
+                    </button>
+                  ))}
+                  <div className="filter-sep" />
+                  <div className="filter-spacer" />
+                  <div className="live-toggle">
+                    <span className={`live-dot${appLive ? ' visible' : ''}`} />
+                    <span>实时</span>
+                    <label className="live-toggle-switch">
+                      <input type="checkbox" checked={appLive} onChange={e => setAppLive(e.target.checked)} />
+                      <span className="live-track" />
+                    </label>
+                  </div>
+                  <button
+                    className="btn-ghost danger"
+                    onClick={() => setPendingAction({ kind: 'flush-logs' } as any)}
+                    disabled={flushAppLogs.isPending}
+                  >
+                    清空日志
+                  </button>
+                </div>
+
+                <AppLogPanel
+                  entries={appLogs.data?.entries ?? []}
+                  stats={appLogs.data?.stats}
+                  isLoading={appLogs.isLoading}
+                  isError={appLogs.isError}
+                  live={appLive}
+                />
+              </>
+            )}
+          </section>
         </main>
       </div>
+
+      {pendingAction?.kind === 'approve' && (
+        <Modal
+          title="批准用户"
+          confirmText="批准"
+          onConfirm={confirmPendingAction}
+          onCancel={() => setPendingAction(null)}
+        >
+          <p style={{ color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.7 }}>
+            确认批准「{pendingAction.user.display_name}」？批准后该用户即可登录平台。
+          </p>
+        </Modal>
+      )}
+
+      {pendingAction?.kind === 'reject' && (
+        <Modal
+          title="拒绝用户"
+          confirmText="拒绝"
+          destructive
+          onConfirm={confirmPendingAction}
+          onCancel={() => setPendingAction(null)}
+        >
+          <p style={{ color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.7 }}>
+            确认拒绝「{pendingAction.user.display_name}」的注册申请？拒绝后需要手动批准才能恢复。
+          </p>
+        </Modal>
+      )}
+
+      {pendingAction?.kind === 'toggle-approval' && (
+        <Modal
+          title={pendingAction.next ? '启用审批' : '关闭审批'}
+          confirmText="确认"
+          destructive={!pendingAction.next}
+          onConfirm={confirmPendingAction}
+          onCancel={() => setPendingAction(null)}
+        >
+          <p style={{ color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.7 }}>
+            {pendingAction.next
+              ? '启用后，所有新注册用户需管理员审批后才能登录。'
+              : '关闭后，新注册用户无需审批即可直接登录。'}
+          </p>
+        </Modal>
+      )}
+
+      {pendingAction?.kind === 'toggle-registration' && (
+        <Modal
+          title={pendingAction.next ? '开放注册' : '关闭注册'}
+          confirmText="确认"
+          destructive={!pendingAction.next}
+          onConfirm={confirmPendingAction}
+          onCancel={() => setPendingAction(null)}
+        >
+          <p style={{ color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.7 }}>
+            {pendingAction.next
+              ? '开放后，任何人都可以自助注册账号。'
+              : '关闭后，新用户将无法注册。'}
+          </p>
+        </Modal>
+      )}
+
+      {pendingAction?.kind === 'flush-logs' && (
+        <Modal
+          title="清空应用日志"
+          confirmText="清空"
+          destructive
+          onConfirm={confirmPendingAction}
+          onCancel={() => setPendingAction(null)}
+        >
+          <p style={{ color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.7 }}>
+            确认清空所有应用日志？清空后无法恢复。
+          </p>
+        </Modal>
+      )}
     </div>
   )
 }
@@ -460,6 +693,129 @@ function ConfigGrid({ config }: { config: AdminConfigSnapshot }) {
           </div>
         ))}
         {config.secret_hints.length === 0 && <div className="cfg-row"><span className="cfg-key">无密钥</span></div>}
+      </div>
+    </div>
+  )
+}
+
+// ── Audit Log Entry ──
+
+const AUDIT_ACTION_LABELS: Record<string, { verb: string; destructive?: boolean }> = {
+  approve: { verb: '批准了' },
+  reject: { verb: '拒绝了', destructive: true },
+  login: { verb: '登录了' },
+  register: { verb: '注册了' },
+  settings_update: { verb: '更新了' },
+  user_update: { verb: '修改了' },
+  rate_limit: { verb: '触发' },
+}
+
+function formatRelativeTime(dateStr: string): string {
+  const diff = Date.now() - new Date(dateStr).getTime()
+  const mins = Math.floor(diff / 60000)
+  if (mins < 1) return '刚刚'
+  if (mins < 60) return `${mins} 分钟前`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `${hours} 小时前`
+  const days = Math.floor(hours / 24)
+  return `${days} 天前`
+}
+
+function AuditEntry({ entry }: { entry: AuditLogEntry }) {
+  const [expanded, setExpanded] = useState(false)
+  const actorLabel = AUDIT_ACTION_LABELS[entry.action] ?? { verb: entry.action }
+  const timeStr = new Date(entry.created_at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  const hasMeta = Object.keys(entry.metadata).length > 0
+
+  return (
+    <div className="audit-entry" onClick={hasMeta ? () => setExpanded(!expanded) : undefined} style={hasMeta ? { cursor: 'pointer' } : undefined}>
+      <div className={`audit-actor-dot type-${entry.actor_type}`}>
+        {initials(entry.actor_name)}
+      </div>
+      <div className="audit-body">
+        <div className="audit-line">
+          <span className="actor-name">{entry.actor_name}</span>{' '}
+          <span className={`action-verb${actorLabel.destructive ? ' destructive' : ''}`}>{actorLabel.verb}</span>{' '}
+          {entry.target_name && <>
+            {entry.target_type === 'user' ? '用户 ' : ''}
+            <span className="target">{entry.target_name}</span>
+          </>}
+          {entry.target_type === 'settings' && <span className="target">系统设置</span>}
+          {entry.target_type === 'rate_limit' && <span className="target-badge">限流</span>}
+        </div>
+        <div className="audit-meta">
+          <span className="meta-time">{timeStr}</span>
+          <span className={`meta-type type-${entry.actor_type}`}>{entry.actor_type}</span>
+        </div>
+        {expanded && hasMeta && (
+          <div className="audit-detail">
+            {Object.entries(entry.metadata).map(([k, v]) => (
+              <div key={k}><kbd>{k}</kbd>: {typeof v === 'string' ? v : JSON.stringify(v)}</div>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="audit-time-col">{formatRelativeTime(entry.created_at)}</div>
+    </div>
+  )
+}
+
+// ── App Log Panel ──
+
+function AppLogPanel({
+  entries,
+  stats,
+  isLoading,
+  isError,
+  live,
+}: {
+  entries: AppLogEntry[]
+  stats?: { error: number; warn: number; info: number; debug: number }
+  isLoading: boolean
+  isError: boolean
+  live: boolean
+}) {
+  const bodyRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (live && bodyRef.current) {
+      bodyRef.current.scrollTop = bodyRef.current.scrollHeight
+    }
+  }, [entries.length, live])
+
+  return (
+    <div className="app-log">
+      <div className="app-log-header">
+        <div className="app-log-title">
+          <svg className="term-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          glorion-api · stdout
+        </div>
+        {stats && (
+          <div className="app-log-stats">
+            <span className="app-log-stat"><span className="stat-num s-error">{stats.error}</span> errors</span>
+            <span className="app-log-stat"><span className="stat-num s-warn">{stats.warn}</span> warnings</span>
+            <span className="app-log-stat"><span className="stat-num s-info">{stats.info}</span> info</span>
+          </div>
+        )}
+      </div>
+
+      <div className="app-log-body" ref={bodyRef}>
+        {isLoading && <div className="log-empty-dark">加载中…</div>}
+        {isError && <div className="log-empty-dark">加载日志失败。</div>}
+        {!isLoading && !isError && entries.length === 0 && (
+          <div className="log-empty-dark">暂无日志条目。</div>
+        )}
+        {entries.map((entry, i) => (
+          <div key={`${entry.timestamp}-${i}`} className={`log-line${entry.level === 'error' ? ' is-error' : ''}`}>
+            <div className={`log-severity-bar s-${entry.level}`} />
+            <div className="log-line-content">
+              <span className="log-timestamp">{new Date(entry.timestamp).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3 } as Intl.DateTimeFormatOptions)}</span>
+              <span className={`log-level s-${entry.level}`}>{entry.level.toUpperCase()}</span>
+              <span className="log-module">{entry.module}</span>
+              <span className="log-message">{entry.message}</span>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   )
