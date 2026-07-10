@@ -91,4 +91,62 @@ describe('useCollabWebSocket', () => {
     unmount()
     expect(mockWs.close).toHaveBeenCalled()
   })
+
+  it('should reconnect with backoff after an unexpected close', () => {
+    vi.useFakeTimers()
+    try {
+      const { result } = renderHook(() => useCollabWebSocket('plan-123', 'token-abc'))
+      expect(WebSocket).toHaveBeenCalledTimes(1)
+
+      // Simulate a dropped connection.
+      act(() => getHandler('close')())
+      expect(result.current.connected).toBe(false)
+
+      // Nothing happens before the 1s initial delay.
+      act(() => vi.advanceTimersByTime(999))
+      expect(WebSocket).toHaveBeenCalledTimes(1)
+
+      // A new socket is opened once the delay elapses.
+      act(() => vi.advanceTimersByTime(1))
+      expect(WebSocket).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('should not reconnect after an intentional teardown (unmount)', () => {
+    vi.useFakeTimers()
+    try {
+      const { unmount } = renderHook(() => useCollabWebSocket('plan-123', 'token-abc'))
+      expect(WebSocket).toHaveBeenCalledTimes(1)
+
+      unmount()
+      act(() => vi.advanceTimersByTime(60_000))
+      expect(WebSocket).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('should reset the retry count once reconnected', () => {
+    vi.useFakeTimers()
+    mockWs.readyState = WebSocket.CONNECTING
+    try {
+      const { result } = renderHook(() => useCollabWebSocket('plan-123', 'token-abc'))
+      act(() => getHandler('open')())
+      expect(result.current.connected).toBe(true)
+
+      // Drop, then let the first reconnect attempt fire.
+      act(() => getHandler('close')())
+      act(() => vi.advanceTimersByTime(1000))
+      expect(result.current.retryCount).toBe(1)
+
+      // The reconnected socket reports open -> backoff resets.
+      act(() => getHandler('open')())
+      expect(result.current.connected).toBe(true)
+      expect(result.current.retryCount).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

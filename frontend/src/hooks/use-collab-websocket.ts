@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCollabReconnect } from './use-collab-reconnect'
 
 interface UseCollabWebSocketOptions {
   /** Called with the parsed JSON payload of every incoming message. */
@@ -9,8 +10,11 @@ interface UseCollabWebSocketOptions {
  * Manages the WebSocket connection to a plan's collaborative-editing room.
  *
  * Lifecycle: connects on mount, disconnects on unmount, and reconnects when
- * `planId` or `token` change. Reconnection *after a drop* is intentionally out
- * of scope here — Task 12 adds that on top of this hook.
+ * `planId` or `token` change. When the socket drops unexpectedly it reconnects
+ * automatically with exponential backoff (see `useCollabReconnect`): the close
+ * flips `shouldReconnect` on, and a successful open flips it back off and resets
+ * the backoff. `retryCount` surfaces the current attempt for UI (e.g. a
+ * "reconnecting…" indicator).
  *
  * The collab endpoint lives at `/plans/{planId}/collab`, which is not under
  * `/api`, so it is not covered by the Vite dev proxy or the current nginx
@@ -24,16 +28,23 @@ export function useCollabWebSocket(
 ) {
   const { onMessage } = options
   const wsRef = useRef<WebSocket | null>(null)
+  // Tears down the current socket (detaching listeners first so its close is
+  // silent), so an intentional teardown never looks like a drop to reconnect.
+  const teardownRef = useRef<(() => void) | null>(null)
   const [connected, setConnected] = useState(false)
+  const [shouldReconnect, setShouldReconnect] = useState(false)
 
   // Keep the latest callback in a ref so an inline `onMessage` from the caller
-  // doesn't force the connection effect to tear down and reconnect every render.
+  // doesn't force `connect` to change identity and reconnect every render.
   const onMessageRef = useRef(onMessage)
   useEffect(() => {
     onMessageRef.current = onMessage
   }, [onMessage])
 
-  useEffect(() => {
+  const connect = useCallback(() => {
+    // Drop any existing socket before opening a new one (reconnect reuses this).
+    teardownRef.current?.()
+
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
     const wsUrl = `${proto}//${window.location.host}/plans/${planId}/collab?token=${token}`
     const ws = new WebSocket(wsUrl)
@@ -42,8 +53,14 @@ export function useCollabWebSocket(
     // A mocked/already-open socket won't emit 'open', so seed state from readyState.
     setConnected(ws.readyState === WebSocket.OPEN)
 
-    const handleOpen = () => setConnected(true)
-    const handleClose = () => setConnected(false)
+    const handleOpen = () => {
+      setConnected(true)
+      setShouldReconnect(false)
+    }
+    const handleClose = () => {
+      setConnected(false)
+      setShouldReconnect(true)
+    }
     const handleMessage = (event: MessageEvent) => {
       try {
         onMessageRef.current?.(JSON.parse(event.data))
@@ -56,14 +73,34 @@ export function useCollabWebSocket(
     ws.addEventListener('close', handleClose)
     ws.addEventListener('message', handleMessage)
 
-    return () => {
+    teardownRef.current = () => {
       ws.removeEventListener('open', handleOpen)
       ws.removeEventListener('close', handleClose)
       ws.removeEventListener('message', handleMessage)
       ws.close()
-      wsRef.current = null
+      teardownRef.current = null
     }
   }, [planId, token])
+
+  useEffect(() => {
+    connect()
+    return () => {
+      teardownRef.current?.()
+      wsRef.current = null
+    }
+  }, [connect])
+
+  // Only drive reconnection while we're actually down; a live socket must never
+  // schedule an attempt.
+  const { retryCount, reset: resetReconnect } = useCollabReconnect(
+    shouldReconnect && !connected,
+    connect,
+  )
+
+  // Reset the backoff once a connection is (re-)established.
+  useEffect(() => {
+    if (connected) resetReconnect()
+  }, [connected, resetReconnect])
 
   const send = useCallback((message: unknown) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
@@ -71,5 +108,5 @@ export function useCollabWebSocket(
     }
   }, [])
 
-  return { connected, send }
+  return { connected, send, retryCount }
 }
