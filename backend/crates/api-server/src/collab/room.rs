@@ -22,7 +22,9 @@ pub struct UserState {
     pub focus: Option<Uuid>,
     pub color: String,
     /// Serialized `ServerMessage`s are pushed here to reach this user's socket.
-    pub sender: tokio::sync::mpsc::UnboundedSender<String>,
+    /// Bounded so a slow consumer can't make messages pile up without limit; when
+    /// the buffer is full the sender drops the message rather than block or grow.
+    pub sender: tokio::sync::mpsc::Sender<String>,
 }
 
 impl Room {
@@ -39,7 +41,7 @@ impl Room {
         &self,
         user_id: Uuid,
         display_name: String,
-        sender: tokio::sync::mpsc::UnboundedSender<String>,
+        sender: tokio::sync::mpsc::Sender<String>,
     ) -> OnlineUser {
         let mut users = self.users.write().await;
         let color = generate_color(users.len());
@@ -90,8 +92,10 @@ impl Room {
     }
 
     /// Serialize `message` once and push it to every connected user, optionally
-    /// skipping `exclude` (e.g. the user who triggered the event). Sends to
-    /// closed channels are ignored; the disconnect path removes those users.
+    /// skipping `exclude` (e.g. the user who triggered the event). Uses a
+    /// non-blocking `try_send`: a closed channel (disconnect path removes that
+    /// user) or a full one (slow consumer) drops the message instead of blocking
+    /// the broadcast or letting the queue grow without bound.
     pub async fn broadcast(&self, message: &ServerMessage, exclude: Option<Uuid>) {
         let msg_json = match serde_json::to_string(message) {
             Ok(json) => json,
@@ -105,8 +109,14 @@ impl Room {
             if exclude == Some(*user_id) {
                 continue;
             }
-            let _ = state.sender.send(msg_json.clone());
+            let _ = state.sender.try_send(msg_json.clone());
         }
+    }
+
+    /// True when no users are connected. Used by [`RoomManager`] to reclaim an
+    /// empty room after the last participant departs.
+    pub async fn is_empty(&self) -> bool {
+        self.users.read().await.is_empty()
     }
 }
 
@@ -136,6 +146,26 @@ impl RoomManager {
             .entry(plan_id)
             .or_insert_with(|| Arc::new(Room::new(plan_id)))
             .clone()
+    }
+
+    /// Drop the room for `plan_id` from the registry if it has no connected users.
+    /// Called on the departure path so empty rooms don't accumulate unbounded. The
+    /// emptiness check runs while holding the registry write lock, so it can't race
+    /// a concurrent `get_or_create` inserting into the same slot. Any still-held
+    /// `Arc<Room>` (e.g. the departing connection's) keeps working until dropped.
+    pub async fn remove_if_empty(&self, plan_id: Uuid) {
+        let mut rooms = self.rooms.write().await;
+        if let Some(room) = rooms.get(&plan_id) {
+            if room.is_empty().await {
+                rooms.remove(&plan_id);
+            }
+        }
+    }
+
+    /// Number of live rooms in the registry. Test/observability helper.
+    #[cfg(test)]
+    pub async fn room_count(&self) -> usize {
+        self.rooms.read().await.len()
     }
 }
 
@@ -181,7 +211,7 @@ mod tests {
     async fn add_user_registers_and_returns_online_view() {
         let room = Room::new(Uuid::new_v4());
         let user_id = Uuid::new_v4();
-        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let (tx, _rx) = tokio::sync::mpsc::channel(16);
 
         let online = room.add_user(user_id, "Ada".into(), tx).await;
 
@@ -195,8 +225,8 @@ mod tests {
     #[tokio::test]
     async fn add_user_assigns_distinct_colors_by_join_order() {
         let room = Room::new(Uuid::new_v4());
-        let (tx1, _r1) = tokio::sync::mpsc::unbounded_channel();
-        let (tx2, _r2) = tokio::sync::mpsc::unbounded_channel();
+        let (tx1, _r1) = tokio::sync::mpsc::channel(16);
+        let (tx2, _r2) = tokio::sync::mpsc::channel(16);
 
         let first = room.add_user(Uuid::new_v4(), "One".into(), tx1).await;
         let second = room.add_user(Uuid::new_v4(), "Two".into(), tx2).await;
@@ -209,7 +239,7 @@ mod tests {
     async fn remove_user_drops_from_roster() {
         let room = Room::new(Uuid::new_v4());
         let user_id = Uuid::new_v4();
-        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let (tx, _rx) = tokio::sync::mpsc::channel(16);
 
         room.add_user(user_id, "Ada".into(), tx).await;
         room.remove_user(user_id).await;
@@ -229,7 +259,7 @@ mod tests {
     async fn update_focus_sets_users_focus() {
         let room = Room::new(Uuid::new_v4());
         let user_id = Uuid::new_v4();
-        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let (tx, _rx) = tokio::sync::mpsc::channel(16);
         room.add_user(user_id, "Ada".into(), tx).await;
 
         let target = Uuid::new_v4();
@@ -243,7 +273,7 @@ mod tests {
     async fn update_focus_can_clear_focus() {
         let room = Room::new(Uuid::new_v4());
         let user_id = Uuid::new_v4();
-        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let (tx, _rx) = tokio::sync::mpsc::channel(16);
         room.add_user(user_id, "Ada".into(), tx).await;
 
         room.update_focus(user_id, Some(Uuid::new_v4())).await;
@@ -265,8 +295,8 @@ mod tests {
     #[tokio::test]
     async fn broadcast_delivers_to_all_users() {
         let room = Room::new(Uuid::new_v4());
-        let (tx1, mut rx1) = tokio::sync::mpsc::unbounded_channel();
-        let (tx2, mut rx2) = tokio::sync::mpsc::unbounded_channel();
+        let (tx1, mut rx1) = tokio::sync::mpsc::channel(16);
+        let (tx2, mut rx2) = tokio::sync::mpsc::channel(16);
         let u1 = Uuid::new_v4();
         let u2 = Uuid::new_v4();
         room.add_user(u1, "One".into(), tx1).await;
@@ -287,8 +317,8 @@ mod tests {
     #[tokio::test]
     async fn broadcast_skips_excluded_user() {
         let room = Room::new(Uuid::new_v4());
-        let (tx1, mut rx1) = tokio::sync::mpsc::unbounded_channel();
-        let (tx2, mut rx2) = tokio::sync::mpsc::unbounded_channel();
+        let (tx1, mut rx1) = tokio::sync::mpsc::channel(16);
+        let (tx2, mut rx2) = tokio::sync::mpsc::channel(16);
         let u1 = Uuid::new_v4();
         let u2 = Uuid::new_v4();
         room.add_user(u1, "One".into(), tx1).await;
@@ -305,5 +335,53 @@ mod tests {
         assert!(rx2.recv().await.is_some());
         drop(room); // close senders so the excluded receiver terminates
         assert!(rx1.recv().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn broadcast_drops_when_channel_full_without_blocking() {
+        // A bounded channel that is never drained models a slow client. The
+        // broadcast must not block or grow the queue past its bound.
+        let room = Room::new(Uuid::new_v4());
+        let (tx, _rx) = tokio::sync::mpsc::channel(1);
+        let user_id = Uuid::new_v4();
+        room.add_user(user_id, "Slow".into(), tx).await;
+
+        let msg = ServerMessage::Presence {
+            user_id,
+            display_name: "Slow".into(),
+            focus: None,
+        };
+        // Far more sends than the buffer holds; excess is dropped, none block.
+        for _ in 0..100 {
+            room.broadcast(&msg, None).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn remove_if_empty_reclaims_room_after_last_user_leaves() {
+        let manager = RoomManager::new();
+        let plan_id = Uuid::new_v4();
+        let user_id = Uuid::new_v4();
+        let (tx, _rx) = tokio::sync::mpsc::channel(16);
+
+        let room = manager.get_or_create(plan_id).await;
+        room.add_user(user_id, "Ada".into(), tx).await;
+        assert_eq!(manager.room_count().await, 1);
+
+        // Still populated: nothing is reclaimed.
+        manager.remove_if_empty(plan_id).await;
+        assert_eq!(manager.room_count().await, 1);
+
+        // Last user leaves, then the empty room is dropped from the registry.
+        room.remove_user(user_id).await;
+        manager.remove_if_empty(plan_id).await;
+        assert_eq!(manager.room_count().await, 0);
+    }
+
+    #[tokio::test]
+    async fn remove_if_empty_is_noop_for_unknown_plan() {
+        let manager = RoomManager::new();
+        manager.remove_if_empty(Uuid::new_v4()).await;
+        assert_eq!(manager.room_count().await, 0);
     }
 }

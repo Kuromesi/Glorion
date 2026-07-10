@@ -6,9 +6,12 @@
 //! `user_joined` to the rest, then pumps frames until the socket closes and
 //! broadcasts `user_left`.
 //!
-//! Connections are authenticated before joining a room: the `token` query
-//! parameter is verified as a JWT, the user's identity is resolved, and access to
-//! the plan (owner or accepted editor) is confirmed. The `init` snapshot then
+//! Connections are authenticated before joining a room: the client's first frame
+//! must be a [`ClientMessage::Auth`] carrying the JWT (kept out of the URL so the
+//! token never lands in proxy/WAF/browser-history logs). The token is verified,
+//! the user's identity is resolved, and access to the plan (owner or accepted
+//! editor) is confirmed. A short timeout bounds the unauthenticated window: a
+//! socket that sends no auth frame in time is closed. The `init` snapshot then
 //! carries the real plan, points, and connections loaded from the database.
 
 pub mod handler;
@@ -22,7 +25,7 @@ use application::point_service::PointService;
 use axum::{
     extract::{
         ws::{close_code, CloseFrame, Message, WebSocket},
-        Path, Query, State, WebSocketUpgrade,
+        Path, State, WebSocketUpgrade,
     },
     response::IntoResponse,
 };
@@ -32,9 +35,19 @@ use domain::plan_point::PlanPoint;
 use domain::trip_plan::TripPlan;
 use futures::{SinkExt, StreamExt};
 use message::{ClientMessage, ServerMessage};
-use serde::Deserialize;
 use std::sync::Arc;
+use std::time::Duration;
 use uuid::Uuid;
+
+/// How long a freshly upgraded socket has to send its [`ClientMessage::Auth`]
+/// frame before it is closed. Bounds how long an unauthenticated connection can
+/// hold resources — the primary mitigation for anonymous connection floods now
+/// that the collab route sits outside the per-request governor layer.
+const AUTH_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Outbound per-connection queue depth. Bounded so a slow client can't make
+/// broadcast messages pile up without limit; a full queue drops messages.
+const OUTBOUND_CHANNEL_CAPACITY: usize = 256;
 
 /// Shared state injected into the WebSocket handler.
 ///
@@ -48,13 +61,6 @@ pub struct CollabState {
     pub plan_service: Arc<PlanService>,
     pub point_service: Arc<PointService>,
     pub connection_service: Arc<ConnectionService>,
-}
-
-/// Query string of the collab upgrade request. The JWT rides in `token` because a
-/// browser `WebSocket` cannot set an `Authorization` header on the handshake.
-#[derive(Deserialize)]
-pub struct CollabQuery {
-    token: Option<String>,
 }
 
 /// Everything resolved from a successful handshake: the authenticated identity and
@@ -73,9 +79,8 @@ struct AuthContext {
 async fn authenticate(
     state: &CollabState,
     plan_id: Uuid,
-    token: Option<&str>,
+    token: &str,
 ) -> Result<AuthContext, &'static str> {
-    let token = token.ok_or("missing_token")?;
     let user_id = state
         .auth_service
         .verify_token(token)
@@ -122,25 +127,63 @@ fn access_reason(err: DomainError) -> &'static str {
     }
 }
 
-/// Upgrade an HTTP request on `/plans/{plan_id}/collab` to a WebSocket. The token
-/// is pulled from the query string here, before the upgrade, because the standard
-/// header extractors are unavailable once the connection is handed to the socket.
+/// Upgrade an HTTP request on `/plans/{plan_id}/collab` to a WebSocket. No token
+/// rides on the handshake URL; authentication happens over the socket via the
+/// client's first frame (see [`handle_socket`]).
 pub async fn ws_handler(
     Path(plan_id): Path<Uuid>,
-    Query(query): Query<CollabQuery>,
     ws: WebSocketUpgrade,
     State(state): State<Arc<CollabState>>,
 ) -> impl IntoResponse {
-    ws.on_upgrade(move |socket| handle_socket(socket, plan_id, query.token, state))
+    ws.on_upgrade(move |socket| handle_socket(socket, plan_id, state))
 }
 
-async fn handle_socket(
-    socket: WebSocket,
-    plan_id: Uuid,
-    token: Option<String>,
-    state: Arc<CollabState>,
+/// Close the socket with a policy-violation frame carrying `reason`, then return.
+async fn close_policy(
+    sink: &mut futures::stream::SplitSink<WebSocket, Message>,
+    reason: &'static str,
 ) {
+    let _ = sink
+        .send(Message::Close(Some(CloseFrame {
+            code: close_code::POLICY,
+            reason: reason.into(),
+        })))
+        .await;
+}
+
+/// Read the first frame within [`AUTH_TIMEOUT`] and extract the JWT from a
+/// [`ClientMessage::Auth`]. Any other outcome (timeout, closed/errored socket,
+/// non-text or non-auth frame) yields a machine-readable close reason.
+async fn read_auth_token(
+    stream: &mut futures::stream::SplitStream<WebSocket>,
+) -> Result<String, &'static str> {
+    let frame = tokio::time::timeout(AUTH_TIMEOUT, stream.next())
+        .await
+        .map_err(|_| "auth_timeout")?;
+    match frame {
+        Some(Ok(Message::Text(text))) => {
+            match serde_json::from_str::<ClientMessage>(&text) {
+                Ok(ClientMessage::Auth { token }) => Ok(token),
+                _ => Err("auth_required"),
+            }
+        }
+        // Socket closed or errored before authenticating: nothing to report back.
+        _ => Err("auth_required"),
+    }
+}
+
+async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>) {
     let (mut sink, mut stream) = socket.split();
+
+    // Auth-first-message: the JWT arrives in the first frame, not the URL. A
+    // bounded timeout keeps unauthenticated sockets short-lived.
+    let token = match read_auth_token(&mut stream).await {
+        Ok(token) => token,
+        Err(reason) => {
+            close_policy(&mut sink, reason).await;
+            return;
+        }
+    };
 
     // Authenticate and load the plan snapshot before joining the room. Any failure
     // closes the socket with a policy-violation frame carrying the reason, so the
@@ -151,22 +194,18 @@ async fn handle_socket(
         plan,
         points,
         connections,
-    } = match authenticate(&state, plan_id, token.as_deref()).await {
+    } = match authenticate(&state, plan_id, &token).await {
         Ok(ctx) => ctx,
         Err(reason) => {
-            let _ = sink
-                .send(Message::Close(Some(CloseFrame {
-                    code: close_code::POLICY,
-                    reason: reason.into(),
-                })))
-                .await;
+            close_policy(&mut sink, reason).await;
             return;
         }
     };
 
     // Per-connection outbound channel: anything pushed here is forwarded to this
-    // user's socket by the send task below.
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+    // user's socket by the send task below. Bounded so a slow client can't make
+    // the queue grow without limit; a full queue drops messages.
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(OUTBOUND_CHANNEL_CAPACITY);
 
     // A clone of the outbound sender for the receive task, so op rejects (which go
     // only to the originating client) can be pushed without touching the room.
@@ -326,7 +365,9 @@ async fn handle_socket(
                                         *id = client_op_id;
                                     }
                                     if let Ok(json) = serde_json::to_string(&reject) {
-                                        let _ = tx_for_ops.send(json);
+                                        // Non-blocking: drop the reject if this
+                                        // client's queue is full (too slow).
+                                        let _ = tx_for_ops.try_send(json);
                                     }
                                 }
                             }
@@ -343,6 +384,9 @@ async fn handle_socket(
                             };
                             ops_room.broadcast(&presence_msg, Some(user_id)).await;
                         }
+                        // Auth is only valid as the first frame (already consumed
+                        // before the room join); ignore any later auth frames.
+                        ClientMessage::Auth { .. } => {}
                         // Ping is handled in a later task.
                         ClientMessage::Ping => {}
                     }
@@ -380,4 +424,8 @@ async fn handle_socket(
         users_online: room.get_online_users().await,
     };
     room.broadcast(&left_msg, None).await;
+
+    // Reclaim the room if this was the last participant, so empty rooms don't
+    // accumulate in the registry for the lifetime of the process.
+    state.room_manager.remove_if_empty(plan_id).await;
 }

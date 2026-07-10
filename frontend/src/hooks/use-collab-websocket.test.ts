@@ -32,6 +32,27 @@ describe('useCollabWebSocket', () => {
     expect(result.current.connected).toBe(true)
   })
 
+  it('should not put the token in the connection URL', () => {
+    renderHook(() => useCollabWebSocket('plan-123', 'token-abc'))
+    const url = (WebSocket as unknown as { mock: { calls: any[][] } }).mock.calls[0][0]
+    expect(url).toContain('/plans/plan-123/collab')
+    expect(url).not.toContain('token')
+    expect(url).not.toContain('token-abc')
+  })
+
+  it('should send an auth frame first on open', () => {
+    mockWs.readyState = WebSocket.CONNECTING
+    renderHook(() => useCollabWebSocket('plan-123', 'token-abc'))
+
+    // Nothing sent until the socket opens.
+    expect(mockWs.send).not.toHaveBeenCalled()
+
+    act(() => getHandler('open')())
+    expect(mockWs.send).toHaveBeenCalledWith(
+      JSON.stringify({ type: 'auth', token: 'token-abc' }),
+    )
+  })
+
   it('should send message when connected', () => {
     const { result } = renderHook(() => useCollabWebSocket('plan-123', 'token-abc'))
     act(() => {

@@ -20,6 +20,11 @@ interface UseCollabWebSocketOptions {
  * `/api`, so it is not covered by the Vite dev proxy or the current nginx
  * config (flagged in the Task 5 review). The URL is derived from the current
  * origin so it uses `wss://` automatically when the app is served over HTTPS.
+ *
+ * Authentication: the JWT is NOT placed in the URL (it would leak into proxy /
+ * WAF / browser-history logs). Instead the token is sent as the first frame —
+ * an `{ type: 'auth', token }` message — immediately on `open`, before any other
+ * message. The server verifies it within a short timeout or closes the socket.
  */
 export function useCollabWebSocket(
   planId: string,
@@ -46,7 +51,7 @@ export function useCollabWebSocket(
     teardownRef.current?.()
 
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const wsUrl = `${proto}//${window.location.host}/plans/${planId}/collab?token=${token}`
+    const wsUrl = `${proto}//${window.location.host}/plans/${planId}/collab`
     const ws = new WebSocket(wsUrl)
     wsRef.current = ws
 
@@ -54,6 +59,9 @@ export function useCollabWebSocket(
     setConnected(ws.readyState === WebSocket.OPEN)
 
     const handleOpen = () => {
+      // Authenticate first: the token rides in the opening frame, never the URL.
+      // This must precede any other outbound message.
+      ws.send(JSON.stringify({ type: 'auth', token }))
       setConnected(true)
       setShouldReconnect(false)
     }

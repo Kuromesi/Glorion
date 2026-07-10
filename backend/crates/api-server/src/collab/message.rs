@@ -13,6 +13,11 @@ use uuid::Uuid;
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum ClientMessage {
+    /// First frame on a fresh socket: carries the JWT so the token never rides in
+    /// the URL query string (proxy/WAF/browser-history leak). The server verifies
+    /// this before the connection joins a room; see [`super::handle_socket`].
+    #[serde(rename = "auth")]
+    Auth { token: String },
     #[serde(rename = "op")]
     Op {
         op_type: String,
@@ -94,6 +99,17 @@ mod tests {
     fn client_ping_serializes_to_tagged_object() {
         let value = serde_json::to_value(ClientMessage::Ping).unwrap();
         assert_eq!(value, json!({ "type": "ping" }));
+    }
+
+    #[test]
+    fn client_auth_round_trips() {
+        let wire = json!({ "type": "auth", "token": "jwt-abc" });
+        let msg: ClientMessage = serde_json::from_value(wire.clone()).unwrap();
+        match &msg {
+            ClientMessage::Auth { token } => assert_eq!(token, "jwt-abc"),
+            other => panic!("expected Auth, got {other:?}"),
+        }
+        assert_eq!(serde_json::to_value(&msg).unwrap(), wire);
     }
 
     #[test]
