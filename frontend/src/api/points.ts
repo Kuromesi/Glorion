@@ -17,6 +17,7 @@ export interface PlanPoint {
   tags: string[]
   photos: string[]
   note: string | null
+  resource_version: number
   created_by: string
   created_at: string
   updated_at: string

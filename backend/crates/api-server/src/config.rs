@@ -305,7 +305,8 @@ api_format = "openai"
 
     #[test]
     fn parses_admin_section() {
-        let toml = "[models]\ndefault_model=\"m\"\n[admin]\nemail=\"a@b.com\"\ndisplay_name=\"Root\"\n";
+        let toml =
+            "[models]\ndefault_model=\"m\"\n[admin]\nemail=\"a@b.com\"\ndisplay_name=\"Root\"\n";
         let c = AppConfig::parse(toml).unwrap();
         let admin = c.admin.expect("admin section");
         assert_eq!(admin.email, "a@b.com");

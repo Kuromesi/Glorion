@@ -35,6 +35,7 @@ function saved(overrides: Partial<PlanPoint> = {}): PlanPoint {
     photos: [],
     day_index: 1,
     sort_order: 0,
+    resource_version: 1,
     created_at: '',
     updated_at: '',
     created_by: 'test',

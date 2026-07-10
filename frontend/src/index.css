@@ -502,8 +502,16 @@ a {
   align-items: center;
   justify-content: center;
   color: var(--surface);
-  background: radial-gradient(120% 120% at 30% 25%, color-mix(in srgb, var(--primary) 82%, #fff 18%), var(--primary) 58%, color-mix(in srgb, var(--primary) 72%, #000 28%));
-  box-shadow: 0 12px 26px -8px color-mix(in srgb, var(--primary) 50%, transparent), 0 0 16px 2px color-mix(in srgb, var(--primary) 18%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  background: radial-gradient(
+    120% 120% at 30% 25%,
+    color-mix(in srgb, var(--primary) 82%, #fff 18%),
+    var(--primary) 58%,
+    color-mix(in srgb, var(--primary) 72%, #000 28%)
+  );
+  box-shadow:
+    0 12px 26px -8px color-mix(in srgb, var(--primary) 50%, transparent),
+    0 0 16px 2px color-mix(in srgb, var(--primary) 18%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
   /* Everything is glow-only: the icon and button geometry never move. The idle
      breath rides on box-shadow (below); the interaction glow rides on `filter`
      (a separate property) so hover-in AND hover-out transition smoothly instead
@@ -527,15 +535,18 @@ a {
 
 /* Idle: a soft aura slowly breathes out and back — box-shadow only. */
 @keyframes agentGlowBreathe {
-  0%, 100% {
-    box-shadow: 0 12px 26px -8px color-mix(in srgb, var(--primary) 50%, transparent),
-                0 0 16px 2px color-mix(in srgb, var(--primary) 18%, transparent),
-                inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  0%,
+  100% {
+    box-shadow:
+      0 12px 26px -8px color-mix(in srgb, var(--primary) 50%, transparent),
+      0 0 16px 2px color-mix(in srgb, var(--primary) 18%, transparent),
+      inset 0 1px 0 rgba(255, 255, 255, 0.22);
   }
   50% {
-    box-shadow: 0 14px 28px -8px color-mix(in srgb, var(--primary) 60%, transparent),
-                0 0 30px 9px color-mix(in srgb, var(--primary) 28%, transparent),
-                inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    box-shadow:
+      0 14px 28px -8px color-mix(in srgb, var(--primary) 60%, transparent),
+      0 0 30px 9px color-mix(in srgb, var(--primary) 28%, transparent),
+      inset 0 1px 0 rgba(255, 255, 255, 0.22);
   }
 }
 
@@ -581,15 +592,20 @@ a {
   border-radius: 50%;
   pointer-events: none;
   z-index: 0;
-  background: radial-gradient(circle,
+  background: radial-gradient(
+    circle,
     color-mix(in srgb, var(--primary) 42%, transparent) 0%,
     color-mix(in srgb, var(--primary) 22%, transparent) 42%,
-    transparent 66%);
+    transparent 66%
+  );
   transform: translate(-50%, -50%) scale(0.7);
   animation: agentClickGlow 0.7s var(--ease-out) forwards;
 }
 @keyframes agentClickGlow {
-  to { transform: translate(-50%, -50%) scale(2.5); opacity: 0; }
+  to {
+    transform: translate(-50%, -50%) scale(2.5);
+    opacity: 0;
+  }
 }
 
 /* Locate control: the quiet glass sibling of .agent-fab. Same corner column,
@@ -613,22 +629,29 @@ a {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   cursor: pointer;
-  box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.5);
-  transition: box-shadow 0.4s var(--ease-out), background 0.25s var(--ease-out);
+  box-shadow:
+    0 6px 18px -6px rgba(0, 0, 0, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  transition:
+    box-shadow 0.4s var(--ease-out),
+    background 0.25s var(--ease-out);
 }
 
 /* Hover (pointer only): the glass lifts via shadow + a faint primary rim — no move. */
 @media (hover: hover) {
   .locate-fab:hover {
-    box-shadow: 0 10px 24px -6px rgba(0, 0, 0, 0.22),
-                0 0 0 1px color-mix(in srgb, var(--primary) 16%, transparent),
-                inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    box-shadow:
+      0 10px 24px -6px rgba(0, 0, 0, 0.22),
+      0 0 0 1px color-mix(in srgb, var(--primary) 16%, transparent),
+      inset 0 1px 0 rgba(255, 255, 255, 0.5);
   }
 }
 
 /* Press: shadow tightens so the glass reads as sinking — no geometry shift. */
 .locate-fab:active {
-  box-shadow: 0 3px 10px -4px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  box-shadow:
+    0 3px 10px -4px rgba(0, 0, 0, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
   transition: box-shadow 0.14s var(--ease-out);
 }
 
@@ -642,7 +665,11 @@ a {
   background: var(--primary-05);
 }
 
-@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -651,5 +678,16 @@ a {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+  }
+}
+@media (max-width: 480px) {
+  .plan-share-trigger {
+    width: 44px;
+    padding: 0 !important;
+    border-radius: 50% !important;
+  }
+
+  .plan-share-trigger__label {
+    display: none;
   }
 }

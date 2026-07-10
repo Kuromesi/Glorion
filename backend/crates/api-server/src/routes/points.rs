@@ -56,7 +56,11 @@ pub async fn update_point(
     Path((plan_id, point_id)): Path<(Uuid, Uuid)>,
     Json(req): Json<UpdatePointRequest>,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
-    let point = svc.update_point(plan_id, point_id, user_id, req).await?;
+    // REST is a single-writer path with no client-supplied version, so skip the
+    // optimistic-lock predicate (None); the repo still bumps resource_version.
+    let point = svc
+        .update_point(plan_id, point_id, user_id, req, None)
+        .await?;
     Ok(ApiResponse(point))
 }
 

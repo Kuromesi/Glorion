@@ -10,6 +10,7 @@ pub struct PlanConnection {
     pub from_point_id: Uuid,
     pub to_point_id: Uuid,
     pub mode: String,
+    pub resource_version: i32,
     pub created_by: Uuid,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,

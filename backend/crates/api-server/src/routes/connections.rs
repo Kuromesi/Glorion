@@ -35,8 +35,10 @@ pub async fn update_connection(
     Path((plan_id, connection_id)): Path<(Uuid, Uuid)>,
     Json(req): Json<UpdateConnectionRequest>,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
+    // REST is a single-writer path with no client-supplied version, so skip the
+    // optimistic-lock predicate (None); the repo still bumps resource_version.
     let conn = svc
-        .update_connection(plan_id, connection_id, user_id, req)
+        .update_connection(plan_id, connection_id, user_id, req, None)
         .await?;
     Ok(ApiResponse(conn))
 }

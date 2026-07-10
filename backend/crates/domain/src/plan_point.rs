@@ -21,6 +21,7 @@ pub struct PlanPoint {
     pub tags: Vec<String>,
     pub photos: Vec<String>,
     pub note: Option<String>,
+    pub resource_version: i32,
     pub created_by: Uuid,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,

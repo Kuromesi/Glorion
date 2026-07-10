@@ -2,9 +2,8 @@ import { useState, useCallback } from 'react'
 import { pointsApi } from '../api/points'
 import { connectionsApi } from '../api/connections'
 import type { AiPlanOption, PendingAiPoint } from '../api/ai'
-import type { PlanPoint, CreatePointRequest } from '../api/points'
+import type { CreatePointRequest } from '../api/points'
 import type { TripPlan } from '../types/api'
-import type { MapConnection } from '../utils/constants'
 import type { PendingAiMapPoint } from './use-map-overlays'
 import type { PopoverContent } from '../components/MapPopover'
 import { optionalText, optionalNumber } from '../utils/optional-helpers'
@@ -13,8 +12,11 @@ import { buildDayChainConnections } from '../utils/plan-connections'
 interface UseAiPlanWorkflowParams {
   id: string | undefined
   plan: TripPlan | null
-  setPoints: React.Dispatch<React.SetStateAction<PlanPoint[]>>
-  setConnections: React.Dispatch<React.SetStateAction<MapConnection[]>>
+  /** Reconcile local + peer state after the REST adopt batch. Under the collab
+   *  model adopt stays on REST (a one-shot bulk write the op stream can't chain),
+   *  so we ask the server for a room-wide re-init afterward so every peer — not
+   *  just this writer — pulls a fresh server snapshot. */
+  reload: () => void
   setSaving: (saving: boolean) => void
   flashSaving: () => void
   showToast: (message: string, type: 'success' | 'error') => void
@@ -41,8 +43,7 @@ interface UseAiPlanWorkflowReturn {
 export function useAiPlanWorkflow({
   id,
   plan,
-  setPoints,
-  setConnections,
+  reload,
   setSaving,
   flashSaving,
   showToast,
@@ -116,31 +117,31 @@ export function useAiPlanWorkflow({
     try {
       const { data } = await pointsApi.createBatch(id, reqs)
       const { created, skipped_duplicates: skipped } = data.data
-      setPoints(prev => [...prev, ...created])
 
       // Persist the previewed route line: chain each day's created points in order with walking
       // connections. The preview draws one polyline through all points, but we scope connections
       // per day_index so multi-day plans don't get a cross-day segment.
       const connReqs = buildDayChainConnections(created)
       const connResults = await Promise.allSettled(connReqs.map(req => connectionsApi.create(id, req)))
-      const createdConns: MapConnection[] = []
+      let connCreated = 0
       let connFailed = 0
       for (const result of connResults) {
-        if (result.status === 'fulfilled') {
-          const c = result.value.data.data
-          createdConns.push({ id: c.id, fromId: c.from_point_id, toId: c.to_point_id, mode: c.mode })
-        } else {
-          connFailed += 1
-        }
+        if (result.status === 'fulfilled') connCreated += 1
+        else connFailed += 1
       }
-      if (createdConns.length > 0) setConnections(prev => [...prev, ...createdConns])
+
+      // Adopt is a REST bulk write outside the op stream, so nothing was broadcast.
+      // Trigger a room-wide re-init — the server reloads and broadcasts a fresh
+      // init to the originator AND every peer with the new points + connections
+      // (decision B4).
+      reload()
 
       setAdoptedPlanOptionId(adoptTarget.id)
       setPreviewPlanOption(null)
       setAdoptTarget(null)
       const pointMsg =
         skipped > 0 ? `已写入 ${created.length} 个点位，跳过 ${skipped} 个重复` : `已写入 ${created.length} 个点位`
-      const connMsg = createdConns.length > 0 ? `、${createdConns.length} 条连线` : ''
+      const connMsg = connCreated > 0 ? `、${connCreated} 条连线` : ''
       showToast(pointMsg + connMsg, 'success')
       if (connFailed > 0) showToast(`${connFailed} 条连线创建失败`, 'error')
       flashSaving()
@@ -148,7 +149,7 @@ export function useAiPlanWorkflow({
       showToast('采用方案失败，请重试', 'error')
       setSaving(false)
     }
-  }, [id, adoptTarget, plan?.destination_city, setPoints, setConnections, setSaving, flashSaving, showToast])
+  }, [id, adoptTarget, plan?.destination_city, reload, setSaving, flashSaving, showToast])
 
   return {
     pendingAiPoints,

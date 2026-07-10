@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AGENT_CREATE_SUGGESTIONS, AGENT_DISCOVER_SUGGESTIONS } from '../utils/agent-intent'
+import { AGENT_CREATE_SUGGESTIONS } from '../utils/agent-intent'
 
 interface AgentSheetProps {
   onSubmit: (text: string) => void

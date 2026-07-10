@@ -1,3 +1,4 @@
+pub mod collab;
 pub mod config;
 pub mod error;
 pub mod extractors;
@@ -24,6 +25,7 @@ use axum::{
     http::{HeaderName, HeaderValue, Method},
     routing::{delete, get, patch, post, put},
 };
+use collab::{CollabState, room::RoomManager};
 use std::sync::Arc;
 use tower_governor::GovernorLayer;
 use tower_governor::governor::GovernorConfigBuilder;
@@ -123,6 +125,10 @@ pub fn create_router(
         .route("/me", get(routes::auth::me))
         .with_state(auth_service.clone());
 
+    let plan_service_for_collab = plan_service.clone();
+    let auth_service_for_collab = auth_service.clone();
+    let room_manager = Arc::new(RoomManager::new());
+
     let plan_routes = Router::new()
         .route(
             "/",
@@ -145,6 +151,7 @@ pub fn create_router(
 
     let point_service_clone = point_service.clone();
     let point_service_for_photos = point_service.clone();
+    let point_service_for_collab = point_service.clone();
 
     let point_routes = Router::new()
         .route(
@@ -165,6 +172,8 @@ pub fn create_router(
     let photo_routes = Router::new()
         .route("/", post(routes::uploads::upload_point_photos))
         .with_state(point_service_for_photos);
+
+    let connection_service_for_collab = connection_service.clone();
 
     let connection_routes = Router::new()
         .route(
@@ -188,7 +197,10 @@ pub fn create_router(
         .route("/", get(routes::members::list_members))
         .route("/{member_id}", patch(routes::members::update_member))
         .route("/{member_id}", delete(routes::members::remove_member))
-        .with_state(member_service);
+        .with_state(Arc::new(routes::members::MemberRouteState {
+            service: member_service,
+            room_manager: room_manager.clone(),
+        }));
 
     let public_service_clone = public_service.clone();
 
@@ -319,6 +331,26 @@ pub fn create_router(
                 ])),
         );
 
+    // Collaborative-editing WebSocket. Kept outside the `api` block's governor
+    // layer: a long-lived socket upgrade is one request, so per-request rate
+    // limiting doesn't apply, and SmartIpKeyExtractor would reject the upgrade
+    // for the same keyless-request reason as /health.
+    let collab_state = Arc::new(CollabState {
+        room_manager,
+        op_handler: Arc::new(collab::handler::OpHandler::new(
+            point_service_for_collab.clone(),
+            connection_service_for_collab.clone(),
+            plan_service_for_collab.clone(),
+        )),
+        auth_service: auth_service_for_collab,
+        plan_service: plan_service_for_collab,
+        point_service: point_service_for_collab,
+        connection_service: connection_service_for_collab,
+    });
+    let collab_routes = Router::new()
+        .route("/plans/{plan_id}/collab", get(collab::ws_handler))
+        .with_state(collab_state);
+
     // /health must sit OUTSIDE the governor layer. The deploy healthcheck curls it
     // from inside the container with no X-Forwarded-For, and SmartIpKeyExtractor
     // returns 500 ("Unable To Extract Key") on a keyless request. Merging the route
@@ -326,4 +358,5 @@ pub fn create_router(
     Router::new()
         .route("/health", get(|| async { "ok" }))
         .merge(api)
+        .merge(collab_routes)
 }

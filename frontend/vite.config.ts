@@ -19,6 +19,20 @@ export default defineConfig({
         target: 'http://localhost:3000',
         changeOrigin: true,
       },
+      // WebSocket proxy for collaborative editing
+      '/plans': {
+        target: 'http://localhost:3000',
+        changeOrigin: true,
+        ws: true,
+        // Bypass non-WebSocket requests so they fall through to the SPA
+        bypass: (req) => {
+          const upgrade = req.headers.upgrade
+          if (upgrade && upgrade.toLowerCase() === 'websocket') {
+            return undefined // let proxy handle it
+          }
+          return req.url // bypass → Vite serves SPA
+        },
+      },
     },
   },
 })

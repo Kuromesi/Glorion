@@ -8,6 +8,7 @@ export interface PlanConnectionDto {
   from_point_id: string
   to_point_id: string
   mode: RouteMode
+  resource_version: number
   created_by: string
   created_at: string
   updated_at: string

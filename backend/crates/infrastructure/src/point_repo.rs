@@ -45,6 +45,7 @@ fn map_row_to_plan_point(row: &PgRow) -> Result<PlanPoint, DomainError> {
             .try_get::<Vec<String>, _>("photos")
             .map_err(crate::map_db_err)?,
         note: row.try_get("note").map_err(crate::map_db_err)?,
+        resource_version: row.try_get("resource_version").map_err(crate::map_db_err)?,
         created_by: row.try_get("created_by").map_err(crate::map_db_err)?,
         created_at: row
             .try_get::<DateTime<Utc>, _>("created_at")
@@ -65,7 +66,7 @@ const INSERT_POINT_SQL: &str = "INSERT INTO plan_points (plan_id, day_index, sor
         WHERE plan_id = $1 AND day_index = $2 AND deleted_at IS NULL), \
        $3, $4, $5, $6, $7, $8::DECIMAL, $9::DECIMAL, $10, $11::TEXT[], $12, $13) \
      RETURNING id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
-               city, point_type, longitude, latitude, stay_minutes, tags, photos, note, created_by, \
+               city, point_type, longitude, latitude, stay_minutes, tags, photos, note, resource_version, created_by, \
                created_at, updated_at, deleted_at";
 
 #[async_trait]
@@ -147,7 +148,7 @@ impl PointRepository for PgPointRepository {
     async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanPoint>, DomainError> {
         let rows = sqlx::query(
             "SELECT id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
-                    city, point_type, longitude, latitude, stay_minutes, tags, photos, note, created_by, \
+                    city, point_type, longitude, latitude, stay_minutes, tags, photos, note, resource_version, created_by, \
                     created_at, updated_at, deleted_at \
              FROM plan_points \
              WHERE plan_id = $1 AND deleted_at IS NULL \
@@ -168,8 +169,17 @@ impl PointRepository for PgPointRepository {
         plan_id: Uuid,
         point_id: Uuid,
         req: &UpdatePointRequest,
+        client_version: Option<i32>,
     ) -> Result<PlanPoint, DomainError> {
-        let row = sqlx::query(
+        // Optimistic lock: when a client_version is supplied, guard the write with
+        // `AND resource_version = $15` so a stale write affects 0 rows. Always bump
+        // resource_version on success so collab clients observe monotonic versions.
+        let version_predicate = if client_version.is_some() {
+            " AND resource_version = $15"
+        } else {
+            ""
+        };
+        let sql = format!(
             "UPDATE plan_points SET \
                 name = COALESCE($1, name), \
                 address = COALESCE($2, address), \
@@ -189,32 +199,45 @@ impl PointRepository for PgPointRepository {
                     ELSE sort_order END, \
                 note = COALESCE($11, note), \
                 photos = COALESCE($12, photos), \
+                resource_version = resource_version + 1, \
                 updated_at = NOW() \
-             WHERE id = $13 AND plan_id = $14 AND deleted_at IS NULL \
+             WHERE id = $13 AND plan_id = $14 AND deleted_at IS NULL{version_predicate} \
              RETURNING id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
                        city, point_type, longitude, latitude, stay_minutes, tags, photos, note, \
-                       created_by, created_at, updated_at, deleted_at",
-        )
-        .bind(&req.name)
-        .bind(&req.address)
-        .bind(&req.amap_poi_id)
-        .bind(&req.city)
-        .bind(&req.point_type)
-        .bind(req.longitude)
-        .bind(req.latitude)
-        .bind(req.stay_minutes)
-        .bind(&req.tags)
-        .bind(req.day_index)
-        .bind(&req.note)
-        .bind(&req.photos)
-        .bind(point_id)
-        .bind(plan_id)
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(crate::map_db_err)?
-        .ok_or_else(|| DomainError::NotFound("point not found".into()))?;
+                       resource_version, created_by, created_at, updated_at, deleted_at"
+        );
 
-        map_row_to_plan_point(&row)
+        let mut query = sqlx::query(&sql)
+            .bind(&req.name)
+            .bind(&req.address)
+            .bind(&req.amap_poi_id)
+            .bind(&req.city)
+            .bind(&req.point_type)
+            .bind(req.longitude)
+            .bind(req.latitude)
+            .bind(req.stay_minutes)
+            .bind(&req.tags)
+            .bind(req.day_index)
+            .bind(&req.note)
+            .bind(&req.photos)
+            .bind(point_id)
+            .bind(plan_id);
+        if let Some(v) = client_version {
+            query = query.bind(v);
+        }
+
+        let row = query
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(crate::map_db_err)?;
+
+        match row {
+            Some(row) => map_row_to_plan_point(&row),
+            // A version-checked write that hits 0 rows is a lost optimistic-lock
+            // race; an unchecked write that hits 0 rows means the row is gone.
+            None if client_version.is_some() => Err(DomainError::VersionConflict),
+            None => Err(DomainError::NotFound("point not found".into())),
+        }
     }
 
     async fn append_photos(
@@ -228,7 +251,7 @@ impl PointRepository for PgPointRepository {
              WHERE id = $2 AND plan_id = $3 AND deleted_at IS NULL \
              RETURNING id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
                        city, point_type, longitude, latitude, stay_minutes, tags, photos, note, \
-                       created_by, created_at, updated_at, deleted_at",
+                       resource_version, created_by, created_at, updated_at, deleted_at",
         )
         .bind(urls)
         .bind(point_id)
@@ -242,6 +265,12 @@ impl PointRepository for PgPointRepository {
     }
 
     async fn delete(&self, plan_id: Uuid, point_id: Uuid) -> Result<(), DomainError> {
+        // Soft delete does NOT trigger the FK `ON DELETE CASCADE` (no row is
+        // actually removed), so we must soft-delete the referencing connections
+        // ourselves. Do both in one transaction so a point can never survive with
+        // orphaned live connections (or vice versa) on a partial failure.
+        let mut tx = self.pool.begin().await.map_err(crate::map_db_err)?;
+
         // Scope by plan_id so a caller authorized on one plan cannot delete another
         // plan's point by supplying a foreign point_id.
         let result = sqlx::query(
@@ -250,13 +279,29 @@ impl PointRepository for PgPointRepository {
         )
         .bind(point_id)
         .bind(plan_id)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
         .map_err(crate::map_db_err)?;
 
         if result.rows_affected() == 0 {
             return Err(DomainError::NotFound("point not found".into()));
         }
+
+        // Soft-delete every live connection that references this point on either
+        // endpoint, mirroring the CASCADE the collab handler assumes so reconnect
+        // init never reloads connections to a deleted point.
+        sqlx::query(
+            "UPDATE plan_connections SET deleted_at = NOW() \
+             WHERE plan_id = $1 AND deleted_at IS NULL \
+               AND (from_point_id = $2 OR to_point_id = $2)",
+        )
+        .bind(plan_id)
+        .bind(point_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(crate::map_db_err)?;
+
+        tx.commit().await.map_err(crate::map_db_err)?;
 
         Ok(())
     }

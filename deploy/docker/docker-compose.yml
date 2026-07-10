@@ -33,6 +33,30 @@ services:
     ports:
       - "127.0.0.1:${AGENTGATEWAY_PORT:-4000}:4000"
 
+  caddy:
+    # Optional public HTTPS entrypoint — enable with:
+    #   FRONTEND_PORT=127.0.0.1:8080 docker compose --profile caddy up -d
+    # FRONTEND_PORT must not remain 80 because Caddy needs host ports 80/443 for
+    # ACME validation, redirects, and HTTPS traffic.
+    image: caddy:2-alpine
+    profiles: ["caddy"]
+    restart: unless-stopped
+    environment:
+      CADDY_DOMAIN: ${CADDY_DOMAIN:-localhost}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    ports:
+      - "${CADDY_HTTP_PORT:-80}:80"
+      - "${CADDY_HTTPS_PORT:-443}:443"
+      - "${CADDY_HTTPS_PORT:-443}:443/udp"
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_started
+
   backend:
     # Pull the image built & pushed by the docker.yml workflow. Falls back to a
     # local build when the image is absent (e.g. `docker compose up --build`).
@@ -78,3 +102,5 @@ services:
 volumes:
   pg_data:
   backend_data:
+  caddy_data:
+  caddy_config:

@@ -1,9 +1,8 @@
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
-import { plansApi } from '../api/plans'
+import { useQueryClient } from '@tanstack/react-query'
 import { aiApi } from '../api/ai'
 import { pointsApi, type PlanPoint, type CreatePointRequest, type UpdatePointRequest } from '../api/points'
-import { connectionsApi } from '../api/connections'
 import { mapApi, type PlaceResult } from '../api/map'
 import type { TripPlan } from '../types/api'
 import { useAMap } from '../hooks/use-amap'
@@ -18,25 +17,30 @@ import CityWeatherCard from '../components/CityWeatherCard'
 import POIAddBubble from '../components/POIAddBubble'
 import PointAddBubble from '../components/PointAddBubble'
 import type { WeatherData } from '../api/weather'
-import { type RouteMode, type PointTypeKey } from '../utils/constants'
+import { type RouteMode, type PointTypeKey, type MapConnection } from '../utils/constants'
 import { amapTypeToPointType } from '../utils/poi-type'
 import { optionalText, optionalNumber } from '../utils/optional-helpers'
 import { isDuplicateSavedPoint } from '../utils/point-dedup'
 import SearchPanel from '../components/SearchPanel'
-// TODO: re-enable once polished
-// import SharePanel from '../components/SharePanel'
+import SharePanel from '../components/SharePanel'
 import AIChatPanel from '../components/AIChatPanel'
 import PlanDrawer from '../components/PlanDrawer'
 import LocateButton from '../components/LocateButton'
 import { ConfirmModals } from '../components/plan-edit/ConfirmModals'
+import PresenceCluster from '../components/PresenceCluster'
 import { useToast } from '../components/toast-context'
-import { usePlanData } from '../hooks/use-plan-data'
+import { useCollab } from '../hooks/use-collab'
+import { useAuthStore } from '../stores/auth-store'
 import { spawnGlowPulse } from '../utils/ripple'
+import { plansQueryKey } from '../hooks/use-plans'
 
 export default function PlanEditPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const location = useLocation()
+  const { user, token } = useAuthStore()
+  const { showToast } = useToast()
   // One-shot handoff from the homepage agent entry: open the AI panel and remember
   // the first prompt to auto-send. Captured once; state is cleared so a refresh or
   // back-nav does not re-trigger it.
@@ -58,7 +62,58 @@ export default function PlanEditPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  const { plan, setPlan, points, setPoints, connections, setConnections, pointTypes, setPointTypes } = usePlanData(id)
+
+  // Collaborative editing state. `plan`/`points`/`connections` arrive from the
+  // WebSocket `init` snapshot; every mutation is an optimistic op broadcast to peers.
+  const {
+    plan,
+    points,
+    connections: connectionsDto,
+    usersOnline,
+    connected,
+    terminalCloseReason,
+    addPoint,
+    updatePoint,
+    deletePoint,
+    reorderPoints,
+    addConnection,
+    deleteConnection,
+    updateConnectionMode,
+    updatePlan,
+    setFocus,
+    reconnect,
+    refresh,
+  } = useCollab(id ?? '', token ?? '')
+
+  useEffect(() => {
+    if (!terminalCloseReason) return
+    void queryClient.invalidateQueries({ queryKey: plansQueryKey })
+    showToast(
+      terminalCloseReason === 'superseded' ? '该规划已在另一窗口打开' : '共享权限已失效',
+      'error',
+    )
+    navigate('/plans', { replace: true })
+  }, [terminalCloseReason, navigate, queryClient, showToast])
+
+  // Adapter (B2): the page + map overlays consume `MapConnection` ({ id, fromId,
+  // toId, mode }); the collab hook returns the wire `PlanConnectionDto`.
+  const connections = useMemo<MapConnection[]>(
+    () =>
+      connectionsDto.map(c => ({
+        id: c.id,
+        fromId: c.from_point_id,
+        toId: c.to_point_id,
+        mode: c.mode,
+      })),
+    [connectionsDto],
+  )
+
+  // Derived (B3): points carry `point_type` inline; the map/popover UI wants a lookup map.
+  const pointTypes = useMemo<Record<string, string>>(() => {
+    const m: Record<string, string> = {}
+    for (const p of points) if (p.point_type) m[p.id] = p.point_type
+    return m
+  }, [points])
 
   const planRef = useRef<TripPlan | null>(plan)
   useEffect(() => {
@@ -66,9 +121,8 @@ export default function PlanEditPage() {
   }, [plan])
 
   // Background AI title generation for plans created from the homepage agent.
-  // Runs once, after the plan has loaded. Best-effort: on failure (or a version
-  // conflict) the placeholder title simply stays. Patching setPlan updates the
-  // header live since the plan is held in local state, not a shared cache.
+  // Runs once, after the plan has loaded. Best-effort: on failure the placeholder
+  // title simply stays. The title is applied as a plan.update op so peers see it too.
   const titleGenRef = useRef(false)
   useEffect(() => {
     if (titleGenRef.current || !titlePrompt || !id || !plan) return
@@ -77,19 +131,16 @@ export default function PlanEditPage() {
       try {
         const { data: titleRes } = await aiApi.generatePlanTitle(titlePrompt)
         const title = titleRes.data.title?.trim()
-        const cur = planRef.current
-        if (!title || !cur) return
-        const { data } = await plansApi.update(id, { title, version: cur.version })
-        setPlan(data.data)
+        if (!title) return
+        updatePlan({ title })
       } catch {
         // best-effort — keep the placeholder title
       }
     })()
-  }, [titlePrompt, id, plan, setPlan])
+  }, [titlePrompt, id, plan, updatePlan])
 
   const [showSearch, setShowSearch] = useState(false)
-  // TODO: re-enable once polished
-  // const [showShare, setShowShare] = useState(false)
+  const [showShare, setShowShare] = useState(false)
   const [showAI, setShowAI] = useState(false)
   const [showGuide, setShowGuide] = useState(() => localStorage.getItem('plan_edit_guide_seen') !== '1')
   const [detailPoint, setDetailPoint] = useState<PlanPoint | null>(null)
@@ -102,7 +153,6 @@ export default function PlanEditPage() {
     setSaving(true)
     setTimeout(() => setSaving(false), 500)
   }
-  const [, setHasEditedConnections] = useState(false)
   const [connectingFrom, setConnectingFrom] = useState<string | null>(null)
   const [cityCard, setCityCard] = useState<{ city: string; weather: WeatherData } | null>(null)
   const hotspotClickedAt = useRef(0)
@@ -127,16 +177,6 @@ export default function PlanEditPage() {
   } | null>(null)
   const pendingBlankClickRef = useRef(pendingBlankClick)
   pendingBlankClickRef.current = pendingBlankClick
-  const { showToast } = useToast()
-
-  const applyLoadedPoints = useCallback((loadedPoints: PlanPoint[]) => {
-    setPoints(loadedPoints)
-    setPointTypes(
-      Object.fromEntries(
-        loadedPoints.filter(point => point.point_type).map(point => [point.id, point.point_type as string]),
-      ),
-    )
-  }, [])
 
   const dismissGuide = useCallback(() => {
     localStorage.setItem('plan_edit_guide_seen', '1')
@@ -163,6 +203,13 @@ export default function PlanEditPage() {
   const pendingHotspotRef = useRef(pendingHotspot)
   pendingHotspotRef.current = pendingHotspot
 
+  // Presence: broadcast which point this client is focused on (the open popover /
+  // detail sheet). Peers render a colored badge for it.
+  const focusedPointId = popover?.type === 'point' ? popover.point.id : (detailPoint?.id ?? null)
+  useEffect(() => {
+    setFocus(focusedPointId)
+  }, [focusedPointId, setFocus])
+
   const {
     pendingAiPoints,
     setPendingAiPoints,
@@ -179,8 +226,8 @@ export default function PlanEditPage() {
   } = useAiPlanWorkflow({
     id,
     plan,
-    setPoints,
-    setConnections,
+    // H2: refresh broadcasts a fresh init to every peer, not just this socket.
+    reload: refresh,
     setSaving,
     flashSaving,
     showToast,
@@ -204,23 +251,8 @@ export default function PlanEditPage() {
               (c.fromId === pointId && c.toId === connectingFrom),
           )
           if (!exists) {
-            connectionsApi
-              .create(id, {
-                from_point_id: connectingFrom,
-                to_point_id: pointId,
-                mode: 'walking',
-              })
-              .then(({ data }) => {
-                const c = data.data
-                setConnections(prev => [
-                  ...prev,
-                  { id: c.id, fromId: c.from_point_id, toId: c.to_point_id, mode: c.mode },
-                ])
-                setHasEditedConnections(true)
-              })
-              .catch(() => {
-                showToast('创建连线失败', 'error')
-              })
+            addConnection(connectingFrom, pointId, 'walking')
+            flashSaving()
           }
         }
         setConnectingFrom(null)
@@ -237,7 +269,7 @@ export default function PlanEditPage() {
         y: cy,
       })
     },
-    [connectingFrom, connections, id, points, pointTypes, openPopover, showToast],
+    [connectingFrom, connections, id, points, pointTypes, openPopover, addConnection, markOverlayClicked],
   )
 
   const handleConnClick = useCallback(
@@ -260,7 +292,7 @@ export default function PlanEditPage() {
         y: cy,
       })
     },
-    [connections, points, openPopover],
+    [connections, points, openPopover, markOverlayClicked],
   )
 
   useMapOverlays({
@@ -294,20 +326,10 @@ export default function PlanEditPage() {
         stay_minutes: optionalNumber(point.stay_minutes),
         note: optionalText(point.note),
       }
-      setSaving(true)
-      pointsApi
-        .create(id, req)
-        .then(({ data }) => {
-          setPoints(prev => [...prev, data.data])
-          setPendingAiPoints(prev => prev.filter(item => item.clientId !== clientId))
-          showToast('已加入行程', 'success')
-          flashSaving()
-        })
-        .catch(err => {
-          const message = err.response?.data?.error?.message || '添加 AI 推荐地点失败'
-          showToast(message.includes('already exists') ? '该地点已在行程中' : message, 'error')
-          setSaving(false)
-        })
+      addPoint(req)
+      setPendingAiPoints(prev => prev.filter(item => item.clientId !== clientId))
+      showToast('已加入行程', 'success')
+      flashSaving()
     },
     onPendingAiPointReject: clientId => {
       setPendingAiPoints(prev => prev.filter(item => item.clientId !== clientId))
@@ -470,7 +492,7 @@ export default function PlanEditPage() {
     }
   }, [map, ready, openPopover])
 
-  const handleSearchSelect = async (place: PlaceResult) => {
+  const handleSearchSelect = (place: PlaceResult) => {
     if (!id) return
     const effDay = Math.min(Math.max(1, defaultDayIndex), plan?.day_count ?? 1)
     const req: CreatePointRequest = {
@@ -482,20 +504,13 @@ export default function PlanEditPage() {
       longitude: place.longitude,
       latitude: place.latitude,
     }
-    try {
-      setSaving(true)
-      const { data } = await pointsApi.create(id, req)
-      setPoints(prev => [...prev, data.data])
-      setShowSearch(false)
-      setDefaultDayIndex(effDay)
-      flashSaving()
-    } catch {
-      showToast('添加地点失败', 'error')
-      setSaving(false)
-    }
+    addPoint(req)
+    setShowSearch(false)
+    setDefaultDayIndex(effDay)
+    flashSaving()
   }
 
-  const handleAddHotspot = async (typeKey: string | null, dayIndex: number) => {
+  const handleAddHotspot = (typeKey: string | null, dayIndex: number) => {
     if (!id || !pendingHotspot) return
     const hp = pendingHotspot
     const req: CreatePointRequest = {
@@ -508,23 +523,13 @@ export default function PlanEditPage() {
       address: hp.address ?? undefined,
       point_type: typeKey ?? undefined,
     }
-    try {
-      setSaving(true)
-      const { data } = await pointsApi.create(id, req)
-      setPoints(prev => [...prev, data.data])
-      if (typeKey) {
-        setPointTypes(prev => ({ ...prev, [data.data.id]: typeKey }))
-      }
-      setPendingHotspot(null)
-      setDefaultDayIndex(dayIndex)
-      flashSaving()
-    } catch {
-      showToast('添加失败', 'error')
-      setSaving(false)
-    }
+    addPoint(req)
+    setPendingHotspot(null)
+    setDefaultDayIndex(dayIndex)
+    flashSaving()
   }
 
-  const handleAddBlankPoint = async (name: string, typeKey: string | null, dayIndex: number) => {
+  const handleAddBlankPoint = (name: string, typeKey: string | null, dayIndex: number) => {
     if (!id || !pendingBlankClick) return
     const bp = pendingBlankClick
     const req: CreatePointRequest = {
@@ -535,20 +540,10 @@ export default function PlanEditPage() {
       city: bp.city ?? undefined,
       point_type: typeKey ?? undefined,
     }
-    try {
-      setSaving(true)
-      const { data } = await pointsApi.create(id, req)
-      setPoints(prev => [...prev, data.data])
-      if (typeKey) {
-        setPointTypes(prev => ({ ...prev, [data.data.id]: typeKey }))
-      }
-      setPendingBlankClick(null)
-      setDefaultDayIndex(dayIndex)
-      flashSaving()
-    } catch {
-      showToast('添加失败', 'error')
-      setSaving(false)
-    }
+    addPoint(req)
+    setPendingBlankClick(null)
+    setDefaultDayIndex(dayIndex)
+    flashSaving()
   }
 
   const requestDeletePoint = (pointId: string) => {
@@ -557,261 +552,133 @@ export default function PlanEditPage() {
     openPopover(null)
   }
 
-  const handleDeletePoint = async () => {
-    if (!deletePointTarget) return
-    const pointId = deletePointTarget.id
-    if (!id) return
-    try {
-      setSaving(true)
-      await pointsApi.delete(id, pointId)
-      setPoints(prev => prev.filter(p => p.id !== pointId))
-      setConnections(prev => prev.filter(c => c.fromId !== pointId && c.toId !== pointId))
-      setPointTypes(prev => {
-        const next = { ...prev }
-        delete next[pointId]
-        return next
-      })
-      setDeletePointTarget(null)
-      flashSaving()
-    } catch {
-      showToast('删除标点失败', 'error')
-      setSaving(false)
-    }
+  const handleDeletePoint = () => {
+    if (!deletePointTarget || !id) return
+    // Server CASCADE-removes attached connections and broadcasts each as its own
+    // connection.delete ack, so we only need to delete the point here.
+    deletePoint(deletePointTarget.id)
+    setDeletePointTarget(null)
+    flashSaving()
   }
 
   const handleSetPointType = useCallback(
     (pointId: string, typeKey: string | null) => {
       if (!id) return
-      setPointTypes(prev => {
-        if (!typeKey) {
-          const next = { ...prev }
-          delete next[pointId]
-          return next
-        }
-        return { ...prev, [pointId]: typeKey }
-      })
-      setPoints(prev => prev.map(point => (point.id === pointId ? { ...point, point_type: typeKey } : point)))
+      updatePoint(pointId, { point_type: typeKey })
       updatePopover(prev => {
         if (!prev || prev.type !== 'point' || prev.point.id !== pointId) return prev
         return { ...prev, pointType: typeKey }
       })
-      pointsApi
-        .update(id, pointId, { point_type: typeKey })
-        .then(({ data }) => {
-          setPoints(prev => prev.map(point => (point.id === pointId ? data.data : point)))
-          flashSaving()
-        })
-        .catch(() => {
-          showToast('保存标点类型失败', 'error')
-        })
+      flashSaving()
     },
-    [id, showToast],
+    [id, updatePoint, updatePopover],
   )
 
   const handleSetPointDay = useCallback(
     (pointId: string, day: number) => {
       if (!id) return
-      setPoints(prev => prev.map(p => (p.id === pointId ? { ...p, day_index: day } : p)))
+      updatePoint(pointId, { day_index: day })
       updatePopover(prev => {
         if (!prev || prev.type !== 'point' || prev.point.id !== pointId) return prev
         return { ...prev, point: { ...prev.point, day_index: day } }
       })
-      pointsApi
-        .update(id, pointId, { day_index: day })
-        .then(({ data }) => {
-          setPoints(prev => prev.map(p => (p.id === pointId ? data.data : p)))
-          flashSaving()
-        })
-        .catch(() => {
-          showToast('移动天失败', 'error')
-        })
+      flashSaving()
     },
-    [id, showToast],
+    [id, updatePoint, updatePopover],
   )
 
   // ---- Drawer handlers ----
 
   const handleDrawerPatchPoint = useCallback(
-    async (pointId: string, patch: UpdatePointRequest) => {
+    (pointId: string, patch: UpdatePointRequest) => {
       if (!id) return
-      const prevPoint = points.find(p => p.id === pointId)
-      const prevType = pointTypes[pointId]
-      // optimistic local update
-      setPoints(prev => prev.map(p => (p.id === pointId ? { ...p, ...patch } : p)))
-      if (patch.point_type !== undefined) {
-        setPointTypes(prev => {
-          if (!patch.point_type) {
-            const next = { ...prev }
-            delete next[pointId]
-            return next
-          }
-          return { ...prev, [pointId]: patch.point_type }
-        })
-      }
-      setSaving(true)
-      try {
-        const { data } = await pointsApi.update(id, pointId, patch)
-        setPoints(prev => prev.map(p => (p.id === pointId ? data.data : p)))
-        flashSaving()
-      } catch {
-        setPoints(prev => prev.map(p => (p.id === pointId ? (prevPoint ?? p) : p)))
-        setPointTypes(prev => {
-          const n = { ...prev }
-          if (prevType === undefined) delete n[pointId]
-          else n[pointId] = prevType
-          return n
-        })
-        setSaving(false)
-        showToast('保存失败', 'error')
-      }
+      updatePoint(pointId, patch)
+      flashSaving()
     },
-    [id, points, pointTypes, showToast],
+    [id, updatePoint],
   )
 
   const handleDrawerReorder = useCallback(
-    async (orderedIds: string[]) => {
+    (orderedIds: string[]) => {
       if (!id) return
-      const prevPoints = points
-      // reorder local points to match orderedIds
-      const idMap = new Map(points.map(p => [p.id, p]))
-      const newPoints = orderedIds.map(oid => idMap.get(oid)).filter(Boolean) as typeof points
-      setPoints(newPoints)
-      setSaving(true)
-      try {
-        await pointsApi.reorder(id, orderedIds)
-        flashSaving()
-      } catch {
-        setPoints(prevPoints)
-        setSaving(false)
-        showToast('调整顺序失败', 'error')
-      }
+      reorderPoints(orderedIds)
+      flashSaving()
     },
-    [id, points, showToast],
+    [id, reorderPoints],
   )
 
   const handleDrawerMovePointToDay = useCallback(
-    async (pointId: string, day: number) => {
+    (pointId: string, day: number) => {
       if (!id) return
-      const prevPoints = points
-      setPoints(prev => prev.map(p => (p.id === pointId ? { ...p, day_index: day } : p)))
-      setSaving(true)
-      try {
-        const { data } = await pointsApi.update(id, pointId, { day_index: day })
-        setPoints(prev => prev.map(p => (p.id === pointId ? data.data : p)))
-        flashSaving()
-      } catch {
-        setPoints(prevPoints)
-        setSaving(false)
-        showToast('移动天失败', 'error')
-      }
+      updatePoint(pointId, { day_index: day })
+      flashSaving()
     },
-    [id, points, showToast],
+    [id, updatePoint],
   )
 
   const handleDrawerAddPhotos = useCallback(
     async (pointId: string, files: File[]) => {
       if (!id) return
+      // Photos upload is multipart REST (no op). After it lands, broadcast the new
+      // photo list via an update op so peers see it too (decision B5).
       setSaving(true)
       try {
         const { data } = await pointsApi.uploadPhotos(id, pointId, files)
-        setPoints(prev => prev.map(p => (p.id === pointId ? { ...p, photos: data.data } : p)))
+        updatePoint(pointId, { photos: data.data })
         flashSaving()
       } catch {
         setSaving(false)
         showToast('上传照片失败', 'error')
       }
     },
-    [id, showToast],
+    [id, updatePoint, showToast],
   )
 
   const handleDrawerRemovePhoto = useCallback(
-    async (pointId: string, index: number) => {
+    (pointId: string, index: number) => {
       if (!id) return
       const point = points.find(p => p.id === pointId)
       if (!point) return
       const next = point.photos.filter((_, i) => i !== index)
-      const prevPoints = points
-      setPoints(prev => prev.map(p => (p.id === pointId ? { ...p, photos: next } : p)))
-      setSaving(true)
-      try {
-        await pointsApi.update(id, pointId, { photos: next })
-        flashSaving()
-      } catch {
-        setPoints(prevPoints)
-        setSaving(false)
-        showToast('删除照片失败', 'error')
-      }
+      updatePoint(pointId, { photos: next })
+      flashSaving()
     },
-    [id, points, showToast],
+    [id, points, updatePoint],
   )
 
   const handleDrawerDeletePoint = (pointId: string) => {
     requestDeletePoint(pointId)
   }
 
-  const handleDrawerAddDay = useCallback(async () => {
+  const handleDrawerAddDay = useCallback(() => {
     if (!id) return
     const cur = planRef.current
     if (!cur) return
-    setSaving(true)
-    try {
-      const { data } = await plansApi.update(id, { day_count: cur.day_count + 1, version: cur.version })
-      planRef.current = data.data
-      setPlan(data.data)
-      setDefaultDayIndex(data.data.day_count)
-      flashSaving()
-    } catch {
-      setSaving(false)
-      showToast('添加天数失败', 'error')
-    }
-  }, [id, showToast])
+    updatePlan({ day_count: cur.day_count + 1 })
+    setDefaultDayIndex(cur.day_count + 1)
+    flashSaving()
+  }, [id, updatePlan])
 
   const confirmDeleteDay = useCallback(
-    async (dayIndex: number) => {
+    (dayIndex: number) => {
       if (!id) return
       const cur = planRef.current
       if (!cur || cur.day_count <= 1) return
-      setSaving(true)
-      try {
-        // reassign points: day_index === dayIndex -> max(1, dayIndex-1)
-        // decrement day_index for all points with day_index > dayIndex
-        const targetDay = dayIndex > 1 ? dayIndex - 1 : 1
-        const updates: Promise<unknown>[] = []
-        for (const pt of points) {
-          if (pt.day_index === dayIndex) {
-            updates.push(pointsApi.update(id, pt.id, { day_index: targetDay }))
-          } else if (pt.day_index > dayIndex) {
-            updates.push(pointsApi.update(id, pt.id, { day_index: pt.day_index - 1 }))
-          }
+      // Reassign points: those on the deleted day fall back to the previous day,
+      // and everything after it shifts down one. Each is its own update op; peers
+      // apply them as they arrive. Then shrink the plan's day_count.
+      const targetDay = dayIndex > 1 ? dayIndex - 1 : 1
+      for (const pt of points) {
+        if (pt.day_index === dayIndex) {
+          updatePoint(pt.id, { day_index: targetDay })
+        } else if (pt.day_index > dayIndex) {
+          updatePoint(pt.id, { day_index: pt.day_index - 1 })
         }
-        await Promise.all(updates)
-        const { data } = await plansApi.update(id, { day_count: cur.day_count - 1, version: cur.version })
-        planRef.current = data.data
-        setPlan(data.data)
-        // update local points day_index
-        setPoints(prev =>
-          prev.map(p => {
-            if (p.day_index === dayIndex) return { ...p, day_index: targetDay }
-            if (p.day_index > dayIndex) return { ...p, day_index: p.day_index - 1 }
-            return p
-          }),
-        )
-        flashSaving()
-      } catch {
-        // Re-fetch to reconcile after partial failure
-        try {
-          const [{ data: pd }, { data: pl }] = await Promise.all([pointsApi.list(id), plansApi.get(id)])
-          applyLoadedPoints(pd.data)
-          planRef.current = pl.data
-          setPlan(pl.data)
-        } catch {
-          /* swallow — already showing error */
-        }
-        setSaving(false)
-        showToast('删除当天失败，已刷新', 'error')
       }
+      updatePlan({ day_count: cur.day_count - 1 })
+      flashSaving()
     },
-    [id, points, showToast, applyLoadedPoints],
+    [id, points, updatePoint, updatePlan],
   )
 
   const requestDeleteDay = useCallback((dayIndex: number) => {
@@ -829,17 +696,15 @@ export default function PlanEditPage() {
 
   const handleSetConnectionMode = useCallback(
     (connId: string, mode: RouteMode) => {
-      if (id)
-        connectionsApi.update(id, connId, { mode }).catch(() => {
-          showToast('保存连线方式失败', 'error')
-        })
-      setConnections(prev => prev.map(c => (c.id === connId ? { ...c, mode } : c)))
+      if (!id) return
+      updateConnectionMode(connId, mode)
       updatePopover(prev => {
         if (!prev || prev.type !== 'connection' || prev.connId !== connId) return prev
         return { ...prev, connection: { ...prev.connection, mode } }
       })
+      flashSaving()
     },
-    [id, showToast],
+    [id, updateConnectionMode, updatePopover],
   )
 
   const requestDeleteConnection = useCallback(
@@ -852,19 +717,10 @@ export default function PlanEditPage() {
 
   const handleDeleteConnection = useCallback(() => {
     if (!id || !deleteConnectionTarget) return
-    const connId = deleteConnectionTarget
-    setHasEditedConnections(true)
-    connectionsApi
-      .delete(id, connId)
-      .then(() => {
-        setConnections(prev => prev.filter(c => c.id !== connId))
-        setDeleteConnectionTarget(null)
-        flashSaving()
-      })
-      .catch(() => {
-        showToast('删除连线失败', 'error')
-      })
-  }, [deleteConnectionTarget, id, showToast])
+    deleteConnection(deleteConnectionTarget)
+    setDeleteConnectionTarget(null)
+    flashSaving()
+  }, [deleteConnectionTarget, id, deleteConnection])
 
   if (!plan)
     return (
@@ -885,10 +741,41 @@ export default function PlanEditPage() {
       </div>
     )
 
+  // Peers currently connected to this room, excluding this client.
+  const otherUsers = usersOnline.filter(u => u.user_id !== user?.id)
+  const canManageShare = plan.owner_id === user?.id
+
   return (
     <div
-      style={{ height: '100vh', display: 'flex', flexDirection: 'column', position: 'relative', background: 'var(--bg)' }}
+      style={{
+        height: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+        position: 'relative',
+        background: 'var(--bg)',
+      }}
     >
+      {/* Connection-lost banner — collab socket is down, reconnect in progress */}
+      {!connected && (
+        <div
+          role="status"
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            background: '#ff6b6b',
+            color: '#fff',
+            padding: '8px',
+            textAlign: 'center',
+            fontSize: 13,
+            fontWeight: 600,
+            zIndex: 1000,
+          }}
+        >
+          连接已断开，正在重连…
+        </div>
+      )}
       {/* Top bar — slides up out of view while previewing a plan, so the preview pill owns the top edge */}
       <div
         style={{
@@ -963,7 +850,9 @@ export default function PlanEditPage() {
                 }}
               />
               {saving ? '保存中…' : '已保存'} · {points.length} 标点 ·
-              <span style={{ color: plan.visibility === 'public' ? 'var(--accent)' : 'var(--primary)', fontWeight: 600 }}>
+              <span
+                style={{ color: plan.visibility === 'public' ? 'var(--accent)' : 'var(--primary)', fontWeight: 600 }}
+              >
                 {plan.visibility === 'public' ? '公开' : '私密'}
               </span>
             </div>
@@ -971,24 +860,20 @@ export default function PlanEditPage() {
           <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}>
             <button
               aria-label={plan.visibility === 'public' ? '切换为私密' : '切换为公开'}
-              onClick={async () => {
+              onClick={() => {
                 if (!id || !plan) return
                 const next = plan.visibility === 'public' ? 'private' : 'public'
-                try {
-                  setSaving(true)
-                  const { data } = await plansApi.update(id, { visibility: next, version: plan.version })
-                  setPlan(data.data)
-                } catch {
-                  showToast('公开状态保存失败', 'error')
-                } finally {
-                  flashSaving()
-                }
+                updatePlan({ visibility: next })
+                flashSaving()
               }}
               style={{
                 width: 44,
                 height: 44,
                 borderRadius: '50%',
-                background: plan.visibility === 'public' ? 'color-mix(in srgb, var(--accent) 10%, transparent)' : 'rgba(136,136,136,0.1)',
+                background:
+                  plan.visibility === 'public'
+                    ? 'color-mix(in srgb, var(--accent) 10%, transparent)'
+                    : 'rgba(136,136,136,0.1)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1002,32 +887,51 @@ export default function PlanEditPage() {
                   <path d="M2 10h16M10 2c2.5 2.5 3.5 5 3.5 8s-1 5.5-3.5 8c-2.5-2.5-3.5-5-3.5-8s1-5.5 3.5-8z" />
                 </svg>
               ) : (
-                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="var(--text-muted)" strokeWidth="1.6">
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="var(--text-muted)"
+                  strokeWidth="1.6"
+                >
                   <rect x="4" y="9" width="12" height="9" rx="1" />
                   <path d="M7 9V6a3 3 0 016 0v3" />
                 </svg>
               )}
             </button>
-            {/* TODO: re-enable once polished */}
-            {/* <button
-              aria-label="打开共享面板"
-              onClick={() => setShowShare(true)}
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: '50%',
-                background: 'transparent',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                border: 'none',
-                cursor: 'pointer',
-              }}
-            >
-              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="var(--text-muted)" strokeWidth="1.6">
-                <path d="M16 11c0 3-2.7 5.5-6 5.5a6.6 6.6 0 01-2.3-.4L4 17.5l1.2-3A5.1 5.1 0 014 11c0-3 2.7-5.5 6-5.5s6 2.5 6 5.5z" />
-              </svg>
-            </button> */}
+            {canManageShare && (
+              <button
+                className="plan-share-trigger"
+                aria-label="邀请搭子"
+                onClick={() => setShowShare(true)}
+                style={{
+                  minHeight: 44,
+                  padding: '0 12px',
+                  borderRadius: 16,
+                  background: 'color-mix(in srgb, var(--primary) 9%, transparent)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  border: 'none',
+                  cursor: 'pointer',
+                  color: 'var(--primary)',
+                  flexShrink: 0,
+                }}
+              >
+                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7">
+                  <circle cx="7" cy="7" r="3" />
+                  <path d="M2.5 16c.4-3 2-4.5 4.5-4.5s4.1 1.5 4.5 4.5M14 6v6M11 9h6" />
+                </svg>
+                <span
+                  className="plan-share-trigger__label"
+                  style={{ fontSize: 12, fontWeight: 650, whiteSpace: 'nowrap' }}
+                >
+                  邀请搭子
+                </span>
+              </button>
+            )}
             <button
               aria-label="添加地点"
               onClick={() => setShowSearch(true)}
@@ -1064,6 +968,9 @@ export default function PlanEditPage() {
           position: 'relative',
         }}
       >
+        {/* Presence: compact map overlay with a detailed collaborator list on demand */}
+        {otherUsers.length > 0 && !previewPlanOption && <PresenceCluster users={otherUsers} points={points} />}
+
         {/* Map popover */}
         {popover && (
           <MapPopover
@@ -1165,7 +1072,16 @@ export default function PlanEditPage() {
               setShowAI(true)
             }}
           >
-            <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg
+              width="25"
+              height="25"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
               <path d="M12 3v3m0 12v3m9-9h-3M6 12H3m13.5-6.5-2 2m-5 5-2 2m0-9 2 2m5 5 2 2" />
             </svg>
           </button>
@@ -1370,6 +1286,8 @@ export default function PlanEditPage() {
         <PlanDrawer
           points={points}
           plan={plan}
+          usersOnline={otherUsers}
+          setFocus={setFocus}
           onPatchPoint={handleDrawerPatchPoint}
           onReorder={handleDrawerReorder}
           onMovePointToDay={handleDrawerMovePointToDay}
@@ -1393,22 +1311,15 @@ export default function PlanEditPage() {
             onAdoptPlanOption={handleAdoptPlanOption}
             activePreviewPlanOptionId={previewPlanOption?.id ?? null}
             adoptedPlanOptionId={adoptedPlanOptionId}
-            onRefreshPoints={() => {
-              if (id)
-                pointsApi
-                  .list(id)
-                  .then(({ data }) => applyLoadedPoints(data.data))
-                  .catch(() => {
-                    showToast('刷新标点失败', 'error')
-                  })
-            }}
+            onRefreshPoints={reconnect}
           />
         </div>
       )}
 
       {showSearch && <SearchPanel onSelect={handleSearchSelect} onClose={() => setShowSearch(false)} />}
-      {/* TODO: re-enable once polished */}
-      {/* {showShare && id && <SharePanel planId={id} onClose={() => setShowShare(false)} />} */}
+      {showShare && id && canManageShare && (
+        <SharePanel planId={id} canManage={canManageShare} onClose={() => setShowShare(false)} />
+      )}
 
       <ConfirmModals
         plan={plan}

@@ -3,12 +3,15 @@ import { DndContext, PointerSensor, useSensor, useSensors, closestCenter, type D
 import { arrayMove } from '@dnd-kit/sortable'
 import type { PlanPoint, UpdatePointRequest } from '../api/points'
 import type { TripPlan } from '../types/api'
+import type { OnlineUser } from '../hooks/use-collab'
 import { groupByDay } from '../utils/group-by-day'
 import DayCard from './drawer/DayCard'
 
 interface Props {
   points: PlanPoint[]
   plan: TripPlan
+  /** Peers connected to the room (already excludes the current user). */
+  usersOnline: OnlineUser[]
   onPatchPoint: (id: string, patch: UpdatePointRequest) => void
   onReorder: (orderedIds: string[]) => Promise<void> | void
   onMovePointToDay: (id: string, day: number) => Promise<void> | void
@@ -17,6 +20,8 @@ interface Props {
   onDeletePoint: (id: string) => void
   onAddDay: () => void
   onDeleteDay: (dayIndex: number) => void
+  /** Broadcast this client's focus when a point row is hovered. */
+  setFocus: (pointId: string | null) => void
 }
 
 function addDaysLabel(startISO: string | null, offset: number): string | null {
@@ -34,6 +39,7 @@ function addDaysLabel(startISO: string | null, offset: number): string | null {
 export default function PlanDrawer({
   points,
   plan,
+  usersOnline,
   onPatchPoint,
   onReorder,
   onMovePointToDay,
@@ -42,6 +48,7 @@ export default function PlanDrawer({
   onDeletePoint,
   onAddDay,
   onDeleteDay,
+  setFocus,
 }: Props) {
   const [expanded, setExpanded] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -215,6 +222,8 @@ export default function PlanDrawer({
                     editingId={editingId}
                     dayCount={plan.day_count}
                     collapsed={collapsedDays.has(dayIndex)}
+                    usersOnline={usersOnline}
+                    setFocus={setFocus}
                     onToggleCollapse={() => toggleDayCollapse(dayIndex)}
                     onDeleteDay={() => onDeleteDay(dayIndex)}
                     onToggleEdit={toggleEdit}

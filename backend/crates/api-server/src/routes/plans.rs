@@ -6,7 +6,7 @@ use axum::{
     Json,
     extract::{Path, Query, State},
 };
-use domain::pagination::PaginationParams;
+use domain::pagination::{PaginationInfo, PaginationParams};
 use domain::trip_plan::{CreatePlanRequest, UpdatePlanRequest};
 use std::sync::Arc;
 use uuid::Uuid;
@@ -25,10 +25,17 @@ pub async fn list_plans(
     AuthUser(user_id): AuthUser,
     Query(params): Query<PaginationParams>,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
-    let result = svc.list_my_plans(user_id, params).await?;
+    let accessible = svc.list_accessible(user_id).await?;
+    let total = accessible.len() as i64;
+    let plans = accessible
+        .into_iter()
+        .skip(params.offset() as usize)
+        .take(params.limit() as usize)
+        .map(|(plan, _role)| plan)
+        .collect::<Vec<_>>();
     Ok(ApiPaginated {
-        items: result.items,
-        pagination: result.pagination,
+        items: plans,
+        pagination: PaginationInfo::new(params.page(), params.limit(), total),
     })
 }
 

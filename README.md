@@ -1,164 +1,253 @@
-# Glorion
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/glorion-mark-dark.svg" />
+    <img src="assets/logo/glorion-mark.svg" width="120" alt="Glorion mark" />
+  </picture>
+  <h1>Glorion</h1>
+  <p><strong>Map the journey. Shape it with AI.</strong></p>
+  <p>A map-first, AI-assisted travel planner for turning real places into trips you can actually take.</p>
+  <p>
+    <a href="#quick-start">Quick start</a> ·
+    <a href="#what-glorion-does">What it does</a> ·
+    <a href="#architecture">Architecture</a>
+  </p>
+</div>
 
-**Plan, pin, and explore.**
+> [!NOTE]
+> Glorion is under active development. Map planning, AI assistance, weather, member invitations, custom models, and administration are available today. Public discovery and authenticated real-time co-editing are still being polished.
 
-Glorion is a map-first travel planning app for building trip plans around real places. It combines itinerary editing, map pins, route connections, weather-aware map overlays, sharing, public discovery, and an AI travel assistant that can search for places and suggest candidate pins before they are saved.
+## What Glorion does
 
-## Features
+Glorion keeps the map, itinerary, and travel context in one workspace. Pin real places, arrange them into days, connect the route, and ask an AI planning partner to find or refine the next stop.
 
-- **Map-first planning** — pin places on an AMap canvas, connect them with routes, and organize them into day-by-day itineraries
-- **AI travel assistant** — search for places and get candidate pin suggestions powered by configurable LLM backends
-- **Public discovery** — browse and explore shared trip plans from other users
-- **Drag-and-drop editing** — reorder itinerary items with `@dnd-kit`, inline Markdown notes via `react-markdown`
-- **Weather overlays** — map layer with real-time weather data
-- **Role-based access** — admin dashboard with system config, user management, and bootstrap-on-first-start
-- **Custom LLM models** — users can bring their own API keys; platform provides a per-user daily quota for the default model
-
-## Tech Stack
-
-| Layer | Technology |
-|---|---|
-| **Frontend** | React 19, TypeScript 6, Vite 8, Zustand, TanStack Query, React Router 7, GSAP, AMap |
-| **Backend** | Rust (edition 2024), Axum 0.8, Tokio, SQLx (Postgres), JWT + Argon2 auth |
-| **Architecture** | Clean architecture workspace: `domain` → `application` → `infrastructure` → `api-server` |
-| **AI** | OpenAI-compatible / Anthropic API format, multi-model config, MCP server crate |
-| **Deployment** | Docker Compose, Nginx (frontend), non-root containers |
-
-## Project Structure
-
-```
-together/
-├── frontend/              # React SPA (Vite)
-│   └── src/
-│       ├── pages/         # Route-level pages (Plans, Explore, Admin, Settings…)
-│       ├── components/    # Shared UI components
-│       ├── stores/        # Zustand state stores
-│       ├── api/           # API client layer (Axios)
-│       └── hooks/         # Custom React hooks
-├── backend/
-│   ├── crates/
-│   │   ├── domain/        # Core entities and value objects
-│   │   ├── application/   # Use cases and service interfaces
-│   │   ├── infrastructure/# Persistence, external APIs, file storage
-│   │   ├── api-server/    # Axum HTTP handlers and middleware
-│   │   ├── mcp-server/    # Model Context Protocol server
-│   │   └── migration/     # Database migrations (SQLx)
-│   └── config.toml        # Default runtime configuration
-├── deploy/                # Docker Compose, Nginx, gateway configs
-└── Makefile               # Dev server management (start/stop/logs)
-```
-
-## Local Development
-
-Prerequisites: Rust 1.88+, Node.js 22+, PostgreSQL, an AMap JS API key, and an LLM API key.
-
-```bash
-# Start both backend (port 3000) and frontend (port 5173)
-make start
-
-# Check process health
-make status
-
-# Tail logs
-make logs
-
-# Stop everything
-make stop
-```
-
-Individual services:
-
-```bash
-make start-backend     # backend only
-make start-frontend    # frontend only
-make backend-logs      # tail backend log
-make frontend-logs     # tail frontend log
-```
-
-Frontend dev commands:
-
-```bash
-cd frontend
-npm run dev            # Vite dev server
-npm run build          # TypeScript check + production build
-npm run test           # Vitest
-npm run lint           # oxlint
-```
-
-## Configuration
-
-Runtime parameters live in **`config.toml`** (backend working dir; override the path with `CONFIG_PATH`). Precedence is **built-in defaults < `config.toml` < environment variables**, so you can ship a base `config.toml` and override individual values per environment without editing the file. Secrets (`JWT_SECRET`, `API_KEY_SECRET`, `DATABASE_URL`, `LLM_*`, `AMAP_*`) are **not** in `config.toml` — they stay in the environment.
-
-| Section | Keys (default) | Env override |
+| Plan visually | Travel with context | Build with AI |
 |---|---|---|
-| `[rate_limit]` | `auth_per_sec` (1), `auth_burst` (5), `global_per_sec` (20), `global_burst` (60) | `RATE_LIMIT_AUTH_PER_SEC` / `_AUTH_BURST` / `_GLOBAL_PER_SEC` / `_GLOBAL_BURST` |
-| `[ai]` | `daily_limit` (50) | `AI_DAILY_LIMIT` |
-| `[uploads]` | `max_files` (9), `max_file_bytes` (5 MiB), `max_body_bytes` (20 MiB) | `UPLOAD_MAX_FILES` / `UPLOAD_MAX_FILE_BYTES` / `UPLOAD_MAX_BODY_BYTES` |
-| `[auth]` | `access_token_ttl_secs` (900) | `AUTH_ACCESS_TOKEN_TTL_SECS` |
-| `[admin]` | `email`, `display_name` — bootstrap admin account (password from `ADMIN_PASSWORD` env) | *(TOML only)* |
-| `[models]` | `default_model`, `api_format`, `[[models.list]]` — **required** | *(TOML only)* |
+| Pin places on an AMap canvas | Inspect POIs and live weather | Search for places conversationally |
+| Arrange multi-day itineraries | Invite travel companions | Review candidate pins before saving |
+| Drag, reorder, and connect stops | Keep public or private plans | Choose platform or custom models |
+| See the trip as a route | Manage users and quotas | Use OpenAI-compatible or Anthropic APIs |
 
-The Docker image bakes in a default `config.toml` at `/app/config.toml`. To change the base config without rebuilding, mount your own file and set `CONFIG_PATH` to it.
+### Available now
 
-## Deployment
+- **Map-first planning** — search real places, add pins, build day-by-day itineraries, and connect stops into routes.
+- **AI travel partner** — stream Markdown responses, suggest candidate places, and help shape a plan without silently changing it.
+- **Travel context** — POI details, photos, map overlays, and weather at the point of planning.
+- **Shared plans** — invite members and control plan visibility and access.
+- **Bring your own model** — configure multiple providers or store a personal API key encrypted at rest.
+- **Operations console** — bootstrap an administrator, manage users, inspect configuration, and enforce per-user AI quotas.
 
-The stack ships as a Docker Compose bundle in `deploy/docker/`:
+### In progress
+
+- A polished public Explore experience.
+- Authenticated real-time co-editing and presence.
+
+## Quick start
+
+The Docker Compose bundle is the shortest path to a complete local stack.
+
+### 1. Configure the stack
 
 ```bash
 cd deploy/docker
-docker compose up -d
+cp .env.example .env
 ```
 
-### TLS termination
+Open `.env` and set at least:
 
-The stack does **not** handle TLS itself. Terminate TLS in front of the stack using a cloud load balancer, CDN, or reverse proxy (e.g. Caddy, Nginx). The backend emits `Strict-Transport-Security` headers and trusts `X-Forwarded-Proto` from the upstream proxy — make sure your proxy forwards it.
+| Variable | Requirement |
+|---|---|
+| `POSTGRES_PASSWORD` | A strong PostgreSQL password |
+| `JWT_SECRET` | At least 32 characters; generate with `openssl rand -hex 32` |
+| `API_KEY_SECRET` | Exactly 64 hex characters; generate with `openssl rand -hex 32` |
+| `ADMIN_PASSWORD` | Password for the bootstrap administrator |
+| `VITE_AMAP_JS_KEY` | AMap JavaScript API key for the browser map |
+| `VITE_AMAP_SECURITY_JSCODE` | AMap JavaScript security code |
 
-### Rate limiting and client IP
+For place search and AI planning, also configure `AMAP_WEB_SERVICE_KEY`, `LLM_BASE_URL`, and `LLM_API_KEY` as required by your providers.
 
-The backend rate limiters key on the client IP taken from `X-Forwarded-For`. The bundled `frontend/nginx.conf` **overwrites** that header with the direct peer (`$remote_addr`) rather than appending to it, so a client cannot spoof `X-Forwarded-For` to get unlimited fresh rate-limit buckets.
+### 2. Start Glorion
 
-If you put a **separate upstream TLS terminator / load balancer in front of this stack**, nginx's `$remote_addr` becomes the LB's IP — so all clients would share one bucket. Configure nginx to trust the LB and recover the real client IP:
+```bash
+docker compose up -d --build
+```
+
+Open [http://localhost](http://localhost). The API runs behind the bundled Nginx proxy, and database migrations run automatically when the backend starts.
+
+To use the optional Agent Gateway profile:
+
+```bash
+docker compose --profile agentgateway up -d
+```
+
+To expose Glorion with automatically managed HTTPS, point a domain's DNS A record
+at the server (and add AAAA only when IPv6 is publicly reachable), then set these
+values in `deploy/docker/.env`:
+
+```dotenv
+CADDY_DOMAIN=glorion.example.com
+FRONTEND_URL=https://glorion.example.com
+FRONTEND_PORT=127.0.0.1:8080
+```
+
+Start the optional Caddy profile:
+
+```bash
+docker compose --profile caddy up -d
+```
+
+Caddy owns public ports 80/443, obtains and renews the certificate, redirects
+HTTP to HTTPS, and proxies API, upload, SSE, and WebSocket traffic. Keep ports
+80 and 443 reachable from the internet for certificate issuance. To combine
+both optional services, enable both profiles:
+
+```bash
+docker compose --profile caddy --profile agentgateway up -d
+```
+
+## Local development
+
+### Prerequisites
+
+- Rust 1.88+
+- Node.js 22+
+- PostgreSQL 16+
+- AMap JavaScript and Web Service credentials
+- An LLM provider when testing AI features
+
+### Set up
+
+```bash
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env.local
+
+cd frontend
+npm install
+cd ..
+```
+
+Before starting the backend, set `API_KEY_SECRET` in `backend/.env` to the 64-character hex output of `openssl rand -hex 32`, and replace the example `ADMIN_PASSWORD`.
+
+Then start both services:
+
+```bash
+make start       # backend :3000, frontend :5173
+make status      # processes and health checks
+make logs        # follow both logs
+make stop
+```
+
+Or work on each service directly:
+
+```bash
+# Frontend
+cd frontend
+npm run dev
+npm run test
+npm run lint
+npm run build
+
+# Backend
+cd ../backend
+cargo run -p api-server
+cargo test --workspace
+```
+
+## Architecture
+
+```text
+React SPA
+   │
+   ▼
+Axum API ───────────────► AMap / Weather / LLM providers
+   │
+   ▼
+Application services
+   │
+   ▼
+Domain model ◄──────────► PostgreSQL
+```
+
+The backend is a Rust workspace organized around clean architecture boundaries:
+
+```text
+together/
+├── frontend/                  React 19 + TypeScript 6 + Vite 8
+│   └── src/
+│       ├── pages/             Route-level screens
+│       ├── components/        Shared product UI
+│       ├── api/               HTTP and streaming clients
+│       ├── hooks/             Data and interaction logic
+│       └── stores/            Zustand state
+├── backend/
+│   └── crates/
+│       ├── domain/            Entities and value objects
+│       ├── application/       Use cases and service interfaces
+│       ├── infrastructure/    Persistence and external providers
+│       ├── api-server/        Axum handlers and middleware
+│       ├── mcp-server/        Model Context Protocol server
+│       └── migration/         Database migrations
+├── deploy/docker/             Compose, optional Caddy, Nginx, and gateway config
+└── Makefile                   Local service orchestration
+```
+
+### Technology
+
+| Layer | Stack |
+|---|---|
+| Frontend | React 19, TypeScript 6, Vite 8, Zustand, TanStack Query, React Router 7, GSAP, AMap |
+| Backend | Rust 2024, Axum 0.8, Tokio, SQLx, JWT, Argon2 |
+| Data | PostgreSQL 16 |
+| AI | OpenAI-compatible and Anthropic formats, multi-model configuration, MCP |
+| Delivery | Docker Compose, optional Caddy HTTPS, Nginx, non-root containers |
+
+## Configuration
+
+Runtime configuration follows this precedence:
+
+```text
+built-in defaults < config.toml < environment variables
+```
+
+Non-secret behavior lives in `backend/config.toml` or `deploy/docker/config.toml`. Keep credentials such as `JWT_SECRET`, `API_KEY_SECRET`, `DATABASE_URL`, `LLM_*`, and `AMAP_*` in the environment.
+
+<details>
+<summary><strong>Runtime tuning</strong></summary>
+
+| Area | Config | Environment override |
+|---|---|---|
+| Authentication | `auth.access_token_ttl_secs` | `AUTH_ACCESS_TOKEN_TTL_SECS` |
+| AI quota | `ai.daily_limit` | `AI_DAILY_LIMIT` |
+| Auth rate limit | `rate_limit.auth_per_sec`, `auth_burst` | `RATE_LIMIT_AUTH_PER_SEC`, `RATE_LIMIT_AUTH_BURST` |
+| Global rate limit | `rate_limit.global_per_sec`, `global_burst` | `RATE_LIMIT_GLOBAL_PER_SEC`, `RATE_LIMIT_GLOBAL_BURST` |
+| Uploads | `uploads.max_files`, `max_file_bytes`, `max_body_bytes` | `UPLOAD_MAX_FILES`, `UPLOAD_MAX_FILE_BYTES`, `UPLOAD_MAX_BODY_BYTES` |
+| Logging | — | `RUST_LOG` |
+
+Model definitions and the optional bootstrap administrator remain in TOML; their credentials remain in environment variables.
+
+</details>
+
+## Deployment notes
+
+- **Terminate TLS upstream.** Enable the optional Compose `caddy` profile, or put a trusted load balancer/CDN/reverse proxy in front of the stack.
+- **Restrict browser map keys.** `VITE_AMAP_JS_KEY` and `VITE_AMAP_SECURITY_JSCODE` are compiled into the frontend and are public by design; apply an AMap domain whitelist.
+- **Trust proxies deliberately.** Only accept `X-Forwarded-For` from load balancer CIDRs you control.
+- **Never commit secrets.** Keep production credentials outside TOML files and rotate any credential that is exposed.
+
+<details>
+<summary><strong>Reverse proxy and upgrade details</strong></summary>
+
+When another load balancer sits in front of the bundled Nginx, recover the client address only from that trusted network:
 
 ```nginx
-set_real_ip_from <trusted-LB-CIDR>;   # e.g. 10.0.0.0/8
-real_ip_header   X-Forwarded-For;
+set_real_ip_from <trusted-LB-CIDR>;
+real_ip_header X-Forwarded-For;
 real_ip_recursive on;
 ```
 
-Only trust XFF from CIDRs you control; never from the open internet.
-
-### AMap key domain whitelist
-
-`VITE_AMAP_JS_KEY` and `VITE_AMAP_SECURITY_JSCODE` are baked into the frontend bundle at build time and are publicly visible. In the [AMap console](https://console.amap.com/), configure a **domain whitelist** for these keys so they cannot be reused on other sites.
-
-### Required environment variables
-
-| Variable | Purpose |
-|---|---|
-| `JWT_SECRET` | HMAC secret for signing JWTs. **Must be ≥ 32 characters** (backend panics otherwise). Generate: `openssl rand -hex 32` |
-| `DATABASE_URL` | PostgreSQL connection string |
-| `LLM_BASE_URL` / `LLM_API_KEY` | Default LLM provider endpoint and credentials |
-| `AMAP_KEY` / `AMAP_SECURITY_CODE` | AMap Web API and JS API keys |
-| `VITE_AMAP_JS_KEY` / `VITE_AMAP_SECURITY_JSCODE` | AMap keys for frontend build |
-
-### Optional tuning variables
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `AI_DAILY_LIMIT` | `50` | Per-user daily cap on AI calls using the platform's default LLM key |
-| `RATE_LIMIT_AUTH_PER_SEC` | `1` | Sustained login/register requests per IP per second |
-| `RATE_LIMIT_AUTH_BURST` | `5` | Burst allowance for auth endpoints |
-| `RATE_LIMIT_GLOBAL_PER_SEC` | `20` | Global per-IP sustained request rate |
-| `RATE_LIMIT_GLOBAL_BURST` | `60` | Burst allowance for global rate |
-| `ADMIN_PASSWORD` | — | Bootstrap admin password (used with `[admin]` in config.toml) |
-| `RUST_LOG` | `api_server=info,tower_http=info` | Rust tracing filter; raise to `debug` for troubleshooting |
-
-### Upgrading: backend_data volume ownership
-
-Older releases ran the backend container as root. The current image runs as a non-root user. If you are upgrading and already have a `backend_data` Docker volume created by the old root container, the new process may lack write permission. Either recreate the volume (`docker compose down -v && docker compose up -d`) or fix ownership manually:
+Older deployments may have a root-owned `backend_data` volume. Either recreate it or repair ownership before moving to the non-root backend image:
 
 ```bash
 docker run --rm -v <project>_backend_data:/data alpine chown -R 1000:1000 /data
 ```
 
-Replace `<project>` with your Compose project name (usually the directory name).
+</details>

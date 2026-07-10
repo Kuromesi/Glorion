@@ -3,12 +3,13 @@ use uuid::Uuid;
 use validator::Validate;
 
 use domain::error::DomainError;
+use domain::plan_member::{MemberRole, MemberStatus};
 use domain::plan_point::{
     BatchCreatePointsRequest, BatchCreatePointsResult, CreatePointRequest, PlanPoint,
     UpdatePointRequest,
 };
 
-use crate::ports::{PlanRepository, PointRepository};
+use crate::ports::{ConnectionRepository, MemberRepository, PlanRepository, PointRepository};
 
 const DUPLICATE_COORD_THRESHOLD: f64 = 0.0002;
 const MAX_POINTS_PER_BATCH: usize = 100;
@@ -16,18 +17,32 @@ const MAX_POINTS_PER_BATCH: usize = 100;
 pub struct PointService {
     point_repo: Arc<dyn PointRepository>,
     plan_repo: Arc<dyn PlanRepository>,
+    member_repo: Arc<dyn MemberRepository>,
+    connection_repo: Arc<dyn ConnectionRepository>,
 }
 
 impl PointService {
-    pub fn new(point_repo: Arc<dyn PointRepository>, plan_repo: Arc<dyn PlanRepository>) -> Self {
+    pub fn new(
+        point_repo: Arc<dyn PointRepository>,
+        plan_repo: Arc<dyn PlanRepository>,
+        member_repo: Arc<dyn MemberRepository>,
+        connection_repo: Arc<dyn ConnectionRepository>,
+    ) -> Self {
         Self {
             point_repo,
             plan_repo,
+            member_repo,
+            connection_repo,
         }
     }
 
-    /// Ensure the plan exists, is not soft-deleted, and is owned by `user_id`.
-    async fn verify_ownership(&self, plan_id: Uuid, user_id: Uuid) -> Result<(), DomainError> {
+    /// Ensure the plan exists, is live, and `user_id` may edit its points.
+    ///
+    /// Owners always pass; an accepted editor also passes. Every point operation
+    /// (add/update/delete/reorder/photos) is editor-allowed, so there is no
+    /// owner-only variant here — mirrors `PlanService::verify_access` but without
+    /// the `require_owner` flag.
+    async fn verify_access(&self, user_id: Uuid, plan_id: Uuid) -> Result<(), DomainError> {
         let plan = self
             .plan_repo
             .find_by_id(plan_id)
@@ -36,10 +51,16 @@ impl PointService {
         if plan.deleted_at.is_some() {
             return Err(DomainError::NotFound("plan not found".into()));
         }
-        if plan.owner_id != user_id {
-            return Err(DomainError::Forbidden("not plan owner".into()));
+        if plan.owner_id == user_id {
+            return Ok(());
         }
-        Ok(())
+        let membership = self.member_repo.find_membership(plan_id, user_id).await?;
+        match membership {
+            Some(m) if m.status == MemberStatus::Accepted && m.role == MemberRole::Editor => Ok(()),
+            _ => Err(DomainError::Forbidden(
+                "you do not have access to this plan".into(),
+            )),
+        }
     }
 
     pub async fn add_point(
@@ -50,8 +71,8 @@ impl PointService {
     ) -> Result<PlanPoint, DomainError> {
         req.validate()
             .map_err(|e| DomainError::Validation(e.to_string()))?;
-        // Check plan ownership
-        self.verify_ownership(plan_id, user_id).await?;
+        // Owner or accepted editor may add points.
+        self.verify_access(user_id, plan_id).await?;
         self.ensure_not_duplicate_point(plan_id, &req).await?;
         self.point_repo.create(plan_id, user_id, &req).await
     }
@@ -80,8 +101,8 @@ impl PointService {
                 .map_err(|e| DomainError::Validation(e.to_string()))?;
         }
 
-        // Check plan ownership once.
-        self.verify_ownership(plan_id, user_id).await?;
+        // Verify owner-or-editor access once for the whole batch.
+        self.verify_access(user_id, plan_id).await?;
 
         // Build the dedup key set once from existing points, then extend it with each
         // accepted point so later batch items dedupe against earlier ones too.
@@ -144,7 +165,7 @@ impl PointService {
         plan_id: Uuid,
         user_id: Uuid,
     ) -> Result<Vec<PlanPoint>, DomainError> {
-        self.verify_ownership(plan_id, user_id).await?;
+        self.verify_access(user_id, plan_id).await?;
         self.point_repo.list_by_plan(plan_id).await
     }
 
@@ -154,16 +175,38 @@ impl PointService {
         point_id: Uuid,
         user_id: Uuid,
     ) -> Result<(), DomainError> {
-        self.verify_ownership(plan_id, user_id).await?;
+        self.verify_access(user_id, plan_id).await?;
         self.point_repo.delete(plan_id, point_id).await
     }
 
+    /// Return the ids of connections that reference `point_id` (as either
+    /// endpoint) and would therefore be CASCADE-deleted when the point is
+    /// removed. Callers query this BEFORE `delete_point` so the deleted rows
+    /// can still be enumerated for a fan-out broadcast.
+    pub async fn get_affected_connections(
+        &self,
+        plan_id: Uuid,
+        point_id: Uuid,
+    ) -> Result<Vec<Uuid>, DomainError> {
+        let connections = self.connection_repo.list_by_plan(plan_id).await?;
+        let affected: Vec<Uuid> = connections
+            .into_iter()
+            .filter(|c| c.from_point_id == point_id || c.to_point_id == point_id)
+            .map(|c| c.id)
+            .collect();
+        Ok(affected)
+    }
+
+    /// Update a point. `client_version` carries the collab optimistic-lock version
+    /// (`Some`); single-writer callers (REST, AI tools) pass `None` to skip the
+    /// version predicate. Either way the repo bumps `resource_version`.
     pub async fn update_point(
         &self,
         plan_id: Uuid,
         point_id: Uuid,
         user_id: Uuid,
         req: UpdatePointRequest,
+        client_version: Option<i32>,
     ) -> Result<PlanPoint, DomainError> {
         req.validate()
             .map_err(|e| DomainError::Validation(e.to_string()))?;
@@ -175,8 +218,10 @@ impl PointService {
             return Err(DomainError::Validation("invalid point_type".into()));
         }
 
-        self.verify_ownership(plan_id, user_id).await?;
-        self.point_repo.update(plan_id, point_id, &req).await
+        self.verify_access(user_id, plan_id).await?;
+        self.point_repo
+            .update(plan_id, point_id, &req, client_version)
+            .await
     }
 
     pub async fn add_point_photos(
@@ -186,7 +231,7 @@ impl PointService {
         user_id: Uuid,
         urls: Vec<String>,
     ) -> Result<PlanPoint, DomainError> {
-        self.verify_ownership(plan_id, user_id).await?;
+        self.verify_access(user_id, plan_id).await?;
         self.point_repo
             .append_photos(plan_id, point_id, &urls)
             .await
@@ -198,7 +243,7 @@ impl PointService {
         user_id: Uuid,
         ordered_ids: Vec<Uuid>,
     ) -> Result<(), DomainError> {
-        self.verify_ownership(plan_id, user_id).await?;
+        self.verify_access(user_id, plan_id).await?;
         self.point_repo.reorder(plan_id, &ordered_ids).await
     }
 }
@@ -281,6 +326,8 @@ mod tests {
     use chrono::Utc;
     use domain::{
         pagination::{PaginatedResult, PaginationParams},
+        plan_connection::{CreateConnectionRequest, PlanConnection},
+        plan_member::PlanMember,
         trip_plan::{CreatePlanRequest, PlanVisibility, TripPlan, UpdatePlanRequest},
     };
     use rust_decimal::Decimal;
@@ -382,11 +429,19 @@ mod tests {
 
         async fn update(
             &self,
-            _plan_id: Uuid,
+            plan_id: Uuid,
             _point_id: Uuid,
-            _req: &UpdatePointRequest,
+            req: &UpdatePointRequest,
+            _client_version: Option<i32>,
         ) -> Result<PlanPoint, DomainError> {
-            unimplemented!()
+            Ok(make_point(
+                plan_id,
+                Uuid::new_v4(),
+                req.name.as_deref().unwrap_or("point"),
+                req.amap_poi_id.as_deref(),
+                req.longitude.unwrap_or(Decimal::ZERO),
+                req.latitude.unwrap_or(Decimal::ZERO),
+            ))
         }
 
         async fn append_photos(
@@ -399,11 +454,130 @@ mod tests {
         }
 
         async fn delete(&self, _plan_id: Uuid, _point_id: Uuid) -> Result<(), DomainError> {
-            unimplemented!()
+            Ok(())
         }
 
         async fn reorder(&self, _plan_id: Uuid, _ordered_ids: &[Uuid]) -> Result<(), DomainError> {
+            Ok(())
+        }
+    }
+
+    /// Membership fake mirroring the one in `plan_service` tests: only
+    /// `find_membership` is exercised; every other method fails loudly so an
+    /// unexpected call surfaces as a test failure.
+    #[derive(Default)]
+    struct MockMemberRepo {
+        membership: Option<PlanMember>,
+    }
+
+    #[async_trait]
+    impl MemberRepository for MockMemberRepo {
+        async fn invite(
+            &self,
+            _plan_id: Uuid,
+            _user_id: Uuid,
+            _role: MemberRole,
+            _invited_by: Uuid,
+        ) -> Result<PlanMember, DomainError> {
             unimplemented!()
+        }
+
+        async fn find_by_id(&self, _id: Uuid) -> Result<Option<PlanMember>, DomainError> {
+            unimplemented!()
+        }
+
+        async fn list_by_plan(&self, _plan_id: Uuid) -> Result<Vec<PlanMember>, DomainError> {
+            unimplemented!()
+        }
+
+        async fn update_status(&self, _id: Uuid, _status: MemberStatus) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+
+        async fn update_role_status(
+            &self,
+            _id: Uuid,
+            _role: Option<MemberRole>,
+            _status: Option<MemberStatus>,
+        ) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+
+        async fn delete(&self, _id: Uuid) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+
+        async fn find_membership(
+            &self,
+            _plan_id: Uuid,
+            _user_id: Uuid,
+        ) -> Result<Option<PlanMember>, DomainError> {
+            Ok(self.membership.clone())
+        }
+
+        async fn list_plans_for_user(
+            &self,
+            _user_id: Uuid,
+        ) -> Result<Vec<(TripPlan, MemberRole)>, DomainError> {
+            unimplemented!()
+        }
+    }
+
+    /// Connection fake for `get_affected_connections`: `list_by_plan` returns
+    /// the seeded rows; every mutating method fails loudly so an unexpected call
+    /// surfaces as a test failure.
+    #[derive(Default)]
+    struct MockConnectionRepo {
+        connections: Vec<PlanConnection>,
+    }
+
+    #[async_trait]
+    impl ConnectionRepository for MockConnectionRepo {
+        async fn create(
+            &self,
+            _plan_id: Uuid,
+            _created_by: Uuid,
+            _req: &CreateConnectionRequest,
+        ) -> Result<PlanConnection, DomainError> {
+            unimplemented!()
+        }
+
+        async fn list_by_plan(&self, _plan_id: Uuid) -> Result<Vec<PlanConnection>, DomainError> {
+            Ok(self.connections.clone())
+        }
+
+        async fn update_mode(
+            &self,
+            _plan_id: Uuid,
+            _id: Uuid,
+            _mode: &str,
+            _client_version: Option<i32>,
+        ) -> Result<PlanConnection, DomainError> {
+            unimplemented!()
+        }
+
+        async fn delete(&self, _plan_id: Uuid, _id: Uuid) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+    }
+
+    fn make_connection(
+        id: Uuid,
+        plan_id: Uuid,
+        from_point_id: Uuid,
+        to_point_id: Uuid,
+    ) -> PlanConnection {
+        PlanConnection {
+            id,
+            plan_id,
+            from_point_id,
+            to_point_id,
+            mode: "driving".into(),
+            resource_version: 1,
+            created_by: Uuid::new_v4(),
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+            deleted_at: None,
         }
     }
 
@@ -501,6 +675,231 @@ mod tests {
         assert!(matches!(result, Err(DomainError::Conflict(_))));
     }
 
+    #[tokio::test]
+    async fn test_editor_can_add_point() {
+        let owner_id = Uuid::new_v4();
+        let editor_id = Uuid::new_v4();
+        let plan_id = Uuid::new_v4();
+        let service = make_service_with_membership(
+            owner_id,
+            plan_id,
+            vec![],
+            Some(membership(
+                plan_id,
+                editor_id,
+                MemberRole::Editor,
+                MemberStatus::Accepted,
+            )),
+        );
+
+        let result = service
+            .add_point(
+                plan_id,
+                editor_id,
+                make_request("外滩", None, dec("121.490"), dec("31.240")),
+            )
+            .await;
+
+        assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_editor_can_update_point() {
+        let owner_id = Uuid::new_v4();
+        let editor_id = Uuid::new_v4();
+        let plan_id = Uuid::new_v4();
+        let point_id = Uuid::new_v4();
+        let service = make_service_with_membership(
+            owner_id,
+            plan_id,
+            vec![],
+            Some(membership(
+                plan_id,
+                editor_id,
+                MemberRole::Editor,
+                MemberStatus::Accepted,
+            )),
+        );
+
+        let req = UpdatePointRequest {
+            name: Some("新名字".into()),
+            address: None,
+            amap_poi_id: None,
+            city: None,
+            point_type: None,
+            longitude: None,
+            latitude: None,
+            stay_minutes: None,
+            tags: None,
+            day_index: Some(2),
+            note: None,
+            photos: None,
+        };
+
+        let result = service
+            .update_point(plan_id, point_id, editor_id, req, None)
+            .await;
+        assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_editor_can_delete_point() {
+        let owner_id = Uuid::new_v4();
+        let editor_id = Uuid::new_v4();
+        let plan_id = Uuid::new_v4();
+        let point_id = Uuid::new_v4();
+        let service = make_service_with_membership(
+            owner_id,
+            plan_id,
+            vec![],
+            Some(membership(
+                plan_id,
+                editor_id,
+                MemberRole::Editor,
+                MemberStatus::Accepted,
+            )),
+        );
+
+        let result = service.delete_point(plan_id, point_id, editor_id).await;
+        assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn get_affected_connections_returns_connections_touching_point() {
+        let owner_id = Uuid::new_v4();
+        let plan_id = Uuid::new_v4();
+        let point_id = Uuid::new_v4();
+        let other_a = Uuid::new_v4();
+        let other_b = Uuid::new_v4();
+
+        let touches_from = Uuid::new_v4();
+        let touches_to = Uuid::new_v4();
+        let unrelated = Uuid::new_v4();
+
+        let service = make_service_full(
+            owner_id,
+            plan_id,
+            vec![],
+            None,
+            vec![
+                // point_id as the "from" endpoint -> affected
+                make_connection(touches_from, plan_id, point_id, other_a),
+                // point_id as the "to" endpoint -> affected
+                make_connection(touches_to, plan_id, other_a, point_id),
+                // neither endpoint is point_id -> not affected
+                make_connection(unrelated, plan_id, other_a, other_b),
+            ],
+        );
+
+        let affected = service
+            .get_affected_connections(plan_id, point_id)
+            .await
+            .expect("query succeeds");
+
+        assert_eq!(affected.len(), 2);
+        assert!(affected.contains(&touches_from));
+        assert!(affected.contains(&touches_to));
+        assert!(!affected.contains(&unrelated));
+    }
+
+    #[tokio::test]
+    async fn get_affected_connections_returns_empty_when_none_reference_point() {
+        let owner_id = Uuid::new_v4();
+        let plan_id = Uuid::new_v4();
+        let point_id = Uuid::new_v4();
+
+        let service = make_service_full(
+            owner_id,
+            plan_id,
+            vec![],
+            None,
+            vec![make_connection(
+                Uuid::new_v4(),
+                plan_id,
+                Uuid::new_v4(),
+                Uuid::new_v4(),
+            )],
+        );
+
+        let affected = service
+            .get_affected_connections(plan_id, point_id)
+            .await
+            .expect("query succeeds");
+
+        assert!(affected.is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_editor_can_reorder_points() {
+        let owner_id = Uuid::new_v4();
+        let editor_id = Uuid::new_v4();
+        let plan_id = Uuid::new_v4();
+        let service = make_service_with_membership(
+            owner_id,
+            plan_id,
+            vec![],
+            Some(membership(
+                plan_id,
+                editor_id,
+                MemberRole::Editor,
+                MemberStatus::Accepted,
+            )),
+        );
+
+        let result = service
+            .reorder_points(plan_id, editor_id, vec![Uuid::new_v4()])
+            .await;
+        assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_non_member_cannot_add_point() {
+        let owner_id = Uuid::new_v4();
+        let stranger_id = Uuid::new_v4();
+        let plan_id = Uuid::new_v4();
+        // No membership: a stranger is neither owner nor editor.
+        let service = make_service(owner_id, plan_id, vec![]);
+
+        let result = service
+            .add_point(
+                plan_id,
+                stranger_id,
+                make_request("外滩", None, dec("121.490"), dec("31.240")),
+            )
+            .await;
+
+        assert!(matches!(result, Err(DomainError::Forbidden(_))));
+    }
+
+    #[tokio::test]
+    async fn test_pending_member_cannot_add_point() {
+        let owner_id = Uuid::new_v4();
+        let member_id = Uuid::new_v4();
+        let plan_id = Uuid::new_v4();
+        // Editor role but membership not yet accepted -> denied.
+        let service = make_service_with_membership(
+            owner_id,
+            plan_id,
+            vec![],
+            Some(membership(
+                plan_id,
+                member_id,
+                MemberRole::Editor,
+                MemberStatus::Pending,
+            )),
+        );
+
+        let result = service
+            .add_point(
+                plan_id,
+                member_id,
+                make_request("外滩", None, dec("121.490"), dec("31.240")),
+            )
+            .await;
+
+        assert!(matches!(result, Err(DomainError::Forbidden(_))));
+    }
+
     fn make_batch(reqs: Vec<CreatePointRequest>) -> BatchCreatePointsRequest {
         BatchCreatePointsRequest { points: reqs }
     }
@@ -583,7 +982,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn add_points_rejects_non_owner() {
+    async fn add_points_rejects_non_member() {
         let owner_id = Uuid::new_v4();
         let other_id = Uuid::new_v4();
         let plan_id = Uuid::new_v4();
@@ -635,28 +1034,75 @@ mod tests {
         assert!(matches!(result, Err(DomainError::Validation(_))));
     }
 
+    fn sample_plan(owner_id: Uuid, plan_id: Uuid) -> TripPlan {
+        TripPlan {
+            id: plan_id,
+            owner_id,
+            title: "测试规划".into(),
+            destination_city: "杭州".into(),
+            start_date: None,
+            end_date: None,
+            description: None,
+            visibility: PlanVisibility::Private,
+            cover_image_url: None,
+            day_count: 1,
+            resource_version: 1,
+            published_at: None,
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+            deleted_at: None,
+        }
+    }
+
+    fn membership(
+        plan_id: Uuid,
+        user_id: Uuid,
+        role: MemberRole,
+        status: MemberStatus,
+    ) -> PlanMember {
+        PlanMember {
+            id: Uuid::new_v4(),
+            plan_id,
+            user_id,
+            role,
+            status,
+            invited_by: Uuid::new_v4(),
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+            user_display_name: None,
+            user_email: None,
+        }
+    }
+
+    /// Build a service owned by `owner_id`. No shared membership, so any user
+    /// other than the owner is treated as a non-member.
     fn make_service(owner_id: Uuid, plan_id: Uuid, points: Vec<PlanPoint>) -> PointService {
+        make_service_with_membership(owner_id, plan_id, points, None)
+    }
+
+    fn make_service_with_membership(
+        owner_id: Uuid,
+        plan_id: Uuid,
+        points: Vec<PlanPoint>,
+        membership: Option<PlanMember>,
+    ) -> PointService {
+        make_service_full(owner_id, plan_id, points, membership, vec![])
+    }
+
+    fn make_service_full(
+        owner_id: Uuid,
+        plan_id: Uuid,
+        points: Vec<PlanPoint>,
+        membership: Option<PlanMember>,
+        connections: Vec<PlanConnection>,
+    ) -> PointService {
         PointService::new(
             Arc::new(MockPointRepo { points }),
             Arc::new(MockPlanRepo {
-                plan: TripPlan {
-                    id: plan_id,
-                    owner_id,
-                    title: "测试规划".into(),
-                    destination_city: "杭州".into(),
-                    start_date: None,
-                    end_date: None,
-                    description: None,
-                    visibility: PlanVisibility::Private,
-                    cover_image_url: None,
-                    day_count: 1,
-                    version: 1,
-                    published_at: None,
-                    created_at: Utc::now(),
-                    updated_at: Utc::now(),
-                    deleted_at: None,
-                },
+                plan: sample_plan(owner_id, plan_id),
             }),
+            Arc::new(MockMemberRepo { membership }),
+            Arc::new(MockConnectionRepo { connections }),
         )
     }
 
@@ -705,6 +1151,7 @@ mod tests {
             tags: vec![],
             photos: vec![],
             note: None,
+            resource_version: 1,
             created_by,
             created_at: Utc::now(),
             updated_at: Utc::now(),
@@ -737,7 +1184,7 @@ mod tests {
             photos: None,
         };
         let err = svc
-            .update_point(plan_id, point_id, owner_id, req)
+            .update_point(plan_id, point_id, owner_id, req, None)
             .await
             .unwrap_err();
         assert!(matches!(err, DomainError::Validation(_)));
@@ -764,7 +1211,7 @@ mod tests {
             photos: None,
         };
         let err = svc
-            .update_point(plan_id, point_id, owner_id, req)
+            .update_point(plan_id, point_id, owner_id, req, None)
             .await
             .unwrap_err();
         assert!(matches!(err, DomainError::Validation(_)));

@@ -66,11 +66,16 @@ pub trait PointRepository: Send + Sync {
         reqs: &[CreatePointRequest],
     ) -> Result<Vec<PlanPoint>, DomainError>;
     async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanPoint>, DomainError>;
+    /// Update a point. When `client_version` is `Some`, the write is guarded by
+    /// `resource_version = client_version` (optimistic lock) and a mismatch/absent
+    /// row yields `DomainError::VersionConflict`; when `None`, no version predicate
+    /// is applied. `resource_version` is bumped on every successful write.
     async fn update(
         &self,
         plan_id: Uuid,
         point_id: Uuid,
         req: &UpdatePointRequest,
+        client_version: Option<i32>,
     ) -> Result<PlanPoint, DomainError>;
     async fn append_photos(
         &self,
@@ -150,6 +155,13 @@ pub trait MemberRepository: Send + Sync {
         plan_id: Uuid,
         user_id: Uuid,
     ) -> Result<Option<PlanMember>, DomainError>;
+    /// Plans the user can access via an accepted membership, each paired with the
+    /// role that grants access. Excludes plans the user owns (those come from
+    /// `PlanRepository::list_by_owner`).
+    async fn list_plans_for_user(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<(TripPlan, MemberRole)>, DomainError>;
 }
 
 #[async_trait]
@@ -161,11 +173,16 @@ pub trait ConnectionRepository: Send + Sync {
         req: &CreateConnectionRequest,
     ) -> Result<PlanConnection, DomainError>;
     async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanConnection>, DomainError>;
+    /// Update a connection's mode. When `client_version` is `Some`, the write is
+    /// guarded by `resource_version = client_version` (optimistic lock) and a
+    /// mismatch/absent row yields `DomainError::VersionConflict`; when `None`, no
+    /// version predicate is applied. `resource_version` is bumped on success.
     async fn update_mode(
         &self,
         plan_id: Uuid,
         id: Uuid,
         mode: &str,
+        client_version: Option<i32>,
     ) -> Result<PlanConnection, DomainError>;
     async fn delete(&self, plan_id: Uuid, id: Uuid) -> Result<(), DomainError>;
 }

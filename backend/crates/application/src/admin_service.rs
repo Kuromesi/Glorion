@@ -5,9 +5,14 @@ use uuid::Uuid;
 
 use domain::error::DomainError;
 use domain::system_setting::{KEY_REGISTRATION_ENABLED, KEY_REQUIRE_APPROVAL};
-use domain::user::{ROLE_ADMIN, ROLE_USER, STATUS_ACTIVE, STATUS_DISABLED, STATUS_REJECTED, UserProfile};
+use domain::user::{
+    ROLE_ADMIN, ROLE_USER, STATUS_ACTIVE, STATUS_DISABLED, STATUS_REJECTED, UserProfile,
+};
 
-use crate::ports::{AdminRepository, AdminStats, AuditLogEntry, AuditLogRepository, AppLogEntry, SystemSettingsRepository};
+use crate::ports::{
+    AdminRepository, AdminStats, AppLogEntry, AuditLogEntry, AuditLogRepository,
+    SystemSettingsRepository,
+};
 
 /// Read-only snapshot of tunable system config for the admin UI. Secrets are
 /// pre-masked by the caller (main.rs) into `*_hint` fields; full values never
@@ -117,15 +122,18 @@ impl AdminService {
         role: Option<String>,
         status: Option<String>,
     ) -> Result<UserProfile, DomainError> {
-        if let Some(r) = role.as_deref() {
-            if r != ROLE_USER && r != ROLE_ADMIN {
-                return Err(DomainError::Validation(format!("invalid role: {r}")));
-            }
+        if let Some(r) = role.as_deref()
+            && r != ROLE_USER
+            && r != ROLE_ADMIN
+        {
+            return Err(DomainError::Validation(format!("invalid role: {r}")));
         }
-        if let Some(s) = status.as_deref() {
-            if s != STATUS_ACTIVE && s != STATUS_DISABLED && s != STATUS_REJECTED {
-                return Err(DomainError::Validation(format!("invalid status: {s}")));
-            }
+        if let Some(s) = status.as_deref()
+            && s != STATUS_ACTIVE
+            && s != STATUS_DISABLED
+            && s != STATUS_REJECTED
+        {
+            return Err(DomainError::Validation(format!("invalid status: {s}")));
         }
         if role.is_none() && status.is_none() {
             return Err(DomainError::Validation("nothing to update".into()));
@@ -328,7 +336,13 @@ mod tests {
 
     #[async_trait]
     impl AuditLogRepository for MockAuditLog {
-        async fn list(&self, _s: Option<&str>, _a: Option<&str>, _l: i64, _o: i64) -> Result<Vec<AuditLogEntry>, DomainError> {
+        async fn list(
+            &self,
+            _s: Option<&str>,
+            _a: Option<&str>,
+            _l: i64,
+            _o: i64,
+        ) -> Result<Vec<AuditLogEntry>, DomainError> {
             Ok(vec![])
         }
         async fn count(&self, _s: Option<&str>, _a: Option<&str>) -> Result<i64, DomainError> {
@@ -342,7 +356,12 @@ mod tests {
     struct MockAppLog;
 
     impl AppLogProvider for MockAppLog {
-        fn entries(&self, _level: Option<&str>, _search: Option<&str>, _limit: usize) -> Vec<AppLogEntry> {
+        fn entries(
+            &self,
+            _level: Option<&str>,
+            _search: Option<&str>,
+            _limit: usize,
+        ) -> Vec<AppLogEntry> {
             vec![]
         }
         fn stats(&self) -> AppLogStats {
@@ -385,7 +404,9 @@ mod tests {
     async fn update_user_rejects_empty_update() {
         let svc = service(vec![], true);
         assert!(matches!(
-            svc.update_user(Uuid::new_v4(), None, None).await.unwrap_err(),
+            svc.update_user(Uuid::new_v4(), None, None)
+                .await
+                .unwrap_err(),
             DomainError::Validation(_)
         ));
     }

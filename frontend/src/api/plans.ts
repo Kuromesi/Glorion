@@ -13,7 +13,7 @@ export const plansApi = {
   }) => client.post<ApiResponse<TripPlan>>('/plans', data),
   update: (
     id: string,
-    data: { title?: string; destination_city?: string; visibility?: string; version: number; day_count?: number },
+    data: { title?: string; destination_city?: string; visibility?: string; resource_version: number; day_count?: number },
   ) => client.patch<ApiResponse<TripPlan>>(`/plans/${id}`, data),
   delete: (id: string) => client.delete<ApiResponse<{ deleted: boolean }>>(`/plans/${id}`),
 }
