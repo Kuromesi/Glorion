@@ -768,9 +768,11 @@ impl Tool for UpdatePointTool {
             note: args.note,
             photos: args.photos,
         };
+        // AI tools are a single-writer path with no client-supplied version, so
+        // skip the optimistic-lock predicate (None); the repo bumps the version.
         let point = self
             .point_service
-            .update_point(self.plan_id, point_id, self.user_id, req)
+            .update_point(self.plan_id, point_id, self.user_id, req, None)
             .await
             .map_err(|e| AiToolError(e.to_string()))?;
 
@@ -877,7 +879,7 @@ impl Tool for MovePointTool {
             req.day_index = Some(day_index);
             moved_point = Some(
                 self.point_service
-                    .update_point(self.plan_id, point_id, self.user_id, req)
+                    .update_point(self.plan_id, point_id, self.user_id, req, None)
                     .await
                     .map_err(|e| AiToolError(e.to_string()))?,
             );

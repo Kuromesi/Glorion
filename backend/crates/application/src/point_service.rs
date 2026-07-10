@@ -197,12 +197,16 @@ impl PointService {
         Ok(affected)
     }
 
+    /// Update a point. `client_version` carries the collab optimistic-lock version
+    /// (`Some`); single-writer callers (REST, AI tools) pass `None` to skip the
+    /// version predicate. Either way the repo bumps `resource_version`.
     pub async fn update_point(
         &self,
         plan_id: Uuid,
         point_id: Uuid,
         user_id: Uuid,
         req: UpdatePointRequest,
+        client_version: Option<i32>,
     ) -> Result<PlanPoint, DomainError> {
         req.validate()
             .map_err(|e| DomainError::Validation(e.to_string()))?;
@@ -215,7 +219,9 @@ impl PointService {
         }
 
         self.verify_access(user_id, plan_id).await?;
-        self.point_repo.update(plan_id, point_id, &req).await
+        self.point_repo
+            .update(plan_id, point_id, &req, client_version)
+            .await
     }
 
     pub async fn add_point_photos(
@@ -426,6 +432,7 @@ mod tests {
             plan_id: Uuid,
             _point_id: Uuid,
             req: &UpdatePointRequest,
+            _client_version: Option<i32>,
         ) -> Result<PlanPoint, DomainError> {
             Ok(make_point(
                 plan_id,
@@ -548,6 +555,7 @@ mod tests {
             _plan_id: Uuid,
             _id: Uuid,
             _mode: &str,
+            _client_version: Option<i32>,
         ) -> Result<PlanConnection, DomainError> {
             unimplemented!()
         }
@@ -732,7 +740,9 @@ mod tests {
             photos: None,
         };
 
-        let result = service.update_point(plan_id, point_id, editor_id, req).await;
+        let result = service
+            .update_point(plan_id, point_id, editor_id, req, None)
+            .await;
         assert!(result.is_ok());
     }
 
@@ -1178,7 +1188,7 @@ mod tests {
             photos: None,
         };
         let err = svc
-            .update_point(plan_id, point_id, owner_id, req)
+            .update_point(plan_id, point_id, owner_id, req, None)
             .await
             .unwrap_err();
         assert!(matches!(err, DomainError::Validation(_)));
@@ -1205,7 +1215,7 @@ mod tests {
             photos: None,
         };
         let err = svc
-            .update_point(plan_id, point_id, owner_id, req)
+            .update_point(plan_id, point_id, owner_id, req, None)
             .await
             .unwrap_err();
         assert!(matches!(err, DomainError::Validation(_)));

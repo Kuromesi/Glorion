@@ -12,17 +12,18 @@
 //!
 //! ## resource_version
 //!
-//! The wire carries a `client_version` per op, but optimistic-locking enforcement
-//! at the data layer is uneven. `PointRepository::update` and
-//! `ConnectionRepository::update_mode` neither check nor bump `resource_version`,
-//! so point and connection ops forward the server's stored version on every ack and
-//! never reject on a stale `client_version` (the parameter is kept on the signature
-//! so the guard can be added in one place once the repos support
-//! `WHERE resource_version = $n`). Plan updates are the exception: `PlanService::update_plan`
-//! already enforces the version via `UpdatePlanRequest.resource_version`, so
-//! [`OpHandler::handle_plan_op`] stamps the frame's `client_version` into the request
-//! and surfaces a `version_conflict` reject (carrying the server's `current` plan) on
-//! mismatch.
+//! Every mutating op carries a `client_version` from the wire and enforces
+//! optimistic locking at the repository layer. Point updates
+//! (`point.update`/`point.move_day`) and connection mode updates pass
+//! `Some(client_version)` down to `PointRepository::update` /
+//! `ConnectionRepository::update_mode`, which guard the write with
+//! `WHERE resource_version = $n`, bump the version, and return
+//! `DomainError::VersionConflict` on a stale write. The handler maps that to a
+//! `version_conflict` reject carrying the server's `current` state so the client can
+//! reconcile. Plan updates follow the same contract via
+//! `UpdatePlanRequest.resource_version`. `point.reorder` bumps the version of every
+//! reordered point but is not itself version-checked (the wire sends no per-point
+//! versions for a reorder).
 
 use std::sync::Arc;
 
@@ -126,7 +127,7 @@ impl OpHandler {
         user_id: Uuid,
         plan_id: Uuid,
         point_id: Uuid,
-        _client_version: i32,
+        client_version: i32,
         payload: serde_json::Value,
     ) -> Result<ServerMessage, ServerMessage> {
         let req: UpdatePointRequest = serde_json::from_value(payload).map_err(|e| {
@@ -140,7 +141,7 @@ impl OpHandler {
 
         match self
             .point_service
-            .update_point(plan_id, point_id, user_id, req)
+            .update_point(plan_id, point_id, user_id, req, Some(client_version))
             .await
         {
             Ok(point) => Ok(ack(
@@ -256,7 +257,7 @@ impl OpHandler {
         user_id: Uuid,
         plan_id: Uuid,
         point_id: Uuid,
-        _client_version: i32,
+        client_version: i32,
         payload: serde_json::Value,
     ) -> Result<ServerMessage, ServerMessage> {
         let new_day_index = match payload.get("new_day_index").and_then(|v| v.as_i64()) {
@@ -288,7 +289,7 @@ impl OpHandler {
 
         match self
             .point_service
-            .update_point(plan_id, point_id, user_id, req)
+            .update_point(plan_id, point_id, user_id, req, Some(client_version))
             .await
         {
             Ok(point) => Ok(ack(
@@ -403,7 +404,7 @@ impl OpHandler {
         user_id: Uuid,
         plan_id: Uuid,
         connection_id: Uuid,
-        _client_version: i32,
+        client_version: i32,
         payload: serde_json::Value,
     ) -> Result<ServerMessage, ServerMessage> {
         let req: UpdateConnectionRequest = serde_json::from_value(payload).map_err(|e| {
@@ -417,7 +418,7 @@ impl OpHandler {
 
         match self
             .connection_service
-            .update_connection(plan_id, connection_id, user_id, req)
+            .update_connection(plan_id, connection_id, user_id, req, Some(client_version))
             .await
         {
             Ok(conn) => Ok(ack(
@@ -706,6 +707,7 @@ mod tests {
             plan_id: Uuid,
             point_id: Uuid,
             req: &UpdatePointRequest,
+            _client_version: Option<i32>,
         ) -> Result<PlanPoint, DomainError> {
             Ok(sample_point(
                 point_id,
@@ -761,6 +763,7 @@ mod tests {
             plan_id: Uuid,
             id: Uuid,
             mode: &str,
+            _client_version: Option<i32>,
         ) -> Result<PlanConnection, DomainError> {
             Ok(sample_connection(
                 id,

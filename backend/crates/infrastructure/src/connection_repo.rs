@@ -85,20 +85,37 @@ impl ConnectionRepository for PgConnectionRepository {
         plan_id: Uuid,
         id: Uuid,
         mode: &str,
+        client_version: Option<i32>,
     ) -> Result<PlanConnection, DomainError> {
-        let row = sqlx::query(
-            "UPDATE plan_connections SET mode = $1, updated_at = NOW() \
-             WHERE id = $2 AND plan_id = $3 AND deleted_at IS NULL RETURNING *",
-        )
-        .bind(mode)
-        .bind(id)
-        .bind(plan_id)
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(crate::map_db_err)?
-        .ok_or_else(|| DomainError::NotFound("connection not found".into()))?;
+        // Optimistic lock: guard with `AND resource_version = $4` only when a
+        // client_version is supplied. Always bump resource_version on success.
+        let version_predicate = if client_version.is_some() {
+            " AND resource_version = $4"
+        } else {
+            ""
+        };
+        let sql = format!(
+            "UPDATE plan_connections SET mode = $1, \
+                resource_version = resource_version + 1, updated_at = NOW() \
+             WHERE id = $2 AND plan_id = $3 AND deleted_at IS NULL{version_predicate} \
+             RETURNING *"
+        );
 
-        map_row(&row)
+        let mut query = sqlx::query(&sql).bind(mode).bind(id).bind(plan_id);
+        if let Some(v) = client_version {
+            query = query.bind(v);
+        }
+
+        let row = query
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(crate::map_db_err)?;
+
+        match row {
+            Some(row) => map_row(&row),
+            None if client_version.is_some() => Err(DomainError::VersionConflict),
+            None => Err(DomainError::NotFound("connection not found".into())),
+        }
     }
 
     async fn delete(&self, plan_id: Uuid, id: Uuid) -> Result<(), DomainError> {

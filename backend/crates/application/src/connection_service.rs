@@ -80,12 +80,16 @@ impl ConnectionService {
         self.conn_repo.list_by_plan(plan_id).await
     }
 
+    /// Update a connection's mode. `client_version` carries the collab
+    /// optimistic-lock version (`Some`); single-writer callers (REST) pass `None`
+    /// to skip the version predicate. Either way the repo bumps `resource_version`.
     pub async fn update_connection(
         &self,
         plan_id: Uuid,
         connection_id: Uuid,
         user_id: Uuid,
         req: UpdateConnectionRequest,
+        client_version: Option<i32>,
     ) -> Result<PlanConnection, DomainError> {
         req.validate()
             .map_err(|e| DomainError::Validation(e.to_string()))?;
@@ -93,7 +97,7 @@ impl ConnectionService {
         self.verify_access(user_id, plan_id).await?;
 
         self.conn_repo
-            .update_mode(plan_id, connection_id, &req.mode)
+            .update_mode(plan_id, connection_id, &req.mode, client_version)
             .await
     }
 
@@ -261,6 +265,7 @@ mod tests {
             plan_id: Uuid,
             id: Uuid,
             mode: &str,
+            _client_version: Option<i32>,
         ) -> Result<PlanConnection, DomainError> {
             let mut conn = sample_connection(id, plan_id, Uuid::new_v4());
             conn.mode = mode.to_string();
@@ -393,7 +398,7 @@ mod tests {
         let svc = make_service_with_membership(owner_id, plan_id, conn_id, editor(plan_id, editor_id));
 
         let result = svc
-            .update_connection(plan_id, conn_id, editor_id, update_req())
+            .update_connection(plan_id, conn_id, editor_id, update_req(), None)
             .await;
         assert!(result.is_ok());
     }
