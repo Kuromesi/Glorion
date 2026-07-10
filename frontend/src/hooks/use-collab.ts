@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { useCollabWebSocket } from './use-collab-websocket'
+import { useToast } from '../components/toast-context'
 import type { TripPlan } from '../types/api'
 import type { PlanPoint } from '../api/points'
 import type { PlanConnectionDto } from '../api/connections'
@@ -53,7 +54,13 @@ export interface UseCollabReturn {
  * inserts the entity instead. Update / delete / plan.update acks carry the real
  * `resource_id`, so they apply uniformly by id on every client.
  */
+/** Shown when a mutation is attempted while the collab socket is down. The edit
+ *  is a no-op (not queued): an optimistic update would be silently clobbered by
+ *  the next `init` snapshot on reconnect, making the user believe it was saved. */
+const DISCONNECTED_MESSAGE = '连接已断开，修改未保存'
+
 export function useCollab(planId: string, token: string): UseCollabReturn {
+  const { showToast } = useToast()
   const [plan, setPlan] = useState<TripPlan | null>(null)
   const [points, setPoints] = useState<PlanPoint[]>([])
   const [connections, setConnections] = useState<PlanConnectionDto[]>([])
@@ -190,6 +197,10 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
 
   const addPoint = useCallback(
     (point: Partial<PlanPoint>) => {
+      if (!connected) {
+        showToast(DISCONNECTED_MESSAGE, 'error')
+        return
+      }
       const clientOpId = crypto.randomUUID()
       const tempId = `temp-${clientOpId}`
       pendingAdds.current.set(clientOpId, tempId)
@@ -206,11 +217,15 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         payload: point,
       })
     },
-    [send],
+    [send, connected, showToast],
   )
 
   const updatePoint = useCallback(
     (pointId: string, updates: Partial<PlanPoint>) => {
+      if (!connected) {
+        showToast(DISCONNECTED_MESSAGE, 'error')
+        return
+      }
       // Read the version from current state, not from inside the setState updater:
       // React defers the updater when another update is already queued on this
       // hook in the same tick, so a smuggled-out value would be a stale 0.
@@ -226,11 +241,15 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         payload: updates,
       })
     },
-    [send, points],
+    [send, points, connected, showToast],
   )
 
   const deletePoint = useCallback(
     (pointId: string) => {
+      if (!connected) {
+        showToast(DISCONNECTED_MESSAGE, 'error')
+        return
+      }
       const version = points.find(p => p.id === pointId)?.resource_version ?? 0
       setPoints(prev => prev.filter(p => p.id !== pointId))
 
@@ -243,11 +262,15 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         payload: {},
       })
     },
-    [send, points],
+    [send, points, connected, showToast],
   )
 
   const reorderPoints = useCallback(
     (orderedIds: string[]) => {
+      if (!connected) {
+        showToast(DISCONNECTED_MESSAGE, 'error')
+        return
+      }
       const orderMap = new Map(orderedIds.map((id, index) => [id, index]))
       const versions: Record<string, number> = {}
       for (const p of points) versions[p.id] = p.resource_version
@@ -268,11 +291,15 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         payload: { ordered_point_ids: orderedIds, versions },
       })
     },
-    [send, points],
+    [send, points, connected, showToast],
   )
 
   const addConnection = useCallback(
     (fromId: string, toId: string, mode = 'walking') => {
+      if (!connected) {
+        showToast(DISCONNECTED_MESSAGE, 'error')
+        return
+      }
       const clientOpId = crypto.randomUUID()
       const tempId = `temp-${clientOpId}`
       pendingAdds.current.set(clientOpId, tempId)
@@ -295,11 +322,15 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         payload: { from_point_id: fromId, to_point_id: toId, mode },
       })
     },
-    [send],
+    [send, connected, showToast],
   )
 
   const deleteConnection = useCallback(
     (connectionId: string) => {
+      if (!connected) {
+        showToast(DISCONNECTED_MESSAGE, 'error')
+        return
+      }
       const version = connections.find(c => c.id === connectionId)?.resource_version ?? 0
       setConnections(prev => prev.filter(c => c.id !== connectionId))
 
@@ -312,11 +343,15 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         payload: {},
       })
     },
-    [send, connections],
+    [send, connections, connected, showToast],
   )
 
   const updateConnectionMode = useCallback(
     (connectionId: string, mode: string) => {
+      if (!connected) {
+        showToast(DISCONNECTED_MESSAGE, 'error')
+        return
+      }
       const version = connections.find(c => c.id === connectionId)?.resource_version ?? 0
       setConnections(prev =>
         prev.map(c =>
@@ -333,11 +368,15 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         payload: { mode },
       })
     },
-    [send, connections],
+    [send, connections, connected, showToast],
   )
 
   const updatePlan = useCallback(
     (updates: Partial<TripPlan>) => {
+      if (!connected) {
+        showToast(DISCONNECTED_MESSAGE, 'error')
+        return
+      }
       if (!plan) return
       const targetId = plan.id
       const version = plan.resource_version
@@ -352,7 +391,7 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         payload: updates,
       })
     },
-    [send, plan],
+    [send, plan, connected, showToast],
   )
 
   const setFocus = useCallback(

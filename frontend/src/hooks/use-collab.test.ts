@@ -6,6 +6,14 @@ import * as webSocketHook from './use-collab-websocket'
 
 vi.mock('./use-collab-websocket')
 
+// useCollab calls useToast() to warn when an edit is attempted while the socket
+// is down. Mock it so the hook can render without a real ToastProvider and so we
+// can assert what (if anything) was surfaced to the user.
+const mockShowToast = vi.fn()
+vi.mock('../components/toast-context', () => ({
+  useToast: () => ({ showToast: mockShowToast }),
+}))
+
 // The wire contract these tests assert against is the *real* backend contract
 // defined in `backend/crates/api-server/src/collab/message.rs`:
 //   - Every op_ack is broadcast to ALL clients (including the originator).
@@ -20,17 +28,23 @@ describe('useCollab', () => {
   // Pull the client_op_id the hook generated for the Nth op it sent.
   const clientOpIdOfSend = (index = 0) => mockSend.mock.calls[index][0].client_op_id as string
 
-  beforeEach(() => {
-    mockSend = vi.fn()
+  // Swap the mocked socket's `connected` flag; call before renderHook.
+  const setConnected = (connected: boolean) => {
     vi.mocked(webSocketHook.useCollabWebSocket).mockImplementation((_planId, _token, options) => {
       onMessageCallback = options?.onMessage ?? (() => {})
       return {
-        connected: true,
+        connected,
         send: mockSend as (message: unknown) => void,
         retryCount: 0,
         reconnect: () => {},
       }
     })
+  }
+
+  beforeEach(() => {
+    mockSend = vi.fn()
+    mockShowToast.mockClear()
+    setConnected(true)
   })
 
   it('should initialize with empty state', () => {
@@ -433,5 +447,134 @@ describe('useCollab', () => {
       result.current.setFocus(null)
     })
     expect(mockSend).toHaveBeenCalledWith({ type: 'presence', focus: null })
+  })
+
+  // Regression (H1): while the socket is down, mutations must NOT apply an
+  // optimistic update. send() drops the op silently, so an optimistic change
+  // would look saved and then get clobbered by the next `init` on reconnect —
+  // silently losing the user's edit. Each mutation instead no-ops and toasts.
+  describe('when disconnected', () => {
+    const seedInit = () => {
+      act(() => {
+        onMessageCallback({
+          type: 'init',
+          plan: { id: 'plan-123', title: 'T', resource_version: 1 },
+          points: [{ id: 'point-1', name: 'Original', sort_order: 0, resource_version: 1 }],
+          connections: [{ id: 'conn-1', mode: 'walking', resource_version: 1 }],
+          users_online: [],
+        })
+      })
+    }
+
+    it('addPoint: no optimistic update, no send, toasts', () => {
+      setConnected(false)
+      const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
+
+      act(() => {
+        result.current.addPoint({ name: 'Lost edit' })
+      })
+
+      expect(result.current.points).toHaveLength(0)
+      expect(mockSend).not.toHaveBeenCalled()
+      expect(mockShowToast).toHaveBeenCalledWith('连接已断开，修改未保存', 'error')
+    })
+
+    it('updatePoint: leaves existing point untouched, no send, toasts', () => {
+      setConnected(false)
+      const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
+      seedInit()
+
+      act(() => {
+        result.current.updatePoint('point-1', { name: 'Renamed' })
+      })
+
+      expect(result.current.points[0].name).toBe('Original')
+      expect(mockSend).not.toHaveBeenCalled()
+      expect(mockShowToast).toHaveBeenCalledWith('连接已断开，修改未保存', 'error')
+    })
+
+    it('deletePoint: does not remove the point, no send, toasts', () => {
+      setConnected(false)
+      const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
+      seedInit()
+
+      act(() => {
+        result.current.deletePoint('point-1')
+      })
+
+      expect(result.current.points).toHaveLength(1)
+      expect(mockSend).not.toHaveBeenCalled()
+      expect(mockShowToast).toHaveBeenCalledWith('连接已断开，修改未保存', 'error')
+    })
+
+    it('reorderPoints: leaves order untouched, no send, toasts', () => {
+      setConnected(false)
+      const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
+      seedInit()
+
+      act(() => {
+        result.current.reorderPoints(['point-1'])
+      })
+
+      expect(result.current.points[0].sort_order).toBe(0)
+      expect(mockSend).not.toHaveBeenCalled()
+      expect(mockShowToast).toHaveBeenCalledWith('连接已断开，修改未保存', 'error')
+    })
+
+    it('addConnection: no optimistic update, no send, toasts', () => {
+      setConnected(false)
+      const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
+      seedInit()
+
+      act(() => {
+        result.current.addConnection('from-1', 'to-1')
+      })
+
+      expect(result.current.connections).toHaveLength(1)
+      expect(mockSend).not.toHaveBeenCalled()
+      expect(mockShowToast).toHaveBeenCalledWith('连接已断开，修改未保存', 'error')
+    })
+
+    it('deleteConnection: does not remove, no send, toasts', () => {
+      setConnected(false)
+      const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
+      seedInit()
+
+      act(() => {
+        result.current.deleteConnection('conn-1')
+      })
+
+      expect(result.current.connections).toHaveLength(1)
+      expect(mockSend).not.toHaveBeenCalled()
+      expect(mockShowToast).toHaveBeenCalledWith('连接已断开，修改未保存', 'error')
+    })
+
+    it('updateConnectionMode: leaves mode untouched, no send, toasts', () => {
+      setConnected(false)
+      const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
+      seedInit()
+
+      act(() => {
+        result.current.updateConnectionMode('conn-1', 'driving')
+      })
+
+      expect(result.current.connections[0].mode).toBe('walking')
+      expect(mockSend).not.toHaveBeenCalled()
+      expect(mockShowToast).toHaveBeenCalledWith('连接已断开，修改未保存', 'error')
+    })
+
+    it('updatePlan: leaves plan untouched, no send, toasts', () => {
+      setConnected(false)
+      const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
+      seedInit()
+
+      act(() => {
+        result.current.updatePlan({ title: 'New Title' })
+      })
+
+      expect(result.current.plan?.title).toBe('T')
+      expect(mockSend).not.toHaveBeenCalled()
+      expect(mockShowToast).toHaveBeenCalledWith('连接已断开，修改未保存', 'error')
+    })
   })
 })
