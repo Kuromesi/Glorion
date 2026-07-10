@@ -18,12 +18,21 @@ fn map_row(row: &sqlx::postgres::PgRow) -> Result<AuditLogEntry, DomainError> {
     Ok(AuditLogEntry {
         id: row.try_get("id").map_err(crate::map_db_err)?,
         actor_user_id: row.try_get("actor_user_id").map_err(crate::map_db_err)?,
-        actor_type: row.try_get::<String, _>("actor_type").map_err(crate::map_db_err)?,
-        actor_name: row.try_get::<Option<String>, _>("actor_name").map_err(crate::map_db_err)?.unwrap_or_default(),
+        actor_type: row
+            .try_get::<String, _>("actor_type")
+            .map_err(crate::map_db_err)?,
+        actor_name: row
+            .try_get::<Option<String>, _>("actor_name")
+            .map_err(crate::map_db_err)?
+            .unwrap_or_default(),
         action: row.try_get("action").map_err(crate::map_db_err)?,
         target_type: row.try_get("target_type").map_err(crate::map_db_err)?,
-        target_id: row.try_get::<Option<String>, _>("target_id").map_err(crate::map_db_err)?,
-        target_name: row.try_get::<Option<String>, _>("target_name").map_err(crate::map_db_err)?,
+        target_id: row
+            .try_get::<Option<String>, _>("target_id")
+            .map_err(crate::map_db_err)?,
+        target_name: row
+            .try_get::<Option<String>, _>("target_name")
+            .map_err(crate::map_db_err)?,
         metadata: row.try_get("metadata").map_err(crate::map_db_err)?,
         created_at: row.try_get("created_at").map_err(crate::map_db_err)?,
     })
@@ -88,7 +97,10 @@ impl AuditLogRepository for PgAuditLogRepository {
         }
         query = query.bind(limit).bind(offset);
 
-        let rows = query.fetch_all(&self.pool).await.map_err(crate::map_db_err)?;
+        let rows = query
+            .fetch_all(&self.pool)
+            .await
+            .map_err(crate::map_db_err)?;
         rows.iter().map(map_row).collect()
     }
 
@@ -127,7 +139,10 @@ impl AuditLogRepository for PgAuditLogRepository {
             query = query.bind(act);
         }
 
-        let row = query.fetch_one(&self.pool).await.map_err(crate::map_db_err)?;
+        let row = query
+            .fetch_one(&self.pool)
+            .await
+            .map_err(crate::map_db_err)?;
         row.try_get::<i64, _>(0).map_err(crate::map_db_err)
     }
 

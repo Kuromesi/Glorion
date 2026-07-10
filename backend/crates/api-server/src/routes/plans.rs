@@ -25,9 +25,7 @@ pub async fn list_plans(
     AuthUser(user_id): AuthUser,
     Query(params): Query<PaginationParams>,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
-    let accessible = svc
-        .list_accessible(user_id)
-        .await?;
+    let accessible = svc.list_accessible(user_id).await?;
     let total = accessible.len() as i64;
     let plans = accessible
         .into_iter()

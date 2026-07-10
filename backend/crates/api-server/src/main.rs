@@ -19,9 +19,9 @@ use infrastructure::{
     route_repo::PgRouteRepository, settings_repo::PgSettingsRepository,
     user_repo::PgUserRepository,
 };
-use tracing_subscriber::Layer;
 use std::collections::HashMap;
 use std::sync::Arc;
+use tracing_subscriber::Layer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 async fn bootstrap_admin(
@@ -51,7 +51,7 @@ async fn bootstrap_admin(
             tracing::info!(email = %cfg.email, "admin account present");
         }
         None => {
-            use argon2::password_hash::{rand_core::OsRng, SaltString};
+            use argon2::password_hash::{SaltString, rand_core::OsRng};
             use argon2::{Argon2, PasswordHasher};
             let salt = SaltString::generate(&mut OsRng);
             let hash = Argon2::default()
@@ -84,7 +84,11 @@ async fn main() {
                 .unwrap_or_else(|_| "api_server=info,tower_http=info".into()),
         )
         .with(tracing_subscriber::fmt::layer())
-        .with(app_log_buffer.clone().with_filter(tracing_subscriber::filter::LevelFilter::INFO))
+        .with(
+            app_log_buffer
+                .clone()
+                .with_filter(tracing_subscriber::filter::LevelFilter::INFO),
+        )
         .init();
 
     let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
@@ -111,15 +115,20 @@ async fn main() {
     tracing::info!("Migrations applied successfully");
 
     let user_repo = Arc::new(PgUserRepository::new(pool.clone()));
-    let system_settings_repo =
-        Arc::new(infrastructure::system_settings_repo::PgSystemSettingsRepository::new(pool.clone()));
+    let system_settings_repo = Arc::new(
+        infrastructure::system_settings_repo::PgSystemSettingsRepository::new(pool.clone()),
+    );
     let plan_repo: Arc<PgPlanRepository> = Arc::new(PgPlanRepository::new(pool.clone()));
     let point_repo: Arc<PgPointRepository> = Arc::new(PgPointRepository::new(pool.clone()));
     let route_repo = Arc::new(PgRouteRepository::new(pool.clone()));
     let member_repo = Arc::new(PgMemberRepository::new(pool.clone()));
 
-    let admin_repo = Arc::new(infrastructure::admin_repo::PgAdminRepository::new(pool.clone()));
-    let audit_log_repo = Arc::new(infrastructure::audit_log_repo::PgAuditLogRepository::new(pool.clone()));
+    let admin_repo = Arc::new(infrastructure::admin_repo::PgAdminRepository::new(
+        pool.clone(),
+    ));
+    let audit_log_repo = Arc::new(infrastructure::audit_log_repo::PgAuditLogRepository::new(
+        pool.clone(),
+    ));
 
     // Bootstrap the configured admin (identity in config.toml, password in env).
     if let Some(admin_cfg) = &config.admin {
@@ -132,7 +141,14 @@ async fn main() {
         if s.is_empty() {
             return "(未设置)".into();
         }
-        let tail: String = s.chars().rev().take(4).collect::<String>().chars().rev().collect();
+        let tail: String = s
+            .chars()
+            .rev()
+            .take(4)
+            .collect::<String>()
+            .chars()
+            .rev()
+            .collect();
         format!("••••{tail}")
     }
     let admin_config_snapshot = application::admin_service::AdminConfigSnapshot {

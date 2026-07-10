@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use axum::extract::{Path, Query, State};
 use axum::Json;
+use axum::extract::{Path, Query, State};
 use serde::Deserialize;
 use uuid::Uuid;
 
@@ -53,7 +53,9 @@ pub async fn list_users(
     let (users, total) = service
         .list_users(q.search, q.limit.unwrap_or(20), q.offset.unwrap_or(0))
         .await?;
-    Ok(ApiResponse(serde_json::json!({ "users": users, "total": total })))
+    Ok(ApiResponse(
+        serde_json::json!({ "users": users, "total": total }),
+    ))
 }
 
 pub async fn update_user(
@@ -130,9 +132,16 @@ pub async fn list_audit_logs(
     Query(q): Query<AuditLogsQuery>,
 ) -> Result<ApiResponse<serde_json::Value>, ApiError> {
     let (entries, total) = service
-        .list_audit_logs(q.search, q.action, q.limit.unwrap_or(30), q.offset.unwrap_or(0))
+        .list_audit_logs(
+            q.search,
+            q.action,
+            q.limit.unwrap_or(30),
+            q.offset.unwrap_or(0),
+        )
         .await?;
-    Ok(ApiResponse(serde_json::json!({ "entries": entries, "total": total })))
+    Ok(ApiResponse(
+        serde_json::json!({ "entries": entries, "total": total }),
+    ))
 }
 
 pub async fn list_app_logs(
@@ -153,5 +162,7 @@ pub async fn flush_app_logs(
     _admin: AdminUser,
 ) -> Result<ApiResponse<serde_json::Value>, ApiError> {
     service.flush_app_logs();
-    Ok(ApiResponse(serde_json::json!({ "message": "logs flushed" })))
+    Ok(ApiResponse(
+        serde_json::json!({ "message": "logs flushed" }),
+    ))
 }

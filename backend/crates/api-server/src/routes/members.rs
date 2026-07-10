@@ -62,6 +62,9 @@ pub async fn remove_member(
         .service
         .remove_member(plan_id, member_id, user_id)
         .await?;
-    state.room_manager.evict_user(plan_id, removed_user_id).await;
+    state
+        .room_manager
+        .evict_user(plan_id, removed_user_id)
+        .await;
     Ok(ApiResponse(serde_json::json!({"deleted": true})))
 }

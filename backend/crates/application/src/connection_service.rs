@@ -382,8 +382,12 @@ mod tests {
         let owner_id = Uuid::new_v4();
         let editor_id = Uuid::new_v4();
         let plan_id = Uuid::new_v4();
-        let svc =
-            make_service_with_membership(owner_id, plan_id, Uuid::new_v4(), editor(plan_id, editor_id));
+        let svc = make_service_with_membership(
+            owner_id,
+            plan_id,
+            Uuid::new_v4(),
+            editor(plan_id, editor_id),
+        );
 
         let result = svc.add_connection(plan_id, editor_id, create_req()).await;
         assert!(result.is_ok());
@@ -395,7 +399,8 @@ mod tests {
         let editor_id = Uuid::new_v4();
         let plan_id = Uuid::new_v4();
         let conn_id = Uuid::new_v4();
-        let svc = make_service_with_membership(owner_id, plan_id, conn_id, editor(plan_id, editor_id));
+        let svc =
+            make_service_with_membership(owner_id, plan_id, conn_id, editor(plan_id, editor_id));
 
         let result = svc
             .update_connection(plan_id, conn_id, editor_id, update_req(), None)
@@ -409,7 +414,8 @@ mod tests {
         let editor_id = Uuid::new_v4();
         let plan_id = Uuid::new_v4();
         let conn_id = Uuid::new_v4();
-        let svc = make_service_with_membership(owner_id, plan_id, conn_id, editor(plan_id, editor_id));
+        let svc =
+            make_service_with_membership(owner_id, plan_id, conn_id, editor(plan_id, editor_id));
 
         let result = svc.delete_connection(plan_id, conn_id, editor_id).await;
         assert!(result.is_ok());

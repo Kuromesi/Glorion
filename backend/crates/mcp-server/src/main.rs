@@ -55,7 +55,12 @@ async fn main() {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(900);
-    let auth_service = Arc::new(AuthService::new(user_repo, system_settings_repo, jwt_secret, access_token_ttl));
+    let auth_service = Arc::new(AuthService::new(
+        user_repo,
+        system_settings_repo,
+        jwt_secret,
+        access_token_ttl,
+    ));
     let member_repo = Arc::new(PgMemberRepository::new(pool.clone()));
     let connection_repo = Arc::new(PgConnectionRepository::new(pool.clone()));
     let plan_service = Arc::new(PlanService::new(plan_repo.clone(), member_repo.clone()));

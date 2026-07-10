@@ -5,9 +5,14 @@ use uuid::Uuid;
 
 use domain::error::DomainError;
 use domain::system_setting::{KEY_REGISTRATION_ENABLED, KEY_REQUIRE_APPROVAL};
-use domain::user::{ROLE_ADMIN, ROLE_USER, STATUS_ACTIVE, STATUS_DISABLED, STATUS_REJECTED, UserProfile};
+use domain::user::{
+    ROLE_ADMIN, ROLE_USER, STATUS_ACTIVE, STATUS_DISABLED, STATUS_REJECTED, UserProfile,
+};
 
-use crate::ports::{AdminRepository, AdminStats, AuditLogEntry, AuditLogRepository, AppLogEntry, SystemSettingsRepository};
+use crate::ports::{
+    AdminRepository, AdminStats, AppLogEntry, AuditLogEntry, AuditLogRepository,
+    SystemSettingsRepository,
+};
 
 /// Read-only snapshot of tunable system config for the admin UI. Secrets are
 /// pre-masked by the caller (main.rs) into `*_hint` fields; full values never
@@ -328,7 +333,13 @@ mod tests {
 
     #[async_trait]
     impl AuditLogRepository for MockAuditLog {
-        async fn list(&self, _s: Option<&str>, _a: Option<&str>, _l: i64, _o: i64) -> Result<Vec<AuditLogEntry>, DomainError> {
+        async fn list(
+            &self,
+            _s: Option<&str>,
+            _a: Option<&str>,
+            _l: i64,
+            _o: i64,
+        ) -> Result<Vec<AuditLogEntry>, DomainError> {
             Ok(vec![])
         }
         async fn count(&self, _s: Option<&str>, _a: Option<&str>) -> Result<i64, DomainError> {
@@ -342,7 +353,12 @@ mod tests {
     struct MockAppLog;
 
     impl AppLogProvider for MockAppLog {
-        fn entries(&self, _level: Option<&str>, _search: Option<&str>, _limit: usize) -> Vec<AppLogEntry> {
+        fn entries(
+            &self,
+            _level: Option<&str>,
+            _search: Option<&str>,
+            _limit: usize,
+        ) -> Vec<AppLogEntry> {
             vec![]
         }
         fn stats(&self) -> AppLogStats {
@@ -385,7 +401,9 @@ mod tests {
     async fn update_user_rejects_empty_update() {
         let svc = service(vec![], true);
         assert!(matches!(
-            svc.update_user(Uuid::new_v4(), None, None).await.unwrap_err(),
+            svc.update_user(Uuid::new_v4(), None, None)
+                .await
+                .unwrap_err(),
             DomainError::Validation(_)
         ));
     }

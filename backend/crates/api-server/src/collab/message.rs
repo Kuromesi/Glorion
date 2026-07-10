@@ -120,8 +120,7 @@ mod tests {
 
     #[test]
     fn client_refresh_deserializes_from_tag() {
-        let msg: ClientMessage =
-            serde_json::from_value(json!({ "type": "refresh" })).unwrap();
+        let msg: ClientMessage = serde_json::from_value(json!({ "type": "refresh" })).unwrap();
         assert!(matches!(msg, ClientMessage::Refresh));
     }
 

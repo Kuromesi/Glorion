@@ -237,9 +237,7 @@ impl RoomManager {
             .entry(plan_id)
             .or_insert_with(|| Arc::new(Room::new(plan_id)))
             .clone();
-        let (_, superseded) = room
-            .register_user(user_id, display_name, sender)
-            .await;
+        let (_, superseded) = room.register_user(user_id, display_name, sender).await;
         (room, superseded)
     }
 
@@ -403,7 +401,10 @@ mod tests {
         let new_connection = new_tx.clone();
         room.register_user(user_id, "Ada".into(), new_tx).await;
 
-        old_superseded.changed().await.expect("old socket is cancelled");
+        old_superseded
+            .changed()
+            .await
+            .expect("old socket is cancelled");
         assert!(*old_superseded.borrow());
         assert!(!room.remove_user_if_current(user_id, &old_connection).await);
         assert!(room.is_current_connection(user_id, &new_connection).await);
@@ -421,9 +422,11 @@ mod tests {
 
         let (room, _superseded) = manager.join_user(plan_id, user_id, "Ada".into(), tx).await;
         assert_eq!(manager.room_count().await, 1);
-        assert!(manager
-            .leave_user_if_current(plan_id, &room, user_id, &connection)
-            .await);
+        assert!(
+            manager
+                .leave_user_if_current(plan_id, &room, user_id, &connection)
+                .await
+        );
         assert_eq!(manager.room_count().await, 0);
     }
 
@@ -443,9 +446,15 @@ mod tests {
             .await;
 
         assert!(manager.evict_user(plan_id, evicted_user).await);
-        evicted.changed().await.expect("evicted socket is cancelled");
+        evicted
+            .changed()
+            .await
+            .expect("evicted socket is cancelled");
         assert!(*evicted.borrow());
-        let message = kept_rx.recv().await.expect("remaining user gets roster update");
+        let message = kept_rx
+            .recv()
+            .await
+            .expect("remaining user gets roster update");
         let message: serde_json::Value = serde_json::from_str(&message).unwrap();
         assert_eq!(message["type"], "user_left");
         assert_eq!(message["user_id"], evicted_user.to_string());
@@ -494,7 +503,8 @@ mod tests {
         let room = Room::new(Uuid::new_v4());
         // Updating focus for someone who never joined must not panic and must
         // not create a phantom roster entry.
-        room.update_focus(Uuid::new_v4(), Some(Uuid::new_v4())).await;
+        room.update_focus(Uuid::new_v4(), Some(Uuid::new_v4()))
+            .await;
         assert!(room.get_online_users().await.is_empty());
     }
 

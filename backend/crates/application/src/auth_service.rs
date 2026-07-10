@@ -303,7 +303,9 @@ mod enforcement_tests {
     fn service(users: MockUsers, registration_enabled: bool) -> AuthService {
         AuthService::new(
             Arc::new(users),
-            Arc::new(MockSettings { registration_enabled }),
+            Arc::new(MockSettings {
+                registration_enabled,
+            }),
             SECRET.to_string(),
             900,
         )
@@ -341,7 +343,9 @@ mod enforcement_tests {
     async fn login_blocked_when_disabled() {
         let hash = hash_of("password123");
         let svc = service(
-            MockUsers { existing: Some(user_with(STATUS_DISABLED, &hash)) },
+            MockUsers {
+                existing: Some(user_with(STATUS_DISABLED, &hash)),
+            },
             true,
         );
         let err = svc
@@ -358,7 +362,9 @@ mod enforcement_tests {
     async fn login_ok_when_active() {
         let hash = hash_of("password123");
         let svc = service(
-            MockUsers { existing: Some(user_with(STATUS_ACTIVE, &hash)) },
+            MockUsers {
+                existing: Some(user_with(STATUS_ACTIVE, &hash)),
+            },
             true,
         );
         let tokens = svc

@@ -19,10 +19,7 @@ pub struct PlanService {
 }
 
 impl PlanService {
-    pub fn new(
-        plan_repo: Arc<dyn PlanRepository>,
-        member_repo: Arc<dyn MemberRepository>,
-    ) -> Self {
+    pub fn new(plan_repo: Arc<dyn PlanRepository>, member_repo: Arc<dyn MemberRepository>) -> Self {
         Self {
             plan_repo,
             member_repo,
@@ -197,7 +194,12 @@ mod tests {
         }
     }
 
-    fn membership(plan_id: Uuid, user_id: Uuid, role: MemberRole, status: MemberStatus) -> PlanMember {
+    fn membership(
+        plan_id: Uuid,
+        user_id: Uuid,
+        role: MemberRole,
+        status: MemberStatus,
+    ) -> PlanMember {
         PlanMember {
             id: Uuid::new_v4(),
             plan_id,
@@ -282,7 +284,10 @@ mod tests {
         }
 
         async fn soft_delete(&self, _id: Uuid) -> Result<(), DomainError> {
-            assert!(self.allow_delete, "soft_delete() should not have been reached");
+            assert!(
+                self.allow_delete,
+                "soft_delete() should not have been reached"
+            );
             Ok(())
         }
     }
@@ -313,11 +318,7 @@ mod tests {
             unimplemented!()
         }
 
-        async fn update_status(
-            &self,
-            _id: Uuid,
-            _status: MemberStatus,
-        ) -> Result<(), DomainError> {
+        async fn update_status(&self, _id: Uuid, _status: MemberStatus) -> Result<(), DomainError> {
             unimplemented!()
         }
 
@@ -549,11 +550,15 @@ mod tests {
         let result = svc.list_accessible(user_id).await.unwrap();
 
         assert_eq!(result.len(), 2);
-        assert!(result.iter().any(|(plan, role)| {
-            plan.id == owned_id && *role == MemberRole::Owner
-        }));
-        assert!(result.iter().any(|(plan, role)| {
-            plan.id == shared_id && *role == MemberRole::Editor
-        }));
+        assert!(
+            result
+                .iter()
+                .any(|(plan, role)| { plan.id == owned_id && *role == MemberRole::Owner })
+        );
+        assert!(
+            result
+                .iter()
+                .any(|(plan, role)| { plan.id == shared_id && *role == MemberRole::Editor })
+        );
     }
 }

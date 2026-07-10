@@ -75,7 +75,10 @@ impl OpHandler {
                 self.handle_point_update(user_id, plan_id, resource_id, client_version, payload)
                     .await
             }
-            "point.delete" => self.handle_point_delete(user_id, plan_id, resource_id).await,
+            "point.delete" => {
+                self.handle_point_delete(user_id, plan_id, resource_id)
+                    .await
+            }
             "point.reorder" => self.handle_point_reorder(user_id, plan_id, payload).await,
             "point.move_day" => {
                 self.handle_point_move_day(user_id, plan_id, resource_id, client_version, payload)
@@ -306,7 +309,12 @@ impl OpHandler {
             )),
             Err(e) => {
                 let current = self.current_point(plan_id, user_id, point_id).await;
-                Err(reject("point.move_day", point_id, reject_reason(&e), current))
+                Err(reject(
+                    "point.move_day",
+                    point_id,
+                    reject_reason(&e),
+                    current,
+                ))
             }
         }
     }
@@ -459,7 +467,9 @@ impl OpHandler {
                 user_id,
             )),
             Err(e) => {
-                let current = self.current_connection(plan_id, user_id, connection_id).await;
+                let current = self
+                    .current_connection(plan_id, user_id, connection_id)
+                    .await;
                 Err(reject(
                     "connection.update_mode",
                     connection_id,
@@ -719,7 +729,13 @@ mod tests {
             created_by: Uuid,
             req: &CreatePointRequest,
         ) -> Result<PlanPoint, DomainError> {
-            Ok(sample_point(self.point_id, plan_id, created_by, &req.name, req.day_index))
+            Ok(sample_point(
+                self.point_id,
+                plan_id,
+                created_by,
+                &req.name,
+                req.day_index,
+            ))
         }
         async fn create_many(
             &self,
@@ -1001,16 +1017,29 @@ mod tests {
 
     #[tokio::test]
     async fn unknown_op_type_is_rejected() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let handler = make_handler(owner, plan, point, conn);
 
         let result = handler
-            .handle_point_op(owner, plan, "point.frobnicate", point, 1, serde_json::json!({}))
+            .handle_point_op(
+                owner,
+                plan,
+                "point.frobnicate",
+                point,
+                1,
+                serde_json::json!({}),
+            )
             .await;
 
         match result {
-            Err(ServerMessage::OpReject { reason, op_type, .. }) => {
+            Err(ServerMessage::OpReject {
+                reason, op_type, ..
+            }) => {
                 assert_eq!(reason, "unknown_op_type");
                 assert_eq!(op_type, "point.frobnicate");
             }
@@ -1020,8 +1049,12 @@ mod tests {
 
     #[tokio::test]
     async fn point_add_returns_ack_with_server_version() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let handler = make_handler(owner, plan, point, conn);
 
         let result = handler
@@ -1039,7 +1072,10 @@ mod tests {
             }) => {
                 assert_eq!(op_type, "point.add");
                 assert_eq!(resource_id, point);
-                assert_eq!(resource_version, 7, "ack carries the server's stored version");
+                assert_eq!(
+                    resource_version, 7,
+                    "ack carries the server's stored version"
+                );
                 assert_eq!(user_id, owner);
                 assert!(client_op_id.is_empty(), "socket layer fills client_op_id");
             }
@@ -1049,13 +1085,24 @@ mod tests {
 
     #[tokio::test]
     async fn point_add_invalid_payload_is_rejected() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let handler = make_handler(owner, plan, point, conn);
 
         // Missing required fields (name, coords) -> deserialization fails.
         let result = handler
-            .handle_point_op(owner, plan, "point.add", Uuid::nil(), 0, serde_json::json!({"foo": 1}))
+            .handle_point_op(
+                owner,
+                plan,
+                "point.add",
+                Uuid::nil(),
+                0,
+                serde_json::json!({"foo": 1}),
+            )
             .await;
 
         match result {
@@ -1068,8 +1115,12 @@ mod tests {
 
     #[tokio::test]
     async fn point_add_by_non_member_is_forbidden() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let stranger = Uuid::new_v4();
         let handler = make_handler(owner, plan, point, conn);
 
@@ -1085,8 +1136,12 @@ mod tests {
 
     #[tokio::test]
     async fn point_update_returns_ack() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let handler = make_handler(owner, plan, point, conn);
 
         let result = handler
@@ -1101,7 +1156,11 @@ mod tests {
             .await;
 
         match result {
-            Ok(ServerMessage::OpAck { op_type, resource_id, .. }) => {
+            Ok(ServerMessage::OpAck {
+                op_type,
+                resource_id,
+                ..
+            }) => {
                 assert_eq!(op_type, "point.update");
                 assert_eq!(resource_id, point);
             }
@@ -1111,16 +1170,32 @@ mod tests {
 
     #[tokio::test]
     async fn point_delete_returns_ack() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let handler = make_handler(owner, plan, point, conn);
 
         let result = handler
-            .handle_point_op(owner, plan, "point.delete", point, 0, serde_json::Value::Null)
+            .handle_point_op(
+                owner,
+                plan,
+                "point.delete",
+                point,
+                0,
+                serde_json::Value::Null,
+            )
             .await;
 
         match result {
-            Ok(ServerMessage::OpAck { op_type, resource_id, result, .. }) => {
+            Ok(ServerMessage::OpAck {
+                op_type,
+                resource_id,
+                result,
+                ..
+            }) => {
                 assert_eq!(op_type, "point.delete");
                 assert_eq!(resource_id, point);
                 assert_eq!(result["deleted"], true);
@@ -1138,8 +1213,12 @@ mod tests {
 
     #[tokio::test]
     async fn point_reorder_returns_ack() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let handler = make_handler(owner, plan, point, conn);
 
         let second = Uuid::new_v4();
@@ -1149,7 +1228,9 @@ mod tests {
             .await;
 
         match result {
-            Ok(ServerMessage::OpAck { op_type, result, .. }) => {
+            Ok(ServerMessage::OpAck {
+                op_type, result, ..
+            }) => {
                 assert_eq!(op_type, "point.reorder");
                 assert_eq!(result["reordered"], true);
                 // The ack echoes the final order so peers can apply it.
@@ -1164,13 +1245,24 @@ mod tests {
 
     #[tokio::test]
     async fn point_reorder_missing_ids_is_rejected() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let handler = make_handler(owner, plan, point, conn);
 
         // Missing ordered_point_ids key -> reject instead of a false ack.
         let result = handler
-            .handle_point_op(owner, plan, "point.reorder", Uuid::nil(), 0, serde_json::json!({}))
+            .handle_point_op(
+                owner,
+                plan,
+                "point.reorder",
+                Uuid::nil(),
+                0,
+                serde_json::json!({}),
+            )
             .await;
 
         match result {
@@ -1183,8 +1275,12 @@ mod tests {
 
     #[tokio::test]
     async fn point_reorder_malformed_ids_is_rejected() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let handler = make_handler(owner, plan, point, conn);
 
         // Wrong-typed value (not an array of UUIDs) -> deserialization fails.
@@ -1203,8 +1299,12 @@ mod tests {
 
     #[tokio::test]
     async fn point_move_day_updates_day_index() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let handler = make_handler(owner, plan, point, conn);
 
         let result = handler
@@ -1219,7 +1319,9 @@ mod tests {
             .await;
 
         match result {
-            Ok(ServerMessage::OpAck { op_type, result, .. }) => {
+            Ok(ServerMessage::OpAck {
+                op_type, result, ..
+            }) => {
                 assert_eq!(op_type, "point.move_day");
                 assert_eq!(result["day_index"], 3);
             }
@@ -1229,12 +1331,23 @@ mod tests {
 
     #[tokio::test]
     async fn point_move_day_missing_index_is_rejected() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let handler = make_handler(owner, plan, point, conn);
 
         let result = handler
-            .handle_point_op(owner, plan, "point.move_day", point, 7, serde_json::json!({}))
+            .handle_point_op(
+                owner,
+                plan,
+                "point.move_day",
+                point,
+                7,
+                serde_json::json!({}),
+            )
             .await;
 
         match result {
@@ -1257,8 +1370,12 @@ mod tests {
 
     #[tokio::test]
     async fn connection_unknown_op_type_is_rejected() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let handler = make_handler(owner, plan, point, conn);
 
         let result = handler
@@ -1273,7 +1390,9 @@ mod tests {
             .await;
 
         match result {
-            Err(ServerMessage::OpReject { reason, op_type, .. }) => {
+            Err(ServerMessage::OpReject {
+                reason, op_type, ..
+            }) => {
                 assert_eq!(reason, "unknown_op_type");
                 assert_eq!(op_type, "connection.frobnicate");
             }
@@ -1283,8 +1402,12 @@ mod tests {
 
     #[tokio::test]
     async fn connection_add_returns_ack_with_server_version() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let handler = make_handler(owner, plan, point, conn);
 
         // Both endpoints resolve to the plan's seeded point, so M4's endpoint
@@ -1311,7 +1434,10 @@ mod tests {
             }) => {
                 assert_eq!(op_type, "connection.add");
                 assert_eq!(resource_id, conn);
-                assert_eq!(resource_version, 4, "ack carries the server's stored version");
+                assert_eq!(
+                    resource_version, 4,
+                    "ack carries the server's stored version"
+                );
                 assert_eq!(user_id, owner);
                 assert!(client_op_id.is_empty(), "socket layer fills client_op_id");
             }
@@ -1321,8 +1447,12 @@ mod tests {
 
     #[tokio::test]
     async fn connection_add_invalid_payload_is_rejected() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let handler = make_handler(owner, plan, point, conn);
 
         // Missing from_point_id/to_point_id -> deserialization fails.
@@ -1347,8 +1477,12 @@ mod tests {
 
     #[tokio::test]
     async fn connection_add_by_non_owner_is_forbidden() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let stranger = Uuid::new_v4();
         let handler = make_handler(owner, plan, point, conn);
 
@@ -1371,8 +1505,12 @@ mod tests {
 
     #[tokio::test]
     async fn connection_add_with_foreign_endpoints_is_rejected() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let handler = make_handler(owner, plan, point, conn);
 
         // Neither endpoint belongs to the plan (only `point` is seeded), so M4's
@@ -1389,7 +1527,9 @@ mod tests {
             .await;
 
         match result {
-            Err(ServerMessage::OpReject { reason, op_type, .. }) => {
+            Err(ServerMessage::OpReject {
+                reason, op_type, ..
+            }) => {
                 assert_eq!(reason, "validation");
                 assert_eq!(op_type, "connection.add");
             }
@@ -1399,8 +1539,12 @@ mod tests {
 
     #[tokio::test]
     async fn connection_update_mode_returns_ack() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let handler = make_handler(owner, plan, point, conn);
 
         let result = handler
@@ -1415,7 +1559,12 @@ mod tests {
             .await;
 
         match result {
-            Ok(ServerMessage::OpAck { op_type, resource_id, result, .. }) => {
+            Ok(ServerMessage::OpAck {
+                op_type,
+                resource_id,
+                result,
+                ..
+            }) => {
                 assert_eq!(op_type, "connection.update_mode");
                 assert_eq!(resource_id, conn);
                 assert_eq!(result["mode"], "transit");
@@ -1426,8 +1575,12 @@ mod tests {
 
     #[tokio::test]
     async fn connection_update_mode_invalid_mode_is_rejected() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let handler = make_handler(owner, plan, point, conn);
 
         // "flying" is not an accepted mode -> service validation fails, and the
@@ -1444,7 +1597,12 @@ mod tests {
             .await;
 
         match result {
-            Err(ServerMessage::OpReject { reason, resource_id, current, .. }) => {
+            Err(ServerMessage::OpReject {
+                reason,
+                resource_id,
+                current,
+                ..
+            }) => {
                 assert_eq!(reason, "validation");
                 assert_eq!(resource_id, conn);
                 assert_eq!(current["id"], serde_json::json!(conn));
@@ -1455,8 +1613,12 @@ mod tests {
 
     #[tokio::test]
     async fn connection_delete_returns_ack() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let handler = make_handler(owner, plan, point, conn);
 
         let result = handler
@@ -1471,7 +1633,12 @@ mod tests {
             .await;
 
         match result {
-            Ok(ServerMessage::OpAck { op_type, resource_id, result, .. }) => {
+            Ok(ServerMessage::OpAck {
+                op_type,
+                resource_id,
+                result,
+                ..
+            }) => {
                 assert_eq!(op_type, "connection.delete");
                 assert_eq!(resource_id, conn);
                 assert_eq!(result["deleted"], true);
@@ -1484,8 +1651,12 @@ mod tests {
 
     #[tokio::test]
     async fn plan_unknown_op_type_is_rejected() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let handler = make_handler(owner, plan, point, conn);
 
         let result = handler
@@ -1493,7 +1664,12 @@ mod tests {
             .await;
 
         match result {
-            Err(ServerMessage::OpReject { reason, op_type, resource_id, .. }) => {
+            Err(ServerMessage::OpReject {
+                reason,
+                op_type,
+                resource_id,
+                ..
+            }) => {
                 assert_eq!(reason, "unknown_op_type");
                 assert_eq!(op_type, "plan.frobnicate");
                 assert_eq!(resource_id, plan);
@@ -1504,8 +1680,12 @@ mod tests {
 
     #[tokio::test]
     async fn plan_update_returns_ack_with_bumped_version() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let handler = make_handler(owner, plan, point, conn);
 
         // sample_plan's resource_version is 1, so client_version 1 matches.
@@ -1520,7 +1700,13 @@ mod tests {
             .await;
 
         match result {
-            Ok(ServerMessage::OpAck { op_type, resource_id, result, resource_version, .. }) => {
+            Ok(ServerMessage::OpAck {
+                op_type,
+                resource_id,
+                result,
+                resource_version,
+                ..
+            }) => {
                 assert_eq!(op_type, "plan.update");
                 assert_eq!(resource_id, plan);
                 assert_eq!(result["title"], "新标题");
@@ -1532,8 +1718,12 @@ mod tests {
 
     #[tokio::test]
     async fn plan_update_version_conflict_carries_current() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let handler = make_handler(owner, plan, point, conn);
 
         // Stale client_version (2) != server version (1) -> version_conflict,
@@ -1549,7 +1739,12 @@ mod tests {
             .await;
 
         match result {
-            Err(ServerMessage::OpReject { reason, resource_id, current, .. }) => {
+            Err(ServerMessage::OpReject {
+                reason,
+                resource_id,
+                current,
+                ..
+            }) => {
                 assert_eq!(reason, "version_conflict");
                 assert_eq!(resource_id, plan);
                 assert_eq!(current["resource_version"], 1);
@@ -1560,8 +1755,12 @@ mod tests {
 
     #[tokio::test]
     async fn plan_update_by_non_member_is_forbidden() {
-        let (owner, plan, point, conn) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (owner, plan, point, conn) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
         let stranger = Uuid::new_v4();
         let handler = make_handler(owner, plan, point, conn);
 

@@ -1,12 +1,12 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
-use application::ports::AppLogEntry;
 use application::admin_service::{AppLogProvider, AppLogStats as SvcAppLogStats};
+use application::ports::AppLogEntry;
 use tracing::field::{Field, Visit};
 use tracing::{Event, Subscriber};
-use tracing_subscriber::layer::Context;
 use tracing_subscriber::Layer;
+use tracing_subscriber::layer::Context;
 
 /// In-memory ring buffer that captures tracing events for the admin log viewer.
 #[derive(Clone)]
@@ -23,7 +23,12 @@ impl AppLogBuffer {
         }
     }
 
-    pub fn entries(&self, level_filter: Option<&str>, search: Option<&str>, limit: usize) -> Vec<AppLogEntry> {
+    pub fn entries(
+        &self,
+        level_filter: Option<&str>,
+        search: Option<&str>,
+        limit: usize,
+    ) -> Vec<AppLogEntry> {
         let guard = self.inner.lock().unwrap();
         guard
             .iter()
@@ -115,10 +120,7 @@ impl<S: Subscriber> Layer<S> for AppLogBuffer {
         event.record(&mut visitor);
         let message = visitor.0.unwrap_or_default();
 
-        let module = metadata
-            .module_path()
-            .unwrap_or("unknown")
-            .to_string();
+        let module = metadata.module_path().unwrap_or("unknown").to_string();
 
         self.push(AppLogEntry {
             timestamp: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),

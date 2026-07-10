@@ -24,8 +24,8 @@ use application::plan_service::PlanService;
 use application::point_service::PointService;
 use axum::{
     extract::{
-        ws::{close_code, CloseFrame, Message, WebSocket},
         Path, State, WebSocketUpgrade,
+        ws::{CloseFrame, Message, WebSocket, close_code},
     },
     response::IntoResponse,
 };
@@ -176,12 +176,10 @@ async fn read_auth_token(
         .await
         .map_err(|_| "auth_timeout")?;
     match frame {
-        Some(Ok(Message::Text(text))) => {
-            match serde_json::from_str::<ClientMessage>(&text) {
-                Ok(ClientMessage::Auth { token }) => Ok(token),
-                _ => Err("auth_required"),
-            }
-        }
+        Some(Ok(Message::Text(text))) => match serde_json::from_str::<ClientMessage>(&text) {
+            Ok(ClientMessage::Auth { token }) => Ok(token),
+            _ => Err("auth_required"),
+        },
         // Socket closed or errored before authenticating: nothing to report back.
         _ => Err("auth_required"),
     }
@@ -420,8 +418,9 @@ async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>
                                             "collab op rejected"
                                         );
                                     }
-                                    if let ServerMessage::OpReject { client_op_id: id, .. } =
-                                        &mut reject
+                                    if let ServerMessage::OpReject {
+                                        client_op_id: id, ..
+                                    } = &mut reject
                                     {
                                         *id = client_op_id;
                                     }

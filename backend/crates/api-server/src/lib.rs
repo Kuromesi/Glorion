@@ -6,7 +6,6 @@ pub mod middleware;
 pub mod response;
 pub mod routes;
 
-use collab::{room::RoomManager, CollabState};
 use application::{
     admin_service::AdminService,
     ai_service::AiService,
@@ -26,6 +25,7 @@ use axum::{
     http::{HeaderName, HeaderValue, Method},
     routing::{delete, get, patch, post, put},
 };
+use collab::{CollabState, room::RoomManager};
 use std::sync::Arc;
 use tower_governor::GovernorLayer;
 use tower_governor::governor::GovernorConfigBuilder;

@@ -490,11 +490,7 @@ mod tests {
             unimplemented!()
         }
 
-        async fn update_status(
-            &self,
-            _id: Uuid,
-            _status: MemberStatus,
-        ) -> Result<(), DomainError> {
+        async fn update_status(&self, _id: Uuid, _status: MemberStatus) -> Result<(), DomainError> {
             unimplemented!()
         }
 
