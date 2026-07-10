@@ -4,6 +4,7 @@ import { useToast } from '../components/toast-context'
 import type { TripPlan } from '../types/api'
 import type { PlanPoint } from '../api/points'
 import type { PlanConnectionDto } from '../api/connections'
+import type { RouteMode } from '../utils/constants'
 
 /** The all-zero UUID. Sent as `resource_id` for ops the server keys off the
  *  payload instead (adds and reorders); the wire type requires a valid UUID. */
@@ -263,7 +264,28 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
       const tempId = `temp-${clientOpId}`
       pendingAdds.current.set(clientOpId, tempId)
 
-      const optimistic = { ...point, id: tempId, resource_version: 0 } as PlanPoint
+      const optimistic: PlanPoint = {
+        plan_id: '',
+        day_index: 0,
+        sort_order: 0,
+        name: '',
+        address: null,
+        amap_poi_id: null,
+        city: null,
+        point_type: null,
+        longitude: 0,
+        latitude: 0,
+        stay_minutes: null,
+        tags: [],
+        photos: [],
+        note: null,
+        created_by: '',
+        created_at: '',
+        updated_at: '',
+        ...point,
+        id: tempId,
+        resource_version: 0,
+      }
       setPoints(prev => [...prev, optimistic])
 
       send({
@@ -382,13 +404,17 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
       const tempId = `temp-${clientOpId}`
       pendingAdds.current.set(clientOpId, tempId)
 
-      const optimistic = {
-        id: tempId,
+      const optimistic: PlanConnectionDto = {
+        plan_id: '',
         from_point_id: fromId,
         to_point_id: toId,
-        mode,
+        mode: mode as RouteMode,
+        created_by: '',
+        created_at: '',
+        updated_at: '',
+        id: tempId,
         resource_version: 0,
-      } as PlanConnectionDto
+      }
       setConnections(prev => [...prev, optimistic])
 
       send({
