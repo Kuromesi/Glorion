@@ -24,7 +24,12 @@ describe('useCollab', () => {
     mockSend = vi.fn()
     vi.mocked(webSocketHook.useCollabWebSocket).mockImplementation((_planId, _token, options) => {
       onMessageCallback = options?.onMessage ?? (() => {})
-      return { connected: true, send: mockSend as (message: unknown) => void }
+      return {
+        connected: true,
+        send: mockSend as (message: unknown) => void,
+        retryCount: 0,
+        reconnect: () => {},
+      }
     })
   })
 

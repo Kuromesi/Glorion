@@ -32,6 +32,9 @@ export interface UseCollabReturn {
   updateConnectionMode: (connectionId: string, mode: string) => void
   updatePlan: (updates: Partial<TripPlan>) => void
   setFocus: (pointId: string | null) => void
+  /** Drop and reopen the socket, forcing a fresh `init` snapshot from the server.
+   *  Used to reconcile after an out-of-band REST write the op stream didn't emit. */
+  reconnect: () => void
 }
 
 /**
@@ -183,7 +186,7 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
     [handleOpAck, handleOpReject],
   )
 
-  const { connected, send } = useCollabWebSocket(planId, token, { onMessage })
+  const { connected, send, reconnect } = useCollabWebSocket(planId, token, { onMessage })
 
   const addPoint = useCallback(
     (point: Partial<PlanPoint>) => {
@@ -374,5 +377,6 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
     updateConnectionMode,
     updatePlan,
     setFocus,
+    reconnect,
   }
 }

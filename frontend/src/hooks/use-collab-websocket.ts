@@ -108,5 +108,8 @@ export function useCollabWebSocket(
     }
   }, [])
 
-  return { connected, send, retryCount }
+  // `reconnect` tears down the live socket and opens a fresh one, which makes the
+  // server replay a full `init`. Used to reconcile after an out-of-band REST batch
+  // (e.g. AI adopt-plan) that the op stream never saw.
+  return { connected, send, retryCount, reconnect: connect }
 }
