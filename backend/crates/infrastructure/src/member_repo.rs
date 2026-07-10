@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use domain::error::DomainError;
 use domain::plan_member::{MemberRole, MemberStatus, PlanMember};
+use domain::trip_plan::TripPlan;
 
 use application::ports::MemberRepository;
 
@@ -201,5 +202,33 @@ impl MemberRepository for PgMemberRepository {
             Some(r) => Ok(Some(map_row_to_plan_member(&r)?)),
             None => Ok(None),
         }
+    }
+
+    async fn list_plans_for_user(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<(TripPlan, MemberRole)>, DomainError> {
+        let rows = sqlx::query(
+            "SELECT tp.id, tp.owner_id, tp.title, tp.destination_city, tp.start_date, \
+                    tp.end_date, tp.description, tp.visibility::TEXT as visibility, \
+                    tp.cover_image_url, tp.day_count, tp.resource_version, tp.published_at, \
+                    tp.created_at, tp.updated_at, tp.deleted_at, pm.role::TEXT as role \
+             FROM plan_members pm \
+             JOIN trip_plans tp ON tp.id = pm.plan_id \
+             WHERE pm.user_id = $1 AND pm.status = 'accepted' AND tp.deleted_at IS NULL \
+             ORDER BY tp.created_at DESC",
+        )
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(crate::map_db_err)?;
+
+        rows.iter()
+            .map(|row| {
+                let plan = crate::plan_repo::map_row_to_trip_plan(row)?;
+                let role_str: String = row.try_get("role").map_err(crate::map_db_err)?;
+                Ok((plan, str_to_role(&role_str)?))
+            })
+            .collect()
     }
 }

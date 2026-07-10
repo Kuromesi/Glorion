@@ -150,6 +150,13 @@ pub trait MemberRepository: Send + Sync {
         plan_id: Uuid,
         user_id: Uuid,
     ) -> Result<Option<PlanMember>, DomainError>;
+    /// Plans the user can access via an accepted membership, each paired with the
+    /// role that grants access. Excludes plans the user owns (those come from
+    /// `PlanRepository::list_by_owner`).
+    async fn list_plans_for_user(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<(TripPlan, MemberRole)>, DomainError>;
 }
 
 #[async_trait]

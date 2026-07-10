@@ -39,7 +39,7 @@ fn str_to_visibility(s: &str) -> Result<PlanVisibility, DomainError> {
     }
 }
 
-fn map_row_to_trip_plan(row: &PgRow) -> Result<TripPlan, DomainError> {
+pub(crate) fn map_row_to_trip_plan(row: &PgRow) -> Result<TripPlan, DomainError> {
     let vis_str: String = row.try_get("visibility").map_err(crate::map_db_err)?;
     let visibility = str_to_visibility(&vis_str)?;
 
