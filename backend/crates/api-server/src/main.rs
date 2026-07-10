@@ -212,7 +212,11 @@ async fn main() {
         plan_repo.clone(),
         member_repo.clone(),
     ));
-    let connection_service = Arc::new(ConnectionService::new(connection_repo, plan_repo.clone()));
+    let connection_service = Arc::new(ConnectionService::new(
+        connection_repo,
+        plan_repo.clone(),
+        member_repo.clone(),
+    ));
     let route_service = Arc::new(RouteService::new(
         route_repo,
         plan_repo.clone(),

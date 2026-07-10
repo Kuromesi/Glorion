@@ -916,6 +916,7 @@ mod tests {
             Arc::new(FakePlanRepo {
                 plan: sample_plan(owner_id, plan_id),
             }),
+            Arc::new(FakeMemberRepo::default()),
         );
         let plan_service = PlanService::new(
             Arc::new(FakePlanRepo {
