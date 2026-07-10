@@ -45,6 +45,7 @@ fn map_row_to_plan_point(row: &PgRow) -> Result<PlanPoint, DomainError> {
             .try_get::<Vec<String>, _>("photos")
             .map_err(crate::map_db_err)?,
         note: row.try_get("note").map_err(crate::map_db_err)?,
+        resource_version: row.try_get("resource_version").map_err(crate::map_db_err)?,
         created_by: row.try_get("created_by").map_err(crate::map_db_err)?,
         created_at: row
             .try_get::<DateTime<Utc>, _>("created_at")
@@ -65,7 +66,7 @@ const INSERT_POINT_SQL: &str = "INSERT INTO plan_points (plan_id, day_index, sor
         WHERE plan_id = $1 AND day_index = $2 AND deleted_at IS NULL), \
        $3, $4, $5, $6, $7, $8::DECIMAL, $9::DECIMAL, $10, $11::TEXT[], $12, $13) \
      RETURNING id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
-               city, point_type, longitude, latitude, stay_minutes, tags, photos, note, created_by, \
+               city, point_type, longitude, latitude, stay_minutes, tags, photos, note, resource_version, created_by, \
                created_at, updated_at, deleted_at";
 
 #[async_trait]
@@ -147,7 +148,7 @@ impl PointRepository for PgPointRepository {
     async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanPoint>, DomainError> {
         let rows = sqlx::query(
             "SELECT id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
-                    city, point_type, longitude, latitude, stay_minutes, tags, photos, note, created_by, \
+                    city, point_type, longitude, latitude, stay_minutes, tags, photos, note, resource_version, created_by, \
                     created_at, updated_at, deleted_at \
              FROM plan_points \
              WHERE plan_id = $1 AND deleted_at IS NULL \
@@ -193,7 +194,7 @@ impl PointRepository for PgPointRepository {
              WHERE id = $13 AND plan_id = $14 AND deleted_at IS NULL \
              RETURNING id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
                        city, point_type, longitude, latitude, stay_minutes, tags, photos, note, \
-                       created_by, created_at, updated_at, deleted_at",
+                       resource_version, created_by, created_at, updated_at, deleted_at",
         )
         .bind(&req.name)
         .bind(&req.address)
@@ -228,7 +229,7 @@ impl PointRepository for PgPointRepository {
              WHERE id = $2 AND plan_id = $3 AND deleted_at IS NULL \
              RETURNING id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
                        city, point_type, longitude, latitude, stay_minutes, tags, photos, note, \
-                       created_by, created_at, updated_at, deleted_at",
+                       resource_version, created_by, created_at, updated_at, deleted_at",
         )
         .bind(urls)
         .bind(point_id)

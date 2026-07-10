@@ -23,7 +23,7 @@ pub struct TripPlan {
     pub visibility: PlanVisibility,
     pub cover_image_url: Option<String>,
     pub day_count: i32,
-    pub version: i32,
+    pub resource_version: i32,
     pub published_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -57,5 +57,5 @@ pub struct UpdatePlanRequest {
     pub visibility: Option<PlanVisibility>,
     #[validate(range(min = 1))]
     pub day_count: Option<i32>,
-    pub version: i32,
+    pub resource_version: i32,
 }

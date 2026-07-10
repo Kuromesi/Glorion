@@ -603,7 +603,7 @@ impl Tool for UpdatePlanTool {
             description: args.description,
             visibility: parse_visibility(args.visibility)?,
             day_count: args.day_count,
-            version: current.version,
+            resource_version: current.resource_version,
         };
 
         let plan = self

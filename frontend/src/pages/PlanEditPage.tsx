@@ -79,7 +79,7 @@ export default function PlanEditPage() {
         const title = titleRes.data.title?.trim()
         const cur = planRef.current
         if (!title || !cur) return
-        const { data } = await plansApi.update(id, { title, version: cur.version })
+        const { data } = await plansApi.update(id, { title, resource_version: cur.resource_version })
         setPlan(data.data)
       } catch {
         // best-effort — keep the placeholder title
@@ -755,7 +755,7 @@ export default function PlanEditPage() {
     if (!cur) return
     setSaving(true)
     try {
-      const { data } = await plansApi.update(id, { day_count: cur.day_count + 1, version: cur.version })
+      const { data } = await plansApi.update(id, { day_count: cur.day_count + 1, resource_version: cur.resource_version })
       planRef.current = data.data
       setPlan(data.data)
       setDefaultDayIndex(data.data.day_count)
@@ -785,7 +785,7 @@ export default function PlanEditPage() {
           }
         }
         await Promise.all(updates)
-        const { data } = await plansApi.update(id, { day_count: cur.day_count - 1, version: cur.version })
+        const { data } = await plansApi.update(id, { day_count: cur.day_count - 1, resource_version: cur.resource_version })
         planRef.current = data.data
         setPlan(data.data)
         // update local points day_index
@@ -976,7 +976,7 @@ export default function PlanEditPage() {
                 const next = plan.visibility === 'public' ? 'private' : 'public'
                 try {
                   setSaving(true)
-                  const { data } = await plansApi.update(id, { visibility: next, version: plan.version })
+                  const { data } = await plansApi.update(id, { visibility: next, resource_version: plan.resource_version })
                   setPlan(data.data)
                 } catch {
                   showToast('公开状态保存失败', 'error')

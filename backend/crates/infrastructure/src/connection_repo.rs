@@ -26,6 +26,7 @@ fn map_row(row: &PgRow) -> Result<PlanConnection, DomainError> {
         from_point_id: row.try_get("from_point_id").map_err(crate::map_db_err)?,
         to_point_id: row.try_get("to_point_id").map_err(crate::map_db_err)?,
         mode: row.try_get("mode").map_err(crate::map_db_err)?,
+        resource_version: row.try_get("resource_version").map_err(crate::map_db_err)?,
         created_by: row.try_get("created_by").map_err(crate::map_db_err)?,
         created_at: row
             .try_get::<DateTime<Utc>, _>("created_at")

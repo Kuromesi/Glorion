@@ -78,7 +78,7 @@ impl PlanService {
             return Err(DomainError::Forbidden("you do not own this plan".into()));
         }
 
-        if plan.version != req.version {
+        if plan.resource_version != req.resource_version {
             return Err(DomainError::VersionConflict);
         }
 
