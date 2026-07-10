@@ -122,15 +122,18 @@ impl AdminService {
         role: Option<String>,
         status: Option<String>,
     ) -> Result<UserProfile, DomainError> {
-        if let Some(r) = role.as_deref() {
-            if r != ROLE_USER && r != ROLE_ADMIN {
-                return Err(DomainError::Validation(format!("invalid role: {r}")));
-            }
+        if let Some(r) = role.as_deref()
+            && r != ROLE_USER
+            && r != ROLE_ADMIN
+        {
+            return Err(DomainError::Validation(format!("invalid role: {r}")));
         }
-        if let Some(s) = status.as_deref() {
-            if s != STATUS_ACTIVE && s != STATUS_DISABLED && s != STATUS_REJECTED {
-                return Err(DomainError::Validation(format!("invalid status: {s}")));
-            }
+        if let Some(s) = status.as_deref()
+            && s != STATUS_ACTIVE
+            && s != STATUS_DISABLED
+            && s != STATUS_REJECTED
+        {
+            return Err(DomainError::Validation(format!("invalid status: {s}")));
         }
         if role.is_none() && status.is_none() {
             return Err(DomainError::Validation("nothing to update".into()));

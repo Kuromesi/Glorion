@@ -33,10 +33,10 @@ impl AppLogBuffer {
         guard
             .iter()
             .filter(|e| {
-                if let Some(lvl) = level_filter {
-                    if !e.level.eq_ignore_ascii_case(lvl) {
-                        return false;
-                    }
+                if let Some(lvl) = level_filter
+                    && !e.level.eq_ignore_ascii_case(lvl)
+                {
+                    return false;
                 }
                 if let Some(term) = search {
                     let term_lower = term.to_lowercase();
@@ -92,7 +92,7 @@ struct MessageVisitor(Option<String>);
 impl Visit for MessageVisitor {
     fn record_debug(&mut self, _field: &Field, value: &dyn std::fmt::Debug) {
         if self.0.is_none() {
-            self.0 = Some(format!("{:?}", value));
+            self.0 = Some(format!("{value:?}"));
         }
     }
 

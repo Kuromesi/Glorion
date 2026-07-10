@@ -61,13 +61,12 @@ impl AuditLogRepository for PgAuditLogRepository {
         if search.filter(|s| !s.trim().is_empty()).is_some() {
             param_idx += 1;
             conditions.push(format!(
-                "(al.action ILIKE ${} OR al.target_type ILIKE ${} OR al.target_name ILIKE ${} OR u.display_name ILIKE ${})",
-                param_idx, param_idx, param_idx, param_idx
+                "(al.action ILIKE ${param_idx} OR al.target_type ILIKE ${param_idx} OR al.target_name ILIKE ${param_idx} OR u.display_name ILIKE ${param_idx})"
             ));
         }
         if action.filter(|s| !s.trim().is_empty()).is_some() {
             param_idx += 1;
-            conditions.push(format!("al.action = ${}", param_idx));
+            conditions.push(format!("al.action = ${param_idx}"));
         }
 
         let where_clause = if conditions.is_empty() {
@@ -82,8 +81,7 @@ impl AuditLogRepository for PgAuditLogRepository {
         let offset_param = param_idx;
 
         let sql = format!(
-            "{}{} ORDER BY al.created_at DESC LIMIT ${} OFFSET ${}",
-            base, where_clause, limit_param, offset_param
+            "{base}{where_clause} ORDER BY al.created_at DESC LIMIT ${limit_param} OFFSET ${offset_param}"
         );
 
         let mut query = sqlx::query(&sql);
@@ -113,13 +111,12 @@ impl AuditLogRepository for PgAuditLogRepository {
         if search.filter(|s| !s.trim().is_empty()).is_some() {
             param_idx += 1;
             conditions.push(format!(
-                "(al.action ILIKE ${} OR al.target_type ILIKE ${} OR al.target_name ILIKE ${} OR u.display_name ILIKE ${})",
-                param_idx, param_idx, param_idx, param_idx
+                "(al.action ILIKE ${param_idx} OR al.target_type ILIKE ${param_idx} OR al.target_name ILIKE ${param_idx} OR u.display_name ILIKE ${param_idx})"
             ));
         }
         if action.filter(|s| !s.trim().is_empty()).is_some() {
             param_idx += 1;
-            conditions.push(format!("al.action = ${}", param_idx));
+            conditions.push(format!("al.action = ${param_idx}"));
         }
 
         let where_clause = if conditions.is_empty() {
@@ -128,7 +125,7 @@ impl AuditLogRepository for PgAuditLogRepository {
             format!(" WHERE {}", conditions.join(" AND "))
         };
 
-        let sql = format!("{}{}", base, where_clause);
+        let sql = format!("{base}{where_clause}");
         let mut query = sqlx::query(&sql);
 
         if let Some(term) = search.filter(|s| !s.trim().is_empty()) {

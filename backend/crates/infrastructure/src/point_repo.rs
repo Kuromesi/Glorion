@@ -311,8 +311,7 @@ impl PointRepository for PgPointRepository {
 
         for (idx, point_id) in ordered_ids.iter().enumerate() {
             sqlx::query(
-                "UPDATE plan_points SET sort_order = $1, \
-                    resource_version = resource_version + 1, updated_at = NOW() \
+                "UPDATE plan_points SET sort_order = $1, updated_at = NOW() \
                  WHERE id = $2 AND plan_id = $3 AND deleted_at IS NULL",
             )
             .bind(idx as i32)

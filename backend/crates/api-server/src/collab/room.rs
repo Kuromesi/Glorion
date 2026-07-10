@@ -16,6 +16,12 @@ pub struct Room {
     pub users: RwLock<HashMap<Uuid, UserState>>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConnectionTermination {
+    Superseded,
+    AccessRevoked,
+}
+
 /// Per-connection state for one user inside a [`Room`].
 pub struct UserState {
     pub display_name: String,
@@ -25,7 +31,7 @@ pub struct UserState {
     /// Bounded so a slow consumer can't make messages pile up without limit; when
     /// the buffer is full the sender drops the message rather than block or grow.
     pub sender: tokio::sync::mpsc::Sender<String>,
-    supersede: tokio::sync::watch::Sender<bool>,
+    supersede: tokio::sync::watch::Sender<Option<ConnectionTermination>>,
 }
 
 impl Room {
@@ -53,7 +59,10 @@ impl Room {
         user_id: Uuid,
         display_name: String,
         sender: tokio::sync::mpsc::Sender<String>,
-    ) -> (OnlineUser, tokio::sync::watch::Receiver<bool>) {
+    ) -> (
+        OnlineUser,
+        tokio::sync::watch::Receiver<Option<ConnectionTermination>>,
+    ) {
         let mut users = self.users.write().await;
         // Preserve a user's color when a reconnect replaces their sender.
         let color = users
@@ -61,9 +70,11 @@ impl Room {
             .map(|state| state.color.clone())
             .unwrap_or_else(|| generate_color(users.len()));
         if let Some(previous) = users.get(&user_id) {
-            let _ = previous.supersede.send(true);
+            let _ = previous
+                .supersede
+                .send(Some(ConnectionTermination::Superseded));
         }
-        let (supersede, superseded) = tokio::sync::watch::channel(false);
+        let (supersede, superseded) = tokio::sync::watch::channel(None);
         users.insert(
             user_id,
             UserState {
@@ -231,7 +242,10 @@ impl RoomManager {
         user_id: Uuid,
         display_name: String,
         sender: tokio::sync::mpsc::Sender<String>,
-    ) -> (Arc<Room>, tokio::sync::watch::Receiver<bool>) {
+    ) -> (
+        Arc<Room>,
+        tokio::sync::watch::Receiver<Option<ConnectionTermination>>,
+    ) {
         let mut rooms = self.rooms.write().await;
         let room = rooms
             .entry(plan_id)
@@ -276,7 +290,9 @@ impl RoomManager {
         let Some(removed) = removed else {
             return false;
         };
-        let _ = removed.supersede.send(true);
+        let _ = removed
+            .supersede
+            .send(Some(ConnectionTermination::AccessRevoked));
         let left = ServerMessage::UserLeft {
             user_id,
             display_name: removed.display_name,
@@ -297,10 +313,10 @@ impl RoomManager {
     #[cfg(test)]
     pub async fn remove_if_empty(&self, plan_id: Uuid) {
         let mut rooms = self.rooms.write().await;
-        if let Some(room) = rooms.get(&plan_id) {
-            if room.is_empty().await {
-                rooms.remove(&plan_id);
-            }
+        if let Some(room) = rooms.get(&plan_id)
+            && room.is_empty().await
+        {
+            rooms.remove(&plan_id);
         }
     }
 
@@ -405,7 +421,10 @@ mod tests {
             .changed()
             .await
             .expect("old socket is cancelled");
-        assert!(*old_superseded.borrow());
+        assert_eq!(
+            *old_superseded.borrow(),
+            Some(ConnectionTermination::Superseded)
+        );
         assert!(!room.remove_user_if_current(user_id, &old_connection).await);
         assert!(room.is_current_connection(user_id, &new_connection).await);
         assert!(room.remove_user_if_current(user_id, &new_connection).await);
@@ -450,7 +469,10 @@ mod tests {
             .changed()
             .await
             .expect("evicted socket is cancelled");
-        assert!(*evicted.borrow());
+        assert_eq!(
+            *evicted.borrow(),
+            Some(ConnectionTermination::AccessRevoked)
+        );
         let message = kept_rx
             .recv()
             .await

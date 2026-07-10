@@ -35,6 +35,7 @@ use domain::plan_point::PlanPoint;
 use domain::trip_plan::TripPlan;
 use futures::{SinkExt, StreamExt};
 use message::{ClientMessage, ServerMessage};
+use room::ConnectionTermination;
 use std::sync::Arc;
 use std::time::Duration;
 use uuid::Uuid;
@@ -493,7 +494,12 @@ async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>
                 }
                 changed = superseded.changed() => {
                     if changed.is_ok() {
-                        close_policy(&mut sink, "access_revoked").await;
+                        let reason = match *superseded.borrow() {
+                            Some(ConnectionTermination::Superseded) => "superseded",
+                            Some(ConnectionTermination::AccessRevoked) => "access_revoked",
+                            None => "access_revoked",
+                        };
+                        close_policy(&mut sink, reason).await;
                     }
                     break;
                 }

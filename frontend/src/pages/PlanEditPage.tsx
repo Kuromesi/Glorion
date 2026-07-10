@@ -88,7 +88,10 @@ export default function PlanEditPage() {
   useEffect(() => {
     if (!terminalCloseReason) return
     void queryClient.invalidateQueries({ queryKey: plansQueryKey })
-    showToast('共享权限已失效', 'error')
+    showToast(
+      terminalCloseReason === 'superseded' ? '该规划已在另一窗口打开' : '共享权限已失效',
+      'error',
+    )
     navigate('/plans', { replace: true })
   }, [terminalCloseReason, navigate, queryClient, showToast])
 
