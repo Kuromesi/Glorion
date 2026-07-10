@@ -207,7 +207,11 @@ async fn main() {
     ));
     let plan_service = Arc::new(PlanService::new(plan_repo.clone(), member_repo.clone()));
     let connection_repo = Arc::new(PgConnectionRepository::new(pool.clone()));
-    let point_service = Arc::new(PointService::new(point_repo.clone(), plan_repo.clone()));
+    let point_service = Arc::new(PointService::new(
+        point_repo.clone(),
+        plan_repo.clone(),
+        member_repo.clone(),
+    ));
     let connection_service = Arc::new(ConnectionService::new(connection_repo, plan_repo.clone()));
     let route_service = Arc::new(RouteService::new(
         route_repo,
