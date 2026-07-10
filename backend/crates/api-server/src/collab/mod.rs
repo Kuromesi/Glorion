@@ -79,10 +79,8 @@ async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>
     };
     room.broadcast(&joined_msg, Some(user_id)).await;
 
-    // Inbound task: read frames until the client closes or errors, then leave
-    // the room and announce the departure.
-    let recv_room = room.clone();
-    let recv_task = tokio::spawn(async move {
+    // Inbound task: read frames until the client closes or errors.
+    let mut recv_task = tokio::spawn(async move {
         while let Some(frame) = stream.next().await {
             match frame {
                 Ok(Message::Text(_text)) => {
@@ -92,19 +90,11 @@ async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>
                 _ => {}
             }
         }
-
-        recv_room.remove_user(user_id).await;
-        let left_msg = ServerMessage::UserLeft {
-            user_id,
-            display_name,
-            users_online: recv_room.get_online_users().await,
-        };
-        recv_room.broadcast(&left_msg, None).await;
     });
 
     // Outbound task: forward queued messages to the socket until the channel or
     // socket closes.
-    let send_task = tokio::spawn(async move {
+    let mut send_task = tokio::spawn(async move {
         while let Some(msg) = rx.recv().await {
             if sink.send(Message::Text(msg.into())).await.is_err() {
                 break;
@@ -113,11 +103,22 @@ async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>
     });
 
     // When either half ends (socket closed, or the outbound channel dropped on
-    // disconnect), tear down the other so no task leaks for a dead connection.
+    // disconnect), abort the other so no task leaks for a dead connection.
     tokio::select! {
-        _ = recv_task => {}
-        _ = send_task => {}
+        _ = &mut recv_task => send_task.abort(),
+        _ = &mut send_task => recv_task.abort(),
     }
+
+    // Departure cleanup runs unconditionally once, regardless of which half
+    // ended first, so the roster never leaks a ghost user and `UserLeft` is
+    // always broadcast.
+    room.remove_user(user_id).await;
+    let left_msg = ServerMessage::UserLeft {
+        user_id,
+        display_name,
+        users_online: room.get_online_users().await,
+    };
+    room.broadcast(&left_msg, None).await;
 }
 
 /// Empty stand-in plan for the `init` snapshot, carrying only the known
