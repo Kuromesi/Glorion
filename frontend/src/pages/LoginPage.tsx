@@ -49,7 +49,25 @@ export default function LoginPage() {
         navigate('/plans')
       }
     } catch (err: any) {
-      setError(err.response?.data?.error?.message || 'Operation failed')
+      const errorCode = err.response?.data?.error?.code as string | undefined
+      const raw = (err.response?.data?.error?.message ?? '') as string
+      let message = '操作失败，请重试'
+      if (errorCode === 'UNAUTHORIZED') {
+        message = '邮箱或密码错误'
+      } else if (raw.includes('待审批')) {
+        message = '账户正在等待审批，管理员批准后即可登录'
+      } else if (raw.includes('已被拒绝')) {
+        message = '账户注册申请已被拒绝，如有疑问请联系管理员'
+      } else if (errorCode === 'FORBIDDEN') {
+        message = '无权执行此操作'
+      } else if (errorCode === 'CONFLICT') {
+        message = '该邮箱已被注册'
+      } else if (errorCode === 'RATE_LIMITED') {
+        message = '操作过于频繁，请稍后再试'
+      } else if (errorCode === 'VALIDATION_ERROR') {
+        message = err.response?.data?.error?.message || '请检查输入信息'
+      }
+      setError(message)
     } finally {
       setLoading(false)
     }

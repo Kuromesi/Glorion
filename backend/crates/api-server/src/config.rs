@@ -115,6 +115,13 @@ pub struct ModelsConfig {
     pub list: Vec<RawModel>,
 }
 
+/// Admin bootstrap identity. Password comes from env `ADMIN_PASSWORD`, never here.
+#[derive(Debug, Clone, Deserialize)]
+pub struct AdminConfig {
+    pub email: String,
+    pub display_name: String,
+}
+
 /// Root application config.
 #[derive(Debug, Clone, Deserialize)]
 pub struct AppConfig {
@@ -127,6 +134,8 @@ pub struct AppConfig {
     #[serde(default)]
     pub auth: AuthConfig,
     pub models: ModelsConfig,
+    #[serde(default)]
+    pub admin: Option<AdminConfig>,
 }
 
 impl AppConfig {
@@ -292,5 +301,20 @@ api_format = "openai"
     #[test]
     fn missing_models_section_is_error() {
         assert!(AppConfig::parse("[rate_limit]\nauth_per_sec = 1\n").is_err());
+    }
+
+    #[test]
+    fn parses_admin_section() {
+        let toml = "[models]\ndefault_model=\"m\"\n[admin]\nemail=\"a@b.com\"\ndisplay_name=\"Root\"\n";
+        let c = AppConfig::parse(toml).unwrap();
+        let admin = c.admin.expect("admin section");
+        assert_eq!(admin.email, "a@b.com");
+        assert_eq!(admin.display_name, "Root");
+    }
+
+    #[test]
+    fn admin_section_is_optional() {
+        let c = AppConfig::parse("[models]\ndefault_model=\"m\"\n").unwrap();
+        assert!(c.admin.is_none());
     }
 }

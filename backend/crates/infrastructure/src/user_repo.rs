@@ -19,7 +19,7 @@ impl PgUserRepository {
     }
 }
 
-fn map_row_to_user(row: &PgRow) -> Result<User, DomainError> {
+pub(crate) fn map_row_to_user(row: &PgRow) -> Result<User, DomainError> {
     Ok(User {
         id: row.try_get("id").map_err(crate::map_db_err)?,
         email: row.try_get("email").map_err(crate::map_db_err)?,
@@ -27,6 +27,8 @@ fn map_row_to_user(row: &PgRow) -> Result<User, DomainError> {
         password_hash: row.try_get("password_hash").map_err(crate::map_db_err)?,
         display_name: row.try_get("display_name").map_err(crate::map_db_err)?,
         avatar_url: row.try_get("avatar_url").map_err(crate::map_db_err)?,
+        role: row.try_get("role").map_err(crate::map_db_err)?,
+        status: row.try_get("status").map_err(crate::map_db_err)?,
         created_at: row
             .try_get::<DateTime<Utc>, _>("created_at")
             .map_err(crate::map_db_err)?,
@@ -43,13 +45,15 @@ impl UserRepository for PgUserRepository {
         email: &str,
         password_hash: &str,
         display_name: &str,
+        status: &str,
     ) -> Result<User, DomainError> {
         let row = sqlx::query(
-            "INSERT INTO users (email, password_hash, display_name) VALUES ($1, $2, $3) RETURNING *",
+            "INSERT INTO users (email, password_hash, display_name, status) VALUES ($1, $2, $3, $4) RETURNING *",
         )
         .bind(email)
         .bind(password_hash)
         .bind(display_name)
+        .bind(status)
         .fetch_one(&self.pool)
         .await
         .map_err(|e| match e {

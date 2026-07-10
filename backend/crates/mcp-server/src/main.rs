@@ -6,7 +6,8 @@ use application::{
 };
 use infrastructure::{
     amap_provider::AMapProvider, db, plan_repo::PgPlanRepository, point_repo::PgPointRepository,
-    route_repo::PgRouteRepository, user_repo::PgUserRepository,
+    route_repo::PgRouteRepository, system_settings_repo::PgSystemSettingsRepository,
+    user_repo::PgUserRepository,
 };
 use rmcp::ServiceExt;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
@@ -38,6 +39,7 @@ async fn main() {
         .expect("Failed to run migrations");
 
     let user_repo = Arc::new(PgUserRepository::new(pool.clone()));
+    let system_settings_repo = Arc::new(PgSystemSettingsRepository::new(pool.clone()));
     let plan_repo = Arc::new(PgPlanRepository::new(pool.clone()));
     let point_repo = Arc::new(PgPointRepository::new(pool.clone()));
     let route_repo = Arc::new(PgRouteRepository::new(pool.clone()));
@@ -52,7 +54,7 @@ async fn main() {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(900);
-    let auth_service = Arc::new(AuthService::new(user_repo, jwt_secret, access_token_ttl));
+    let auth_service = Arc::new(AuthService::new(user_repo, system_settings_repo, jwt_secret, access_token_ttl));
     let plan_service = Arc::new(PlanService::new(plan_repo.clone()));
     let point_service = Arc::new(PointService::new(point_repo.clone(), plan_repo.clone()));
     let route_service = Arc::new(RouteService::new(

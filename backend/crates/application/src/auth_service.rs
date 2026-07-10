@@ -13,7 +13,9 @@ use validator::Validate;
 use domain::error::DomainError;
 use domain::user::{AuthTokens, LoginRequest, RegisterRequest, UserProfile};
 
-use crate::ports::UserRepository;
+use crate::ports::{SystemSettingsRepository, UserRepository};
+use domain::system_setting::{KEY_REGISTRATION_ENABLED, KEY_REQUIRE_APPROVAL};
+use domain::user::{ROLE_ADMIN, STATUS_ACTIVE, STATUS_DISABLED, STATUS_PENDING, STATUS_REJECTED};
 
 const JWT_ISSUER: &str = "glorion";
 const JWT_AUDIENCE: &str = "glorion-web";
@@ -65,6 +67,7 @@ fn verify_with_secret(secret: &str, token: &str) -> Result<Uuid, DomainError> {
 
 pub struct AuthService {
     user_repo: Arc<dyn UserRepository>,
+    settings_repo: Arc<dyn SystemSettingsRepository>,
     jwt_secret: String,
     access_token_ttl: i64,
 }
@@ -72,17 +75,27 @@ pub struct AuthService {
 impl AuthService {
     pub fn new(
         user_repo: Arc<dyn UserRepository>,
+        settings_repo: Arc<dyn SystemSettingsRepository>,
         jwt_secret: String,
         access_token_ttl: i64,
     ) -> Self {
         Self {
             user_repo,
+            settings_repo,
             jwt_secret,
             access_token_ttl,
         }
     }
 
     pub async fn register(&self, req: RegisterRequest) -> Result<UserProfile, DomainError> {
+        if !self
+            .settings_repo
+            .get_bool(KEY_REGISTRATION_ENABLED, true)
+            .await?
+        {
+            return Err(DomainError::Forbidden("registration is disabled".into()));
+        }
+
         req.validate()
             .map_err(|e| DomainError::Validation(e.to_string()))?;
 
@@ -90,6 +103,17 @@ impl AuthService {
         if self.user_repo.find_by_email(&req.email).await?.is_some() {
             return Err(DomainError::Conflict("email already registered".into()));
         }
+
+        // Check if approval is required
+        let require_approval = self
+            .settings_repo
+            .get_bool(KEY_REQUIRE_APPROVAL, false)
+            .await?;
+        let status = if require_approval {
+            STATUS_PENDING
+        } else {
+            STATUS_ACTIVE
+        };
 
         // Hash password with Argon2
         let salt = SaltString::generate(&mut OsRng);
@@ -101,7 +125,7 @@ impl AuthService {
 
         let user = self
             .user_repo
-            .create(&req.email, &password_hash, &req.display_name)
+            .create(&req.email, &password_hash, &req.display_name, status)
             .await?;
 
         Ok(UserProfile::from(user))
@@ -113,6 +137,18 @@ impl AuthService {
             .find_by_email(&req.email)
             .await?
             .ok_or(DomainError::Unauthorized)?;
+
+        if user.status == STATUS_DISABLED {
+            return Err(DomainError::Unauthorized);
+        }
+
+        if user.status == STATUS_PENDING {
+            return Err(DomainError::Forbidden("账户待审批，请联系管理员".into()));
+        }
+
+        if user.status == STATUS_REJECTED {
+            return Err(DomainError::Forbidden("账户已被拒绝，请联系管理员".into()));
+        }
 
         let stored_hash = user
             .password_hash
@@ -147,6 +183,19 @@ impl AuthService {
 
         Ok(UserProfile::from(user))
     }
+
+    /// Authorize an admin action: the user must exist, be an admin, and be active.
+    pub async fn require_admin(&self, user_id: Uuid) -> Result<Uuid, DomainError> {
+        let user = self
+            .user_repo
+            .find_by_id(user_id)
+            .await?
+            .ok_or(DomainError::Forbidden("admin access required".into()))?;
+        if user.role != ROLE_ADMIN || user.status != STATUS_ACTIVE {
+            return Err(DomainError::Forbidden("admin access required".into()));
+        }
+        Ok(user_id)
+    }
 }
 
 #[cfg(test)]
@@ -165,5 +214,205 @@ mod jwt_tests {
     fn garbage_token_rejected() {
         let secret = "test-secret-at-least-32-chars-long-xx";
         assert!(verify_with_secret(secret, "garbage.token.value").is_err());
+    }
+}
+
+#[cfg(test)]
+mod enforcement_tests {
+    use super::*;
+    use crate::ports::SystemSettingsRepository;
+    use async_trait::async_trait;
+    use chrono::Utc;
+    use domain::user::{ROLE_ADMIN, ROLE_USER, STATUS_ACTIVE, STATUS_DISABLED, User};
+    use std::sync::Arc;
+
+    const SECRET: &str = "test-secret-at-least-32-chars-long-xx";
+
+    struct MockUsers {
+        existing: Option<User>,
+    }
+
+    fn user_with(status: &str, hash: &str) -> User {
+        // Argon2 hash of "password123" is precomputed at test time below.
+        User {
+            id: Uuid::new_v4(),
+            email: Some("a@b.com".into()),
+            phone: None,
+            password_hash: Some(hash.into()),
+            display_name: "A".into(),
+            avatar_url: None,
+            role: ROLE_USER.into(),
+            status: status.into(),
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+        }
+    }
+
+    #[async_trait]
+    impl UserRepository for MockUsers {
+        async fn create(
+            &self,
+            email: &str,
+            password_hash: &str,
+            display_name: &str,
+            status: &str,
+        ) -> Result<User, DomainError> {
+            Ok(User {
+                id: Uuid::new_v4(),
+                email: Some(email.into()),
+                phone: None,
+                password_hash: Some(password_hash.into()),
+                display_name: display_name.into(),
+                avatar_url: None,
+                role: ROLE_USER.into(),
+                status: status.into(),
+                created_at: Utc::now(),
+                updated_at: Utc::now(),
+            })
+        }
+        async fn find_by_id(&self, _id: Uuid) -> Result<Option<User>, DomainError> {
+            Ok(self.existing.clone())
+        }
+        async fn find_by_email(&self, _email: &str) -> Result<Option<User>, DomainError> {
+            Ok(self.existing.clone())
+        }
+    }
+
+    struct MockSettings {
+        registration_enabled: bool,
+    }
+
+    #[async_trait]
+    impl SystemSettingsRepository for MockSettings {
+        async fn get_bool(&self, _key: &str, _default: bool) -> Result<bool, DomainError> {
+            Ok(self.registration_enabled)
+        }
+        async fn set_bool(&self, _key: &str, _value: bool) -> Result<(), DomainError> {
+            Ok(())
+        }
+    }
+
+    fn hash_of(pw: &str) -> String {
+        let salt = SaltString::generate(&mut OsRng);
+        Argon2::default()
+            .hash_password(pw.as_bytes(), &salt)
+            .unwrap()
+            .to_string()
+    }
+
+    fn service(users: MockUsers, registration_enabled: bool) -> AuthService {
+        AuthService::new(
+            Arc::new(users),
+            Arc::new(MockSettings { registration_enabled }),
+            SECRET.to_string(),
+            900,
+        )
+    }
+
+    #[tokio::test]
+    async fn register_blocked_when_disabled() {
+        let svc = service(MockUsers { existing: None }, false);
+        let err = svc
+            .register(domain::user::RegisterRequest {
+                email: "new@b.com".into(),
+                password: "password123".into(),
+                display_name: "New".into(),
+            })
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DomainError::Forbidden(_)));
+    }
+
+    #[tokio::test]
+    async fn register_allowed_when_enabled() {
+        let svc = service(MockUsers { existing: None }, true);
+        let profile = svc
+            .register(domain::user::RegisterRequest {
+                email: "new@b.com".into(),
+                password: "password123".into(),
+                display_name: "New".into(),
+            })
+            .await
+            .unwrap();
+        assert_eq!(profile.email.as_deref(), Some("new@b.com"));
+    }
+
+    #[tokio::test]
+    async fn login_blocked_when_disabled() {
+        let hash = hash_of("password123");
+        let svc = service(
+            MockUsers { existing: Some(user_with(STATUS_DISABLED, &hash)) },
+            true,
+        );
+        let err = svc
+            .login(domain::user::LoginRequest {
+                email: "a@b.com".into(),
+                password: "password123".into(),
+            })
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DomainError::Unauthorized));
+    }
+
+    #[tokio::test]
+    async fn login_ok_when_active() {
+        let hash = hash_of("password123");
+        let svc = service(
+            MockUsers { existing: Some(user_with(STATUS_ACTIVE, &hash)) },
+            true,
+        );
+        let tokens = svc
+            .login(domain::user::LoginRequest {
+                email: "a@b.com".into(),
+                password: "password123".into(),
+            })
+            .await
+            .unwrap();
+        assert!(!tokens.access_token.is_empty());
+    }
+
+    fn admin_user(role: &str, status: &str) -> User {
+        User {
+            id: Uuid::new_v4(),
+            email: Some("admin@b.com".into()),
+            phone: None,
+            password_hash: None,
+            display_name: "Admin".into(),
+            avatar_url: None,
+            role: role.into(),
+            status: status.into(),
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+        }
+    }
+
+    #[tokio::test]
+    async fn require_admin_accepts_active_admin() {
+        let u = admin_user(ROLE_ADMIN, STATUS_ACTIVE);
+        let id = u.id;
+        let svc = service(MockUsers { existing: Some(u) }, true);
+        assert_eq!(svc.require_admin(id).await.unwrap(), id);
+    }
+
+    #[tokio::test]
+    async fn require_admin_rejects_non_admin() {
+        let u = admin_user(ROLE_USER, STATUS_ACTIVE);
+        let id = u.id;
+        let svc = service(MockUsers { existing: Some(u) }, true);
+        assert!(matches!(
+            svc.require_admin(id).await.unwrap_err(),
+            DomainError::Forbidden(_)
+        ));
+    }
+
+    #[tokio::test]
+    async fn require_admin_rejects_disabled_admin() {
+        let u = admin_user(ROLE_ADMIN, STATUS_DISABLED);
+        let id = u.id;
+        let svc = service(MockUsers { existing: Some(u) }, true);
+        assert!(matches!(
+            svc.require_admin(id).await.unwrap_err(),
+            DomainError::Forbidden(_)
+        ));
     }
 }

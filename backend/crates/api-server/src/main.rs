@@ -19,13 +19,64 @@ use infrastructure::{
     route_repo::PgRouteRepository, settings_repo::PgSettingsRepository,
     user_repo::PgUserRepository,
 };
+use tracing_subscriber::Layer;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
+async fn bootstrap_admin(
+    user_repo: &infrastructure::user_repo::PgUserRepository,
+    admin_repo: &infrastructure::admin_repo::PgAdminRepository,
+    cfg: &api_server::config::AdminConfig,
+) {
+    use application::ports::{AdminRepository, UserRepository};
+    use domain::user::{ROLE_ADMIN, STATUS_ACTIVE};
+
+    let password = std::env::var("ADMIN_PASSWORD")
+        .expect("ADMIN_PASSWORD must be set when [admin] is configured");
+
+    match user_repo
+        .find_by_email(&cfg.email)
+        .await
+        .expect("admin lookup failed")
+    {
+        Some(existing) => {
+            // Idempotent: ensure the configured account is an active admin.
+            if existing.role != ROLE_ADMIN || existing.status != STATUS_ACTIVE {
+                admin_repo
+                    .update_user_role_status(existing.id, Some(ROLE_ADMIN), Some(STATUS_ACTIVE))
+                    .await
+                    .expect("failed to enforce admin role");
+            }
+            tracing::info!(email = %cfg.email, "admin account present");
+        }
+        None => {
+            use argon2::password_hash::{rand_core::OsRng, SaltString};
+            use argon2::{Argon2, PasswordHasher};
+            let salt = SaltString::generate(&mut OsRng);
+            let hash = Argon2::default()
+                .hash_password(password.as_bytes(), &salt)
+                .expect("admin password hashing failed")
+                .to_string();
+            let created = user_repo
+                .create(&cfg.email, &hash, &cfg.display_name, STATUS_ACTIVE)
+                .await
+                .expect("failed to create admin");
+            admin_repo
+                .update_user_role_status(created.id, Some(ROLE_ADMIN), Some(STATUS_ACTIVE))
+                .await
+                .expect("failed to set admin role");
+            tracing::info!(email = %cfg.email, "admin account created");
+        }
+    }
+}
+
 #[tokio::main]
 async fn main() {
     dotenvy::dotenv().ok();
+
+    // App log ring buffer — must be created before tracing init so it captures events from startup.
+    let app_log_buffer = infrastructure::app_log_buffer::AppLogBuffer::new(2000);
 
     tracing_subscriber::registry()
         .with(
@@ -33,6 +84,7 @@ async fn main() {
                 .unwrap_or_else(|_| "api_server=info,tower_http=info".into()),
         )
         .with(tracing_subscriber::fmt::layer())
+        .with(app_log_buffer.clone().with_filter(tracing_subscriber::filter::LevelFilter::INFO))
         .init();
 
     let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
@@ -59,10 +111,80 @@ async fn main() {
     tracing::info!("Migrations applied successfully");
 
     let user_repo = Arc::new(PgUserRepository::new(pool.clone()));
+    let system_settings_repo =
+        Arc::new(infrastructure::system_settings_repo::PgSystemSettingsRepository::new(pool.clone()));
     let plan_repo: Arc<PgPlanRepository> = Arc::new(PgPlanRepository::new(pool.clone()));
     let point_repo: Arc<PgPointRepository> = Arc::new(PgPointRepository::new(pool.clone()));
     let route_repo = Arc::new(PgRouteRepository::new(pool.clone()));
     let member_repo = Arc::new(PgMemberRepository::new(pool.clone()));
+
+    let admin_repo = Arc::new(infrastructure::admin_repo::PgAdminRepository::new(pool.clone()));
+    let audit_log_repo = Arc::new(infrastructure::audit_log_repo::PgAuditLogRepository::new(pool.clone()));
+
+    // Bootstrap the configured admin (identity in config.toml, password in env).
+    if let Some(admin_cfg) = &config.admin {
+        bootstrap_admin(&PgUserRepository::new(pool.clone()), &admin_repo, admin_cfg).await;
+    }
+
+    // Read-only config snapshot for the admin UI (secrets masked to hints).
+    fn mask_hint(raw: &str) -> String {
+        let s = raw.trim();
+        if s.is_empty() {
+            return "(未设置)".into();
+        }
+        let tail: String = s.chars().rev().take(4).collect::<String>().chars().rev().collect();
+        format!("••••{tail}")
+    }
+    let admin_config_snapshot = application::admin_service::AdminConfigSnapshot {
+        ai_daily_limit: config.ai.daily_limit,
+        default_model: config.models.default_model.clone(),
+        fast_model: config
+            .models
+            .fast_model
+            .clone()
+            .unwrap_or_else(|| config.models.default_model.clone()),
+        api_format: config.models.api_format.clone(),
+        rate_limit_auth_per_sec: config.rate_limit.auth_per_sec,
+        rate_limit_auth_burst: config.rate_limit.auth_burst,
+        rate_limit_global_per_sec: config.rate_limit.global_per_sec,
+        rate_limit_global_burst: config.rate_limit.global_burst,
+        uploads_max_files: config.uploads.max_files,
+        uploads_max_file_bytes: config.uploads.max_file_bytes,
+        uploads_max_body_bytes: config.uploads.max_body_bytes,
+        auth_access_token_ttl_secs: config.auth.access_token_ttl_secs,
+        models: config
+            .models
+            .list
+            .iter()
+            .map(|m| application::admin_service::AdminModelInfo {
+                id: m.id.clone(),
+                name: m.name.clone(),
+                provider: m.provider.clone(),
+            })
+            .collect(),
+        secret_hints: vec![
+            application::admin_service::AdminSecretHint {
+                label: "LLM_API_KEY".into(),
+                hint: mask_hint(&std::env::var("LLM_API_KEY").unwrap_or_default()),
+            },
+            application::admin_service::AdminSecretHint {
+                label: "LLM_BASE_URL".into(),
+                hint: std::env::var("LLM_BASE_URL").unwrap_or_else(|_| "(未设置)".into()),
+            },
+            application::admin_service::AdminSecretHint {
+                label: "AMAP_WEB_SERVICE_KEY".into(),
+                hint: mask_hint(&std::env::var("AMAP_WEB_SERVICE_KEY").unwrap_or_default()),
+            },
+        ],
+    };
+
+    let admin_service = Arc::new(application::admin_service::AdminService::new(
+        admin_repo.clone(),
+        system_settings_repo.clone(),
+        audit_log_repo,
+        Arc::new(app_log_buffer.clone()),
+        admin_config_snapshot,
+    ));
 
     let amap_key = std::env::var("AMAP_WEB_SERVICE_KEY").unwrap_or_default();
     let map_provider: Arc<dyn application::ports::MapProvider> =
@@ -79,6 +201,7 @@ async fn main() {
 
     let auth_service = Arc::new(AuthService::new(
         user_repo.clone(),
+        system_settings_repo.clone(),
         jwt_secret,
         config.auth.access_token_ttl_secs,
     ));
@@ -229,6 +352,7 @@ async fn main() {
         ai_service,
         weather_provider,
         custom_model_service,
+        admin_service,
         frontend_url,
         config.rate_limit.clone(),
         config.uploads.clone(),

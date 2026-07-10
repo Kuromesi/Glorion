@@ -27,8 +27,11 @@ pub fn map_db_err(e: sqlx::Error) -> DomainError {
     DomainError::Internal(e.to_string())
 }
 
+pub mod admin_repo;
 pub mod ai_usage_repo;
 pub mod amap_provider;
+pub mod app_log_buffer;
+pub mod audit_log_repo;
 pub mod comment_repo;
 pub mod connection_repo;
 pub mod conversation_repo;
@@ -44,5 +47,6 @@ pub mod point_repo;
 pub mod rating_repo;
 pub mod route_repo;
 pub mod settings_repo;
+pub mod system_settings_repo;
 pub mod user_repo;
 pub mod weather_support;

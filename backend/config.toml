@@ -28,6 +28,13 @@ max_body_bytes = 20971520  # env: UPLOAD_MAX_BODY_BYTES — 20 MiB whole request
 [auth]
 access_token_ttl_secs = 900  # env: AUTH_ACCESS_TOKEN_TTL_SECS — JWT lifetime (15 min)
 
+# ── Admin bootstrap (optional) ────────────────────────────────────────────────
+# When present, the server creates/ensures an admin account at startup. The
+# password comes from the ADMIN_PASSWORD env var, never from this file.
+[admin]
+email = "admin@glorion.local"
+display_name = "管理员"
+
 # ── Models (required) ────────────────────────────────────────────────────────
 [models]
 default_model = "qwen3.7-plus"

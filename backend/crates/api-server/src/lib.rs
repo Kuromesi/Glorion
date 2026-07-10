@@ -6,6 +6,7 @@ pub mod response;
 pub mod routes;
 
 use application::{
+    admin_service::AdminService,
     ai_service::AiService,
     auth_service::AuthService,
     connection_service::ConnectionService,
@@ -84,6 +85,7 @@ pub fn create_router(
     ai_service: Arc<AiService>,
     weather_provider: Arc<dyn WeatherProvider>,
     custom_model_service: Arc<CustomModelService>,
+    admin_service: Arc<AdminService>,
     frontend_url: String,
     rate_limit: config::RateLimitConfig,
     uploads: config::UploadsConfig,
@@ -254,6 +256,23 @@ pub fn create_router(
         )
         .with_state(custom_model_service);
 
+    let admin_routes = Router::new()
+        .route("/stats", get(routes::admin::stats))
+        .route("/users", get(routes::admin::list_users))
+        .route("/users/{id}", patch(routes::admin::update_user))
+        .route("/users/{id}/approve", post(routes::admin::approve_user))
+        .route("/users/{id}/reject", post(routes::admin::reject_user))
+        .route(
+            "/settings",
+            get(routes::admin::get_settings).patch(routes::admin::update_settings),
+        )
+        .route("/audit-logs", get(routes::admin::list_audit_logs))
+        .route(
+            "/app-logs",
+            get(routes::admin::list_app_logs).delete(routes::admin::flush_app_logs),
+        )
+        .with_state(admin_service);
+
     let api = Router::new()
         .nest("/api/v1/auth", auth_routes)
         .nest("/api/v1/users", user_routes)
@@ -274,6 +293,7 @@ pub fn create_router(
         .nest("/api/v1/ai/custom-models", custom_model_routes)
         .nest("/api/v1/weather", weather_routes)
         .nest("/api/v1/users", user_settings_routes)
+        .nest("/api/v1/admin", admin_routes)
         .nest_service("/uploads", ServeDir::new("./data/uploads"))
         .layer(axum::extract::DefaultBodyLimit::max(uploads.max_body_bytes))
         .layer(Extension(uploads))

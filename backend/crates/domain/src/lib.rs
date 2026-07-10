@@ -13,5 +13,6 @@ pub mod plan_route;
 pub mod rating;
 pub mod trip_plan;
 pub mod user;
+pub mod system_setting;
 pub mod user_settings;
 pub mod weather;

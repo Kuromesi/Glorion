@@ -23,6 +23,7 @@ pub trait UserRepository: Send + Sync {
         email: &str,
         password_hash: &str,
         display_name: &str,
+        status: &str,
     ) -> Result<User, DomainError>;
     async fn find_by_id(&self, id: Uuid) -> Result<Option<User>, DomainError>;
     async fn find_by_email(&self, email: &str) -> Result<Option<User>, DomainError>;
@@ -286,6 +287,81 @@ pub trait CustomModelRepository: Send + Sync {
         id: Uuid,
         user_id: Uuid,
     ) -> Result<Option<Vec<u8>>, DomainError>;
+}
+
+#[async_trait]
+pub trait SystemSettingsRepository: Send + Sync {
+    /// Return the stored bool for `key`, or `default` when the key is absent.
+    async fn get_bool(&self, key: &str, default: bool) -> Result<bool, DomainError>;
+    /// Upsert `key` = `value`.
+    async fn set_bool(&self, key: &str, value: bool) -> Result<(), DomainError>;
+}
+
+#[derive(Debug, Clone)]
+pub struct AdminStats {
+    pub total_users: i64,
+    pub new_users_this_week: i64,
+    pub total_plans: i64,
+    pub public_plans: i64,
+    pub ai_calls_today: i64,
+    pub custom_models: i64,
+}
+
+#[async_trait]
+pub trait AdminRepository: Send + Sync {
+    async fn stats(&self) -> Result<AdminStats, DomainError>;
+    async fn list_users(
+        &self,
+        search: Option<&str>,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<User>, DomainError>;
+    async fn count_users(&self, search: Option<&str>) -> Result<i64, DomainError>;
+    async fn update_user_role_status(
+        &self,
+        id: Uuid,
+        role: Option<&str>,
+        status: Option<&str>,
+    ) -> Result<User, DomainError>;
+}
+
+// ── Audit Logs ──
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct AuditLogEntry {
+    pub id: Uuid,
+    pub actor_user_id: Option<Uuid>,
+    pub actor_type: String,
+    pub actor_name: String,
+    pub action: String,
+    pub target_type: String,
+    pub target_id: Option<String>,
+    pub target_name: Option<String>,
+    pub metadata: serde_json::Value,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
+#[async_trait]
+pub trait AuditLogRepository: Send + Sync {
+    async fn list(
+        &self,
+        search: Option<&str>,
+        action: Option<&str>,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<AuditLogEntry>, DomainError>;
+    async fn count(&self, search: Option<&str>, action: Option<&str>) -> Result<i64, DomainError>;
+    async fn insert(&self, entry: &AuditLogEntry) -> Result<(), DomainError>;
+}
+
+// ── App Logs (in-memory ring buffer) ──
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct AppLogEntry {
+    pub timestamp: String,
+    pub level: String,
+    pub module: String,
+    pub message: String,
 }
 
 #[async_trait]

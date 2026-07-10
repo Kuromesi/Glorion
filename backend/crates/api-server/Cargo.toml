@@ -28,3 +28,4 @@ toml = { workspace = true }
 tower_governor = { workspace = true }
 governor = { workspace = true }
 infer = { workspace = true }
+argon2 = { workspace = true }
