@@ -77,6 +77,7 @@ export default function PlanEditPage() {
     updatePlan,
     setFocus,
     reconnect,
+    refresh,
   } = useCollab(id ?? '', token ?? '')
 
   // Adapter (B2): the page + map overlays consume `MapConnection` ({ id, fromId,
@@ -213,7 +214,8 @@ export default function PlanEditPage() {
   } = useAiPlanWorkflow({
     id,
     plan,
-    reload: reconnect,
+    // H2: refresh broadcasts a fresh init to every peer, not just this socket.
+    reload: refresh,
     setSaving,
     flashSaving,
     showToast,

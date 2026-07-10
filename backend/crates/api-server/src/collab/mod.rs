@@ -387,6 +387,29 @@ async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>
                         // Auth is only valid as the first frame (already consumed
                         // before the room join); ignore any later auth frames.
                         ClientMessage::Auth { .. } => {}
+                        // Refresh: reload the full snapshot and broadcast a fresh
+                        // `init` to the whole room so every peer reconciles after
+                        // an out-of-band REST batch (e.g. AI adopt-plan).
+                        ClientMessage::Refresh => {
+                            let plan = ops_state.plan_service.get_plan(plan_id, user_id).await;
+                            let points =
+                                ops_state.point_service.list_points(plan_id, user_id).await;
+                            let connections = ops_state
+                                .connection_service
+                                .list_connections(plan_id, user_id)
+                                .await;
+                            if let (Ok(plan), Ok(points), Ok(connections)) =
+                                (plan, points, connections)
+                            {
+                                let init = ServerMessage::Init {
+                                    plan,
+                                    points,
+                                    connections,
+                                    users_online: ops_room.get_online_users().await,
+                                };
+                                ops_room.broadcast(&init, None).await;
+                            }
+                        }
                         // Ping is handled in a later task.
                         ClientMessage::Ping => {}
                     }

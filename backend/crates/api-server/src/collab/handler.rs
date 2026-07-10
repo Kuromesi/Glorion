@@ -228,14 +228,19 @@ impl OpHandler {
 
         match self
             .point_service
-            .reorder_points(plan_id, user_id, ordered_ids)
+            .reorder_points(plan_id, user_id, ordered_ids.clone())
             .await
         {
+            // The ack carries the final ordered id list so every client (peers
+            // that never saw the optimistic reorder) can apply the new order.
             Ok(()) => Ok(ServerMessage::OpAck {
                 client_op_id: String::new(),
                 op_type: "point.reorder".to_string(),
                 resource_id: Uuid::nil(),
-                result: serde_json::json!({ "reordered": true }),
+                result: serde_json::json!({
+                    "reordered": true,
+                    "ordered_point_ids": ordered_ids,
+                }),
                 resource_version: 0,
                 user_id,
                 user_display_name: String::new(),
@@ -377,6 +382,31 @@ impl OpHandler {
                 serde_json::Value::Null,
             )
         })?;
+
+        // M4: both endpoints must belong to this plan before the edge is created,
+        // otherwise a crafted op could link points across plans (data pollution).
+        match self.point_service.list_points(plan_id, user_id).await {
+            Ok(points) => {
+                let has_from = points.iter().any(|p| p.id == req.from_point_id);
+                let has_to = points.iter().any(|p| p.id == req.to_point_id);
+                if !has_from || !has_to {
+                    return Err(reject(
+                        "connection.add",
+                        Uuid::nil(),
+                        "validation".to_string(),
+                        serde_json::Value::Null,
+                    ));
+                }
+            }
+            Err(e) => {
+                return Err(reject(
+                    "connection.add",
+                    Uuid::nil(),
+                    reject_reason(&e),
+                    serde_json::Value::Null,
+                ));
+            }
+        }
 
         match self
             .connection_service
@@ -1112,7 +1142,8 @@ mod tests {
             (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
         let handler = make_handler(owner, plan, point, conn);
 
-        let payload = serde_json::json!({ "ordered_point_ids": [point, Uuid::new_v4()] });
+        let second = Uuid::new_v4();
+        let payload = serde_json::json!({ "ordered_point_ids": [point, second] });
         let result = handler
             .handle_point_op(owner, plan, "point.reorder", Uuid::nil(), 0, payload)
             .await;
@@ -1121,6 +1152,11 @@ mod tests {
             Ok(ServerMessage::OpAck { op_type, result, .. }) => {
                 assert_eq!(op_type, "point.reorder");
                 assert_eq!(result["reordered"], true);
+                // The ack echoes the final order so peers can apply it.
+                assert_eq!(
+                    result["ordered_point_ids"],
+                    serde_json::json!([point, second])
+                );
             }
             other => panic!("expected OpAck, got {other:?}"),
         }
@@ -1211,10 +1247,10 @@ mod tests {
 
     // --- Connection ops ------------------------------------------------------
 
-    fn conn_add_payload() -> serde_json::Value {
+    fn conn_add_payload(from_point_id: Uuid, to_point_id: Uuid) -> serde_json::Value {
         serde_json::json!({
-            "from_point_id": Uuid::new_v4(),
-            "to_point_id": Uuid::new_v4(),
+            "from_point_id": from_point_id,
+            "to_point_id": to_point_id,
             "mode": "walking"
         })
     }
@@ -1251,8 +1287,17 @@ mod tests {
             (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
         let handler = make_handler(owner, plan, point, conn);
 
+        // Both endpoints resolve to the plan's seeded point, so M4's endpoint
+        // check passes and the add proceeds.
         let result = handler
-            .handle_connection_op(owner, plan, "connection.add", Uuid::nil(), 0, conn_add_payload())
+            .handle_connection_op(
+                owner,
+                plan,
+                "connection.add",
+                Uuid::nil(),
+                0,
+                conn_add_payload(point, point),
+            )
             .await;
 
         match result {
@@ -1314,12 +1359,40 @@ mod tests {
                 "connection.add",
                 Uuid::nil(),
                 0,
-                conn_add_payload(),
+                conn_add_payload(point, point),
             )
             .await;
 
         match result {
             Err(ServerMessage::OpReject { reason, .. }) => assert_eq!(reason, "forbidden"),
+            other => panic!("expected OpReject, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn connection_add_with_foreign_endpoints_is_rejected() {
+        let (owner, plan, point, conn) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let handler = make_handler(owner, plan, point, conn);
+
+        // Neither endpoint belongs to the plan (only `point` is seeded), so M4's
+        // endpoint check rejects the add before it reaches the service.
+        let result = handler
+            .handle_connection_op(
+                owner,
+                plan,
+                "connection.add",
+                Uuid::nil(),
+                0,
+                conn_add_payload(Uuid::new_v4(), Uuid::new_v4()),
+            )
+            .await;
+
+        match result {
+            Err(ServerMessage::OpReject { reason, op_type, .. }) => {
+                assert_eq!(reason, "validation");
+                assert_eq!(op_type, "connection.add");
+            }
             other => panic!("expected OpReject, got {other:?}"),
         }
     }

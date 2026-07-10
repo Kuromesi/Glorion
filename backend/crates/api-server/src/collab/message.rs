@@ -30,6 +30,12 @@ pub enum ClientMessage {
     Presence { focus: Option<Uuid> },
     #[serde(rename = "ping")]
     Ping,
+    /// Request a room-wide re-init. Sent by a client after an out-of-band REST
+    /// batch (e.g. AI adopt-plan) the op stream never emitted: the server reloads
+    /// the plan and broadcasts a fresh [`ServerMessage::Init`] to every client so
+    /// peers reconcile too, not just the writer's own socket.
+    #[serde(rename = "refresh")]
+    Refresh,
 }
 
 /// Messages broadcast from the server to browser clients.
@@ -110,6 +116,13 @@ mod tests {
             other => panic!("expected Auth, got {other:?}"),
         }
         assert_eq!(serde_json::to_value(&msg).unwrap(), wire);
+    }
+
+    #[test]
+    fn client_refresh_deserializes_from_tag() {
+        let msg: ClientMessage =
+            serde_json::from_value(json!({ "type": "refresh" })).unwrap();
+        assert!(matches!(msg, ClientMessage::Refresh));
     }
 
     #[test]

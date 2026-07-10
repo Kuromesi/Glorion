@@ -36,6 +36,10 @@ export interface UseCollabReturn {
   /** Drop and reopen the socket, forcing a fresh `init` snapshot from the server.
    *  Used to reconcile after an out-of-band REST write the op stream didn't emit. */
   reconnect: () => void
+  /** Ask the server to reload the plan and broadcast a fresh `init` to *every*
+   *  client in the room. Used after an out-of-band REST batch (e.g. AI adopt) so
+   *  peers reconcile too, not just the writer's own socket. */
+  refresh: () => void
 }
 
 /**
@@ -59,6 +63,22 @@ export interface UseCollabReturn {
  *  the next `init` snapshot on reconnect, making the user believe it was saved. */
 const DISCONNECTED_MESSAGE = '连接已断开，修改未保存'
 
+/** User-facing Chinese message for an `op_reject`, keyed by the backend's stable
+ *  machine-readable reason code (see `handler.rs::reject_reason`). */
+function rejectMessage(reason: string | undefined): string {
+  switch (reason) {
+    case 'version_conflict':
+      return '内容已被他人修改'
+    case 'forbidden':
+      return '没有编辑权限'
+    case 'validation':
+      return '操作无效'
+    default:
+      // Includes deserialization failures reported as `invalid_payload: …`.
+      return reason?.startsWith('invalid_payload') ? '操作无效' : '操作失败'
+  }
+}
+
 export function useCollab(planId: string, token: string): UseCollabReturn {
   const { showToast } = useToast()
   const [plan, setPlan] = useState<TripPlan | null>(null)
@@ -68,9 +88,16 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
 
   // client_op_id -> optimistic temp id, for correlating add acks/rejects.
   const pendingAdds = useRef<Map<string, string>>(new Map())
+  // client_op_id -> rollback closure, restoring optimistic state that a reject
+  // must undo for ops with no server `current` to merge (delete / reorder). A
+  // successful ack clears the entry instead.
+  const pendingRollbacks = useRef<Map<string, () => void>>(new Map())
 
   const handleOpAck = useCallback((data: any) => {
     const { op_type, resource_id, result, resource_version, client_op_id } = data
+
+    // A successful ack makes any optimistic snapshot durable, so drop its rollback.
+    if (client_op_id) pendingRollbacks.current.delete(client_op_id)
 
     switch (op_type) {
       case 'point.add': {
@@ -98,10 +125,22 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         // CASCADE-removed connections arrive as their own connection.delete acks.
         setPoints(prev => prev.filter(p => p.id !== resource_id))
         break
-      case 'point.reorder':
-        // The ack only confirms success (no ordering payload). The originator
-        // already applied its optimistic order; nothing more to reconcile here.
+      case 'point.reorder': {
+        // The ack carries the final ordered id list (H2). Apply it so remote
+        // peers — which never saw the originator's optimistic reorder — pick up
+        // the new order; the originator simply re-applies the same result.
+        const orderedIds: string[] | undefined = result?.ordered_point_ids
+        if (Array.isArray(orderedIds)) {
+          const orderMap = new Map(orderedIds.map((id, index) => [id, index]))
+          setPoints(prev =>
+            prev.map(p => {
+              const order = orderMap.get(p.id)
+              return order === undefined ? p : { ...p, sort_order: order }
+            }),
+          )
+        }
         break
+      }
       case 'connection.add': {
         const tempId = pendingAdds.current.get(client_op_id)
         if (tempId) {
@@ -130,39 +169,58 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
     }
   }, [])
 
-  const handleOpReject = useCallback((data: any) => {
-    const { op_type, resource_id, current, client_op_id } = data
+  const handleOpReject = useCallback(
+    (data: any) => {
+      const { op_type, resource_id, current, client_op_id, reason } = data
 
-    switch (op_type) {
-      case 'point.add': {
-        // Roll back the optimistic point that was never persisted.
-        const tempId = pendingAdds.current.get(client_op_id)
-        if (tempId) {
-          pendingAdds.current.delete(client_op_id)
-          setPoints(prev => prev.filter(p => p.id !== tempId))
+      switch (op_type) {
+        case 'point.add': {
+          // Roll back the optimistic point that was never persisted.
+          const tempId = pendingAdds.current.get(client_op_id)
+          if (tempId) {
+            pendingAdds.current.delete(client_op_id)
+            setPoints(prev => prev.filter(p => p.id !== tempId))
+          }
+          break
         }
-        break
-      }
-      case 'connection.add': {
-        const tempId = pendingAdds.current.get(client_op_id)
-        if (tempId) {
-          pendingAdds.current.delete(client_op_id)
-          setConnections(prev => prev.filter(c => c.id !== tempId))
+        case 'connection.add': {
+          const tempId = pendingAdds.current.get(client_op_id)
+          if (tempId) {
+            pendingAdds.current.delete(client_op_id)
+            setConnections(prev => prev.filter(c => c.id !== tempId))
+          }
+          break
         }
-        break
+        case 'point.update':
+        case 'point.move_day':
+          setPoints(prev => prev.map(p => (p.id === resource_id ? { ...p, ...current } : p)))
+          break
+        case 'connection.update_mode':
+          setConnections(prev => prev.map(c => (c.id === resource_id ? { ...c, ...current } : c)))
+          break
+        case 'plan.update':
+          setPlan(prev => (prev ? { ...prev, ...current } : prev))
+          break
+        // M2: delete/reorder have no server `current` to merge — the optimistic
+        // mutation already dropped the entity or rewrote sort_order. Replay the
+        // captured snapshot to restore the pre-op state.
+        case 'point.delete':
+        case 'connection.delete':
+        case 'point.reorder': {
+          const rollback = pendingRollbacks.current.get(client_op_id)
+          if (rollback) {
+            pendingRollbacks.current.delete(client_op_id)
+            rollback()
+          }
+          break
+        }
       }
-      case 'point.update':
-      case 'point.move_day':
-        setPoints(prev => prev.map(p => (p.id === resource_id ? { ...p, ...current } : p)))
-        break
-      case 'connection.update_mode':
-        setConnections(prev => prev.map(c => (c.id === resource_id ? { ...c, ...current } : c)))
-        break
-      case 'plan.update':
-        setPlan(prev => (prev ? { ...prev, ...current } : prev))
-        break
-    }
-  }, [])
+
+      // M1: tell the user why their change snapped back.
+      showToast(rejectMessage(reason), 'error')
+    },
+    [showToast],
+  )
 
   const onMessage = useCallback(
     (data: any) => {
@@ -250,15 +308,24 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         showToast(DISCONNECTED_MESSAGE, 'error')
         return
       }
-      const version = points.find(p => p.id === pointId)?.resource_version ?? 0
+      const removed = points.find(p => p.id === pointId)
+      const version = removed?.resource_version ?? 0
+      const clientOpId = crypto.randomUUID()
       setPoints(prev => prev.filter(p => p.id !== pointId))
+
+      // M2: a reject must re-add the point the optimistic delete removed.
+      if (removed) {
+        pendingRollbacks.current.set(clientOpId, () => {
+          setPoints(prev => (prev.some(p => p.id === removed.id) ? prev : [...prev, removed]))
+        })
+      }
 
       send({
         type: 'op',
         op_type: 'point.delete',
         resource_id: pointId,
         resource_version: version,
-        client_op_id: crypto.randomUUID(),
+        client_op_id: clientOpId,
         payload: {},
       })
     },
@@ -275,6 +342,10 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
       const versions: Record<string, number> = {}
       for (const p of points) versions[p.id] = p.resource_version
 
+      // M2: snapshot the prior sort_order so a reject can restore it.
+      const prevOrder = points.map(p => [p.id, p.sort_order] as const)
+      const clientOpId = crypto.randomUUID()
+
       setPoints(prev =>
         prev.map(p => {
           const order = orderMap.get(p.id)
@@ -282,12 +353,19 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         }),
       )
 
+      pendingRollbacks.current.set(clientOpId, () => {
+        const restore = new Map(prevOrder)
+        setPoints(prev =>
+          prev.map(p => (restore.has(p.id) ? { ...p, sort_order: restore.get(p.id)! } : p)),
+        )
+      })
+
       send({
         type: 'op',
         op_type: 'point.reorder',
         resource_id: NIL_UUID,
         resource_version: 0,
-        client_op_id: crypto.randomUUID(),
+        client_op_id: clientOpId,
         payload: { ordered_point_ids: orderedIds, versions },
       })
     },
@@ -331,15 +409,26 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         showToast(DISCONNECTED_MESSAGE, 'error')
         return
       }
-      const version = connections.find(c => c.id === connectionId)?.resource_version ?? 0
+      const removed = connections.find(c => c.id === connectionId)
+      const version = removed?.resource_version ?? 0
+      const clientOpId = crypto.randomUUID()
       setConnections(prev => prev.filter(c => c.id !== connectionId))
+
+      // M2: a reject must re-add the connection the optimistic delete removed.
+      if (removed) {
+        pendingRollbacks.current.set(clientOpId, () => {
+          setConnections(prev =>
+            prev.some(c => c.id === removed.id) ? prev : [...prev, removed],
+          )
+        })
+      }
 
       send({
         type: 'op',
         op_type: 'connection.delete',
         resource_id: connectionId,
         resource_version: version,
-        client_op_id: crypto.randomUUID(),
+        client_op_id: clientOpId,
         payload: {},
       })
     },
@@ -401,6 +490,12 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
     [send],
   )
 
+  // Request a room-wide re-init after an out-of-band REST batch. The server
+  // reloads the plan and broadcasts a fresh `init` to everyone (including us).
+  const refresh = useCallback(() => {
+    send({ type: 'refresh' })
+  }, [send])
+
   return {
     plan,
     points,
@@ -417,5 +512,6 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
     updatePlan,
     setFocus,
     reconnect,
+    refresh,
   }
 }

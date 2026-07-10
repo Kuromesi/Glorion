@@ -278,6 +278,153 @@ describe('useCollab', () => {
     expect(result.current.points.find(p => p.id === 'point-1')?.sort_order).toBe(1)
   })
 
+  it('should apply ordered_point_ids from a point.reorder ack (H2)', () => {
+    const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
+
+    // A peer's reorder: this client never sent the op, so it must learn the new
+    // order from the ack's ordered_point_ids.
+    act(() => {
+      onMessageCallback({
+        type: 'init',
+        plan: { id: 'plan-123' },
+        points: [
+          { id: 'point-1', sort_order: 0, resource_version: 1 },
+          { id: 'point-2', sort_order: 1, resource_version: 1 },
+        ],
+        connections: [],
+        users_online: [],
+      })
+    })
+
+    act(() => {
+      onMessageCallback({
+        type: 'op_ack',
+        op_type: 'point.reorder',
+        client_op_id: 'peer-op',
+        resource_id: '00000000-0000-0000-0000-000000000000',
+        result: { reordered: true, ordered_point_ids: ['point-2', 'point-1'] },
+        resource_version: 0,
+      })
+    })
+
+    expect(result.current.points.find(p => p.id === 'point-2')?.sort_order).toBe(0)
+    expect(result.current.points.find(p => p.id === 'point-1')?.sort_order).toBe(1)
+  })
+
+  it('should toast a version_conflict reject (M1)', () => {
+    const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
+
+    act(() => {
+      onMessageCallback({
+        type: 'init',
+        plan: { id: 'plan-123' },
+        points: [{ id: 'point-1', name: 'Original', resource_version: 1 }],
+        connections: [],
+        users_online: [],
+      })
+    })
+
+    act(() => {
+      result.current.updatePoint('point-1', { name: 'Updated' })
+    })
+    mockShowToast.mockClear()
+
+    act(() => {
+      onMessageCallback({
+        type: 'op_reject',
+        op_type: 'point.update',
+        client_op_id: clientOpIdOfSend(0),
+        resource_id: 'point-1',
+        reason: 'version_conflict',
+        current: { id: 'point-1', name: 'Conflict', resource_version: 2 },
+      })
+    })
+
+    expect(mockShowToast).toHaveBeenCalledWith('内容已被他人修改', 'error')
+  })
+
+  it('should re-add a deleted point on point.delete reject (M2)', () => {
+    const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
+
+    act(() => {
+      onMessageCallback({
+        type: 'init',
+        plan: { id: 'plan-123' },
+        points: [{ id: 'point-1', name: 'Keep', resource_version: 3 }],
+        connections: [],
+        users_online: [],
+      })
+    })
+
+    act(() => {
+      result.current.deletePoint('point-1')
+    })
+    expect(result.current.points).toHaveLength(0)
+
+    act(() => {
+      onMessageCallback({
+        type: 'op_reject',
+        op_type: 'point.delete',
+        client_op_id: clientOpIdOfSend(0),
+        resource_id: 'point-1',
+        reason: 'forbidden',
+        current: null,
+      })
+    })
+
+    expect(result.current.points).toHaveLength(1)
+    expect(result.current.points[0].id).toBe('point-1')
+    expect(mockShowToast).toHaveBeenCalledWith('没有编辑权限', 'error')
+  })
+
+  it('should restore the prior order on point.reorder reject (M2)', () => {
+    const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
+
+    act(() => {
+      onMessageCallback({
+        type: 'init',
+        plan: { id: 'plan-123' },
+        points: [
+          { id: 'point-1', sort_order: 0, resource_version: 1 },
+          { id: 'point-2', sort_order: 1, resource_version: 1 },
+        ],
+        connections: [],
+        users_online: [],
+      })
+    })
+
+    act(() => {
+      result.current.reorderPoints(['point-2', 'point-1'])
+    })
+    // Optimistic order applied.
+    expect(result.current.points.find(p => p.id === 'point-2')?.sort_order).toBe(0)
+
+    act(() => {
+      onMessageCallback({
+        type: 'op_reject',
+        op_type: 'point.reorder',
+        client_op_id: clientOpIdOfSend(0),
+        resource_id: '00000000-0000-0000-0000-000000000000',
+        reason: 'forbidden',
+        current: null,
+      })
+    })
+
+    // Prior order restored.
+    expect(result.current.points.find(p => p.id === 'point-1')?.sort_order).toBe(0)
+    expect(result.current.points.find(p => p.id === 'point-2')?.sort_order).toBe(1)
+  })
+
+  it('should send a refresh message (H2)', () => {
+    const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
+
+    act(() => {
+      result.current.refresh()
+    })
+
+    expect(mockSend).toHaveBeenCalledWith({ type: 'refresh' })
+  })
+
   it('should reconcile connection.add ack without duplicating', () => {
     const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
 

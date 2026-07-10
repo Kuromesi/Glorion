@@ -14,7 +14,8 @@ interface UseAiPlanWorkflowParams {
   plan: TripPlan | null
   /** Reconcile local + peer state after the REST adopt batch. Under the collab
    *  model adopt stays on REST (a one-shot bulk write the op stream can't chain),
-   *  so we reconnect the socket afterward to pull a fresh server snapshot. */
+   *  so we ask the server for a room-wide re-init afterward so every peer — not
+   *  just this writer — pulls a fresh server snapshot. */
   reload: () => void
   setSaving: (saving: boolean) => void
   flashSaving: () => void
@@ -130,8 +131,9 @@ export function useAiPlanWorkflow({
       }
 
       // Adopt is a REST bulk write outside the op stream, so nothing was broadcast.
-      // Reconnect to pull a fresh init snapshot — this reconciles the originator and
-      // every peer with the new points + connections without a batch op (decision B4).
+      // Trigger a room-wide re-init — the server reloads and broadcasts a fresh
+      // init to the originator AND every peer with the new points + connections
+      // (decision B4).
       reload()
 
       setAdoptedPlanOptionId(adoptTarget.id)
