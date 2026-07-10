@@ -20,7 +20,7 @@ services:
     # With it, set LLM_BASE_URL=http://agentgateway:4000/v1 in .env.
     # Docs: https://agentgateway.dev
     # NOTE: No healthcheck — the chainguard-based image has no shell or curl.
-    image: registry.cn-hangzhou.aliyuncs.com/kuromesi/agentgateway:v1.3.1
+    image: registry.cn-hangzhou.aliyuncs.com/kuromesi/agentgateway:v1.3.1-amd64-sha256-2e25455a0185
     profiles: ["agentgateway"]
     restart: unless-stopped
     environment:

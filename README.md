@@ -79,6 +79,9 @@ To use the optional Agent Gateway profile:
 docker compose --profile agentgateway up -d
 ```
 
+The mirrored Agent Gateway image is pinned to the v1.3.1 linux/amd64 digest;
+production hosts for this bundle must use amd64.
+
 To expose Glorion with automatically managed HTTPS, point a domain's DNS A record
 at the server (and add AAAA only when IPv6 is publicly reachable), then set these
 values in `deploy/docker/.env`:
@@ -232,6 +235,45 @@ Model definitions and the optional bootstrap administrator remain in TOML; their
 - **Restrict browser map keys.** `VITE_AMAP_JS_KEY` and `VITE_AMAP_SECURITY_JSCODE` are compiled into the frontend and are public by design; apply an AMap domain whitelist.
 - **Trust proxies deliberately.** Only accept `X-Forwarded-For` from load balancer CIDRs you control.
 - **Never commit secrets.** Keep production credentials outside TOML files and rotate any credential that is exposed.
+
+<details>
+<summary><strong>Production workflow configuration</strong></summary>
+
+Repository secrets provide the ACR credentials and frontend build variables. The
+`production` GitHub Environment must provide `SSH_HOST`, `SSH_USER`,
+`SSH_PRIVATE_KEY`, and `SSH_KNOWN_HOSTS`; the last value contains the server's
+verified host-key line. Do not generate it during deployment—verify it over a
+separate trusted channel before storing it.
+
+Optional repository variables control the profiles used by release deployments.
+Store `DEPLOY_URL` as a repository variable too, because deployment inputs are
+validated before the protected environment is entered:
+
+| Variable | Effect |
+|---|---|
+| `DEPLOY_AGENTGATEWAY=true` | Enables the `agentgateway` profile for release deployments |
+| `DEPLOY_CADDY=true` | Enables the `caddy` profile for release deployments |
+| `DEPLOY_URL=https://...` | Runs a public post-deploy smoke check |
+
+Manual deployments expose equivalent profile checkboxes. Configure required
+reviewers on the `production` Environment so successful CI is necessary but not
+by itself sufficient to deploy. Production hosts require Docker Compose 2.20 or
+newer. Deployments use full `sha-<commit>` image tags (configure ACR tag
+immutability for registry-side enforcement), validate a staged
+configuration bundle before replacing live files, and restore the previous
+bundle and images when a remote health check fails. Registry publication and
+SSH deployment are separate protected jobs, so GitHub may request approval at
+both production gates.
+
+</details>
+
+### Repository automation
+
+Dependabot checks frontend npm packages, backend Cargo crates, GitHub Actions,
+and both application Dockerfiles each week. On pull requests, repository owners,
+members, and collaborators can comment `/help` or `/retest`; the latter reruns
+only failed jobs from the latest completed Test workflow for the PR's current
+commit. Deployment is intentionally not exposed as a comment command.
 
 <details>
 <summary><strong>Reverse proxy and upgrade details</strong></summary>
