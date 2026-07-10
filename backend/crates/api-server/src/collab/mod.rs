@@ -10,6 +10,7 @@
 //! is wired later), and the `init` snapshot carries empty plan data until the
 //! op-handling tasks (6-8) load it from the database.
 
+pub mod handler;
 pub mod message;
 pub mod room;
 
@@ -23,16 +24,17 @@ use axum::{
 use chrono::Utc;
 use domain::trip_plan::{PlanVisibility, TripPlan};
 use futures::{SinkExt, StreamExt};
-use message::ServerMessage;
+use message::{ClientMessage, ServerMessage};
 use std::sync::Arc;
 use uuid::Uuid;
 
 /// Shared state injected into the WebSocket handler.
 ///
-/// Service dependencies (plan/point/connection services for applying ops) are
-/// added in later tasks; for now it only owns the room registry.
+/// Owns the room registry plus the [`handler::OpHandler`] that applies incoming
+/// point ops. Plan/connection op handling is added in later tasks.
 pub struct CollabState {
     pub room_manager: Arc<room::RoomManager>,
+    pub op_handler: Arc<handler::OpHandler>,
 }
 
 /// Upgrade an HTTP request on `/plans/{plan_id}/collab` to a WebSocket.
@@ -55,6 +57,10 @@ async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>
     // Per-connection outbound channel: anything pushed here is forwarded to this
     // user's socket by the send task below.
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+
+    // A clone of the outbound sender for the receive task, so op rejects (which go
+    // only to the originating client) can be pushed without touching the room.
+    let tx_for_ops = tx.clone();
 
     let room = state.room_manager.get_or_create(plan_id).await;
     room.add_user(user_id, display_name.clone(), tx).await;
@@ -79,12 +85,71 @@ async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>
     };
     room.broadcast(&joined_msg, Some(user_id)).await;
 
-    // Inbound task: read frames until the client closes or errors.
+    // Inbound task: read frames until the client closes or errors, applying each
+    // decoded op. An `OpAck` is broadcast to the whole room; an `OpReject` is sent
+    // back to this client only.
+    let ops_state = state.clone();
+    let ops_room = room.clone();
+    let ops_display_name = display_name.clone();
     let mut recv_task = tokio::spawn(async move {
         while let Some(frame) = stream.next().await {
             match frame {
-                Ok(Message::Text(_text)) => {
-                    // TODO(Tasks 6-8): parse and apply ClientMessage.
+                Ok(Message::Text(text)) => {
+                    let Ok(client_msg) = serde_json::from_str::<ClientMessage>(&text) else {
+                        // Ignore undecodable frames rather than dropping the socket.
+                        continue;
+                    };
+                    match client_msg {
+                        ClientMessage::Op {
+                            op_type,
+                            resource_id,
+                            resource_version,
+                            client_op_id,
+                            payload,
+                        } => {
+                            let outcome = ops_state
+                                .op_handler
+                                .handle_point_op(
+                                    user_id,
+                                    plan_id,
+                                    &op_type,
+                                    resource_id,
+                                    resource_version,
+                                    payload,
+                                )
+                                .await;
+
+                            match outcome {
+                                // Success: stamp the echoed op id and this user's
+                                // display name, then broadcast to everyone.
+                                Ok(mut ack) => {
+                                    if let ServerMessage::OpAck {
+                                        client_op_id: id,
+                                        user_display_name,
+                                        ..
+                                    } = &mut ack
+                                    {
+                                        *id = client_op_id;
+                                        *user_display_name = ops_display_name.clone();
+                                    }
+                                    ops_room.broadcast(&ack, None).await;
+                                }
+                                // Failure: echo the op id and send only to this client.
+                                Err(mut reject) => {
+                                    if let ServerMessage::OpReject { client_op_id: id, .. } =
+                                        &mut reject
+                                    {
+                                        *id = client_op_id;
+                                    }
+                                    if let Ok(json) = serde_json::to_string(&reject) {
+                                        let _ = tx_for_ops.send(json);
+                                    }
+                                }
+                            }
+                        }
+                        // Presence and Ping are handled in later tasks.
+                        ClientMessage::Presence { .. } | ClientMessage::Ping => {}
+                    }
                 }
                 Ok(Message::Close(_)) | Err(_) => break,
                 _ => {}

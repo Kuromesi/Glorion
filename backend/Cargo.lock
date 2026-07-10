@@ -78,6 +78,7 @@ version = "0.1.0"
 dependencies = [
  "application",
  "argon2",
+ "async-trait",
  "axum",
  "axum-extra",
  "chrono",
@@ -88,6 +89,7 @@ dependencies = [
  "infer",
  "infrastructure",
  "jsonwebtoken",
+ "rust_decimal",
  "serde",
  "serde_json",
  "sqlx",
