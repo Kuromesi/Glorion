@@ -19,6 +19,12 @@ vi.mock('./toast-context', () => ({
   useToast: () => ({ showToast }),
 }))
 
+// The friends tab renders FriendPicker, which pulls the friend list via react-query.
+// Stub the hook so SharePanel can render without a QueryClientProvider.
+vi.mock('../hooks/use-friends', () => ({
+  useFriends: () => ({ data: [], isLoading: false, isError: false }),
+}))
+
 vi.mock('../api/members', () => ({
   membersApi: {
     list: vi.fn(),
@@ -55,19 +61,38 @@ beforeEach(() => {
 })
 
 describe('SharePanel permissions', () => {
-  it('lets the plan owner invite and remove collaborators', async () => {
+  it('defaults the owner to the friends tab with an email fallback tab', () => {
     const view = render(createElement(SharePanel, { planId: 'plan-1', canManage: true, onClose: vi.fn() }))
 
+    // Friends tab is active by default; the email input lives behind the 邮箱 tab.
+    expect(view.getByRole('tab', { name: '搭子' }).getAttribute('aria-selected')).toBe('true')
+    expect(view.queryByRole('textbox', { name: '搭子邮箱' })).toBeNull()
+    expect(view.getByRole('tab', { name: '邮箱' })).toBeTruthy()
+  })
+
+  it('lets the plan owner invite by email and remove collaborators', async () => {
+    const view = render(createElement(SharePanel, { planId: 'plan-1', canManage: true, onClose: vi.fn() }))
+
+    fireEvent.click(view.getByRole('tab', { name: '邮箱' }))
     expect(view.getByRole('textbox', { name: '搭子邮箱' })).toBeTruthy()
     expect(view.getByRole('button', { name: '邀请搭子' })).toBeTruthy()
     await waitFor(() => expect(view.getByRole('button', { name: '移除 Alice' })).toBeTruthy())
   })
 
+  it('opens straight to the email tab when initialTab is email', () => {
+    const view = render(
+      createElement(SharePanel, { planId: 'plan-1', canManage: true, onClose: vi.fn(), initialTab: 'email' }),
+    )
+
+    expect(view.getByRole('tab', { name: '邮箱' }).getAttribute('aria-selected')).toBe('true')
+    expect(view.getByRole('textbox', { name: '搭子邮箱' })).toBeTruthy()
+  })
+
   it('shows collaborators a read-only member list', async () => {
     const view = render(createElement(SharePanel, { planId: 'plan-1', canManage: false, onClose: vi.fn() }))
 
+    expect(view.queryByRole('tab', { name: '搭子' })).toBeNull()
     expect(view.queryByRole('textbox', { name: '搭子邮箱' })).toBeNull()
-    expect(view.queryByRole('button', { name: '邀请搭子' })).toBeNull()
     await waitFor(() => expect(view.getByText('Alice')).toBeTruthy())
     expect(view.queryByRole('button', { name: '移除 Alice' })).toBeNull()
     expect(view.getByText('只有规划所有者可以邀请或移除成员')).toBeTruthy()
@@ -76,6 +101,7 @@ describe('SharePanel permissions', () => {
   it('copies an acceptance link for pending invitations', async () => {
     const view = render(createElement(SharePanel, { planId: 'plan-1', canManage: true, onClose: vi.fn() }))
 
+    fireEvent.click(view.getByRole('tab', { name: '邮箱' }))
     const copyButton = await view.findByRole('button', { name: '复制 Alice 的邀请链接' })
     fireEvent.click(copyButton)
 

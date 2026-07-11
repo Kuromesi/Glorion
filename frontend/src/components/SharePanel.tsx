@@ -1,30 +1,44 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
 import { membersApi, type PlanMember } from '../api/members'
+import FriendPicker from './friends/FriendPicker'
 import Modal from './Modal'
 import { useToast } from './toast-context'
+import { copyToClipboard } from '../utils/clipboard'
 
 gsap.registerPlugin(useGSAP)
+
+type ShareTab = 'friends' | 'email'
 
 interface Props {
   planId: string
   canManage: boolean
   onClose: () => void
+  initialTab?: ShareTab
 }
 
-export default function SharePanel({ planId, canManage, onClose }: Props) {
+export default function SharePanel({ planId, canManage, onClose, initialTab = 'friends' }: Props) {
   const overlayRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const inviteInFlightRef = useRef(false)
   const removeInFlightRef = useRef(false)
   const [members, setMembers] = useState<PlanMember[]>([])
+  const [tab, setTab] = useState<ShareTab>(initialTab)
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
+  const [invitingFriends, setInvitingFriends] = useState(false)
   const [error, setError] = useState('')
   const [removeTarget, setRemoveTarget] = useState<PlanMember | null>(null)
   const [removing, setRemoving] = useState(false)
   const { showToast } = useToast()
+
+  // Friends already invited (pending) or editing (accepted) show as "已在共享" in the
+  // picker. Declined/revoked are excluded so those people can be invited again.
+  const existingMemberUserIds = useMemo(
+    () => new Set(members.filter(m => m.status === 'pending' || m.status === 'accepted').map(m => m.user_id)),
+    [members],
+  )
 
   useGSAP(
     () => {
@@ -63,12 +77,39 @@ export default function SharePanel({ planId, canManage, onClose }: Props) {
     }
   }
 
+  const handleInviteFriends = async (userIds: string[]) => {
+    if (userIds.length === 0 || invitingFriends) return
+    setError('')
+    setInvitingFriends(true)
+    const invited: PlanMember[] = []
+    let failures = 0
+    // Invite sequentially so one rejection can't cancel the rest; each success is
+    // merged into the roster, which also removes that friend from the picker.
+    for (const userId of userIds) {
+      try {
+        const { data } = await membersApi.invite(planId, { user_id: userId, role: 'editor' })
+        invited.push(data.data)
+      } catch {
+        failures += 1
+      }
+    }
+    if (invited.length > 0) setMembers(prev => [...prev, ...invited])
+    if (failures === 0) {
+      showToast(`已邀请 ${invited.length} 位搭子`, 'success')
+    } else if (invited.length > 0) {
+      showToast(`已邀请 ${invited.length} 位，${failures} 位邀请失败`, 'error')
+    } else {
+      showToast('邀请失败，请稍后再试', 'error')
+    }
+    setInvitingFriends(false)
+  }
+
   const handleCopyInvite = async (member: PlanMember) => {
     const name = member.user_display_name || member.user_email || '搭子'
-    try {
-      await navigator.clipboard.writeText(`${window.location.origin}/invites/${member.id}`)
+    const ok = await copyToClipboard(`${window.location.origin}/invites/${member.id}`)
+    if (ok) {
       showToast('邀请链接已复制', 'success')
-    } catch {
+    } else {
       showToast(`无法复制 ${name} 的邀请链接`, 'error')
     }
   }
@@ -104,6 +145,130 @@ export default function SharePanel({ planId, canManage, onClose }: Props) {
         return { text: s, bg: 'var(--bg)', color: 'var(--text-muted)' }
     }
   }
+
+  const memberRoster = (
+    <div style={{ flex: 1, overflow: 'auto', padding: '0 20px 20px' }}>
+      {members.length === 0 ? (
+        <p style={{ textAlign: 'center', color: 'var(--text-faint)', padding: 20 }}>
+          {canManage ? '还没有邀请搭子' : '暂无其他协作成员'}
+        </p>
+      ) : (
+        members.map(m => {
+          const badge = statusLabel(m.status)
+          return (
+            <div
+              key={m.id}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 12,
+                padding: '12px 0',
+                borderBottom: '1px solid var(--border)',
+              }}
+            >
+              {/* Avatar */}
+              <div
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: '50%',
+                  background: 'var(--info)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#fff',
+                  fontWeight: 700,
+                  fontSize: 14,
+                  flexShrink: 0,
+                }}
+              >
+                {(m.user_display_name || m.user_email || '?')[0].toUpperCase()}
+              </div>
+              {/* Info */}
+              <div style={{ flex: '1 1 150px', minWidth: 0 }}>
+                <div
+                  style={{
+                    fontSize: 14,
+                    fontWeight: 700,
+                    color: 'var(--text)',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {m.user_display_name || m.user_email}
+                </div>
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: 'var(--text-muted)',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {m.user_email} · {m.role === 'editor' ? '可编辑' : '拥有者'}
+                </div>
+              </div>
+              {/* Status badge */}
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 600,
+                  padding: '3px 8px',
+                  borderRadius: 12,
+                  background: badge.bg,
+                  color: badge.color,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {badge.text}
+              </span>
+              {canManage && m.status === 'pending' && (
+                <button
+                  onClick={() => handleCopyInvite(m)}
+                  aria-label={`复制 ${m.user_display_name || m.user_email} 的邀请链接`}
+                  style={{
+                    minHeight: 36,
+                    padding: '0 10px',
+                    borderRadius: 9,
+                    border: '1px solid var(--border)',
+                    background: 'var(--surface)',
+                    color: 'var(--primary)',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  复制链接
+                </button>
+              )}
+              {/* The API restricts member removal to the plan owner. */}
+              {canManage && m.role !== 'owner' && (
+                <button
+                  onClick={() => setRemoveTarget(m)}
+                  aria-label={`移除 ${m.user_display_name || m.user_email}`}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--text-faint)',
+                    fontSize: 16,
+                    cursor: 'pointer',
+                    minWidth: 36,
+                    minHeight: 36,
+                  }}
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          )
+        })
+      )}
+    </div>
+  )
 
   return (
     <div
@@ -163,184 +328,98 @@ export default function SharePanel({ planId, canManage, onClose }: Props) {
             read-only roster instead of controls that the API would reject. */}
         {canManage ? (
           <>
-            <div style={{ padding: '0 20px 8px', display: 'flex', gap: 8 }}>
-              <input
-                aria-label="搭子邮箱"
-                type="email"
-                value={email}
-                disabled={loading}
-                onChange={e => setEmail(e.target.value)}
-                placeholder="输入搭子的注册邮箱"
-                onKeyDown={e => e.key === 'Enter' && handleInvite()}
-                className="input-field"
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  height: 42,
-                  borderRadius: 10,
-                }}
-              />
+            <div className="friends-segments share-panel__tabs" role="tablist" aria-label="邀请方式">
               <button
-                aria-label="邀请搭子"
-                onClick={handleInvite}
-                disabled={loading || !email.trim()}
-                style={{
-                  padding: '0 18px',
-                  background: 'var(--primary)',
-                  color: '#fff',
-                  border: 'none',
-                  borderRadius: 10,
-                  fontWeight: 600,
-                  fontSize: 14,
-                  cursor: loading || !email.trim() ? 'not-allowed' : 'pointer',
-                  opacity: loading || !email.trim() ? 0.55 : 1,
-                }}
+                type="button"
+                role="tab"
+                aria-selected={tab === 'friends'}
+                className={tab === 'friends' ? 'is-active' : ''}
+                onClick={() => setTab('friends')}
               >
-                {loading ? '邀请中…' : '邀请'}
+                搭子
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'email'}
+                className={tab === 'email' ? 'is-active' : ''}
+                onClick={() => setTab('email')}
+              >
+                邮箱
               </button>
             </div>
-            <p style={{ padding: '0 20px 12px', margin: 0, fontSize: 11, color: 'var(--text-muted)' }}>
-              创建邀请后，复制链接发送给对方完成接受。
-            </p>
+
+            {tab === 'friends' ? (
+              <div role="tabpanel" style={{ flex: 1, minHeight: 0, display: 'flex', padding: '4px 20px 20px' }}>
+                <FriendPicker
+                  existingMemberUserIds={existingMemberUserIds}
+                  onInvite={handleInviteFriends}
+                  inviting={invitingFriends}
+                />
+              </div>
+            ) : (
+              <div role="tabpanel" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+                <div style={{ padding: '4px 20px 8px', display: 'flex', gap: 8 }}>
+                  <input
+                    aria-label="搭子邮箱"
+                    type="email"
+                    value={email}
+                    disabled={loading}
+                    onChange={e => setEmail(e.target.value)}
+                    placeholder="输入搭子的注册邮箱"
+                    onKeyDown={e => e.key === 'Enter' && handleInvite()}
+                    className="input-field"
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      height: 42,
+                      borderRadius: 10,
+                    }}
+                  />
+                  <button
+                    aria-label="邀请搭子"
+                    onClick={handleInvite}
+                    disabled={loading || !email.trim()}
+                    style={{
+                      padding: '0 18px',
+                      background: 'var(--primary)',
+                      color: '#fff',
+                      border: 'none',
+                      borderRadius: 10,
+                      fontWeight: 600,
+                      fontSize: 14,
+                      cursor: loading || !email.trim() ? 'not-allowed' : 'pointer',
+                      opacity: loading || !email.trim() ? 0.55 : 1,
+                    }}
+                  >
+                    {loading ? '邀请中…' : '邀请'}
+                  </button>
+                </div>
+                <p style={{ padding: '0 20px 12px', margin: 0, fontSize: 11, color: 'var(--text-muted)' }}>
+                  创建邀请后，复制链接发送给对方完成接受。
+                </p>
+                {error && <p style={{ padding: '0 20px', color: 'var(--accent)', fontSize: 13, margin: 0 }}>{error}</p>}
+                {memberRoster}
+              </div>
+            )}
           </>
         ) : (
-          <p
-            style={{
-              margin: '0 20px 12px',
-              padding: '10px 12px',
-              borderRadius: 10,
-              background: 'var(--bg)',
-              color: 'var(--text-muted)',
-              fontSize: 12,
-            }}
-          >
-            只有规划所有者可以邀请或移除成员
-          </p>
-        )}
-        {error && <p style={{ padding: '0 20px', color: 'var(--accent)', fontSize: 13, margin: 0 }}>{error}</p>}
-
-        {/* Member list */}
-        <div style={{ flex: 1, overflow: 'auto', padding: '0 20px 20px' }}>
-          {members.length === 0 ? (
-            <p style={{ textAlign: 'center', color: 'var(--text-faint)', padding: 20 }}>
-              {canManage ? '还没有邀请搭子' : '暂无其他协作成员'}
+          <>
+            <p
+              style={{
+                margin: '0 20px 12px',
+                padding: '10px 12px',
+                borderRadius: 10,
+                background: 'var(--bg)',
+                color: 'var(--text-muted)',
+                fontSize: 12,
+              }}
+            >
+              只有规划所有者可以邀请或移除成员
             </p>
-          ) : (
-            members.map(m => {
-              const badge = statusLabel(m.status)
-              return (
-                <div
-                  key={m.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
-                    gap: 12,
-                    padding: '12px 0',
-                    borderBottom: '1px solid var(--border)',
-                  }}
-                >
-                  {/* Avatar */}
-                  <div
-                    style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: '50%',
-                      background: 'var(--info)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: '#fff',
-                      fontWeight: 700,
-                      fontSize: 14,
-                      flexShrink: 0,
-                    }}
-                  >
-                    {(m.user_display_name || m.user_email || '?')[0].toUpperCase()}
-                  </div>
-                  {/* Info */}
-                  <div style={{ flex: '1 1 150px', minWidth: 0 }}>
-                    <div
-                      style={{
-                        fontSize: 14,
-                        fontWeight: 700,
-                        color: 'var(--text)',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {m.user_display_name || m.user_email}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: 12,
-                        color: 'var(--text-muted)',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {m.user_email} · {m.role === 'editor' ? '可编辑' : '拥有者'}
-                    </div>
-                  </div>
-                  {/* Status badge */}
-                  <span
-                    style={{
-                      fontSize: 11,
-                      fontWeight: 600,
-                      padding: '3px 8px',
-                      borderRadius: 12,
-                      background: badge.bg,
-                      color: badge.color,
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {badge.text}
-                  </span>
-                  {canManage && m.status === 'pending' && (
-                    <button
-                      onClick={() => handleCopyInvite(m)}
-                      aria-label={`复制 ${m.user_display_name || m.user_email} 的邀请链接`}
-                      style={{
-                        minHeight: 36,
-                        padding: '0 10px',
-                        borderRadius: 9,
-                        border: '1px solid var(--border)',
-                        background: 'var(--surface)',
-                        color: 'var(--primary)',
-                        fontSize: 12,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      复制链接
-                    </button>
-                  )}
-                  {/* The API restricts member removal to the plan owner. */}
-                  {canManage && m.role !== 'owner' && (
-                    <button
-                      onClick={() => setRemoveTarget(m)}
-                      aria-label={`移除 ${m.user_display_name || m.user_email}`}
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        color: 'var(--text-faint)',
-                        fontSize: 16,
-                        cursor: 'pointer',
-                        minWidth: 36,
-                        minHeight: 36,
-                      }}
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-              )
-            })
-          )}
-        </div>
+            {memberRoster}
+          </>
+        )}
       </div>
       {canManage && removeTarget && (
         <Modal

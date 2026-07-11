@@ -5,7 +5,50 @@
   top: 112px;
   right: var(--space-5);
   bottom: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
   pointer-events: none;
+}
+
+/* Dashed "ghost" avatar that opens the share sheet on the friends tab. */
+.presence-cluster__invite {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1.5px dashed color-mix(in srgb, var(--text) 24%, transparent);
+  border-radius: var(--radius-circle);
+  background: var(--glass-bg);
+  color: var(--text-muted);
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  cursor: pointer;
+  pointer-events: auto;
+  transition:
+    transform 0.16s var(--ease-out),
+    color 0.16s var(--ease-out),
+    border-color 0.16s var(--ease-out),
+    box-shadow 0.16s var(--ease-out);
+}
+
+.presence-cluster__invite svg {
+  width: 20px;
+  height: 20px;
+}
+
+.presence-cluster__invite:hover {
+  transform: translateY(-1px);
+  color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 55%, transparent);
+  box-shadow: var(--shadow-md);
+}
+
+.presence-cluster__invite:active {
+  transform: scale(0.97);
 }
 
 .presence-cluster__trigger {

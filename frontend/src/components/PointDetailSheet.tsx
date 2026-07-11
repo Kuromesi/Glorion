@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { PlanPoint } from '../api/points'
 import { usePoiDetail } from '../hooks/use-poi-detail'
+import { copyToClipboard } from '../utils/clipboard'
 
 interface Props {
   point: PlanPoint
@@ -112,7 +113,7 @@ export default function PointDetailSheet({ point, onClose }: Props) {
               <span style={{ width: 18, textAlign: 'center' }}>📍</span>
               <span style={{ flex: 1 }}>{detail?.address || point.address}</span>
               <button
-                onClick={() => navigator.clipboard?.writeText(detail?.address || point.address || '')}
+                onClick={() => void copyToClipboard(detail?.address || point.address || '')}
                 style={{
                   border: 'none',
                   background: 'none',

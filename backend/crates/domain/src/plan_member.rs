@@ -72,9 +72,14 @@ pub struct PlanMember {
     pub user_email: Option<String>,
 }
 
+/// Invite a member either by their registered `email` or by `user_id` (used when
+/// picking from the inviter's accepted friends). Exactly one must be provided.
 #[derive(Debug, Deserialize)]
 pub struct InviteMemberRequest {
-    pub email: String,
+    #[serde(default)]
+    pub user_id: Option<Uuid>,
+    #[serde(default)]
+    pub email: Option<String>,
     pub role: MemberRole,
 }
 

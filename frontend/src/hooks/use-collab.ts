@@ -5,6 +5,7 @@ import type { TripPlan } from '../types/api'
 import type { PlanPoint } from '../api/points'
 import type { PlanConnectionDto } from '../api/connections'
 import type { RouteMode } from '../utils/constants'
+import { randomId } from '../utils/random-id'
 
 /** The all-zero UUID. Sent as `resource_id` for ops the server keys off the
  *  payload instead (adds and reorders); the wire type requires a valid UUID. */
@@ -261,7 +262,7 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         showToast(DISCONNECTED_MESSAGE, 'error')
         return
       }
-      const clientOpId = crypto.randomUUID()
+      const clientOpId = randomId()
       const tempId = `temp-${clientOpId}`
       pendingAdds.current.set(clientOpId, tempId)
 
@@ -318,7 +319,7 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         op_type: 'point.update',
         resource_id: pointId,
         resource_version: version,
-        client_op_id: crypto.randomUUID(),
+        client_op_id: randomId(),
         payload: updates,
       })
     },
@@ -333,7 +334,7 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
       }
       const removed = points.find(p => p.id === pointId)
       const version = removed?.resource_version ?? 0
-      const clientOpId = crypto.randomUUID()
+      const clientOpId = randomId()
       setPoints(prev => prev.filter(p => p.id !== pointId))
 
       // M2: a reject must re-add the point the optimistic delete removed.
@@ -367,7 +368,7 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
 
       // M2: snapshot the prior sort_order so a reject can restore it.
       const prevOrder = points.map(p => [p.id, p.sort_order] as const)
-      const clientOpId = crypto.randomUUID()
+      const clientOpId = randomId()
 
       setPoints(prev =>
         prev.map(p => {
@@ -401,7 +402,7 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         showToast(DISCONNECTED_MESSAGE, 'error')
         return
       }
-      const clientOpId = crypto.randomUUID()
+      const clientOpId = randomId()
       const tempId = `temp-${clientOpId}`
       pendingAdds.current.set(clientOpId, tempId)
 
@@ -438,7 +439,7 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
       }
       const removed = connections.find(c => c.id === connectionId)
       const version = removed?.resource_version ?? 0
-      const clientOpId = crypto.randomUUID()
+      const clientOpId = randomId()
       setConnections(prev => prev.filter(c => c.id !== connectionId))
 
       // M2: a reject must re-add the connection the optimistic delete removed.
@@ -480,7 +481,7 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         op_type: 'connection.update_mode',
         resource_id: connectionId,
         resource_version: version,
-        client_op_id: crypto.randomUUID(),
+        client_op_id: randomId(),
         payload: { mode },
       })
     },
@@ -503,7 +504,7 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         op_type: 'plan.update',
         resource_id: targetId,
         resource_version: version,
-        client_op_id: crypto.randomUUID(),
+        client_op_id: randomId(),
         payload: updates,
       })
     },

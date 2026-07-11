@@ -88,10 +88,7 @@ export default function PlanEditPage() {
   useEffect(() => {
     if (!terminalCloseReason) return
     void queryClient.invalidateQueries({ queryKey: plansQueryKey })
-    showToast(
-      terminalCloseReason === 'superseded' ? '该规划已在另一窗口打开' : '共享权限已失效',
-      'error',
-    )
+    showToast(terminalCloseReason === 'superseded' ? '该规划已在另一窗口打开' : '共享权限已失效', 'error')
     navigate('/plans', { replace: true })
   }, [terminalCloseReason, navigate, queryClient, showToast])
 
@@ -968,8 +965,15 @@ export default function PlanEditPage() {
           position: 'relative',
         }}
       >
-        {/* Presence: compact map overlay with a detailed collaborator list on demand */}
-        {otherUsers.length > 0 && !previewPlanOption && <PresenceCluster users={otherUsers} points={points} />}
+        {/* Presence: compact map overlay with a detailed collaborator list on demand.
+            The owner also sees it when alone, as an in-canvas "邀请搭子" entry. */}
+        {!previewPlanOption && (otherUsers.length > 0 || canManageShare) && (
+          <PresenceCluster
+            users={otherUsers}
+            points={points}
+            onInvite={canManageShare ? () => setShowShare(true) : undefined}
+          />
+        )}
 
         {/* Map popover */}
         {popover && (
