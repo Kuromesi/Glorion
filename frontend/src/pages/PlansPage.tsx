@@ -9,6 +9,7 @@ import { useToast } from '../components/toast-context'
 import { greeting } from '../utils/greeting'
 import { PlanListSkeleton } from '../components/Skeleton'
 import PlanJournalCard from '../components/plans/PlanJournalCard'
+import './tab-page.css'
 import './PlansPage.css'
 
 export default function PlansPage() {
@@ -71,15 +72,15 @@ export default function PlansPage() {
   const initial = (user?.display_name || '用')[0]
 
   return (
-    <main className="plans-page">
-      <div className="plans-page__shell">
+    <main className="tab-page plans-page">
+      <div className="tab-page__shell">
         <header className="plans-page__header">
-          <div className="plans-page__title-row">
+          <div className="tab-page__head">
             <div>
-              <p className="plans-page__greeting">{greeting()} 👋</p>
-              <h1 className="plans-page__title">我的规划</h1>
+              <p className="tab-page__kicker">{greeting()}</p>
+              <h1 className="tab-page__title">我的规划</h1>
             </div>
-            <div className="plans-page__avatar" aria-label="当前用户">
+            <div className="tab-page__avatar" aria-label="当前用户">
               {initial}
             </div>
           </div>

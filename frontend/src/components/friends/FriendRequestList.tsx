@@ -64,7 +64,6 @@ export default function FriendRequestList({ requests, open, busyIds, onClose, on
       >
         <header>
           <div>
-            <span>REQUESTS</span>
             <h2 id="friend-requests-title">好友请求</h2>
           </div>
           <button ref={closeRef} type="button" onClick={onClose} aria-label="关闭好友请求">

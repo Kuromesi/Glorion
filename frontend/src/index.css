@@ -68,6 +68,19 @@
   /* Frosted-glass surfaces */
   --glass-bg: color-mix(in srgb, var(--surface) 82%, transparent);
   --glass-border: color-mix(in srgb, var(--text) 8%, transparent);
+
+  /* Glass edge + top sheen — the frosted-white rim reads great on light paper but
+     glares in dark mode, so these flip to a dim, near-invisible edge under
+     [data-theme='dark']. Consumed by .tab-card / .plan-journal-card / .friends-glass. */
+  --glass-edge: color-mix(in srgb, #fff 70%, var(--border));
+  --glass-edge-soft: color-mix(in srgb, #fff 40%, transparent);
+  --glass-sheen: rgba(255, 255, 255, 0.82);
+}
+
+[data-theme='dark'] {
+  --glass-edge: color-mix(in srgb, #fff 14%, var(--border));
+  --glass-edge-soft: color-mix(in srgb, #fff 8%, transparent);
+  --glass-sheen: rgba(255, 255, 255, 0.06);
 }
 
 * {
