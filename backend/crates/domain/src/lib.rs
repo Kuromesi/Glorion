@@ -3,6 +3,7 @@ pub mod comment;
 pub mod crypto;
 pub mod custom_model;
 pub mod error;
+pub mod friend;
 pub mod map;
 pub mod net_guard;
 pub mod pagination;

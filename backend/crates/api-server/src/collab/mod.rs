@@ -40,6 +40,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use uuid::Uuid;
 
+use crate::activity::ActivityTracker;
+
 /// How long a freshly upgraded socket has to send its [`ClientMessage::Auth`]
 /// frame before it is closed. Bounds how long an unauthenticated connection can
 /// hold resources — the primary mitigation for anonymous connection floods now
@@ -59,6 +61,7 @@ pub struct CollabState {
     pub room_manager: Arc<room::RoomManager>,
     pub op_handler: Arc<handler::OpHandler>,
     pub auth_service: Arc<AuthService>,
+    pub activity_tracker: Arc<ActivityTracker>,
     pub plan_service: Arc<PlanService>,
     pub point_service: Arc<PointService>,
     pub connection_service: Arc<ConnectionService>,
@@ -86,6 +89,10 @@ async fn authenticate(
         .auth_service
         .verify_token(token)
         .map_err(|_| "unauthorized")?;
+    if let Err(error) = state.activity_tracker.touch(user_id).await {
+        // A presence write is observability, not an authorization gate.
+        tracing::warn!(%user_id, %error, "failed to update websocket user activity");
+    }
     let display_name = state
         .auth_service
         .get_profile(user_id)
