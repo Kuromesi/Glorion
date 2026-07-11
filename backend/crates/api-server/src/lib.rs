@@ -1,3 +1,4 @@
+pub mod activity;
 pub mod collab;
 pub mod config;
 pub mod error;
@@ -12,6 +13,7 @@ use application::{
     auth_service::AuthService,
     connection_service::ConnectionService,
     custom_model_service::CustomModelService,
+    friend_service::FriendService,
     member_service::MemberService,
     plan_service::PlanService,
     point_service::PointService,
@@ -76,12 +78,14 @@ fn governor_layer(
 #[allow(clippy::too_many_arguments)]
 pub fn create_router(
     auth_service: Arc<AuthService>,
+    activity_tracker: Arc<activity::ActivityTracker>,
     plan_service: Arc<PlanService>,
     map_provider: Arc<dyn MapProvider>,
     point_service: Arc<PointService>,
     connection_service: Arc<ConnectionService>,
     route_service: Arc<RouteService>,
     member_service: Arc<MemberService>,
+    friend_service: Arc<FriendService>,
     public_service: Arc<PublicService>,
     settings_service: Arc<SettingsService>,
     ai_service: Arc<AiService>,
@@ -202,6 +206,35 @@ pub fn create_router(
             room_manager: room_manager.clone(),
         }));
 
+    let friend_state = Arc::new(routes::friends::FriendRouteState {
+        service: friend_service,
+    });
+    let friend_post_routes = Router::new()
+        .route("/", post(routes::friends::send_request))
+        .layer(governor_layer(1, 5));
+    let friend_routes = Router::new()
+        .route("/", get(routes::friends::list_friends))
+        .route("/requests", get(routes::friends::list_requests))
+        .route("/suggestions", get(routes::friends::suggestions))
+        .route("/feed", get(routes::friends::feed))
+        .route(
+            "/{id}",
+            patch(routes::friends::respond).delete(routes::friends::remove),
+        )
+        .merge(friend_post_routes)
+        .with_state(friend_state.clone());
+    let user_search_routes = Router::new()
+        .route("/search", get(routes::friends::search_users))
+        .layer(governor_layer(2, 10))
+        .with_state(friend_state.clone());
+    let me_friend_routes = Router::new()
+        .route("/friend-code", get(routes::friends::friend_code))
+        .route(
+            "/friend-code/rotate",
+            post(routes::friends::rotate_friend_code),
+        )
+        .with_state(friend_state);
+
     let public_service_clone = public_service.clone();
 
     let public_routes = Router::new()
@@ -299,6 +332,9 @@ pub fn create_router(
         .nest("/api/v1/plans/{plan_id}/connections", connection_routes)
         .nest("/api/v1/plans/{plan_id}/routes", route_routes)
         .nest("/api/v1/plans/{plan_id}/members", member_routes)
+        .nest("/api/v1/friends", friend_routes)
+        .nest("/api/v1/users", user_search_routes)
+        .nest("/api/v1/me", me_friend_routes)
         .nest("/api/v1/public", public_routes)
         .nest("/api/v1/plans", review_routes)
         .nest("/api/v1/ai", ai_model_routes.merge(ai_chat_routes))
@@ -309,6 +345,7 @@ pub fn create_router(
         .nest_service("/uploads", ServeDir::new("./data/uploads"))
         .layer(axum::extract::DefaultBodyLimit::max(uploads.max_body_bytes))
         .layer(Extension(uploads))
+        .layer(Extension(activity_tracker.clone()))
         .layer(Extension(auth_service))
         .layer(governor_layer(
             rate_limit.global_per_sec,
@@ -343,9 +380,13 @@ pub fn create_router(
             plan_service_for_collab.clone(),
         )),
         auth_service: auth_service_for_collab,
+        activity_tracker,
         plan_service: plan_service_for_collab,
         point_service: point_service_for_collab,
         connection_service: connection_service_for_collab,
+        connection_limit: Arc::new(tokio::sync::Semaphore::new(collab::MAX_COLLAB_CONNECTIONS)),
+        handshake_limit: Arc::new(collab::HandshakeRateLimiter::collab_default()),
+        per_ip_limit: Arc::new(collab::PerIpAdmission::new()),
     });
     let collab_routes = Router::new()
         .route("/plans/{plan_id}/collab", get(collab::ws_handler))

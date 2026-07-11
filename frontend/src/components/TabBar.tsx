@@ -34,9 +34,27 @@ const UserIcon = ({ active }: { active: boolean }) => (
   </svg>
 )
 
+const FriendsIcon = ({ active }: { active: boolean }) => (
+  <svg
+    width="20"
+    height="20"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke={active ? 'var(--primary)' : 'var(--text-faint)'}
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <circle cx="9" cy="8" r="3" />
+    <path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5" />
+    <path d="M15.5 5.5a3 3 0 010 5.5M16 14c2.5.3 4.5 2.1 4.5 5" />
+  </svg>
+)
+
 const tabs = [
   { path: '/plans', label: '规划', Icon: CalendarIcon },
   // { path: '/explore', label: '发现', Icon: CompassIcon }, // TODO: re-enable once polished (re-add CompassIcon)
+  { path: '/friends', label: '搭子', Icon: FriendsIcon },
   { path: '/settings', label: '我的', Icon: UserIcon },
 ]
 

@@ -7,7 +7,7 @@ use uuid::Uuid;
 use domain::error::DomainError;
 use domain::user::User;
 
-use application::ports::UserRepository;
+use application::ports::{UserActivityRepository, UserRepository};
 
 pub struct PgUserRepository {
     pool: PgPool,
@@ -82,7 +82,7 @@ impl UserRepository for PgUserRepository {
     }
 
     async fn find_by_email(&self, email: &str) -> Result<Option<User>, DomainError> {
-        let row = sqlx::query("SELECT * FROM users WHERE email = $1")
+        let row = sqlx::query("SELECT * FROM users WHERE email = $1 AND status = 'active'")
             .bind(email)
             .fetch_optional(&self.pool)
             .await
@@ -92,5 +92,111 @@ impl UserRepository for PgUserRepository {
             Some(r) => Ok(Some(map_row_to_user(&r)?)),
             None => Ok(None),
         }
+    }
+
+    async fn find_by_phone(&self, phone: &str) -> Result<Option<User>, DomainError> {
+        let row = sqlx::query("SELECT * FROM users WHERE phone = $1 AND status = 'active'")
+            .bind(phone)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(crate::map_db_err)?;
+        row.as_ref().map(map_row_to_user).transpose()
+    }
+
+    async fn find_by_friend_code(&self, code: &str) -> Result<Option<User>, DomainError> {
+        let row = sqlx::query("SELECT * FROM users WHERE friend_code = $1 AND status = 'active'")
+            .bind(code)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(crate::map_db_err)?;
+        row.as_ref().map(map_row_to_user).transpose()
+    }
+
+    async fn friend_code(&self, id: Uuid) -> Result<Option<String>, DomainError> {
+        let row = sqlx::query("SELECT friend_code FROM users WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(crate::map_db_err)?;
+        row.map(|row| row.try_get("friend_code").map_err(crate::map_db_err))
+            .transpose()
+    }
+
+    async fn rotate_friend_code(&self, id: Uuid) -> Result<Option<String>, DomainError> {
+        for attempt in 0..3 {
+            let result = sqlx::query(
+                "UPDATE users SET friend_code = generate_friend_code(), updated_at = NOW() \
+                 WHERE id = $1 AND status = 'active' RETURNING friend_code",
+            )
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await;
+            match result {
+                Ok(row) => {
+                    return row
+                        .map(|row| row.try_get("friend_code").map_err(crate::map_db_err))
+                        .transpose();
+                }
+                Err(sqlx::Error::Database(error))
+                    if error.constraint() == Some("uq_users_friend_code") && attempt < 2 => {}
+                Err(error) => return Err(crate::map_db_err(error)),
+            }
+        }
+        Err(DomainError::Internal(
+            "failed to generate a unique friend code".into(),
+        ))
+    }
+
+    async fn search(&self, term: &str, limit: i64, offset: i64) -> Result<Vec<User>, DomainError> {
+        let pattern = format!("%{}%", escape_like_pattern(term.trim()));
+        let rows = sqlx::query(
+            "SELECT * FROM users \
+             WHERE status = 'active' AND display_name ILIKE $1 ESCAPE '\\' \
+             ORDER BY display_name, id LIMIT $2 OFFSET $3",
+        )
+        .bind(pattern)
+        .bind(limit.clamp(1, 20))
+        .bind(offset.max(0))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(crate::map_db_err)?;
+        rows.iter().map(map_row_to_user).collect()
+    }
+}
+
+fn escape_like_pattern(term: &str) -> String {
+    term.replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_")
+}
+
+#[async_trait]
+impl UserActivityRepository for PgUserRepository {
+    async fn touch_last_seen(&self, user_id: Uuid) -> Result<(), DomainError> {
+        // The in-process tracker avoids issuing this query for every request. The
+        // predicate also protects against duplicate writes across API replicas.
+        sqlx::query(
+            "UPDATE users SET last_seen_at = NOW() \
+             WHERE id = $1 AND (last_seen_at IS NULL \
+                 OR last_seen_at < NOW() - INTERVAL '30 seconds')",
+        )
+        .bind(user_id)
+        .execute(&self.pool)
+        .await
+        .map_err(crate::map_db_err)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod search_security_tests {
+    use super::escape_like_pattern;
+
+    #[test]
+    fn escapes_like_wildcards_and_escape_character() {
+        assert_eq!(
+            escape_like_pattern(r"50%_off\\today"),
+            r"50\%\_off\\\\today"
+        );
     }
 }

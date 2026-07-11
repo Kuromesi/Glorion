@@ -276,6 +276,23 @@ mod enforcement_tests {
         async fn find_by_email(&self, _email: &str) -> Result<Option<User>, DomainError> {
             Ok(self.existing.clone())
         }
+        async fn find_by_phone(&self, _phone: &str) -> Result<Option<User>, DomainError> {
+            Ok(self.existing.clone())
+        }
+        async fn find_by_friend_code(&self, _code: &str) -> Result<Option<User>, DomainError> {
+            Ok(self.existing.clone())
+        }
+        async fn friend_code(&self, _id: Uuid) -> Result<Option<String>, DomainError> {
+            Ok(self.existing.as_ref().map(|_| "ABCDEFGH".into()))
+        }
+        async fn search(
+            &self,
+            _term: &str,
+            _limit: i64,
+            _offset: i64,
+        ) -> Result<Vec<User>, DomainError> {
+            Ok(self.existing.clone().into_iter().collect())
+        }
     }
 
     struct MockSettings {

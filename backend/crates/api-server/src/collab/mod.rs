@@ -24,10 +24,11 @@ use application::plan_service::PlanService;
 use application::point_service::PointService;
 use axum::{
     extract::{
-        Path, State, WebSocketUpgrade,
+        ConnectInfo, Path, State, WebSocketUpgrade,
         ws::{CloseFrame, Message, WebSocket, close_code},
     },
-    response::IntoResponse,
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
 };
 use domain::error::DomainError;
 use domain::plan_connection::PlanConnection;
@@ -36,15 +37,31 @@ use domain::trip_plan::TripPlan;
 use futures::{SinkExt, StreamExt};
 use message::{ClientMessage, ServerMessage};
 use room::ConnectionTermination;
-use std::sync::Arc;
-use std::time::Duration;
+use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use uuid::Uuid;
+
+use crate::activity::ActivityTracker;
 
 /// How long a freshly upgraded socket has to send its [`ClientMessage::Auth`]
 /// frame before it is closed. Bounds how long an unauthenticated connection can
 /// hold resources — the primary mitigation for anonymous connection floods now
 /// that the collab route sits outside the per-request governor layer.
-const AUTH_TIMEOUT: Duration = Duration::from_secs(5);
+const AUTH_TIMEOUT: Duration = Duration::from_secs(3);
+// Point updates can legitimately include rich notes and multiple photo URLs.
+// Keep a hard ceiling against memory abuse without rejecting normal edits.
+const MAX_WS_MESSAGE_SIZE: usize = 256 * 1024;
+pub const MAX_COLLAB_CONNECTIONS: usize = 256;
+const HANDSHAKE_BURST: u32 = 100;
+const HANDSHAKES_PER_SECOND: f64 = 50.0;
+const PER_IP_CONNECTIONS: u32 = 8;
+const PER_IP_HANDSHAKE_BURST: u32 = 12;
+const PER_IP_HANDSHAKES_PER_SECOND: f64 = 4.0;
+const IP_STATE_RETENTION: Duration = Duration::from_secs(10 * 60);
+const MAX_IP_STATES: usize = 10_000;
 
 /// Outbound per-connection queue depth. Bounded so a slow client can't make
 /// broadcast messages pile up without limit; a full queue drops messages.
@@ -59,9 +76,155 @@ pub struct CollabState {
     pub room_manager: Arc<room::RoomManager>,
     pub op_handler: Arc<handler::OpHandler>,
     pub auth_service: Arc<AuthService>,
+    pub activity_tracker: Arc<ActivityTracker>,
     pub plan_service: Arc<PlanService>,
     pub point_service: Arc<PointService>,
     pub connection_service: Arc<ConnectionService>,
+    pub connection_limit: Arc<Semaphore>,
+    pub handshake_limit: Arc<HandshakeRateLimiter>,
+    pub per_ip_limit: Arc<PerIpAdmission>,
+}
+
+pub struct HandshakeRateLimiter {
+    state: Mutex<HandshakeBucket>,
+    capacity: f64,
+    refill_per_second: f64,
+}
+
+pub struct PerIpAdmission {
+    state: Mutex<HashMap<IpAddr, IpAdmissionState>>,
+}
+
+struct IpAdmissionState {
+    tokens: f64,
+    updated_at: Instant,
+    active: u32,
+    last_activity: Instant,
+}
+
+pub struct PerIpPermit {
+    admission: Arc<PerIpAdmission>,
+    ip: IpAddr,
+}
+
+impl PerIpAdmission {
+    pub fn new() -> Self {
+        Self {
+            state: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn try_acquire(self: &Arc<Self>, ip: IpAddr) -> Option<PerIpPermit> {
+        self.try_acquire_at(ip, Instant::now())
+    }
+
+    fn try_acquire_at(self: &Arc<Self>, ip: IpAddr, now: Instant) -> Option<PerIpPermit> {
+        let mut states = self.state.lock().expect("per-ip limiter poisoned");
+        if states.len() >= MAX_IP_STATES && !states.contains_key(&ip) {
+            states.retain(|_, state| {
+                state.active > 0
+                    || now.saturating_duration_since(state.last_activity) < IP_STATE_RETENTION
+            });
+            if states.len() >= MAX_IP_STATES {
+                return None;
+            }
+        }
+        let state = states.entry(ip).or_insert(IpAdmissionState {
+            tokens: PER_IP_HANDSHAKE_BURST as f64,
+            updated_at: now,
+            active: 0,
+            last_activity: now,
+        });
+        let elapsed = now
+            .saturating_duration_since(state.updated_at)
+            .as_secs_f64();
+        state.tokens = (state.tokens + elapsed * PER_IP_HANDSHAKES_PER_SECOND)
+            .min(PER_IP_HANDSHAKE_BURST as f64);
+        state.updated_at = now;
+        state.last_activity = now;
+        if state.tokens < 1.0 || state.active >= PER_IP_CONNECTIONS {
+            return None;
+        }
+        state.tokens -= 1.0;
+        state.active += 1;
+        Some(PerIpPermit {
+            admission: self.clone(),
+            ip,
+        })
+    }
+}
+
+impl Default for PerIpAdmission {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Drop for PerIpPermit {
+    fn drop(&mut self) {
+        let mut states = self
+            .admission
+            .state
+            .lock()
+            .expect("per-ip limiter poisoned");
+        if let Some(state) = states.get_mut(&self.ip) {
+            state.active = state.active.saturating_sub(1);
+            state.last_activity = Instant::now();
+        }
+    }
+}
+
+fn client_ip(headers: &HeaderMap, peer: IpAddr) -> IpAddr {
+    // Only a reverse proxy on the same host is trusted to set the canonical
+    // client IP. Direct clients cannot rotate a spoofed forwarding header.
+    if peer.is_loopback() {
+        return headers
+            .get("x-real-ip")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.trim().parse().ok())
+            .unwrap_or(peer);
+    }
+    peer
+}
+
+struct HandshakeBucket {
+    tokens: f64,
+    updated_at: Instant,
+}
+
+impl HandshakeRateLimiter {
+    pub fn collab_default() -> Self {
+        Self::new(HANDSHAKE_BURST, HANDSHAKES_PER_SECOND)
+    }
+
+    fn new(capacity: u32, refill_per_second: f64) -> Self {
+        Self {
+            state: Mutex::new(HandshakeBucket {
+                tokens: capacity as f64,
+                updated_at: Instant::now(),
+            }),
+            capacity: capacity as f64,
+            refill_per_second,
+        }
+    }
+
+    fn try_acquire(&self) -> bool {
+        self.try_acquire_at(Instant::now())
+    }
+
+    fn try_acquire_at(&self, now: Instant) -> bool {
+        let mut state = self.state.lock().expect("handshake limiter poisoned");
+        let elapsed = now
+            .saturating_duration_since(state.updated_at)
+            .as_secs_f64();
+        state.tokens = (state.tokens + elapsed * self.refill_per_second).min(self.capacity);
+        state.updated_at = now;
+        if state.tokens < 1.0 {
+            return false;
+        }
+        state.tokens -= 1.0;
+        true
+    }
 }
 
 /// Everything resolved from a successful handshake: the authenticated identity and
@@ -86,6 +249,10 @@ async fn authenticate(
         .auth_service
         .verify_token(token)
         .map_err(|_| "unauthorized")?;
+    if let Err(error) = state.activity_tracker.touch(user_id).await {
+        // A presence write is observability, not an authorization gate.
+        tracing::warn!(%user_id, %error, "failed to update websocket user activity");
+    }
     let display_name = state
         .auth_service
         .get_profile(user_id)
@@ -150,8 +317,26 @@ pub async fn ws_handler(
     Path(plan_id): Path<Uuid>,
     ws: WebSocketUpgrade,
     State(state): State<Arc<CollabState>>,
-) -> impl IntoResponse {
-    ws.on_upgrade(move |socket| handle_socket(socket, plan_id, state))
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Response {
+    if !state.handshake_limit.try_acquire() {
+        return StatusCode::TOO_MANY_REQUESTS.into_response();
+    }
+    let Some(ip_permit) = state
+        .per_ip_limit
+        .try_acquire(client_ip(&headers, peer.ip()))
+    else {
+        return StatusCode::TOO_MANY_REQUESTS.into_response();
+    };
+    let permit = match state.connection_limit.clone().try_acquire_owned() {
+        Ok(permit) => permit,
+        Err(_) => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    };
+    ws.max_message_size(MAX_WS_MESSAGE_SIZE)
+        .max_frame_size(MAX_WS_MESSAGE_SIZE)
+        .on_upgrade(move |socket| handle_socket(socket, plan_id, state, permit, ip_permit))
+        .into_response()
 }
 
 /// Close the socket with a policy-violation frame carrying `reason`, then return.
@@ -186,7 +371,13 @@ async fn read_auth_token(
     }
 }
 
-async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>) {
+async fn handle_socket(
+    socket: WebSocket,
+    plan_id: Uuid,
+    state: Arc<CollabState>,
+    _connection_permit: OwnedSemaphorePermit,
+    _ip_permit: PerIpPermit,
+) {
     let (mut sink, mut stream) = socket.split();
 
     // Auth-first-message: the JWT arrives in the first frame, not the URL. A
@@ -528,5 +719,74 @@ async fn handle_socket(socket: WebSocket, plan_id: Uuid, state: Arc<CollabState>
             users_online: room.get_online_users().await,
         };
         room.broadcast(&left_msg, None).await;
+    }
+}
+
+#[cfg(test)]
+mod admission_tests {
+    use super::*;
+
+    #[test]
+    fn handshake_limiter_caps_burst_and_refills() {
+        let limiter = HandshakeRateLimiter::new(2, 1.0);
+        let start = Instant::now();
+        assert!(limiter.try_acquire_at(start));
+        assert!(limiter.try_acquire_at(start));
+        assert!(!limiter.try_acquire_at(start));
+        assert!(limiter.try_acquire_at(start + Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn per_ip_limiter_prevents_one_source_from_occupying_every_slot() {
+        let limiter = Arc::new(PerIpAdmission::new());
+        let ip: IpAddr = "203.0.113.4".parse().unwrap();
+        let start = Instant::now();
+        let permits: Vec<_> = (0..PER_IP_CONNECTIONS)
+            .map(|_| limiter.try_acquire_at(ip, start).unwrap())
+            .collect();
+        assert!(limiter.try_acquire_at(ip, start).is_none());
+        drop(permits);
+        assert!(
+            limiter
+                .try_acquire_at(ip, start + Duration::from_secs(1))
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn forwarded_ip_is_only_trusted_from_local_proxy() {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-real-ip", "198.51.100.8".parse().unwrap());
+        let public_peer: IpAddr = "203.0.113.9".parse().unwrap();
+        let local_peer: IpAddr = "127.0.0.1".parse().unwrap();
+        assert_eq!(client_ip(&headers, public_peer), public_peer);
+        assert_eq!(
+            client_ip(&headers, local_peer),
+            "198.51.100.8".parse::<IpAddr>().unwrap()
+        );
+    }
+
+    #[test]
+    fn per_ip_state_is_pruned_before_accepting_new_sources() {
+        let limiter = Arc::new(PerIpAdmission::new());
+        let now = Instant::now();
+        let stale = now - IP_STATE_RETENTION - Duration::from_secs(1);
+        {
+            let mut states = limiter.state.lock().unwrap();
+            for index in 0..MAX_IP_STATES {
+                states.insert(
+                    IpAddr::V6(std::net::Ipv6Addr::from(index as u128)),
+                    IpAdmissionState {
+                        tokens: 0.0,
+                        updated_at: stale,
+                        active: 0,
+                        last_activity: stale,
+                    },
+                );
+            }
+        }
+        let fresh: IpAddr = "203.0.113.10".parse().unwrap();
+        assert!(limiter.try_acquire_at(fresh, now).is_some());
+        assert!(limiter.state.lock().unwrap().len() < MAX_IP_STATES);
     }
 }

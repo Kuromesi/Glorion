@@ -1,4 +1,4 @@
-use crate::error::ApiError;
+use crate::{activity::ActivityTracker, error::ApiError};
 use application::auth_service::AuthService;
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
@@ -34,6 +34,13 @@ where
             .ok_or(ApiError(DomainError::Unauthorized))?;
 
         let user_id = auth_service.verify_token(token)?;
+        if let Some(activity) = parts.extensions.get::<Arc<ActivityTracker>>()
+            && let Err(error) = activity.touch(user_id).await
+        {
+            // Presence is best-effort: an activity write must never turn a valid
+            // authenticated request into an outage.
+            tracing::warn!(%user_id, %error, "failed to update authenticated user activity");
+        }
         Ok(AuthUser(user_id))
     }
 }

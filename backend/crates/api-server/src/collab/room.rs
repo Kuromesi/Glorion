@@ -5,7 +5,7 @@
 //! [`crate::collab::message::ServerMessage`]s to each of them.
 
 use super::message::{OnlineUser, ServerMessage};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use uuid::Uuid;
@@ -305,6 +305,20 @@ impl RoomManager {
         true
     }
 
+    /// Snapshot every user currently editing at least one plan.
+    ///
+    /// Clone the room handles while holding the registry lock, then release it
+    /// before awaiting individual room locks. This keeps a large presence scan
+    /// from blocking joins, leaves, or room reclamation for its full duration.
+    pub async fn all_online_user_ids(&self) -> HashSet<Uuid> {
+        let rooms: Vec<Arc<Room>> = self.rooms.read().await.values().cloned().collect();
+        let mut users = HashSet::new();
+        for room in rooms {
+            users.extend(room.users.read().await.keys().copied());
+        }
+        users
+    }
+
     /// Drop the room for `plan_id` from the registry if it has no connected users.
     /// Called on the departure path so empty rooms don't accumulate unbounded. The
     /// emptiness check runs while holding the registry write lock, so it can't race
@@ -447,6 +461,57 @@ mod tests {
                 .await
         );
         assert_eq!(manager.room_count().await, 0);
+    }
+
+    #[tokio::test]
+    async fn all_online_user_ids_deduplicates_users_across_rooms() {
+        let manager = RoomManager::new();
+        let repeated_user = Uuid::new_v4();
+        let other_user = Uuid::new_v4();
+        let (first_tx, _first_rx) = tokio::sync::mpsc::channel(16);
+        let (second_tx, _second_rx) = tokio::sync::mpsc::channel(16);
+        let (third_tx, _third_rx) = tokio::sync::mpsc::channel(16);
+
+        manager
+            .join_user(Uuid::new_v4(), repeated_user, "Ada".into(), first_tx)
+            .await;
+        manager
+            .join_user(Uuid::new_v4(), repeated_user, "Ada".into(), second_tx)
+            .await;
+        manager
+            .join_user(Uuid::new_v4(), other_user, "Lin".into(), third_tx)
+            .await;
+
+        let online = manager.all_online_user_ids().await;
+        assert_eq!(online.len(), 2);
+        assert!(online.contains(&repeated_user));
+        assert!(online.contains(&other_user));
+    }
+
+    #[tokio::test]
+    async fn all_online_user_ids_reflects_leave_and_evict() {
+        let manager = RoomManager::new();
+        let plan_id = Uuid::new_v4();
+        let leaving_user = Uuid::new_v4();
+        let evicted_user = Uuid::new_v4();
+        let (leaving_tx, _leaving_rx) = tokio::sync::mpsc::channel(16);
+        let leaving_connection = leaving_tx.clone();
+        let (room, _superseded) = manager
+            .join_user(plan_id, leaving_user, "Ada".into(), leaving_tx)
+            .await;
+        let (evicted_tx, _evicted_rx) = tokio::sync::mpsc::channel(16);
+        manager
+            .join_user(plan_id, evicted_user, "Lin".into(), evicted_tx)
+            .await;
+
+        assert!(
+            manager
+                .leave_user_if_current(plan_id, &room, leaving_user, &leaving_connection)
+                .await
+        );
+        assert!(manager.evict_user(plan_id, evicted_user).await);
+
+        assert!(manager.all_online_user_ids().await.is_empty());
     }
 
     #[tokio::test]

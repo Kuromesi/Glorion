@@ -1,0 +1,136 @@
+/* ============================================================
+   Shared tab-page skeleton — 首页三 tab（规划/搭子/我的）统一骨架
+   基调「方案 A · 静谧玻璃」：单列移动端宽度 + 静态柔光背景 + 统一玻璃卡片。
+   页面专属内容（journal 卡 / friend 行 / stat 卡）保留各自 CSS，
+   但外壳（背景/宽度/标题区/分区标题/玻璃配方）一律走这里。
+   ============================================================ */
+
+.tab-page {
+  --tab-glass: color-mix(in srgb, var(--surface) 68%, transparent);
+  --tab-glass-border: var(--glass-edge);
+  --tab-glass-shadow:
+    inset 0 1px 0 var(--glass-sheen),
+    0 12px 30px var(--shadow);
+  position: relative;
+  min-height: 100vh;
+  overflow-x: hidden;
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* Static soft glow — no animation, no texture. One primary + one info wash,
+   pinned to the viewport so it stays put while the page scrolls. */
+.tab-page::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(520px 340px at 82% -6%, color-mix(in srgb, var(--primary) 20%, transparent), transparent 70%),
+    radial-gradient(440px 320px at -10% 10%, color-mix(in srgb, var(--info) 15%, transparent), transparent 72%);
+}
+
+.tab-page__shell {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 460px);
+  margin: 0 auto;
+  padding: 46px 20px calc(108px + env(safe-area-inset-bottom));
+}
+
+/* ---- header ---- */
+.tab-page__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 22px;
+}
+
+.tab-page__kicker {
+  margin: 0 0 4px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.tab-page__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 30px;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.tab-page__title b {
+  color: var(--primary);
+}
+
+.tab-page__avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--primary);
+  box-shadow:
+    0 8px 20px color-mix(in srgb, var(--primary) 26%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.tab-page__avatar--info {
+  background: var(--info);
+}
+
+/* ---- section heading (quiet: no uppercase-English meta) ---- */
+.tab-sec {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 26px 0 12px;
+}
+
+.tab-sec h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 18px;
+  color: var(--text);
+}
+
+.tab-sec small {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-family: var(--font-tagline);
+  font-size: 12px;
+}
+
+/* ---- shared glass card recipe ---- */
+.tab-card {
+  background: var(--tab-glass);
+  border: 1px solid var(--tab-glass-border);
+  border-radius: 20px;
+  box-shadow: var(--tab-glass-shadow);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+}
+
+/* Fallback for browsers without backdrop-filter: fall back to a near-solid surface. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .tab-card {
+    background: color-mix(in srgb, var(--surface) 96%, var(--bg));
+  }
+}
+
+@media (max-width: 400px) {
+  .tab-page__shell {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}

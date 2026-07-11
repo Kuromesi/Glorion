@@ -2,6 +2,7 @@ use application::{
     ai_service::{LlmApiFormat, LlmProviderConfig},
     auth_service::AuthService,
     connection_service::ConnectionService,
+    friend_service::FriendService,
     member_service::MemberService,
     plan_service::PlanService,
     point_service::PointService,
@@ -13,11 +14,11 @@ use domain::user_settings::AvailableModel;
 use infrastructure::{
     ai_usage_repo::PgAiUsageRepository, amap_provider::AMapProvider,
     comment_repo::PgCommentRepository, connection_repo::PgConnectionRepository,
-    custom_model_repo::PgCustomModelRepository, db, member_repo::PgMemberRepository,
-    open_meteo_provider::OpenMeteoProvider, openweathermap_provider::OpenWeatherMapProvider,
-    plan_repo::PgPlanRepository, point_repo::PgPointRepository, rating_repo::PgRatingRepository,
-    route_repo::PgRouteRepository, settings_repo::PgSettingsRepository,
-    user_repo::PgUserRepository,
+    custom_model_repo::PgCustomModelRepository, db, friend_repo::PgFriendRepository,
+    member_repo::PgMemberRepository, open_meteo_provider::OpenMeteoProvider,
+    openweathermap_provider::OpenWeatherMapProvider, plan_repo::PgPlanRepository,
+    point_repo::PgPointRepository, rating_repo::PgRatingRepository, route_repo::PgRouteRepository,
+    settings_repo::PgSettingsRepository, user_repo::PgUserRepository,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -115,6 +116,9 @@ async fn main() {
     tracing::info!("Migrations applied successfully");
 
     let user_repo = Arc::new(PgUserRepository::new(pool.clone()));
+    let activity_tracker = Arc::new(api_server::activity::ActivityTracker::new(
+        user_repo.clone(),
+    ));
     let system_settings_repo = Arc::new(
         infrastructure::system_settings_repo::PgSystemSettingsRepository::new(pool.clone()),
     );
@@ -246,7 +250,13 @@ async fn main() {
     let member_service = Arc::new(MemberService::new(
         member_repo,
         plan_repo.clone(),
+        user_repo.clone(),
+    ));
+    let friend_repo = Arc::new(PgFriendRepository::new(pool.clone()));
+    let friend_service = Arc::new(FriendService::new(
+        friend_repo,
         user_repo,
+        frontend_url.clone(),
     ));
     let public_service = Arc::new(PublicService::new(
         plan_repo,
@@ -366,12 +376,14 @@ async fn main() {
 
     let app = api_server::create_router(
         auth_service,
+        activity_tracker,
         plan_service,
         map_provider,
         point_service,
         connection_service,
         route_service,
         member_service,
+        friend_service,
         public_service,
         settings_service,
         ai_service,
