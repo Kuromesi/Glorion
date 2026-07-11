@@ -208,7 +208,6 @@ pub fn create_router(
 
     let friend_state = Arc::new(routes::friends::FriendRouteState {
         service: friend_service,
-        room_manager: room_manager.clone(),
     });
     let friend_post_routes = Router::new()
         .route("/", post(routes::friends::send_request))
@@ -230,6 +229,10 @@ pub fn create_router(
         .with_state(friend_state.clone());
     let me_friend_routes = Router::new()
         .route("/friend-code", get(routes::friends::friend_code))
+        .route(
+            "/friend-code/rotate",
+            post(routes::friends::rotate_friend_code),
+        )
         .with_state(friend_state);
 
     let public_service_clone = public_service.clone();
@@ -381,6 +384,9 @@ pub fn create_router(
         plan_service: plan_service_for_collab,
         point_service: point_service_for_collab,
         connection_service: connection_service_for_collab,
+        connection_limit: Arc::new(tokio::sync::Semaphore::new(collab::MAX_COLLAB_CONNECTIONS)),
+        handshake_limit: Arc::new(collab::HandshakeRateLimiter::collab_default()),
+        per_ip_limit: Arc::new(collab::PerIpAdmission::new()),
     });
     let collab_routes = Router::new()
         .route("/plans/{plan_id}/collab", get(collab::ws_handler))

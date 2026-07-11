@@ -31,6 +31,11 @@ pub trait UserRepository: Send + Sync {
     async fn find_by_phone(&self, phone: &str) -> Result<Option<User>, DomainError>;
     async fn find_by_friend_code(&self, code: &str) -> Result<Option<User>, DomainError>;
     async fn friend_code(&self, id: Uuid) -> Result<Option<String>, DomainError>;
+    async fn rotate_friend_code(&self, _id: Uuid) -> Result<Option<String>, DomainError> {
+        Err(DomainError::Internal(
+            "friend code rotation is not supported".into(),
+        ))
+    }
     async fn search(&self, term: &str, limit: i64, offset: i64) -> Result<Vec<User>, DomainError>;
 }
 
@@ -76,6 +81,14 @@ pub trait FriendRepository: Send + Sync {
         user_id: Uuid,
         limit: i64,
     ) -> Result<Vec<UserSearchResult>, DomainError>;
+    async fn search_users(
+        &self,
+        _viewer_id: Uuid,
+        _display_name: &str,
+        _limit: i64,
+    ) -> Result<Vec<UserSearchResult>, DomainError> {
+        Ok(Vec::new())
+    }
     async fn shared_trip_count(&self, first: Uuid, second: Uuid) -> Result<i64, DomainError>;
     async fn list_feed(&self, user_id: Uuid, limit: i64) -> Result<Vec<FeedEvent>, DomainError>;
 }

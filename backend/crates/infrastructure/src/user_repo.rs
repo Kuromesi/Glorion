@@ -19,6 +19,19 @@ impl PgUserRepository {
     }
 }
 
+#[cfg(test)]
+mod search_security_tests {
+    use super::escape_like_pattern;
+
+    #[test]
+    fn escapes_like_wildcards_and_escape_character() {
+        assert_eq!(
+            escape_like_pattern(r"50%_off\\today"),
+            r"50\%\_off\\\\today"
+        );
+    }
+}
+
 pub(crate) fn map_row_to_user(row: &PgRow) -> Result<User, DomainError> {
     Ok(User {
         id: row.try_get("id").map_err(crate::map_db_err)?,
@@ -82,7 +95,7 @@ impl UserRepository for PgUserRepository {
     }
 
     async fn find_by_email(&self, email: &str) -> Result<Option<User>, DomainError> {
-        let row = sqlx::query("SELECT * FROM users WHERE email = $1")
+        let row = sqlx::query("SELECT * FROM users WHERE email = $1 AND status = 'active'")
             .bind(email)
             .fetch_optional(&self.pool)
             .await
@@ -122,11 +135,36 @@ impl UserRepository for PgUserRepository {
             .transpose()
     }
 
+    async fn rotate_friend_code(&self, id: Uuid) -> Result<Option<String>, DomainError> {
+        for attempt in 0..3 {
+            let result = sqlx::query(
+                "UPDATE users SET friend_code = generate_friend_code(), updated_at = NOW() \
+                 WHERE id = $1 AND status = 'active' RETURNING friend_code",
+            )
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await;
+            match result {
+                Ok(row) => {
+                    return row
+                        .map(|row| row.try_get("friend_code").map_err(crate::map_db_err))
+                        .transpose();
+                }
+                Err(sqlx::Error::Database(error))
+                    if error.constraint() == Some("uq_users_friend_code") && attempt < 2 => {}
+                Err(error) => return Err(crate::map_db_err(error)),
+            }
+        }
+        Err(DomainError::Internal(
+            "failed to generate a unique friend code".into(),
+        ))
+    }
+
     async fn search(&self, term: &str, limit: i64, offset: i64) -> Result<Vec<User>, DomainError> {
-        let pattern = format!("%{}%", term.trim());
+        let pattern = format!("%{}%", escape_like_pattern(term.trim()));
         let rows = sqlx::query(
             "SELECT * FROM users \
-             WHERE status = 'active' AND (display_name ILIKE $1 OR email ILIKE $1 OR phone ILIKE $1) \
+             WHERE status = 'active' AND display_name ILIKE $1 ESCAPE '\\' \
              ORDER BY display_name, id LIMIT $2 OFFSET $3",
         )
         .bind(pattern)
@@ -137,6 +175,12 @@ impl UserRepository for PgUserRepository {
         .map_err(crate::map_db_err)?;
         rows.iter().map(map_row_to_user).collect()
     }
+}
+
+fn escape_like_pattern(term: &str) -> String {
+    term.replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_")
 }
 
 #[async_trait]

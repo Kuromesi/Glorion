@@ -18,6 +18,69 @@ pub struct FriendService {
     frontend_url: String,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum SearchQueryKind {
+    Email(String),
+    Phone(String),
+    DisplayName(String),
+}
+
+fn normalize_friend_code(code: &str) -> Result<String, DomainError> {
+    const ALPHABET: &str = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    let normalized = code.trim().to_uppercase();
+    if normalized.len() == 8
+        && normalized
+            .chars()
+            .all(|character| ALPHABET.contains(character))
+    {
+        Ok(normalized)
+    } else {
+        Err(DomainError::Validation(
+            "invalid or expired friend invite".into(),
+        ))
+    }
+}
+
+fn classify_search_query(term: &str) -> Result<SearchQueryKind, DomainError> {
+    let term = term.trim();
+    if term.chars().count() > 128 {
+        return Err(DomainError::Validation("search query is too long".into()));
+    }
+    if term.contains('@') {
+        let normalized = term.to_lowercase();
+        let mut parts = normalized.split('@');
+        if parts.next().is_some_and(|part| !part.is_empty())
+            && parts
+                .next()
+                .is_some_and(|part| part.contains('.') && !part.starts_with('.'))
+            && parts.next().is_none()
+        {
+            return Ok(SearchQueryKind::Email(normalized));
+        }
+        return Err(DomainError::Validation(
+            "enter a complete email address".into(),
+        ));
+    }
+    if term
+        .chars()
+        .all(|character| character.is_ascii_digit() || "+- ()".contains(character))
+    {
+        let digits: String = term.chars().filter(char::is_ascii_digit).collect();
+        if (7..=15).contains(&digits.len()) {
+            return Ok(SearchQueryKind::Phone(digits));
+        }
+        return Err(DomainError::Validation(
+            "enter a complete phone number".into(),
+        ));
+    }
+    if term.chars().count() < 3 {
+        return Err(DomainError::Validation(
+            "display name search requires at least 3 characters".into(),
+        ));
+    }
+    Ok(SearchQueryKind::DisplayName(term.to_string()))
+}
+
 impl FriendService {
     pub fn new(
         friend_repo: Arc<dyn FriendRepository>,
@@ -85,10 +148,9 @@ impl FriendService {
         } else if let Some(phone) = req.phone {
             (self.user_repo.find_by_phone(phone.trim()).await?, "phone")
         } else if let Some(code) = req.friend_code {
+            let code = normalize_friend_code(&code)?;
             (
-                self.user_repo
-                    .find_by_friend_code(&code.trim().to_uppercase())
-                    .await?,
+                self.user_repo.find_by_friend_code(&code).await?,
                 "friend_code",
             )
         } else {
@@ -149,13 +211,23 @@ impl FriendService {
         user_id: Uuid,
         term: &str,
     ) -> Result<Vec<UserSearchResult>, DomainError> {
-        let term = term.trim();
-        if term.chars().count() < 2 {
-            return Err(DomainError::Validation(
-                "search query must contain at least 2 characters".into(),
-            ));
-        }
-        let users = self.user_repo.search(term, 20, 0).await?;
+        let users: Vec<User> = match classify_search_query(term)? {
+            SearchQueryKind::Email(email) => self
+                .user_repo
+                .find_by_email(&email)
+                .await?
+                .into_iter()
+                .collect(),
+            SearchQueryKind::Phone(phone) => self
+                .user_repo
+                .find_by_phone(&phone)
+                .await?
+                .into_iter()
+                .collect(),
+            SearchQueryKind::DisplayName(name) => {
+                return self.friend_repo.search_users(user_id, &name, 20).await;
+            }
+        };
         let mut results = Vec::with_capacity(users.len());
         for candidate in users
             .into_iter()
@@ -197,10 +269,23 @@ impl FriendService {
             .friend_code(user_id)
             .await?
             .ok_or_else(|| DomainError::NotFound("user not found".into()))?;
-        Ok(FriendCode {
-            share_url: format!("{}/friends?code={code}", self.frontend_url),
+        Ok(self.build_friend_code(code))
+    }
+
+    pub async fn rotate_friend_code(&self, user_id: Uuid) -> Result<FriendCode, DomainError> {
+        let code = self
+            .user_repo
+            .rotate_friend_code(user_id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound("user not found".into()))?;
+        Ok(self.build_friend_code(code))
+    }
+
+    fn build_friend_code(&self, code: String) -> FriendCode {
+        FriendCode {
+            share_url: format!("{}/friends#code={code}", self.frontend_url),
             friend_code: code,
-        })
+        }
     }
 
     pub async fn feed(&self, user_id: Uuid) -> Result<Vec<FeedEvent>, DomainError> {
@@ -252,6 +337,9 @@ mod tests {
         }
         async fn friend_code(&self, _: Uuid) -> Result<Option<String>, DomainError> {
             Ok(Some("ABCDEFGH".into()))
+        }
+        async fn rotate_friend_code(&self, _: Uuid) -> Result<Option<String>, DomainError> {
+            Ok(Some("JKLMNPQR".into()))
         }
         async fn search(&self, _: &str, _: i64, _: i64) -> Result<Vec<User>, DomainError> {
             Ok(vec![self.0.clone()])
@@ -379,7 +467,53 @@ mod tests {
         assert_eq!(value.friend_code, "ABCDEFGH");
         assert_eq!(
             value.share_url,
-            "https://glorion.test/friends?code=ABCDEFGH"
+            "https://glorion.test/friends#code=ABCDEFGH"
         );
+    }
+
+    #[tokio::test]
+    async fn rotating_friend_code_invalidates_the_shared_value() {
+        let (service, _) = service(user(Uuid::new_v4()));
+        let value = service.rotate_friend_code(Uuid::new_v4()).await.unwrap();
+        assert_eq!(value.friend_code, "JKLMNPQR");
+        assert_eq!(
+            value.share_url,
+            "https://glorion.test/friends#code=JKLMNPQR"
+        );
+    }
+
+    #[test]
+    fn search_query_requires_full_contact_or_three_character_name() {
+        assert!(matches!(
+            classify_search_query("小林"),
+            Err(DomainError::Validation(_))
+        ));
+        assert!(matches!(
+            classify_search_query("%%"),
+            Err(DomainError::Validation(_))
+        ));
+        assert_eq!(
+            classify_search_query(" Friend@Example.COM ").unwrap(),
+            SearchQueryKind::Email("friend@example.com".into())
+        );
+        assert_eq!(
+            classify_search_query("+86 138-0013-8000").unwrap(),
+            SearchQueryKind::Phone("8613800138000".into())
+        );
+        assert_eq!(
+            classify_search_query("小林同学").unwrap(),
+            SearchQueryKind::DisplayName("小林同学".into())
+        );
+    }
+
+    #[test]
+    fn friend_code_format_rejects_ambiguous_and_malformed_values() {
+        for value in ["", "ABC", "ABCD-2345", "OOOOOOOO", "%%%%%%%%"] {
+            assert!(matches!(
+                normalize_friend_code(value),
+                Err(DomainError::Validation(_))
+            ));
+        }
+        assert_eq!(normalize_friend_code(" abcd2345 ").unwrap(), "ABCD2345");
     }
 }

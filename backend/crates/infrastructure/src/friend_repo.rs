@@ -336,6 +336,66 @@ impl FriendRepository for PgFriendRepository {
             .collect()
     }
 
+    async fn search_users(
+        &self,
+        viewer_id: Uuid,
+        display_name: &str,
+        limit: i64,
+    ) -> Result<Vec<UserSearchResult>, DomainError> {
+        let pattern = format!("%{}%", escape_like(display_name));
+        let rows = sqlx::query(
+            "SELECT u.id AS user_id, u.display_name, u.avatar_url, \
+                    f.id AS friendship_id, f.status::TEXT AS friendship_status, f.requester_id, \
+                    (SELECT COUNT(*)::BIGINT FROM trip_plans tp \
+                     WHERE tp.deleted_at IS NULL \
+                       AND (tp.owner_id = $1 OR EXISTS (SELECT 1 FROM plan_members pm WHERE pm.plan_id = tp.id AND pm.user_id = $1 AND pm.status = 'accepted')) \
+                       AND (tp.owner_id = u.id OR EXISTS (SELECT 1 FROM plan_members pm WHERE pm.plan_id = tp.id AND pm.user_id = u.id AND pm.status = 'accepted'))) AS shared_trips \
+             FROM users u LEFT JOIN friendships f ON \
+                LEAST(f.requester_id, f.addressee_id) = LEAST($1::UUID, u.id) AND \
+                GREATEST(f.requester_id, f.addressee_id) = GREATEST($1::UUID, u.id) \
+             WHERE u.status = 'active' AND u.id <> $1 AND u.display_name ILIKE $2 ESCAPE '\\' \
+             ORDER BY u.display_name, u.id LIMIT $3",
+        )
+        .bind(viewer_id)
+        .bind(pattern)
+        .bind(limit.clamp(1, 20))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(crate::map_db_err)?;
+        rows.iter()
+            .map(|row| {
+                let friendship_id: Option<Uuid> =
+                    row.try_get("friendship_id").map_err(crate::map_db_err)?;
+                let status = row
+                    .try_get::<Option<String>, _>("friendship_status")
+                    .map_err(crate::map_db_err)?
+                    .map(|value| {
+                        FriendStatus::parse(&value).ok_or_else(|| {
+                            DomainError::Internal(format!("unknown friendship status: {value}"))
+                        })
+                    })
+                    .transpose()?;
+                let requester_id: Option<Uuid> =
+                    row.try_get("requester_id").map_err(crate::map_db_err)?;
+                Ok(UserSearchResult {
+                    user_id: row.try_get("user_id").map_err(crate::map_db_err)?,
+                    display_name: row.try_get("display_name").map_err(crate::map_db_err)?,
+                    avatar_url: row.try_get("avatar_url").map_err(crate::map_db_err)?,
+                    shared_trips: row.try_get("shared_trips").map_err(crate::map_db_err)?,
+                    friendship_id,
+                    status,
+                    direction: friendship_id.map(|_| {
+                        if requester_id == Some(viewer_id) {
+                            "outgoing".to_string()
+                        } else {
+                            "incoming".to_string()
+                        }
+                    }),
+                })
+            })
+            .collect()
+    }
+
     async fn shared_trip_count(&self, first: Uuid, second: Uuid) -> Result<i64, DomainError> {
         let row = sqlx::query(
             "SELECT COUNT(*)::BIGINT AS count FROM trip_plans tp WHERE tp.deleted_at IS NULL \
@@ -517,6 +577,12 @@ fn actor_online(row: &PgRow) -> Result<bool, DomainError> {
         .try_get("actor_last_seen_at")
         .map_err(crate::map_db_err)?;
     Ok(last_seen.is_some_and(|seen| seen > Utc::now() - chrono::Duration::minutes(2)))
+}
+
+fn escape_like(term: &str) -> String {
+    term.replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_")
 }
 
 #[cfg(test)]
