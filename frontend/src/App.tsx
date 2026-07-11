@@ -9,6 +9,7 @@ import AdminPage from './pages/AdminPage'
 // import ExplorePage from './pages/ExplorePage'
 // import ExploreDetailPage from './pages/ExploreDetailPage'
 import SettingsPage from './pages/SettingsPage'
+import FriendsPage from './pages/FriendsPage'
 import ProtectedRoute from './components/ProtectedRoute'
 import AdminRoute from './components/AdminRoute'
 import TabLayout from './components/TabLayout'
@@ -32,6 +33,7 @@ export default function App() {
               }
             >
               <Route path="/plans" element={<PlansPage />} />
+              <Route path="/friends" element={<FriendsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Route>
             <Route
