@@ -22,12 +22,14 @@ describe('friendsApi', () => {
     await friendsApi.suggestions()
     await friendsApi.feed()
     await friendsApi.friendCode()
+    await friendsApi.rotateFriendCode()
 
     expect(client.get).toHaveBeenNthCalledWith(1, '/friends')
     expect(client.get).toHaveBeenNthCalledWith(2, '/friends/requests')
     expect(client.get).toHaveBeenNthCalledWith(3, '/friends/suggestions')
     expect(client.get).toHaveBeenNthCalledWith(4, '/friends/feed')
     expect(client.get).toHaveBeenNthCalledWith(5, '/me/friend-code')
+    expect(client.post).toHaveBeenCalledWith('/me/friend-code/rotate')
   })
 
   it('sends, responds to, and removes friendships', async () => {

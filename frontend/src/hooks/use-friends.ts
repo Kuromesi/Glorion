@@ -76,7 +76,7 @@ export function useFriendsCache() {
         ),
       ),
     invalidateSocial: () =>
-      Promise.all([
+      Promise.allSettled([
         queryClient.invalidateQueries({ queryKey: friendSuggestionsQueryKey }),
         queryClient.invalidateQueries({ queryKey: friendFeedQueryKey }),
       ]),

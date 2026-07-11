@@ -20,6 +20,7 @@ vi.mock('../api/friends', () => ({
     suggestions: vi.fn(),
     feed: vi.fn(),
     friendCode: vi.fn(),
+    rotateFriendCode: vi.fn(),
     send: vi.fn(),
     respond: vi.fn(),
     remove: vi.fn(),
@@ -62,7 +63,7 @@ beforeEach(() => {
   vi.mocked(friendsApi.suggestions).mockReturnValue(response([]))
   vi.mocked(friendsApi.feed).mockReturnValue(response([]))
   vi.mocked(friendsApi.friendCode).mockReturnValue(
-    response({ friend_code: 'ABCD2345', share_url: 'https://glorion.test/f/ABCD2345' }),
+    response({ friend_code: 'ABCD2345', share_url: 'https://glorion.test/friends#code=ABCD2345' }),
   )
   vi.mocked(friendsApi.send).mockReturnValue(response(friend))
   vi.mocked(friendsApi.respond).mockReturnValue(response(friend))
@@ -97,7 +98,7 @@ describe('FriendsPage', () => {
       response([
         {
           user_id: 'user-3',
-          display_name: '安娜',
+          display_name: '安娜同学',
           avatar_url: null,
           friendship_id: null,
           status: null,
@@ -107,15 +108,41 @@ describe('FriendsPage', () => {
     )
     const view = renderPage()
 
-    fireEvent.change(view.getByRole('searchbox', { name: '搜索搭子' }), { target: { value: '安娜' } })
+    fireEvent.change(view.getByRole('searchbox', { name: '搜索搭子' }), { target: { value: '安娜同学' } })
     await vi.advanceTimersByTimeAsync(350)
-    expect(await view.findByText('安娜')).toBeTruthy()
+    expect(await view.findByText('安娜同学')).toBeTruthy()
 
-    const add = view.getByRole('button', { name: '加安娜为搭子' })
+    const add = view.getByRole('button', { name: '加安娜同学为搭子' })
     fireEvent.click(add)
     fireEvent.click(add)
     await waitFor(() => expect(friendsApi.send).toHaveBeenCalledTimes(1))
     expect(friendsApi.send).toHaveBeenCalledWith({ user_id: 'user-3' })
+  })
+
+  it('recovers after a rejected friend request without leaking the rejection', async () => {
+    vi.mocked(usersApi.search).mockReturnValue(
+      response([
+        {
+          user_id: 'user-3',
+          display_name: '安娜同学',
+          avatar_url: null,
+          friendship_id: null,
+          status: null,
+          direction: null,
+        },
+      ]),
+    )
+    vi.mocked(friendsApi.send).mockRejectedValueOnce(new Error('network down'))
+    const view = renderPage()
+
+    fireEvent.change(view.getByRole('searchbox', { name: '搜索搭子' }), { target: { value: '安娜同学' } })
+    await vi.advanceTimersByTimeAsync(350)
+    const add = await view.findByRole('button', { name: '加安娜同学为搭子' })
+    fireEvent.click(add)
+
+    await waitFor(() => expect(friendsApi.send).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(add.hasAttribute('disabled')).toBe(false))
+    expect(showToast).toHaveBeenCalledWith('好友请求发送失败', 'error')
   })
 
   it('accepts an incoming request from the request list', async () => {
@@ -180,8 +207,26 @@ describe('FriendsPage', () => {
     expect(await view.findByText('ABCD2345')).toBeTruthy()
     fireEvent.click(view.getByRole('button', { name: '复制搭子链接' }))
 
-    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith('https://glorion.test/f/ABCD2345'))
+    await waitFor(() =>
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith('https://glorion.test/friends#code=ABCD2345'),
+    )
     expect(showToast).toHaveBeenCalledWith('搭子链接已复制', 'success')
+  })
+
+  it('shows a retry action when the friend code fails to load', async () => {
+    vi.mocked(friendsApi.friendCode)
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockReturnValueOnce(
+        response({ friend_code: 'ABCD2345', share_url: 'https://glorion.test/friends#code=ABCD2345' }),
+      )
+    const view = renderPage()
+
+    fireEvent.click(view.getByRole('tab', { name: '我的码' }))
+    expect(await view.findByText('搭子码加载失败')).toBeTruthy()
+    fireEvent.click(view.getByRole('button', { name: '重新加载搭子码' }))
+
+    expect(await view.findByText('ABCD2345')).toBeTruthy()
+    expect(friendsApi.friendCode).toHaveBeenCalledTimes(2)
   })
 
   it('confirms before removing a friend', async () => {
@@ -195,14 +240,17 @@ describe('FriendsPage', () => {
     await waitFor(() => expect(friendsApi.remove).toHaveBeenCalledWith('friendship-1'))
   })
 
-  it('consumes a shared friend code from the URL once', async () => {
-    window.history.replaceState({}, '', '/friends?code=ABCD2345')
+  it('requires confirmation before consuming a shared friend code', async () => {
+    window.history.replaceState({}, '', '/friends#code=ABCD2345')
 
-    renderPage()
+    const view = renderPage()
 
+    expect(friendsApi.send).not.toHaveBeenCalled()
+    expect(view.getByRole('dialog', { name: '添加搭子' })).toBeTruthy()
+    expect(window.location.hash).toBe('')
+    fireEvent.click(view.getByRole('button', { name: '确认添加' }))
     await waitFor(() => expect(friendsApi.send).toHaveBeenCalledWith({ friend_code: 'ABCD2345' }))
     expect(friendsApi.send).toHaveBeenCalledTimes(1)
     expect(showToast).toHaveBeenCalledWith('已成为搭子', 'success')
-    expect(navigate).toHaveBeenCalledWith('/friends', { replace: true })
   })
 })

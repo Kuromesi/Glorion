@@ -84,4 +84,5 @@ export const friendsApi = {
   suggestions: () => client.get<ApiResponse<FriendSuggestion[]>>('/friends/suggestions'),
   feed: () => client.get<ApiResponse<FeedEvent[]>>('/friends/feed'),
   friendCode: () => client.get<ApiResponse<FriendCode>>('/me/friend-code'),
+  rotateFriendCode: () => client.post<ApiResponse<FriendCode>>('/me/friend-code/rotate'),
 }

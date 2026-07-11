@@ -9,8 +9,12 @@ type AddTab = 'search' | 'scan' | 'code'
 
 interface AddFriendSheetProps {
   friendCode?: FriendCode
+  friendCodeError?: boolean
   onSend: (userId: string) => Promise<Friendship>
   onCopy: (url: string) => Promise<void>
+  onRetryCode: () => void
+  onRotateCode: () => Promise<void>
+  rotatingCode?: boolean
 }
 
 const SearchIcon = () => (
@@ -40,23 +44,43 @@ function resultActionLabel(result: PublicUserSearchResult) {
   return '加搭子'
 }
 
-export default function AddFriendSheet({ friendCode, onSend, onCopy }: AddFriendSheetProps) {
+function canSearch(term: string) {
+  const normalized = term.trim()
+  if (normalized.includes('@')) return normalized.length >= 5
+  const digits = normalized.replace(/\D/g, '')
+  if (/^[+\d()\-\s]+$/.test(normalized)) return digits.length >= 7
+  return Array.from(normalized).length >= 3
+}
+
+export default function AddFriendSheet({
+  friendCode,
+  friendCodeError = false,
+  onSend,
+  onCopy,
+  onRetryCode,
+  onRotateCode,
+  rotatingCode = false,
+}: AddFriendSheetProps) {
   const [activeTab, setActiveTab] = useState<AddTab>('search')
   const [term, setTerm] = useState('')
   const [results, setResults] = useState<PublicUserSearchResult[]>([])
   const [searching, setSearching] = useState(false)
+  const [searchError, setSearchError] = useState(false)
+  const [searchVersion, setSearchVersion] = useState(0)
   const [sendingIds, setSendingIds] = useState<Set<string>>(() => new Set())
   const sendingRef = useRef(new Set<string>())
 
   useEffect(() => {
     const normalized = term.trim()
-    if (normalized.length < 2) {
+    if (!canSearch(normalized)) {
       setResults([])
       setSearching(false)
+      setSearchError(false)
       return
     }
     let cancelled = false
     setSearching(true)
+    setSearchError(false)
     const timer = window.setTimeout(() => {
       usersApi
         .search(normalized)
@@ -64,7 +88,10 @@ export default function AddFriendSheet({ friendCode, onSend, onCopy }: AddFriend
           if (!cancelled) setResults(data.data)
         })
         .catch(() => {
-          if (!cancelled) setResults([])
+          if (!cancelled) {
+            setResults([])
+            setSearchError(true)
+          }
         })
         .finally(() => {
           if (!cancelled) setSearching(false)
@@ -74,7 +101,7 @@ export default function AddFriendSheet({ friendCode, onSend, onCopy }: AddFriend
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [term])
+  }, [term, searchVersion])
 
   const send = async (result: PublicUserSearchResult) => {
     if (sendingRef.current.has(result.user_id) || result.status !== null) return
@@ -89,6 +116,9 @@ export default function AddFriendSheet({ friendCode, onSend, onCopy }: AddFriend
             : item,
         ),
       )
+    } catch {
+      // The page owns user-facing error reporting. Consume the rejection here so
+      // a React click handler never leaks an unhandled promise.
     } finally {
       sendingRef.current.delete(result.user_id)
       setSendingIds(previous => {
@@ -132,12 +162,20 @@ export default function AddFriendSheet({ friendCode, onSend, onCopy }: AddFriend
                 aria-label="搜索搭子"
                 value={term}
                 onChange={event => setTerm(event.target.value)}
-                placeholder="搜索昵称 / 邮箱 / 手机号"
+                placeholder="昵称至少 3 字，或输入完整邮箱 / 手机号"
               />
             </label>
             <p className="friends-hint">找到人后发送好友请求，对方接受即成为搭子。</p>
             {searching ? <p className="friends-search-state">正在寻找搭子…</p> : null}
-            {!searching && term.trim().length >= 2 && results.length === 0 ? (
+            {searchError ? (
+              <p className="friends-search-state" role="alert">
+                搜索失败，请重试
+                <button type="button" onClick={() => setSearchVersion(version => version + 1)}>
+                  重新搜索
+                </button>
+              </p>
+            ) : null}
+            {!searching && !searchError && canSearch(term) && results.length === 0 ? (
               <p className="friends-search-state">没有找到匹配的用户</p>
             ) : null}
             {results.length > 0 ? (
@@ -181,25 +219,41 @@ export default function AddFriendSheet({ friendCode, onSend, onCopy }: AddFriend
               <div className="friends-code__qr">
                 {friendCode ? (
                   <QRCodeSVG value={friendCode.share_url} size={94} level="M" marginSize={0} title="我的搭子码" />
+                ) : friendCodeError ? (
+                  <span className="friends-code__error">搭子码加载失败</span>
                 ) : (
                   <span className="friends-code__loading" aria-label="搭子码加载中" />
                 )}
               </div>
               <div>
                 <h3>我的搭子码</h3>
-                <strong>{friendCode?.friend_code ?? '加载中…'}</strong>
+                <strong>{friendCode?.friend_code ?? (friendCodeError ? '暂不可用' : '加载中…')}</strong>
                 <p>让朋友扫码，或把链接发给对方，一点就能加你。</p>
               </div>
             </div>
+            {friendCodeError ? (
+              <Button variant="secondary" size="sm" onClick={onRetryCode} aria-label="重新加载搭子码">
+                重新加载
+              </Button>
+            ) : null}
             <Button
               variant="secondary"
               size="sm"
               className="friends-copy-button"
-              disabled={!friendCode}
+              disabled={!friendCode || rotatingCode}
               onClick={() => friendCode && onCopy(friendCode.share_url)}
               aria-label="复制搭子链接"
             >
               复制链接
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={!friendCode || rotatingCode}
+              onClick={() => void onRotateCode()}
+              aria-label="重置搭子码"
+            >
+              {rotatingCode ? '重置中…' : '重置搭子码'}
             </Button>
           </div>
         ) : null}

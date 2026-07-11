@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { friendsApi, type FeedEvent, type FriendRequest, type Friendship } from '../api/friends'
 import { membersApi } from '../api/members'
 import AddFriendSheet from '../components/friends/AddFriendSheet'
@@ -18,6 +17,7 @@ import {
   useFriendsCache,
   useFriendSuggestions,
 } from '../hooks/use-friends'
+import './tab-page.css'
 import './FriendsPage.css'
 
 function apiMessage(error: unknown, fallback: string) {
@@ -43,40 +43,51 @@ function FriendsLoading() {
 }
 
 export default function FriendsPage() {
-  const navigate = useNavigate()
   const { showToast } = useToast()
   const { data: friends = [], isLoading: friendsLoading, isError: friendsError, refetch: refetchFriends } = useFriends()
-  const { data: requests = [] } = useFriendRequests()
-  const { data: suggestions = [] } = useFriendSuggestions()
-  const { data: feed = [] } = useFriendFeed()
-  const { data: friendCode } = useFriendCode()
+  const { data: requests = [], isError: requestsError, refetch: refetchRequests } = useFriendRequests()
+  const { data: suggestions = [], isError: suggestionsError, refetch: refetchSuggestions } = useFriendSuggestions()
+  const { data: feed = [], isError: feedError, refetch: refetchFeed } = useFriendFeed()
+  const { data: friendCode, isError: friendCodeError, refetch: refetchFriendCode } = useFriendCode()
   const cache = useFriendsCache()
   const [requestsOpen, setRequestsOpen] = useState(false)
   const [busyRequestIds, setBusyRequestIds] = useState<Set<string>>(() => new Set())
   const busyRequestsRef = useRef(new Set<string>())
   const sendInFlightRef = useRef(new Set<string>())
-  const consumedCodeRef = useRef<string | null>(null)
+  const [pendingFriendCode, setPendingFriendCode] = useState<string | null>(null)
+  const [consumingFriendCode, setConsumingFriendCode] = useState(false)
   const [removeTarget, setRemoveTarget] = useState<Friendship | null>(null)
   const [removing, setRemoving] = useState(false)
+  const [rotatingFriendCode, setRotatingFriendCode] = useState(false)
 
   const orderedFriends = useMemo(() => [...friends].sort((a, b) => Number(b.online) - Number(a.online)), [friends])
 
   useEffect(() => {
-    const code = new URLSearchParams(window.location.search).get('code')?.trim()
-    if (!code || consumedCodeRef.current === code) return
-    consumedCodeRef.current = code
-    friendsApi
-      .send({ friend_code: code })
-      .then(({ data }) => {
-        if (data.data.status === 'accepted') cache.addOrReplace(data.data)
-        showToast(data.data.status === 'accepted' ? '已成为搭子' : '好友请求已发送', 'success')
-        navigate('/friends', { replace: true })
-      })
-      .catch(error => showToast(apiMessage(error, '搭子链接无效或请求发送失败'), 'error'))
-  }, [cache, navigate, showToast])
+    const hashCode = new URLSearchParams(window.location.hash.slice(1)).get('code')?.trim()
+    const legacyCode = new URLSearchParams(window.location.search).get('code')?.trim()
+    const code = hashCode || legacyCode
+    if (!code) return
+    window.history.replaceState({}, '', '/friends')
+    setPendingFriendCode(code)
+  }, [])
+
+  const consumeFriendCode = async () => {
+    if (!pendingFriendCode || consumingFriendCode) return
+    setConsumingFriendCode(true)
+    try {
+      const { data } = await friendsApi.send({ friend_code: pendingFriendCode })
+      if (data.data.status === 'accepted') cache.addOrReplace(data.data)
+      showToast(data.data.status === 'accepted' ? '已成为搭子' : '好友请求已发送', 'success')
+      setPendingFriendCode(null)
+    } catch (error) {
+      showToast(apiMessage(error, '搭子链接无效或请求发送失败'), 'error')
+    } finally {
+      setConsumingFriendCode(false)
+    }
+  }
 
   const sendRequest = async (userId: string) => {
-    if (sendInFlightRef.current.has(userId)) throw new Error('request already in flight')
+    if (sendInFlightRef.current.has(userId)) return Promise.reject(new Error('request already in flight'))
     sendInFlightRef.current.add(userId)
     try {
       const { data } = await friendsApi.send({ user_id: userId })
@@ -141,6 +152,21 @@ export default function FriendsPage() {
     }
   }
 
+  const rotateFriendCode = async () => {
+    if (rotatingFriendCode) return
+    if (!window.confirm('重置后，之前分享的搭子链接会立即失效。继续吗？')) return
+    setRotatingFriendCode(true)
+    try {
+      const { data } = await friendsApi.rotateFriendCode()
+      cache.setCode(data.data)
+      showToast('搭子码已重置，旧链接已失效', 'success')
+    } catch (error) {
+      showToast(apiMessage(error, '重置搭子码失败'), 'error')
+    } finally {
+      setRotatingFriendCode(false)
+    }
+  }
+
   const handleFeedAction = async (event: FeedEvent) => {
     if (event.type === 'trip_invitation') {
       const planId = event.action?.plan_id ?? event.trip?.id
@@ -158,32 +184,30 @@ export default function FriendsPage() {
       }
       return
     }
-    if (event.online && event.is_editing) {
-      showToast('请从你自己的规划中邀请这位搭子同行', 'info')
-      return
-    }
     showToast('主页与公开规划详情即将开放', 'info')
   }
 
   return (
-    <main className="friends-page">
-      <div className="friends-ambient" aria-hidden="true">
-        <span />
-        <span />
-        <span />
-        <span />
-      </div>
-      <div className="friends-screen">
-        <header className="friends-top">
+    <main className="tab-page friends-page">
+      <div className="tab-page__shell">
+        <header className="tab-page__head">
           <div>
-            <span>GLORION · 搭子</span>
-            <h1>
+            <p className="tab-page__kicker">和你一起出发的人</p>
+            <h1 className="tab-page__title">
               我的<b>搭子</b>
             </h1>
           </div>
         </header>
 
-        <AddFriendSheet friendCode={friendCode} onSend={sendRequest} onCopy={copyLink} />
+        <AddFriendSheet
+          friendCode={friendCode}
+          friendCodeError={friendCodeError}
+          onSend={sendRequest}
+          onCopy={copyLink}
+          onRetryCode={() => void refetchFriendCode()}
+          onRotateCode={rotateFriendCode}
+          rotatingCode={rotatingFriendCode}
+        />
 
         {requests.length > 0 ? (
           <button
@@ -217,19 +241,24 @@ export default function FriendsPage() {
             </svg>
           </button>
         ) : null}
+        {requestsError ? <button onClick={() => void refetchRequests()}>好友请求加载失败，点击重试</button> : null}
 
         <section aria-labelledby="friend-feed-heading">
-          <div className="friends-section-heading">
+          <div className="tab-sec">
             <h2 id="friend-feed-heading">搭子动态</h2>
-            <span>FRIENDS · NOW</span>
+            <small>此刻</small>
           </div>
-          <FriendFeed events={feed} onAction={handleFeedAction} />
+          {feedError ? (
+            <button onClick={() => void refetchFeed()}>动态加载失败，点击重试</button>
+          ) : (
+            <FriendFeed events={feed} onAction={handleFeedAction} />
+          )}
         </section>
 
         <section aria-labelledby="all-friends-heading">
-          <div className="friends-section-heading">
+          <div className="tab-sec">
             <h2 id="all-friends-heading">全部搭子</h2>
-            <span>ALL · {friends.length}</span>
+            <small>{friends.length} 位</small>
           </div>
           {friendsLoading ? (
             <FriendsLoading />
@@ -258,9 +287,9 @@ export default function FriendsPage() {
 
         {suggestions.length > 0 ? (
           <section aria-labelledby="suggestions-heading">
-            <div className="friends-section-heading">
+            <div className="tab-sec">
               <h2 id="suggestions-heading">可能认识</h2>
-              <span>SHARED TRIPS</span>
+              <small>共同旅程</small>
             </div>
             <div className="friends-suggestions">
               {suggestions.map(suggestion => (
@@ -273,7 +302,7 @@ export default function FriendsPage() {
                   <button
                     type="button"
                     disabled={suggestion.status !== null}
-                    onClick={() => sendRequest(suggestion.user_id)}
+                    onClick={() => void sendRequest(suggestion.user_id).catch(() => undefined)}
                   >
                     {suggestion.status ? '已发送' : '加搭子'}
                   </button>
@@ -282,6 +311,7 @@ export default function FriendsPage() {
             </div>
           </section>
         ) : null}
+        {suggestionsError ? <button onClick={() => void refetchSuggestions()}>推荐加载失败，点击重试</button> : null}
       </div>
 
       <FriendRequestList
@@ -291,6 +321,19 @@ export default function FriendsPage() {
         onClose={() => setRequestsOpen(false)}
         onRespond={respond}
       />
+      {pendingFriendCode ? (
+        <Modal
+          title="添加搭子"
+          confirmText={consumingFriendCode ? '添加中…' : '确认添加'}
+          confirmDisabled={consumingFriendCode}
+          onConfirm={consumeFriendCode}
+          onCancel={() => {
+            if (!consumingFriendCode) setPendingFriendCode(null)
+          }}
+        >
+          <p className="friends-modal-copy">确认使用收到的搭子链接发送好友请求？</p>
+        </Modal>
+      ) : null}
       {removeTarget ? (
         <Modal
           title="删除搭子"
