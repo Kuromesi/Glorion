@@ -154,6 +154,12 @@ impl PerIpAdmission {
     }
 }
 
+impl Default for PerIpAdmission {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Drop for PerIpPermit {
     fn drop(&mut self) {
         let mut states = self

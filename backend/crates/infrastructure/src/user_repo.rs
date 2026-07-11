@@ -19,19 +19,6 @@ impl PgUserRepository {
     }
 }
 
-#[cfg(test)]
-mod search_security_tests {
-    use super::escape_like_pattern;
-
-    #[test]
-    fn escapes_like_wildcards_and_escape_character() {
-        assert_eq!(
-            escape_like_pattern(r"50%_off\\today"),
-            r"50\%\_off\\\\today"
-        );
-    }
-}
-
 pub(crate) fn map_row_to_user(row: &PgRow) -> Result<User, DomainError> {
     Ok(User {
         id: row.try_get("id").map_err(crate::map_db_err)?,
@@ -198,5 +185,18 @@ impl UserActivityRepository for PgUserRepository {
         .await
         .map_err(crate::map_db_err)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod search_security_tests {
+    use super::escape_like_pattern;
+
+    #[test]
+    fn escapes_like_wildcards_and_escape_character() {
+        assert_eq!(
+            escape_like_pattern(r"50%_off\\today"),
+            r"50\%\_off\\\\today"
+        );
     }
 }
