@@ -247,12 +247,13 @@ async fn main() {
     let rating_repo = Arc::new(PgRatingRepository::new(pool.clone()));
     let comment_repo = Arc::new(PgCommentRepository::new(pool.clone()));
 
+    let friend_repo = Arc::new(PgFriendRepository::new(pool.clone()));
     let member_service = Arc::new(MemberService::new(
         member_repo,
         plan_repo.clone(),
         user_repo.clone(),
+        friend_repo.clone(),
     ));
-    let friend_repo = Arc::new(PgFriendRepository::new(pool.clone()));
     let friend_service = Arc::new(FriendService::new(
         friend_repo,
         user_repo,

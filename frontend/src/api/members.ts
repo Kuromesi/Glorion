@@ -16,7 +16,7 @@ export interface PlanMember {
 
 export const membersApi = {
   list: (planId: string) => client.get<ApiResponse<PlanMember[]>>(`/plans/${planId}/members`),
-  invite: (planId: string, data: { email: string; role: 'editor' }) =>
+  invite: (planId: string, data: { user_id?: string; email?: string; role: 'editor' }) =>
     client.post<ApiResponse<PlanMember>>(`/plans/${planId}/members`, data),
   update: (planId: string, memberId: string, data: { status?: string; role?: string }) =>
     client.patch<ApiResponse<void>>(`/plans/${planId}/members/${memberId}`, data),

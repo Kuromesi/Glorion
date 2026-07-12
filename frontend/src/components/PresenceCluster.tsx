@@ -6,6 +6,8 @@ import './PresenceCluster.css'
 interface Props {
   users: OnlineUser[]
   points: PlanPoint[]
+  /** When provided (plan owner), a "邀请搭子" entry appears next to the cluster. */
+  onInvite?: () => void
 }
 
 const MAX_VISIBLE = 2
@@ -19,7 +21,7 @@ function avatarStyle(color: string): CSSProperties {
   return { '--presence-color': color } as CSSProperties
 }
 
-export default function PresenceCluster({ users, points }: Props) {
+export default function PresenceCluster({ users, points, onInvite }: Props) {
   const [expanded, setExpanded] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -54,34 +56,52 @@ export default function PresenceCluster({ users, points }: Props) {
     }
   }, [expanded])
 
-  if (users.length === 0) return null
+  // Render while anyone else is online, or when the owner can invite (so a solo
+  // owner still gets an entry point instead of an empty canvas).
+  if (users.length === 0 && !onInvite) return null
 
   return (
     <div ref={rootRef} className="presence-cluster">
-      <button
-        ref={triggerRef}
-        type="button"
-        className="presence-cluster__trigger"
-        aria-label={expanded ? `${users.length} 位在线协作者已展开` : `查看 ${users.length} 位在线协作者`}
-        aria-expanded={expanded}
-        aria-controls={panelId}
-        tabIndex={expanded ? -1 : 0}
-        onClick={() => setExpanded(true)}
-      >
-        <span className="presence-cluster__stack" aria-hidden="true">
-          {visibleUsers.map(user => (
-            <span
-              key={user.user_id}
-              className="presence-cluster__avatar presence-cluster__avatar--compact"
-              style={avatarStyle(user.color)}
-              title={user.display_name}
-            >
-              {getInitial(user.display_name)}
-            </span>
-          ))}
-          {overflow > 0 && <span className="presence-cluster__overflow">+{overflow}</span>}
-        </span>
-      </button>
+      {users.length > 0 && (
+        <button
+          ref={triggerRef}
+          type="button"
+          className="presence-cluster__trigger"
+          aria-label={expanded ? `${users.length} 位在线协作者已展开` : `查看 ${users.length} 位在线协作者`}
+          aria-expanded={expanded}
+          aria-controls={panelId}
+          tabIndex={expanded ? -1 : 0}
+          onClick={() => setExpanded(true)}
+        >
+          <span className="presence-cluster__stack" aria-hidden="true">
+            {visibleUsers.map(user => (
+              <span
+                key={user.user_id}
+                className="presence-cluster__avatar presence-cluster__avatar--compact"
+                style={avatarStyle(user.color)}
+                title={user.display_name}
+              >
+                {getInitial(user.display_name)}
+              </span>
+            ))}
+            {overflow > 0 && <span className="presence-cluster__overflow">+{overflow}</span>}
+          </span>
+        </button>
+      )}
+
+      {onInvite && !expanded && (
+        <button
+          type="button"
+          className="presence-cluster__invite"
+          aria-label="邀请搭子共同编辑"
+          title="邀请搭子共同编辑"
+          onClick={onInvite}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" strokeLinecap="round" />
+          </svg>
+        </button>
+      )}
 
       {expanded && (
         <section id={panelId} className="presence-cluster__panel" role="region" aria-label="在线协作者">

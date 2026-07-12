@@ -2,16 +2,18 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use domain::error::DomainError;
+use domain::friend::FriendStatus;
 use domain::plan_member::{
     InviteMemberRequest, MemberRole, MemberStatus, PlanMember, UpdateMemberRequest,
 };
 
-use crate::ports::{MemberRepository, PlanRepository, UserRepository};
+use crate::ports::{FriendRepository, MemberRepository, PlanRepository, UserRepository};
 
 pub struct MemberService {
     member_repo: Arc<dyn MemberRepository>,
     plan_repo: Arc<dyn PlanRepository>,
     user_repo: Arc<dyn UserRepository>,
+    friend_repo: Arc<dyn FriendRepository>,
 }
 
 impl MemberService {
@@ -19,11 +21,13 @@ impl MemberService {
         member_repo: Arc<dyn MemberRepository>,
         plan_repo: Arc<dyn PlanRepository>,
         user_repo: Arc<dyn UserRepository>,
+        friend_repo: Arc<dyn FriendRepository>,
     ) -> Self {
         Self {
             member_repo,
             plan_repo,
             user_repo,
+            friend_repo,
         }
     }
 
@@ -56,15 +60,45 @@ impl MemberService {
             ));
         }
 
-        // Find invitee by email
-        let invitee = self
-            .user_repo
-            .find_by_email(&req.email)
-            .await?
-            .ok_or_else(|| DomainError::NotFound("no user found with that email".into()))?;
+        // Resolve the invitee. Exactly one of user_id / email must be provided:
+        // user_id comes from picking an accepted friend, email from manual entry.
+        let invitee_id = match (req.user_id, req.email.as_deref()) {
+            (Some(_), Some(_)) | (None, None) => {
+                return Err(DomainError::Validation(
+                    "provide exactly one of user_id or email".into(),
+                ));
+            }
+            (Some(invitee_user_id), None) => {
+                // Friend-picker path: the invitee must exist and be an accepted
+                // friend of the owner, so this can't be used to invite strangers.
+                let invitee = self
+                    .user_repo
+                    .find_by_id(invitee_user_id)
+                    .await?
+                    .ok_or_else(|| DomainError::NotFound("invitee not found".into()))?;
+
+                let friendship = self.friend_repo.find_between(user_id, invitee.id).await?;
+                let is_friend = friendship
+                    .map(|f| f.status == FriendStatus::Accepted)
+                    .unwrap_or(false);
+                if !is_friend {
+                    return Err(DomainError::Forbidden(
+                        "only accepted friends can be invited this way".into(),
+                    ));
+                }
+                invitee.id
+            }
+            (None, Some(email)) => {
+                self.user_repo
+                    .find_by_email(email)
+                    .await?
+                    .ok_or_else(|| DomainError::NotFound("no user found with that email".into()))?
+                    .id
+            }
+        };
 
         // Cannot invite yourself
-        if invitee.id == user_id {
+        if invitee_id == user_id {
             return Err(DomainError::Validation(
                 "cannot invite yourself as a member".into(),
             ));
@@ -72,7 +106,7 @@ impl MemberService {
 
         // Create membership
         self.member_repo
-            .invite(plan_id, invitee.id, req.role, user_id)
+            .invite(plan_id, invitee_id, req.role, user_id)
             .await
     }
 
@@ -240,5 +274,385 @@ impl MemberService {
             .find_by_id(member_id)
             .await?
             .ok_or_else(|| DomainError::Internal("failed to fetch accepted member".into()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use async_trait::async_trait;
+    use chrono::Utc;
+    use domain::friend::{FeedEvent, Friendship, UserSearchResult};
+    use domain::pagination::{PaginatedResult, PaginationParams};
+    use domain::trip_plan::{CreatePlanRequest, PlanVisibility, TripPlan, UpdatePlanRequest};
+    use domain::user::{ROLE_USER, STATUS_ACTIVE, User};
+
+    const OWNER: Uuid = Uuid::from_u128(1);
+    const FRIEND: Uuid = Uuid::from_u128(2);
+    const PLAN: Uuid = Uuid::from_u128(3);
+
+    fn unused<T>() -> Result<T, DomainError> {
+        Err(DomainError::Internal("unused in test".into()))
+    }
+
+    fn plan() -> TripPlan {
+        TripPlan {
+            id: PLAN,
+            owner_id: OWNER,
+            title: "Trip".into(),
+            destination_city: "Kyoto".into(),
+            start_date: None,
+            end_date: None,
+            description: None,
+            visibility: PlanVisibility::Private,
+            cover_image_url: None,
+            day_count: 1,
+            resource_version: 1,
+            published_at: None,
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+            deleted_at: None,
+        }
+    }
+
+    fn user(id: Uuid) -> User {
+        User {
+            id,
+            email: Some("friend@example.com".into()),
+            phone: None,
+            password_hash: None,
+            display_name: "Friend".into(),
+            avatar_url: None,
+            role: ROLE_USER.into(),
+            status: STATUS_ACTIVE.into(),
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+        }
+    }
+
+    fn friendship(status: FriendStatus) -> Friendship {
+        Friendship {
+            id: Uuid::from_u128(9),
+            requester_id: OWNER,
+            addressee_id: FRIEND,
+            status,
+            source: "search".into(),
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+            friend_id: FRIEND,
+            friend_display_name: "Friend".into(),
+            friend_avatar_url: None,
+            shared_trips: 0,
+            online: false,
+            last_seen_at: None,
+            is_editing: false,
+        }
+    }
+
+    struct Plans;
+    #[async_trait]
+    impl PlanRepository for Plans {
+        async fn create(&self, _: Uuid, _: &CreatePlanRequest) -> Result<TripPlan, DomainError> {
+            unused()
+        }
+        async fn find_by_id(&self, _: Uuid) -> Result<Option<TripPlan>, DomainError> {
+            Ok(Some(plan()))
+        }
+        async fn list_by_owner(
+            &self,
+            _: Uuid,
+            _: &PaginationParams,
+        ) -> Result<PaginatedResult<TripPlan>, DomainError> {
+            unused()
+        }
+        async fn update(&self, _: Uuid, _: &UpdatePlanRequest) -> Result<TripPlan, DomainError> {
+            unused()
+        }
+        async fn list_public(
+            &self,
+            _: &PaginationParams,
+            _: Option<&str>,
+        ) -> Result<PaginatedResult<TripPlan>, DomainError> {
+            unused()
+        }
+        async fn soft_delete(&self, _: Uuid) -> Result<(), DomainError> {
+            unused()
+        }
+    }
+
+    /// `find_by_id`/`find_by_email` each return the configured user (or None).
+    struct Users {
+        by_id: Option<User>,
+        by_email: Option<User>,
+    }
+    #[async_trait]
+    impl UserRepository for Users {
+        async fn create(&self, _: &str, _: &str, _: &str, _: &str) -> Result<User, DomainError> {
+            unused()
+        }
+        async fn find_by_id(&self, _: Uuid) -> Result<Option<User>, DomainError> {
+            Ok(self.by_id.clone())
+        }
+        async fn find_by_email(&self, _: &str) -> Result<Option<User>, DomainError> {
+            Ok(self.by_email.clone())
+        }
+        async fn find_by_phone(&self, _: &str) -> Result<Option<User>, DomainError> {
+            Ok(None)
+        }
+        async fn find_by_friend_code(&self, _: &str) -> Result<Option<User>, DomainError> {
+            Ok(None)
+        }
+        async fn friend_code(&self, _: Uuid) -> Result<Option<String>, DomainError> {
+            Ok(None)
+        }
+        async fn search(&self, _: &str, _: i64, _: i64) -> Result<Vec<User>, DomainError> {
+            Ok(vec![])
+        }
+    }
+
+    /// `find_between` returns the configured friendship (or None) for every pair.
+    struct Friends(Option<Friendship>);
+    #[async_trait]
+    impl FriendRepository for Friends {
+        async fn send_request(&self, _: Uuid, _: Uuid, _: &str) -> Result<Friendship, DomainError> {
+            unused()
+        }
+        async fn find_by_id(&self, _: Uuid, _: Uuid) -> Result<Option<Friendship>, DomainError> {
+            Ok(None)
+        }
+        async fn find_between(&self, _: Uuid, _: Uuid) -> Result<Option<Friendship>, DomainError> {
+            Ok(self.0.clone())
+        }
+        async fn list_accepted(&self, _: Uuid) -> Result<Vec<Friendship>, DomainError> {
+            Ok(vec![])
+        }
+        async fn list_incoming(&self, _: Uuid) -> Result<Vec<Friendship>, DomainError> {
+            Ok(vec![])
+        }
+        async fn list_outgoing(&self, _: Uuid) -> Result<Vec<Friendship>, DomainError> {
+            Ok(vec![])
+        }
+        async fn respond(
+            &self,
+            _: Uuid,
+            _: Uuid,
+            _: FriendStatus,
+        ) -> Result<Option<Friendship>, DomainError> {
+            Ok(None)
+        }
+        async fn delete(&self, _: Uuid, _: Uuid) -> Result<bool, DomainError> {
+            Ok(false)
+        }
+        async fn list_suggestions(
+            &self,
+            _: Uuid,
+            _: i64,
+        ) -> Result<Vec<UserSearchResult>, DomainError> {
+            Ok(vec![])
+        }
+        async fn shared_trip_count(&self, _: Uuid, _: Uuid) -> Result<i64, DomainError> {
+            Ok(0)
+        }
+        async fn list_feed(&self, _: Uuid, _: i64) -> Result<Vec<FeedEvent>, DomainError> {
+            Ok(vec![])
+        }
+    }
+
+    /// Records the invitee passed to `invite` so tests can assert who was invited.
+    struct Members;
+    #[async_trait]
+    impl MemberRepository for Members {
+        async fn invite(
+            &self,
+            plan_id: Uuid,
+            user_id: Uuid,
+            role: MemberRole,
+            invited_by: Uuid,
+        ) -> Result<PlanMember, DomainError> {
+            Ok(PlanMember {
+                id: Uuid::from_u128(100),
+                plan_id,
+                user_id,
+                role,
+                status: MemberStatus::Pending,
+                invited_by,
+                created_at: Utc::now(),
+                updated_at: Utc::now(),
+                user_display_name: None,
+                user_email: None,
+            })
+        }
+        async fn find_by_id(&self, _: Uuid) -> Result<Option<PlanMember>, DomainError> {
+            Ok(None)
+        }
+        async fn list_by_plan(&self, _: Uuid) -> Result<Vec<PlanMember>, DomainError> {
+            Ok(vec![])
+        }
+        async fn update_status(&self, _: Uuid, _: MemberStatus) -> Result<(), DomainError> {
+            unused()
+        }
+        async fn update_role_status(
+            &self,
+            _: Uuid,
+            _: Option<MemberRole>,
+            _: Option<MemberStatus>,
+        ) -> Result<(), DomainError> {
+            unused()
+        }
+        async fn delete(&self, _: Uuid) -> Result<(), DomainError> {
+            unused()
+        }
+        async fn find_membership(
+            &self,
+            _: Uuid,
+            _: Uuid,
+        ) -> Result<Option<PlanMember>, DomainError> {
+            Ok(None)
+        }
+        async fn list_plans_for_user(
+            &self,
+            _: Uuid,
+        ) -> Result<Vec<(TripPlan, MemberRole)>, DomainError> {
+            Ok(vec![])
+        }
+    }
+
+    fn service(users: Users, friends: Friends) -> MemberService {
+        MemberService::new(
+            Arc::new(Members),
+            Arc::new(Plans),
+            Arc::new(users),
+            Arc::new(friends),
+        )
+    }
+
+    fn invite_by_user(id: Uuid) -> InviteMemberRequest {
+        InviteMemberRequest {
+            user_id: Some(id),
+            email: None,
+            role: MemberRole::Editor,
+        }
+    }
+
+    #[tokio::test]
+    async fn invites_accepted_friend_by_user_id() {
+        let svc = service(
+            Users {
+                by_id: Some(user(FRIEND)),
+                by_email: None,
+            },
+            Friends(Some(friendship(FriendStatus::Accepted))),
+        );
+        let member = svc
+            .invite_member(PLAN, OWNER, invite_by_user(FRIEND))
+            .await
+            .expect("accepted friend should be invitable");
+        assert_eq!(member.user_id, FRIEND);
+        assert_eq!(member.status, MemberStatus::Pending);
+    }
+
+    #[tokio::test]
+    async fn rejects_non_friend_by_user_id() {
+        let svc = service(
+            Users {
+                by_id: Some(user(FRIEND)),
+                by_email: None,
+            },
+            Friends(None),
+        );
+        let err = svc
+            .invite_member(PLAN, OWNER, invite_by_user(FRIEND))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DomainError::Forbidden(_)));
+    }
+
+    #[tokio::test]
+    async fn rejects_pending_friend_by_user_id() {
+        let svc = service(
+            Users {
+                by_id: Some(user(FRIEND)),
+                by_email: None,
+            },
+            Friends(Some(friendship(FriendStatus::Pending))),
+        );
+        let err = svc
+            .invite_member(PLAN, OWNER, invite_by_user(FRIEND))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DomainError::Forbidden(_)));
+    }
+
+    #[tokio::test]
+    async fn rejects_both_user_id_and_email() {
+        let svc = service(
+            Users {
+                by_id: Some(user(FRIEND)),
+                by_email: Some(user(FRIEND)),
+            },
+            Friends(Some(friendship(FriendStatus::Accepted))),
+        );
+        let req = InviteMemberRequest {
+            user_id: Some(FRIEND),
+            email: Some("friend@example.com".into()),
+            role: MemberRole::Editor,
+        };
+        let err = svc.invite_member(PLAN, OWNER, req).await.unwrap_err();
+        assert!(matches!(err, DomainError::Validation(_)));
+    }
+
+    #[tokio::test]
+    async fn rejects_neither_user_id_nor_email() {
+        let svc = service(
+            Users {
+                by_id: None,
+                by_email: None,
+            },
+            Friends(None),
+        );
+        let req = InviteMemberRequest {
+            user_id: None,
+            email: None,
+            role: MemberRole::Editor,
+        };
+        let err = svc.invite_member(PLAN, OWNER, req).await.unwrap_err();
+        assert!(matches!(err, DomainError::Validation(_)));
+    }
+
+    #[tokio::test]
+    async fn rejects_inviting_self_by_user_id() {
+        let svc = service(
+            Users {
+                by_id: Some(user(OWNER)),
+                by_email: None,
+            },
+            Friends(Some(friendship(FriendStatus::Accepted))),
+        );
+        let err = svc
+            .invite_member(PLAN, OWNER, invite_by_user(OWNER))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DomainError::Validation(_)));
+    }
+
+    #[tokio::test]
+    async fn invites_by_email_still_works() {
+        let svc = service(
+            Users {
+                by_id: None,
+                by_email: Some(user(FRIEND)),
+            },
+            Friends(None),
+        );
+        let req = InviteMemberRequest {
+            user_id: None,
+            email: Some("friend@example.com".into()),
+            role: MemberRole::Editor,
+        };
+        let member = svc
+            .invite_member(PLAN, OWNER, req)
+            .await
+            .expect("email invite should still work");
+        assert_eq!(member.user_id, FRIEND);
     }
 }

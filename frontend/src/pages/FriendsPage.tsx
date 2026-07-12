@@ -17,6 +17,7 @@ import {
   useFriendsCache,
   useFriendSuggestions,
 } from '../hooks/use-friends'
+import { copyToClipboard } from '../utils/clipboard'
 import './tab-page.css'
 import './FriendsPage.css'
 
@@ -144,10 +145,9 @@ export default function FriendsPage() {
   }
 
   const copyLink = async (url: string) => {
-    try {
-      await navigator.clipboard.writeText(url)
+    if (await copyToClipboard(url)) {
       showToast('搭子链接已复制', 'success')
-    } catch {
+    } else {
       showToast('无法复制搭子链接', 'error')
     }
   }

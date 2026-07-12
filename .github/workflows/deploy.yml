@@ -405,6 +405,17 @@ jobs:
           install -m 644 "$stage/deploy/docker/agentgateway/config.yaml" "$live/agentgateway/config.yaml"
           install -m 644 "$stage/deploy/docker/caddy/Caddyfile" "$live/caddy/Caddyfile"
 
+          # Persist the deployed tag so the on-disk .env matches what is running.
+          # Without this a later manual `docker compose up` reads a stale
+          # IMAGE_TAG and silently downgrades below the migrated DB schema. The
+          # pre-mutation .env is already captured in "$backup" (restored on
+          # rollback), and $deploy_tag is validated as sha-<40 hex> above.
+          if grep -q '^IMAGE_TAG=' "$live/.env"; then
+            sed -i "s|^IMAGE_TAG=.*|IMAGE_TAG=$deploy_tag|" "$live/.env"
+          else
+            printf 'IMAGE_TAG=%s\n' "$deploy_tag" >> "$live/.env"
+          fi
+
           cd "$live"
           export IMAGE_TAG="$deploy_tag"
           docker compose "${profiles[@]}" config --quiet
