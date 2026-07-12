@@ -179,7 +179,7 @@ mod tests {
             id: plan_id,
             owner_id,
             title: "Trip".into(),
-            destination_city: "Kyoto".into(),
+            cities: vec!["Kyoto".into()],
             start_date: None,
             end_date: None,
             description: None,
@@ -217,7 +217,6 @@ mod tests {
     fn update_req(resource_version: i32) -> UpdatePlanRequest {
         UpdatePlanRequest {
             title: Some("New title".into()),
-            destination_city: None,
             start_date: None,
             end_date: None,
             description: None,

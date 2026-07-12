@@ -126,7 +126,7 @@ mod tests {
             id: plan_id,
             owner_id,
             title: "测试规划".into(),
-            destination_city: "杭州".into(),
+            cities: vec!["杭州".into()],
             start_date: None,
             end_date: None,
             description: None,

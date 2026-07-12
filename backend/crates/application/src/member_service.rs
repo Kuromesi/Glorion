@@ -346,7 +346,7 @@ mod tests {
             id: PLAN,
             owner_id: OWNER,
             title: "Trip".into(),
-            destination_city: "Kyoto".into(),
+            cities: vec!["Kyoto".into()],
             start_date: None,
             end_date: None,
             description: None,

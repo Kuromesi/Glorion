@@ -32,8 +32,6 @@ pub struct SearchPlacesParams {
 pub struct CreatePlanParams {
     /// Plan title
     pub title: String,
-    /// Destination city
-    pub destination_city: String,
     /// Start date (YYYY-MM-DD, optional)
     pub start_date: Option<String>,
     /// End date (YYYY-MM-DD, optional)
@@ -152,7 +150,7 @@ impl TripPlanMcpServer {
         }
     }
 
-    /// Create a new trip plan with title and destination city.
+    /// Create a new trip plan with a title.
     #[tool(
         name = "create_trip_plan",
         description = "Create a new trip plan. Requires authentication."
@@ -164,7 +162,6 @@ impl TripPlanMcpServer {
         };
         let req = CreatePlanRequest {
             title: params.0.title.clone(),
-            destination_city: params.0.destination_city.clone(),
             start_date: params.0.start_date.as_ref().and_then(|d| d.parse().ok()),
             end_date: params.0.end_date.as_ref().and_then(|d| d.parse().ok()),
             description: params.0.description.clone(),
