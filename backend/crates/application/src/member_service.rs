@@ -524,6 +524,14 @@ mod tests {
         async fn shared_trip_count(&self, _: Uuid, _: Uuid) -> Result<i64, DomainError> {
             Ok(0)
         }
+        async fn mutual_friends(
+            &self,
+            _: Uuid,
+            _: Uuid,
+            _: i64,
+        ) -> Result<Vec<domain::friend::MutualFriend>, DomainError> {
+            Ok(vec![])
+        }
         async fn list_feed(&self, _: Uuid, _: i64) -> Result<Vec<FeedEvent>, DomainError> {
             Ok(vec![])
         }

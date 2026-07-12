@@ -97,6 +97,12 @@ pub trait FriendRepository: Send + Sync {
         Ok(Vec::new())
     }
     async fn shared_trip_count(&self, first: Uuid, second: Uuid) -> Result<i64, DomainError>;
+    async fn mutual_friends(
+        &self,
+        a: Uuid,
+        b: Uuid,
+        limit: i64,
+    ) -> Result<Vec<domain::friend::MutualFriend>, DomainError>;
     async fn list_feed(&self, user_id: Uuid, limit: i64) -> Result<Vec<FeedEvent>, DomainError>;
 }
 
