@@ -18,6 +18,7 @@ use application::{
     plan_service::PlanService,
     point_service::PointService,
     ports::{MapProvider, WeatherProvider},
+    profile_service::ProfileService,
     public_service::PublicService,
     route_service::RouteService,
     settings_service::SettingsService,
@@ -86,6 +87,7 @@ pub fn create_router(
     route_service: Arc<RouteService>,
     member_service: Arc<MemberService>,
     friend_service: Arc<FriendService>,
+    profile_service: Arc<ProfileService>,
     public_service: Arc<PublicService>,
     settings_service: Arc<SettingsService>,
     ai_service: Arc<AiService>,
@@ -236,6 +238,11 @@ pub fn create_router(
         )
         .with_state(friend_state);
 
+    let profile_routes = Router::new()
+        .route("/{id}/profile", get(routes::users::get_user_profile))
+        .route("/{id}/plans", get(routes::users::list_user_plans))
+        .with_state(profile_service);
+
     let public_service_clone = public_service.clone();
 
     let public_routes = Router::new()
@@ -322,6 +329,7 @@ pub fn create_router(
     let api = Router::new()
         .nest("/api/v1/auth", auth_routes)
         .nest("/api/v1/users", user_routes)
+        .nest("/api/v1/users", profile_routes)
         .nest("/api/v1/plans", plan_routes)
         .nest("/api/v1/map", map_routes)
         .nest("/api/v1/plans/{plan_id}/points", point_routes)
