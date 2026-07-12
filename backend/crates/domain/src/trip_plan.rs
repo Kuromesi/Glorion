@@ -16,7 +16,7 @@ pub struct TripPlan {
     pub id: Uuid,
     pub owner_id: Uuid,
     pub title: String,
-    pub destination_city: String,
+    pub cities: Vec<String>,
     pub start_date: Option<NaiveDate>,
     pub end_date: Option<NaiveDate>,
     pub description: Option<String>,
@@ -34,8 +34,6 @@ pub struct TripPlan {
 pub struct CreatePlanRequest {
     #[validate(length(min = 1, max = 200))]
     pub title: String,
-    #[validate(length(min = 1, max = 100))]
-    pub destination_city: String,
     pub start_date: Option<NaiveDate>,
     pub end_date: Option<NaiveDate>,
     #[validate(length(max = 2000))]
@@ -48,8 +46,6 @@ pub struct CreatePlanRequest {
 pub struct UpdatePlanRequest {
     #[validate(length(min = 1, max = 200))]
     pub title: Option<String>,
-    #[validate(length(min = 1, max = 100))]
-    pub destination_city: Option<String>,
     pub start_date: Option<Option<NaiveDate>>,
     pub end_date: Option<Option<NaiveDate>>,
     #[validate(length(max = 2000))]
