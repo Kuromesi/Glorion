@@ -231,11 +231,11 @@ impl PlanRepository for PgPlanRepository {
     ) -> Result<PaginatedResult<TripPlan>, DomainError> {
         let (count_sql, query_sql) = if city.is_some() {
             (
-                "SELECT COUNT(*) FROM trip_plans WHERE visibility::TEXT = 'public' AND deleted_at IS NULL AND $1 = ANY(cities)",
+                "SELECT COUNT(*) FROM trip_plans WHERE visibility = 'public' AND deleted_at IS NULL AND cities @> ARRAY[$1]",
                 "SELECT id, owner_id, title, cities, start_date, end_date, description, \
                         visibility::TEXT as visibility, cover_image_url, day_count, resource_version, published_at, \
                         created_at, updated_at, deleted_at \
-                 FROM trip_plans WHERE visibility::TEXT = 'public' AND deleted_at IS NULL AND $1 = ANY(cities) \
+                 FROM trip_plans WHERE visibility = 'public' AND deleted_at IS NULL AND cities @> ARRAY[$1] \
                  ORDER BY published_at DESC NULLS LAST LIMIT $2 OFFSET $3",
             )
         } else {
