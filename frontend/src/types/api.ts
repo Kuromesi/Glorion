@@ -31,7 +31,7 @@ export interface TripPlan {
   id: string
   owner_id: string
   title: string
-  destination_city: string
+  cities: string[]
   start_date: string | null
   end_date: string | null
   description: string | null
