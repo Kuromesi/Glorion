@@ -4,6 +4,7 @@ import type { FriendCode, Friendship } from '../../api/friends'
 import { usersApi, type PublicUserSearchResult } from '../../api/users'
 import Button from '../ui/Button'
 import FriendsAvatar from './FriendsAvatar'
+import FriendCodeScanner from './FriendCodeScanner'
 
 type AddTab = 'search' | 'scan' | 'code'
 
@@ -15,6 +16,7 @@ interface AddFriendSheetProps {
   onRetryCode: () => void
   onRotateCode: () => Promise<void>
   rotatingCode?: boolean
+  onScanFriendCode: (code: string) => void
 }
 
 const SearchIcon = () => (
@@ -52,6 +54,15 @@ function canSearch(term: string) {
   return Array.from(normalized).length >= 3
 }
 
+function shareUrlOrigin(friendCode?: FriendCode) {
+  if (!friendCode) return undefined
+  try {
+    return new URL(friendCode.share_url).origin
+  } catch {
+    return undefined
+  }
+}
+
 export default function AddFriendSheet({
   friendCode,
   friendCodeError = false,
@@ -60,6 +71,7 @@ export default function AddFriendSheet({
   onRetryCode,
   onRotateCode,
   rotatingCode = false,
+  onScanFriendCode,
 }: AddFriendSheetProps) {
   const [activeTab, setActiveTab] = useState<AddTab>('search')
   const [term, setTerm] = useState('')
@@ -203,14 +215,7 @@ export default function AddFriendSheet({
         ) : null}
         {activeTab === 'scan' ? (
           <div role="tabpanel" className="friends-pane friends-scan">
-            <div className="friends-scanbox">
-              <i className="tl" />
-              <i className="tr" />
-              <i className="bl" />
-              <i className="br" />
-              <span />
-            </div>
-            <p className="friends-hint">扫码功能即将开放。你可以先让对方分享搭子链接。</p>
+            <FriendCodeScanner onScan={onScanFriendCode} expectedOrigin={shareUrlOrigin(friendCode)} />
           </div>
         ) : null}
         {activeTab === 'code' ? (
@@ -236,25 +241,26 @@ export default function AddFriendSheet({
                 重新加载
               </Button>
             ) : null}
-            <Button
-              variant="secondary"
-              size="sm"
-              className="friends-copy-button"
-              disabled={!friendCode || rotatingCode}
-              onClick={() => friendCode && onCopy(friendCode.share_url)}
-              aria-label="复制搭子链接"
-            >
-              复制链接
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={!friendCode || rotatingCode}
-              onClick={() => void onRotateCode()}
-              aria-label="重置搭子码"
-            >
-              {rotatingCode ? '重置中…' : '重置搭子码'}
-            </Button>
+            <div className="friends-code-actions">
+              <Button
+                size="sm"
+                className="friends-copy-button"
+                disabled={!friendCode || rotatingCode}
+                onClick={() => friendCode && onCopy(friendCode.share_url)}
+                aria-label="复制搭子链接"
+              >
+                复制链接
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!friendCode || rotatingCode}
+                onClick={() => void onRotateCode()}
+                aria-label="重置搭子码"
+              >
+                {rotatingCode ? '重置中…' : '重置搭子码'}
+              </Button>
+            </div>
           </div>
         ) : null}
       </div>
