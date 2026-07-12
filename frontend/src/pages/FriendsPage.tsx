@@ -207,6 +207,7 @@ export default function FriendsPage() {
           onRetryCode={() => void refetchFriendCode()}
           onRotateCode={rotateFriendCode}
           rotatingCode={rotatingFriendCode}
+          onScanFriendCode={setPendingFriendCode}
         />
 
         {requests.length > 0 ? (

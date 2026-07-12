@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import FriendsPage from './FriendsPage'
 import { friendsApi } from '../api/friends'
 import { membersApi } from '../api/members'
 import { usersApi } from '../api/users'
+import { startFriendCodeScanner } from '../components/friends/friend-code-scanner'
 
 const navigate = vi.fn()
 const showToast = vi.fn()
@@ -28,6 +29,7 @@ vi.mock('../api/friends', () => ({
 }))
 vi.mock('../api/users', () => ({ usersApi: { search: vi.fn() } }))
 vi.mock('../api/members', () => ({ membersApi: { update: vi.fn() } }))
+vi.mock('../components/friends/friend-code-scanner', () => ({ startFriendCodeScanner: vi.fn() }))
 
 const response = <T>(data: T) =>
   Promise.resolve({ data: { success: true, data, error: null, pagination: null } }) as never
@@ -91,6 +93,24 @@ describe('FriendsPage', () => {
     expect(view.getByRole('tab', { name: '我的码' })).toBeTruthy()
     expect(await view.findByText('小林')).toBeTruthy()
     expect(view.getByText('共同 3 段旅程')).toBeTruthy()
+  })
+
+  it('groups related scan and friend-code actions into paired rows', async () => {
+    const view = renderPage()
+
+    fireEvent.click(view.getByRole('tab', { name: '扫码' }))
+    const openCamera = view.getByRole('button', { name: '打开相机扫码' })
+    const uploadCode = view.getByLabelText('从相册选择搭子二维码')
+    const scanActions = openCamera.closest('.friends-scan-actions')
+    expect(scanActions).toBeTruthy()
+    expect(scanActions).toBe(uploadCode.closest('.friends-scan-actions'))
+
+    fireEvent.click(view.getByRole('tab', { name: '我的码' }))
+    const copyLink = await view.findByRole('button', { name: '复制搭子链接' })
+    const rotateCode = view.getByRole('button', { name: '重置搭子码' })
+    const codeActions = copyLink.closest('.friends-code-actions')
+    expect(codeActions).toBeTruthy()
+    expect(codeActions).toBe(rotateCode.closest('.friends-code-actions'))
   })
 
   it('searches and sends a friend request once', async () => {
@@ -252,5 +272,24 @@ describe('FriendsPage', () => {
     await waitFor(() => expect(friendsApi.send).toHaveBeenCalledWith({ friend_code: 'ABCD2345' }))
     expect(friendsApi.send).toHaveBeenCalledTimes(1)
     expect(showToast).toHaveBeenCalledWith('已成为搭子', 'success')
+  })
+
+  it('requires confirmation before consuming a scanned friend code', async () => {
+    let scan: ((value: string) => void) | undefined
+    vi.mocked(startFriendCodeScanner).mockImplementation(async (_video, onResult) => {
+      scan = onResult
+      return { stop: vi.fn() }
+    })
+    const view = renderPage()
+
+    fireEvent.click(view.getByRole('tab', { name: '扫码' }))
+    fireEvent.click(view.getByRole('button', { name: '打开相机扫码' }))
+    await view.findByText('将搭子二维码放入框内')
+    act(() => scan?.('https://glorion.test/friends#code=ABCD2345'))
+
+    expect(friendsApi.send).not.toHaveBeenCalled()
+    expect(await view.findByRole('dialog', { name: '添加搭子' })).toBeTruthy()
+    fireEvent.click(view.getByRole('button', { name: '确认添加' }))
+    await waitFor(() => expect(friendsApi.send).toHaveBeenCalledWith({ friend_code: 'ABCD2345' }))
   })
 })
