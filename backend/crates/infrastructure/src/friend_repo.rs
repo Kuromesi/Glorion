@@ -428,6 +428,7 @@ impl FriendRepository for PgFriendRepository {
             FROM fa JOIN fb ON fa.uid = fb.uid \
             JOIN users u ON u.id = fa.uid \
             WHERE u.id NOT IN ($1, $2) \
+            ORDER BY u.display_name, u.id \
             LIMIT $3";
         let rows = sqlx::query(sql)
             .bind(a)

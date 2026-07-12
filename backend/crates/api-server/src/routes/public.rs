@@ -44,6 +44,10 @@ pub async fn list_public_plans(
     })
 }
 
+/// Requires an authenticated viewer (AuthUser) — the visibility gate needs the viewer identity.
+/// NOTE: if the anonymous /explore square is re-enabled for logged-out browsing, switch these to
+/// an OptionalAuthUser extractor (viewer: Option<Uuid>, treat None as stranger) so public plans
+/// stay readable without a token.
 pub async fn get_public_plan(
     State(svc): State<Arc<PublicService>>,
     AuthUser(viewer): AuthUser,
@@ -62,6 +66,10 @@ pub async fn list_public_plan_points(
     Ok(ApiResponse(points))
 }
 
+/// Requires an authenticated viewer (AuthUser) — the visibility gate needs the viewer identity.
+/// NOTE: if the anonymous /explore square is re-enabled for logged-out browsing, switch these to
+/// an OptionalAuthUser extractor (viewer: Option<Uuid>, treat None as stranger) so public plans
+/// stay readable without a token.
 pub async fn list_comments(
     State(svc): State<Arc<PublicService>>,
     AuthUser(viewer): AuthUser,

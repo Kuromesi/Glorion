@@ -108,7 +108,19 @@ impl ProfileService {
             .find_by_id(target)
             .await?
             .ok_or_else(|| DomainError::NotFound("user not found".into()))?;
-        let rel = self.relation(viewer, target).await?;
+
+        // Single find_between call for non-self viewers; derive relation from it.
+        let (rel, friendship) = if viewer == target {
+            (ProfileRelation::SelfUser, None)
+        } else {
+            match self.friend_repo.find_between(viewer, target).await? {
+                Some(f) if f.status == FriendStatus::Accepted => {
+                    (ProfileRelation::Friend, Some(f))
+                }
+                other => (ProfileRelation::Stranger, other),
+            }
+        };
+
         let plans = self
             .plan_repo
             .list_by_owner_visibility(target, &Self::visibilities_for(&rel))
@@ -139,8 +151,7 @@ impl ProfileService {
         let (shared_trips, mutual_friends) = match rel {
             ProfileRelation::SelfUser => (0, vec![]),
             _ => {
-                let f = self.friend_repo.find_between(viewer, target).await?;
-                let shared = f.map(|x| x.shared_trips).unwrap_or(0);
+                let shared = friendship.map(|x| x.shared_trips).unwrap_or(0);
                 let mutual = self.friend_repo.mutual_friends(viewer, target, 6).await?;
                 (shared, mutual)
             }
