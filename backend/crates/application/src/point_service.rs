@@ -74,7 +74,16 @@ impl PointService {
         // Owner or accepted editor may add points.
         self.verify_access(user_id, plan_id).await?;
         self.ensure_not_duplicate_point(plan_id, &req).await?;
-        self.point_repo.create(plan_id, user_id, &req).await
+        let created = self.point_repo.create(plan_id, user_id, &req).await?;
+        self.recompute_cities(plan_id).await?;
+        Ok(created)
+    }
+
+    /// Recompute and persist the plan's derived cities from its current points.
+    async fn recompute_cities(&self, plan_id: Uuid) -> Result<(), DomainError> {
+        let points = self.point_repo.list_by_plan(plan_id).await?;
+        let cities = domain::cities::derive_cities(&points);
+        self.plan_repo.update_cities(plan_id, &cities).await
     }
 
     /// Adopt a whole AI plan option: insert many points atomically, skipping any
@@ -131,6 +140,8 @@ impl PointService {
             .create_many(plan_id, user_id, &accepted)
             .await?;
 
+        self.recompute_cities(plan_id).await?;
+
         Ok(BatchCreatePointsResult {
             created,
             skipped_duplicates,
@@ -176,7 +187,8 @@ impl PointService {
         user_id: Uuid,
     ) -> Result<(), DomainError> {
         self.verify_access(user_id, plan_id).await?;
-        self.point_repo.delete(plan_id, point_id).await
+        self.point_repo.delete(plan_id, point_id).await?;
+        self.recompute_cities(plan_id).await
     }
 
     /// Return the ids of connections that reference `point_id` (as either
@@ -219,9 +231,12 @@ impl PointService {
         }
 
         self.verify_access(user_id, plan_id).await?;
-        self.point_repo
+        let updated = self
+            .point_repo
             .update(plan_id, point_id, &req, client_version)
-            .await
+            .await?;
+        self.recompute_cities(plan_id).await?;
+        Ok(updated)
     }
 
     pub async fn add_point_photos(
@@ -335,6 +350,7 @@ mod tests {
 
     struct MockPlanRepo {
         plan: TripPlan,
+        cities_written: std::sync::Mutex<Vec<String>>,
     }
 
     #[async_trait]
@@ -373,6 +389,15 @@ mod tests {
             _city: Option<&str>,
         ) -> Result<PaginatedResult<TripPlan>, DomainError> {
             unimplemented!()
+        }
+
+        async fn update_cities(
+            &self,
+            _plan_id: Uuid,
+            cities: &[String],
+        ) -> Result<(), DomainError> {
+            *self.cities_written.lock().unwrap() = cities.to_vec();
+            Ok(())
         }
 
         async fn soft_delete(&self, _id: Uuid) -> Result<(), DomainError> {
@@ -619,6 +644,50 @@ mod tests {
             .await;
 
         assert!(matches!(result, Err(DomainError::Conflict(_))));
+    }
+
+    #[tokio::test]
+    async fn add_point_recomputes_cities() {
+        let owner_id = Uuid::new_v4();
+        let plan_id = Uuid::new_v4();
+
+        // Point repo returns two points in 上海 and one in 杭州 (order/count →
+        // ["上海", "杭州"]). Build the service manually so we can inspect the
+        // plan repo's recorded cities after the add.
+        let mut sh1 = make_point(plan_id, owner_id, "外滩", None, dec("121.49"), dec("31.24"));
+        sh1.city = Some("上海".into());
+        let mut sh2 = make_point(plan_id, owner_id, "豫园", None, dec("121.49"), dec("31.22"));
+        sh2.city = Some("上海".into());
+        let hz = make_point(plan_id, owner_id, "西湖", None, dec("120.15"), dec("30.25"));
+
+        let plan_repo = Arc::new(MockPlanRepo {
+            plan: sample_plan(owner_id, plan_id),
+            cities_written: std::sync::Mutex::new(Vec::new()),
+        });
+        let service = PointService::new(
+            Arc::new(MockPointRepo {
+                points: vec![sh1, sh2, hz],
+            }),
+            plan_repo.clone(),
+            Arc::new(MockMemberRepo { membership: None }),
+            Arc::new(MockConnectionRepo {
+                connections: vec![],
+            }),
+        );
+
+        service
+            .add_point(
+                plan_id,
+                owner_id,
+                make_request("南京路", None, dec("121.47"), dec("31.23")),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(
+            *plan_repo.cities_written.lock().unwrap(),
+            vec!["上海".to_string(), "杭州".to_string()]
+        );
     }
 
     #[tokio::test]
@@ -1046,7 +1115,7 @@ mod tests {
             id: plan_id,
             owner_id,
             title: "测试规划".into(),
-            destination_city: "杭州".into(),
+            cities: vec!["杭州".into()],
             start_date: None,
             end_date: None,
             description: None,
@@ -1107,6 +1176,7 @@ mod tests {
             Arc::new(MockPointRepo { points }),
             Arc::new(MockPlanRepo {
                 plan: sample_plan(owner_id, plan_id),
+                cities_written: std::sync::Mutex::new(Vec::new()),
             }),
             Arc::new(MockMemberRepo { membership }),
             Arc::new(MockConnectionRepo { connections }),
