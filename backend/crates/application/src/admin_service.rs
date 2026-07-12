@@ -269,6 +269,8 @@ mod tests {
             status: status.into(),
             created_at: Utc::now(),
             updated_at: Utc::now(),
+            bio: None,
+            home_city: None,
         }
     }
 

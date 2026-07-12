@@ -245,6 +245,8 @@ mod enforcement_tests {
             status: status.into(),
             created_at: Utc::now(),
             updated_at: Utc::now(),
+            bio: None,
+            home_city: None,
         }
     }
 
@@ -268,6 +270,8 @@ mod enforcement_tests {
                 status: status.into(),
                 created_at: Utc::now(),
                 updated_at: Utc::now(),
+                bio: None,
+                home_city: None,
             })
         }
         async fn find_by_id(&self, _id: Uuid) -> Result<Option<User>, DomainError> {
@@ -292,6 +296,17 @@ mod enforcement_tests {
             _offset: i64,
         ) -> Result<Vec<User>, DomainError> {
             Ok(self.existing.clone().into_iter().collect())
+        }
+        async fn update_profile(
+            &self,
+            _id: Uuid,
+            _display_name: Option<&str>,
+            _bio: Option<&str>,
+            _home_city: Option<&str>,
+        ) -> Result<User, DomainError> {
+            self.existing
+                .clone()
+                .ok_or_else(|| DomainError::NotFound("user".into()))
         }
     }
 
@@ -406,6 +421,8 @@ mod enforcement_tests {
             status: status.into(),
             created_at: Utc::now(),
             updated_at: Utc::now(),
+            bio: None,
+            home_city: None,
         }
     }
 

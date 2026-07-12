@@ -377,6 +377,8 @@ mod tests {
             status: STATUS_ACTIVE.into(),
             created_at: Utc::now(),
             updated_at: Utc::now(),
+            bio: None,
+            home_city: None,
         }
     }
 
@@ -460,6 +462,15 @@ mod tests {
         }
         async fn search(&self, _: &str, _: i64, _: i64) -> Result<Vec<User>, DomainError> {
             Ok(vec![])
+        }
+        async fn update_profile(
+            &self,
+            _: Uuid,
+            _: Option<&str>,
+            _: Option<&str>,
+            _: Option<&str>,
+        ) -> Result<User, DomainError> {
+            unused()
         }
     }
 

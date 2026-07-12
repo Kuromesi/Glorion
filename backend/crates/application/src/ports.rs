@@ -37,6 +37,13 @@ pub trait UserRepository: Send + Sync {
         ))
     }
     async fn search(&self, term: &str, limit: i64, offset: i64) -> Result<Vec<User>, DomainError>;
+    async fn update_profile(
+        &self,
+        id: Uuid,
+        display_name: Option<&str>,
+        bio: Option<&str>,
+        home_city: Option<&str>,
+    ) -> Result<User, DomainError>;
 }
 
 /// Minimal write port used by authenticated transports to record user activity.

@@ -35,6 +35,8 @@ pub(crate) fn map_row_to_user(row: &PgRow) -> Result<User, DomainError> {
         updated_at: row
             .try_get::<DateTime<Utc>, _>("updated_at")
             .map_err(crate::map_db_err)?,
+        bio: row.try_get("bio").map_err(crate::map_db_err)?,
+        home_city: row.try_get("home_city").map_err(crate::map_db_err)?,
     })
 }
 
@@ -161,6 +163,31 @@ impl UserRepository for PgUserRepository {
         .await
         .map_err(crate::map_db_err)?;
         rows.iter().map(map_row_to_user).collect()
+    }
+
+    async fn update_profile(
+        &self,
+        id: Uuid,
+        display_name: Option<&str>,
+        bio: Option<&str>,
+        home_city: Option<&str>,
+    ) -> Result<User, DomainError> {
+        let row = sqlx::query(
+            "UPDATE users SET \
+               display_name = COALESCE($2, display_name), \
+               bio = COALESCE($3, bio), \
+               home_city = COALESCE($4, home_city), \
+               updated_at = NOW() \
+             WHERE id = $1 RETURNING *",
+        )
+        .bind(id)
+        .bind(display_name)
+        .bind(bio)
+        .bind(home_city)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(crate::map_db_err)?;
+        map_row_to_user(&row)
     }
 }
 
