@@ -66,7 +66,7 @@ const sharedPlan: TripPlan = {
   cities: ['杭州'],
   start_date: null,
   end_date: null,
-  visibility: 'shared',
+  visibility: 'friends',
   day_count: 4,
 }
 

@@ -83,7 +83,7 @@ describe('SharePanel permissions', () => {
     // Friends tab is active by default; the email input lives behind the 邮箱 tab.
     expect(view.getByRole('dialog', { name: '邀请搭子共同编辑' })).toBeTruthy()
     expect(view.getByText('京都')).toBeTruthy()
-    expect(view.getByText('5 天 · 私密')).toBeTruthy()
+    expect(view.getByText('5 天 · 仅自己')).toBeTruthy()
     expect(view.getByRole('tab', { name: '我的搭子' }).getAttribute('aria-selected')).toBe('true')
     expect(view.queryByRole('textbox', { name: '搭子邮箱' })).toBeNull()
     expect(view.getByRole('tab', { name: '邮箱邀请' })).toBeTruthy()
