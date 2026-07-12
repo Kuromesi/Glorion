@@ -77,10 +77,7 @@ impl MemberService {
                     .await?
                     .ok_or_else(|| DomainError::NotFound("invitee not found".into()))?;
 
-                let friendship = self
-                    .friend_repo
-                    .find_between(user_id, invitee.id)
-                    .await?;
+                let friendship = self.friend_repo.find_between(user_id, invitee.id).await?;
                 let is_friend = friendship
                     .map(|f| f.status == FriendStatus::Accepted)
                     .unwrap_or(false);
@@ -91,12 +88,13 @@ impl MemberService {
                 }
                 invitee.id
             }
-            (None, Some(email)) => self
-                .user_repo
-                .find_by_email(email)
-                .await?
-                .ok_or_else(|| DomainError::NotFound("no user found with that email".into()))?
-                .id,
+            (None, Some(email)) => {
+                self.user_repo
+                    .find_by_email(email)
+                    .await?
+                    .ok_or_else(|| DomainError::NotFound("no user found with that email".into()))?
+                    .id
+            }
         };
 
         // Cannot invite yourself
