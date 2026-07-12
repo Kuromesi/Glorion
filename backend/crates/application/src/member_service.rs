@@ -179,7 +179,11 @@ impl MemberService {
                 role: MemberRole::Owner,
             });
         }
-        collaborators.extend(self.member_repo.list_accepted_collaborators(plan_id).await?);
+        collaborators.extend(
+            self.member_repo
+                .list_accepted_collaborators(plan_id)
+                .await?,
+        );
         Ok(collaborators)
     }
 
@@ -772,7 +776,10 @@ mod tests {
         assert_eq!(list[1].user_id, FRIEND);
         // Privacy: the serialized payload must carry no email field.
         let json = serde_json::to_string(&list).unwrap();
-        assert!(!json.contains("email"), "collaborator payload leaked email: {json}");
+        assert!(
+            !json.contains("email"),
+            "collaborator payload leaked email: {json}"
+        );
     }
 
     #[tokio::test]
@@ -806,10 +813,7 @@ mod tests {
                 collaborators: vec![],
             },
         );
-        let err = svc
-            .list_collaborators(PLAN, FRIEND)
-            .await
-            .unwrap_err();
+        let err = svc.list_collaborators(PLAN, FRIEND).await.unwrap_err();
         assert!(matches!(err, DomainError::Forbidden(_)));
     }
 }
