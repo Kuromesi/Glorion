@@ -45,6 +45,11 @@ export function ProfilePage() {
     return (
       <main className="tab-page profile-page">
         <div className="tab-page__shell">
+          <nav className="topbar" aria-label="页面导航">
+            <button type="button" className="iconbtn" aria-label="返回" onClick={() => navigate(-1)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+            </button>
+          </nav>
           <div aria-busy="true" aria-label="加载中" style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center', padding: '40px 0' }}>
             <Skeleton width={92} height={92} radius={46} />
             <Skeleton width="50%" height={22} />
@@ -60,6 +65,11 @@ export function ProfilePage() {
     return (
       <main className="tab-page profile-page">
         <div className="tab-page__shell">
+          <nav className="topbar" aria-label="页面导航">
+            <button type="button" className="iconbtn" aria-label="返回" onClick={() => navigate(-1)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+            </button>
+          </nav>
           <div className="profile-empty glass-card" role="status">
             <p>暂时无法加载这位用户的主页</p>
           </div>
@@ -79,6 +89,18 @@ export function ProfilePage() {
   return (
     <main className="tab-page profile-page">
       <div className="tab-page__shell">
+        <nav className="topbar" aria-label="页面导航">
+          <button type="button" className="iconbtn" aria-label="返回" onClick={() => navigate(-1)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+          </button>
+          <button type="button" className="iconbtn" aria-label="更多" onClick={stub}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="5" r="1" />
+              <circle cx="12" cy="12" r="1" />
+              <circle cx="12" cy="19" r="1" />
+            </svg>
+          </button>
+        </nav>
         {/* identity */}
         <section className="identity" aria-label="个人信息">
           <div className="avatar-xl" aria-hidden="true">
