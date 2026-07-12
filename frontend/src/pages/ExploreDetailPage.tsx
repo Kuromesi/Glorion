@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { publicApi, type Comment } from '../api/public'
 import type { PlanPoint } from '../api/points'
 import type { TripPlan } from '../types/api'
@@ -97,6 +97,7 @@ export default function ExploreDetailPage() {
   const navigate = useNavigate()
   const token = useAuthStore(s => s.token)
   const { showToast } = useToast()
+  const queryClient = useQueryClient()
 
   // ---- data fetching ----
   const planQ = useQuery({
@@ -216,8 +217,10 @@ export default function ExploreDetailPage() {
     setSubmitting(true)
     try {
       const { data } = await publicApi.addComment(id, newComment)
-      // Optimistic-ish: prepend the new comment
-      commentsQ.data?.push(data.data)
+      // Immutable cache update so React Query detects the change
+      queryClient.setQueryData(['explore-comments', id], (prev: Comment[] | undefined) =>
+        prev ? [...prev, data.data] : [data.data],
+      )
       setNewComment('')
     } catch {
       showToast('评论发送失败', 'error')
