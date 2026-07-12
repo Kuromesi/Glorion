@@ -711,6 +711,13 @@ mod tests {
         ) -> Result<PaginatedResult<TripPlan>, DomainError> {
             unimplemented!()
         }
+        async fn update_cities(
+            &self,
+            _plan_id: Uuid,
+            _cities: &[String],
+        ) -> Result<(), DomainError> {
+            Ok(())
+        }
         async fn soft_delete(&self, _id: Uuid) -> Result<(), DomainError> {
             unimplemented!()
         }
@@ -847,6 +854,12 @@ mod tests {
         async fn list_by_plan(&self, _p: Uuid) -> Result<Vec<PlanMember>, DomainError> {
             unimplemented!()
         }
+        async fn list_accepted_collaborators(
+            &self,
+            _plan_id: Uuid,
+        ) -> Result<Vec<domain::plan_member::PlanCollaborator>, DomainError> {
+            Ok(vec![])
+        }
         async fn update_status(&self, _id: Uuid, _s: MemberStatus) -> Result<(), DomainError> {
             unimplemented!()
         }
@@ -934,7 +947,7 @@ mod tests {
             id: plan_id,
             owner_id,
             title: "测试规划".into(),
-            destination_city: "杭州".into(),
+            cities: vec!["杭州".into()],
             start_date: None,
             end_date: None,
             description: None,

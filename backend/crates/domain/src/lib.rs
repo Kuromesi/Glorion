@@ -1,4 +1,5 @@
 pub mod ai_conversation;
+pub mod cities;
 pub mod comment;
 pub mod crypto;
 pub mod custom_model;

@@ -3,7 +3,7 @@ import { friendsApi, type FeedEvent, type FriendRequest, type Friendship } from 
 import { membersApi } from '../api/members'
 import AddFriendSheet from '../components/friends/AddFriendSheet'
 import FriendFeed from '../components/friends/FriendFeed'
-import FriendRequestList from '../components/friends/FriendRequestList'
+import FriendRequestPanel from '../components/friends/FriendRequestPanel'
 import FriendRow from '../components/friends/FriendRow'
 import FriendsAvatar from '../components/friends/FriendsAvatar'
 import Modal from '../components/Modal'
@@ -18,13 +18,14 @@ import {
   useFriendSuggestions,
 } from '../hooks/use-friends'
 import { copyToClipboard } from '../utils/clipboard'
+import { apiErrorMessage } from '../utils/api-error'
 import './tab-page.css'
 import './FriendsPage.css'
 
+// Map backend error codes to Chinese; the raw `error.message` is English and
+// must not reach the UI. Callers pass a context-specific fallback.
 function apiMessage(error: unknown, fallback: string) {
-  return (
-    (error as { response?: { data?: { error?: { message?: string } } } }).response?.data?.error?.message ?? fallback
-  )
+  return apiErrorMessage(error, fallback)
 }
 
 function FriendsLoading() {
@@ -51,7 +52,6 @@ export default function FriendsPage() {
   const { data: feed = [], isError: feedError, refetch: refetchFeed } = useFriendFeed()
   const { data: friendCode, isError: friendCodeError, refetch: refetchFriendCode } = useFriendCode()
   const cache = useFriendsCache()
-  const [requestsOpen, setRequestsOpen] = useState(false)
   const [busyRequestIds, setBusyRequestIds] = useState<Set<string>>(() => new Set())
   const busyRequestsRef = useRef(new Set<string>())
   const sendInFlightRef = useRef(new Set<string>())
@@ -210,38 +210,7 @@ export default function FriendsPage() {
           onScanFriendCode={setPendingFriendCode}
         />
 
-        {requests.length > 0 ? (
-          <button
-            type="button"
-            className="friends-request-banner"
-            onClick={() => setRequestsOpen(true)}
-            aria-label={`查看 ${requests.length} 个好友请求`}
-          >
-            <span className="friends-request-stack">
-              {requests.slice(0, 3).map(request => (
-                <FriendsAvatar
-                  key={request.id}
-                  name={request.friend_display_name}
-                  avatarUrl={request.friend_avatar_url}
-                  size="sm"
-                />
-              ))}
-            </span>
-            <span>
-              <strong>{requests.length} 个新的好友请求</strong>
-              <small>
-                {requests
-                  .slice(0, 2)
-                  .map(request => request.friend_display_name)
-                  .join('、')}{' '}
-                想加你为搭子
-              </small>
-            </span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-              <path d="M9 6l6 6-6 6" />
-            </svg>
-          </button>
-        ) : null}
+        <FriendRequestPanel requests={requests} busyIds={busyRequestIds} onRespond={respond} />
         {requestsError ? <button onClick={() => void refetchRequests()}>好友请求加载失败，点击重试</button> : null}
 
         <section aria-labelledby="friend-feed-heading">
@@ -315,13 +284,6 @@ export default function FriendsPage() {
         {suggestionsError ? <button onClick={() => void refetchSuggestions()}>推荐加载失败，点击重试</button> : null}
       </div>
 
-      <FriendRequestList
-        requests={requests}
-        open={requestsOpen}
-        busyIds={busyRequestIds}
-        onClose={() => setRequestsOpen(false)}
-        onRespond={respond}
-      />
       {pendingFriendCode ? (
         <Modal
           title="添加搭子"

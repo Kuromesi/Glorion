@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
 import SharePanel from './SharePanel'
-import { membersApi, type PlanMember } from '../api/members'
+import { membersApi, type PlanCollaborator, type PlanMember } from '../api/members'
 
 const showToast = vi.fn()
 
@@ -28,6 +28,7 @@ vi.mock('../hooks/use-friends', () => ({
 vi.mock('../api/members', () => ({
   membersApi: {
     list: vi.fn(),
+    collaborators: vi.fn(),
     invite: vi.fn(),
     remove: vi.fn(),
   },
@@ -46,14 +47,22 @@ const pendingMember: PlanMember = {
   updated_at: '2026-07-10T00:00:00Z',
 }
 
-const apiResponse = (members: PlanMember[]) =>
-  Promise.resolve({ data: { success: true, data: members, error: null, pagination: null } })
+const ownerCollaborator: PlanCollaborator = {
+  user_id: 'owner-1',
+  display_name: 'Alice',
+  avatar_url: null,
+  role: 'owner',
+}
+
+const apiResponse = <T>(data: T[]) =>
+  Promise.resolve({ data: { success: true, data, error: null, pagination: null } })
 
 afterEach(cleanup)
 
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(membersApi.list).mockReturnValue(apiResponse([pendingMember]) as never)
+  vi.mocked(membersApi.collaborators).mockReturnValue(apiResponse([ownerCollaborator]) as never)
   Object.defineProperty(navigator, 'clipboard', {
     configurable: true,
     value: { writeText: vi.fn().mockResolvedValue(undefined) },
@@ -103,7 +112,10 @@ describe('SharePanel permissions', () => {
 
     expect(view.queryByRole('tab', { name: '搭子' })).toBeNull()
     expect(view.queryByRole('textbox', { name: '搭子邮箱' })).toBeNull()
+    // Read-only collaborator roster: name + role, no email, no remove control.
     await waitFor(() => expect(view.getByText('Alice')).toBeTruthy())
+    expect(view.getByText('拥有者')).toBeTruthy()
+    expect(view.queryByText('alice@example.com')).toBeNull()
     expect(view.queryByRole('button', { name: '移除 Alice' })).toBeNull()
     expect(view.getByText('只有规划所有者可以邀请或移除成员')).toBeTruthy()
   })

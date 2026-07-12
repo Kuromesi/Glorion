@@ -7,7 +7,7 @@ use domain::{
     map::{GeocodeResult, PlaceResult, PoiDetail, ReverseGeocodeResult},
     pagination::{PaginatedResult, PaginationParams},
     plan_connection::{CreateConnectionRequest, PlanConnection},
-    plan_member::{MemberRole, MemberStatus, PlanMember},
+    plan_member::{MemberRole, MemberStatus, PlanCollaborator, PlanMember},
     plan_point::{CreatePointRequest, PlanPoint, UpdatePointRequest},
     plan_route::{PlanRoute, RouteCalculationResult, RouteMode},
     trip_plan::{CreatePlanRequest, TripPlan, UpdatePlanRequest},
@@ -112,6 +112,9 @@ pub trait PlanRepository: Send + Sync {
         params: &PaginationParams,
         city: Option<&str>,
     ) -> Result<PaginatedResult<TripPlan>, DomainError>;
+    /// Overwrite the plan's derived cities set. Called by PointService after any
+    /// point mutation. Does not bump resource_version.
+    async fn update_cities(&self, plan_id: Uuid, cities: &[String]) -> Result<(), DomainError>;
     async fn soft_delete(&self, id: Uuid) -> Result<(), DomainError>;
 }
 
@@ -204,6 +207,13 @@ pub trait MemberRepository: Send + Sync {
     ) -> Result<PlanMember, DomainError>;
     async fn find_by_id(&self, id: Uuid) -> Result<Option<PlanMember>, DomainError>;
     async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanMember>, DomainError>;
+    /// Accepted members of the plan as privacy-safe collaborators (no email or
+    /// invite metadata). Excludes the owner, who has no member row; callers add
+    /// the owner separately.
+    async fn list_accepted_collaborators(
+        &self,
+        plan_id: Uuid,
+    ) -> Result<Vec<PlanCollaborator>, DomainError>;
     async fn update_status(&self, id: Uuid, status: MemberStatus) -> Result<(), DomainError>;
     /// Update role and/or status in a single statement so the two never land in a
     /// partially-applied state. `None` fields are left unchanged.

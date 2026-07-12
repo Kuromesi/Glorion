@@ -118,7 +118,7 @@ mod tests {
     use async_trait::async_trait;
     use chrono::Utc;
     use domain::pagination::{PaginatedResult, PaginationParams};
-    use domain::plan_member::PlanMember;
+    use domain::plan_member::{PlanCollaborator, PlanMember};
     use domain::trip_plan::{CreatePlanRequest, PlanVisibility, TripPlan, UpdatePlanRequest};
 
     fn sample_plan(owner_id: Uuid, plan_id: Uuid) -> TripPlan {
@@ -126,7 +126,7 @@ mod tests {
             id: plan_id,
             owner_id,
             title: "测试规划".into(),
-            destination_city: "杭州".into(),
+            cities: vec!["杭州".into()],
             start_date: None,
             end_date: None,
             description: None,
@@ -232,6 +232,14 @@ mod tests {
             unimplemented!()
         }
 
+        async fn update_cities(
+            &self,
+            _plan_id: Uuid,
+            _cities: &[String],
+        ) -> Result<(), DomainError> {
+            Ok(())
+        }
+
         async fn soft_delete(&self, _id: Uuid) -> Result<(), DomainError> {
             unimplemented!()
         }
@@ -301,6 +309,13 @@ mod tests {
         }
 
         async fn list_by_plan(&self, _plan_id: Uuid) -> Result<Vec<PlanMember>, DomainError> {
+            unimplemented!()
+        }
+
+        async fn list_accepted_collaborators(
+            &self,
+            _plan_id: Uuid,
+        ) -> Result<Vec<PlanCollaborator>, DomainError> {
             unimplemented!()
         }
 

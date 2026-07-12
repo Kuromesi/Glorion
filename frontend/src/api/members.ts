@@ -14,8 +14,19 @@ export interface PlanMember {
   updated_at: string
 }
 
+/** Privacy-safe participant, returned to non-owner members by `collaborators`.
+ * Carries no email or invite metadata — see the backend's list_collaborators. */
+export interface PlanCollaborator {
+  user_id: string
+  display_name: string
+  avatar_url: string | null
+  role: 'owner' | 'editor'
+}
+
 export const membersApi = {
   list: (planId: string) => client.get<ApiResponse<PlanMember[]>>(`/plans/${planId}/members`),
+  collaborators: (planId: string) =>
+    client.get<ApiResponse<PlanCollaborator[]>>(`/plans/${planId}/members/collaborators`),
   invite: (planId: string, data: { user_id?: string; email?: string; role: 'editor' }) =>
     client.post<ApiResponse<PlanMember>>(`/plans/${planId}/members`, data),
   update: (planId: string, memberId: string, data: { status?: string; role?: string }) =>

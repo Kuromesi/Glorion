@@ -1,5 +1,6 @@
 import type { TripPlan } from '../../types/api'
 import { getPlanDayCount } from '../../utils/plan-utils'
+import { formatPlanCities } from '../../utils/plan-cities'
 import RouteArtwork from './RouteArtwork'
 
 function formatDate(date: string): string {
@@ -50,7 +51,7 @@ export default function PlanJournalCard({ plan, featured, index, isOwner, onOpen
           <div>
             <h2>{plan.title}</h2>
             <p>
-              {plan.destination_city} · {formatDateRange(plan.start_date, plan.end_date)}
+              {[formatPlanCities(plan.cities), formatDateRange(plan.start_date, plan.end_date)].filter(Boolean).join(' · ')}
             </p>
           </div>
           {isOwner ? (

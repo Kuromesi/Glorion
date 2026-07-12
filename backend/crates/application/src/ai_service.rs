@@ -697,9 +697,14 @@ impl AiService {
 
             if let Some(plan) = plan {
                 preamble.push_str("<plan_data>\n");
+                let cities_line = if plan.cities.is_empty() {
+                    String::new()
+                } else {
+                    format!("- 涉及城市: {}\n", plan.cities.join("、"))
+                };
                 preamble.push_str(&format!(
-                    "当前旅行计划信息：\n- 标题: {}\n- 目的地: {}\n",
-                    plan.title, plan.destination_city
+                    "当前旅行计划信息：\n- 标题: {}\n{}",
+                    plan.title, cities_line
                 ));
 
                 if let Some(start) = plan.start_date {

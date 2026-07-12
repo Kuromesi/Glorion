@@ -554,7 +554,6 @@ pub struct UpdatePlanTool {
 #[derive(Debug, Deserialize)]
 pub struct UpdatePlanArgs {
     pub title: Option<String>,
-    pub destination_city: Option<String>,
     pub start_date: Option<Option<String>>,
     pub end_date: Option<Option<String>>,
     pub description: Option<Option<String>>,
@@ -572,12 +571,11 @@ impl Tool for UpdatePlanTool {
     async fn definition(&self, _prompt: String) -> ToolDefinition {
         ToolDefinition {
             name: Self::NAME.to_string(),
-            description: "Update current plan metadata such as title, destination city, date range, description, visibility, and day count. Uses the current version automatically.".to_string(),
+            description: "Update current plan metadata such as title, date range, description, visibility, and day count. Uses the current version automatically.".to_string(),
             parameters: serde_json::json!({
                 "type": "object",
                 "properties": {
                     "title": {"type": "string", "description": "New plan title"},
-                    "destination_city": {"type": "string", "description": "New destination city"},
                     "start_date": {"type": ["string", "null"], "description": "Start date as YYYY-MM-DD, or null to clear"},
                     "end_date": {"type": ["string", "null"], "description": "End date as YYYY-MM-DD, or null to clear"},
                     "description": {"type": ["string", "null"], "description": "Plan description, or null to clear"},
@@ -597,7 +595,6 @@ impl Tool for UpdatePlanTool {
 
         let req = UpdatePlanRequest {
             title: args.title,
-            destination_city: args.destination_city,
             start_date: parse_optional_date(args.start_date, "start_date")?,
             end_date: parse_optional_date(args.end_date, "end_date")?,
             description: args.description,

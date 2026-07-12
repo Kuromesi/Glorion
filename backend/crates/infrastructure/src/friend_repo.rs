@@ -450,7 +450,7 @@ async fn public_plan_events(
     limit: i64,
 ) -> Result<Vec<FeedEvent>, DomainError> {
     let rows = sqlx::query(
-        "SELECT tp.id, tp.title, tp.destination_city, tp.updated_at, u.id AS actor_id, \
+        "SELECT tp.id, tp.title, tp.cities, tp.updated_at, u.id AS actor_id, \
                 u.display_name, u.avatar_url, u.last_seen_at AS actor_last_seen_at \
          FROM trip_plans tp JOIN users u ON u.id = tp.owner_id \
          WHERE tp.visibility = 'public' AND tp.deleted_at IS NULL AND EXISTS ( \
@@ -474,7 +474,11 @@ async fn public_plan_events(
                 trip: Some(FeedTrip {
                     id: row.try_get("id").map_err(crate::map_db_err)?,
                     title: row.try_get("title").map_err(crate::map_db_err)?,
-                    meta: row.try_get("destination_city").map_err(crate::map_db_err)?,
+                    meta: row
+                        .try_get::<Vec<String>, _>("cities")
+                        .map_err(crate::map_db_err)?
+                        .into_iter()
+                        .next(),
                 }),
                 action: None,
                 online: actor_online(row)?,
@@ -490,7 +494,7 @@ async fn invite_events(
     limit: i64,
 ) -> Result<Vec<FeedEvent>, DomainError> {
     let rows = sqlx::query(
-        "SELECT pm.id, pm.plan_id, pm.created_at, tp.title, tp.destination_city, \
+        "SELECT pm.id, pm.plan_id, pm.created_at, tp.title, tp.cities, \
                 u.id AS actor_id, u.display_name, u.avatar_url, u.last_seen_at AS actor_last_seen_at \
          FROM plan_members pm JOIN trip_plans tp ON tp.id = pm.plan_id AND tp.deleted_at IS NULL \
          JOIN users u ON u.id = pm.invited_by \
@@ -517,7 +521,11 @@ async fn invite_events(
                 trip: Some(FeedTrip {
                     id: plan_id,
                     title: row.try_get("title").map_err(crate::map_db_err)?,
-                    meta: row.try_get("destination_city").map_err(crate::map_db_err)?,
+                    meta: row
+                        .try_get::<Vec<String>, _>("cities")
+                        .map_err(crate::map_db_err)?
+                        .into_iter()
+                        .next(),
                 }),
                 action: Some(FeedAction {
                     action_type: "accept_trip_invitation".into(),

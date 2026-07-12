@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { plansApi } from '../api/plans'
 import { spawnGlowPulse } from '../utils/ripple'
-import { PLACEHOLDER_CITY } from '../utils/agent-intent'
 import AgentSheet from './AgentSheet'
 
 export default function AgentFab() {
@@ -19,10 +18,7 @@ export default function AgentFab() {
       // Create the plan immediately with a neutral placeholder and go straight to
       // the editor — the AI title is generated in the background there and patched
       // in (the model can take ~30s, too long to block the homepage on).
-      const { data } = await plansApi.create({
-        title: '新规划',
-        destination_city: PLACEHOLDER_CITY,
-      })
+      const { data } = await plansApi.create({ title: '新规划' })
       setOpen(false)
       navigate(`/plans/${data.data.id}/edit`, {
         state: { openAI: true, initialPrompt: text, generateTitle: true },

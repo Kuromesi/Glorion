@@ -17,7 +17,6 @@ export default function PlansPage() {
   const { prepend, remove } = usePlansCache()
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [createTitle, setCreateTitle] = useState('')
-  const [createCity, setCreateCity] = useState('')
   const [isCreating, setIsCreating] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<TripPlan | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -31,14 +30,12 @@ export default function PlansPage() {
 
   const handleCreate = async () => {
     const title = createTitle.trim()
-    const city = createCity.trim()
-    if (title && city && !isCreating) {
+    if (title && !isCreating) {
       setIsCreating(true)
       try {
-        const { data } = await plansApi.create({ title, destination_city: city })
+        const { data } = await plansApi.create({ title })
         prepend(data.data)
         setCreateTitle('')
-        setCreateCity('')
         setShowCreateModal(false)
         showToast('规划已创建', 'success')
       } catch {
@@ -132,7 +129,7 @@ export default function PlansPage() {
           <Modal
             title="创建规划"
             confirmText="创建"
-            confirmDisabled={isCreating || !createTitle.trim() || !createCity.trim()}
+            confirmDisabled={isCreating || !createTitle.trim()}
             onConfirm={handleCreate}
             onCancel={() => setShowCreateModal(false)}
           >
@@ -144,15 +141,6 @@ export default function PlansPage() {
                   value={createTitle}
                   onChange={e => setCreateTitle(e.target.value)}
                   placeholder="例如：上海周末散步"
-                />
-              </label>
-              <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
-                目的地城市
-                <input
-                  className="input-field"
-                  value={createCity}
-                  onChange={e => setCreateCity(e.target.value)}
-                  placeholder="例如：上海"
                 />
               </label>
             </div>

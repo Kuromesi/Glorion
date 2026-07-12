@@ -47,7 +47,7 @@ const ownerPlan: TripPlan = {
   id: 'plan-1',
   owner_id: 'owner-1',
   title: '上海周末散步',
-  destination_city: '上海',
+  cities: ['上海'],
   start_date: '2026-07-12',
   end_date: '2026-07-14',
   description: null,
@@ -63,7 +63,7 @@ const sharedPlan: TripPlan = {
   id: 'plan-2',
   owner_id: 'owner-2',
   title: '杭州共享之旅',
-  destination_city: '杭州',
+  cities: ['杭州'],
   start_date: null,
   end_date: null,
   visibility: 'shared',
@@ -96,7 +96,7 @@ describe('PlansPage route journal', () => {
   })
 
   it('creates a trimmed plan and updates the shared cache', async () => {
-    const createdPlan = { ...ownerPlan, id: 'plan-created', title: '南京秋日漫游', destination_city: '南京' }
+    const createdPlan = { ...ownerPlan, id: 'plan-created', title: '南京秋日漫游', cities: ['南京'] }
     vi.mocked(plansApi.create).mockResolvedValue({ data: { data: createdPlan } } as never)
     const view = render(createElement(PlansPage))
 
@@ -108,14 +108,11 @@ describe('PlansPage route journal', () => {
     fireEvent.change(within(dialog).getByRole('textbox', { name: '规划标题' }), {
       target: { value: '  南京秋日漫游  ' },
     })
-    fireEvent.change(within(dialog).getByRole('textbox', { name: '目的地城市' }), {
-      target: { value: '  南京  ' },
-    })
     expect(confirm.hasAttribute('disabled')).toBe(false)
     fireEvent.click(confirm)
 
     await waitFor(() =>
-      expect(plansApi.create).toHaveBeenCalledWith({ title: '南京秋日漫游', destination_city: '南京' }),
+      expect(plansApi.create).toHaveBeenCalledWith({ title: '南京秋日漫游' }),
     )
     expect(mocks.prepend).toHaveBeenCalledWith(createdPlan)
     expect(mocks.showToast).toHaveBeenCalledWith('规划已创建', 'success')
@@ -130,9 +127,6 @@ describe('PlansPage route journal', () => {
     const dialog = view.getByRole('dialog', { name: '创建规划' })
     fireEvent.change(within(dialog).getByRole('textbox', { name: '规划标题' }), {
       target: { value: '南京秋日漫游' },
-    })
-    fireEvent.change(within(dialog).getByRole('textbox', { name: '目的地城市' }), {
-      target: { value: '南京' },
     })
     const confirm = within(dialog).getByRole('button', { name: '创建' })
 

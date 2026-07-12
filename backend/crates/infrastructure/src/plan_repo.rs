@@ -47,7 +47,7 @@ pub(crate) fn map_row_to_trip_plan(row: &PgRow) -> Result<TripPlan, DomainError>
         id: row.try_get("id").map_err(crate::map_db_err)?,
         owner_id: row.try_get("owner_id").map_err(crate::map_db_err)?,
         title: row.try_get("title").map_err(crate::map_db_err)?,
-        destination_city: row.try_get("destination_city").map_err(crate::map_db_err)?,
+        cities: row.try_get("cities").map_err(crate::map_db_err)?,
         start_date: row.try_get("start_date").map_err(crate::map_db_err)?,
         end_date: row.try_get("end_date").map_err(crate::map_db_err)?,
         description: row.try_get("description").map_err(crate::map_db_err)?,
@@ -78,15 +78,14 @@ impl PlanRepository for PgPlanRepository {
         req: &CreatePlanRequest,
     ) -> Result<TripPlan, DomainError> {
         let row = sqlx::query(
-            "INSERT INTO trip_plans (owner_id, title, destination_city, start_date, end_date, description, day_count) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7) \
-             RETURNING id, owner_id, title, destination_city, start_date, end_date, description, \
+            "INSERT INTO trip_plans (owner_id, title, start_date, end_date, description, day_count) \
+             VALUES ($1, $2, $3, $4, $5, $6) \
+             RETURNING id, owner_id, title, cities, start_date, end_date, description, \
                        visibility::TEXT as visibility, cover_image_url, day_count, resource_version, published_at, \
                        created_at, updated_at, deleted_at",
         )
         .bind(owner_id)
         .bind(&req.title)
-        .bind(&req.destination_city)
         .bind(req.start_date)
         .bind(req.end_date)
         .bind(&req.description)
@@ -100,7 +99,7 @@ impl PlanRepository for PgPlanRepository {
 
     async fn find_by_id(&self, id: Uuid) -> Result<Option<TripPlan>, DomainError> {
         let row = sqlx::query(
-            "SELECT id, owner_id, title, destination_city, start_date, end_date, description, \
+            "SELECT id, owner_id, title, cities, start_date, end_date, description, \
                     visibility::TEXT as visibility, cover_image_url, day_count, resource_version, published_at, \
                     created_at, updated_at, deleted_at \
              FROM trip_plans WHERE id = $1",
@@ -130,7 +129,7 @@ impl PlanRepository for PgPlanRepository {
         .map_err(crate::map_db_err)?;
 
         let rows = sqlx::query(
-            "SELECT id, owner_id, title, destination_city, start_date, end_date, description, \
+            "SELECT id, owner_id, title, cities, start_date, end_date, description, \
                     visibility::TEXT as visibility, cover_image_url, day_count, resource_version, published_at, \
                     created_at, updated_at, deleted_at \
              FROM trip_plans WHERE owner_id = $1 AND deleted_at IS NULL \
@@ -163,10 +162,6 @@ impl PlanRepository for PgPlanRepository {
             sets.push(format!("title = ${param_idx}"));
             param_idx += 1;
         }
-        if req.destination_city.is_some() {
-            sets.push(format!("destination_city = ${param_idx}"));
-            param_idx += 1;
-        }
         if req.start_date.is_some() {
             sets.push(format!("start_date = ${param_idx}"));
             param_idx += 1;
@@ -193,7 +188,7 @@ impl PlanRepository for PgPlanRepository {
         let set_clause = sets.join(", ");
         let sql = format!(
             "UPDATE trip_plans SET {set_clause} WHERE id = $1 AND resource_version = ${param_idx} \
-             RETURNING id, owner_id, title, destination_city, start_date, end_date, description, \
+             RETURNING id, owner_id, title, cities, start_date, end_date, description, \
                        visibility::TEXT as visibility, cover_image_url, day_count, resource_version, published_at, \
                        created_at, updated_at, deleted_at"
         );
@@ -202,9 +197,6 @@ impl PlanRepository for PgPlanRepository {
 
         if let Some(ref title) = req.title {
             query = query.bind(title);
-        }
-        if let Some(ref city) = req.destination_city {
-            query = query.bind(city);
         }
         if let Some(ref sd) = req.start_date {
             query = query.bind(*sd);
@@ -239,17 +231,17 @@ impl PlanRepository for PgPlanRepository {
     ) -> Result<PaginatedResult<TripPlan>, DomainError> {
         let (count_sql, query_sql) = if city.is_some() {
             (
-                "SELECT COUNT(*) FROM trip_plans WHERE visibility::TEXT = 'public' AND deleted_at IS NULL AND destination_city = $1",
-                "SELECT id, owner_id, title, destination_city, start_date, end_date, description, \
+                "SELECT COUNT(*) FROM trip_plans WHERE visibility = 'public' AND deleted_at IS NULL AND cities @> ARRAY[$1]",
+                "SELECT id, owner_id, title, cities, start_date, end_date, description, \
                         visibility::TEXT as visibility, cover_image_url, day_count, resource_version, published_at, \
                         created_at, updated_at, deleted_at \
-                 FROM trip_plans WHERE visibility::TEXT = 'public' AND deleted_at IS NULL AND destination_city = $1 \
+                 FROM trip_plans WHERE visibility = 'public' AND deleted_at IS NULL AND cities @> ARRAY[$1] \
                  ORDER BY published_at DESC NULLS LAST LIMIT $2 OFFSET $3",
             )
         } else {
             (
                 "SELECT COUNT(*) FROM trip_plans WHERE visibility::TEXT = 'public' AND deleted_at IS NULL",
-                "SELECT id, owner_id, title, destination_city, start_date, end_date, description, \
+                "SELECT id, owner_id, title, cities, start_date, end_date, description, \
                         visibility::TEXT as visibility, cover_image_url, day_count, resource_version, published_at, \
                         created_at, updated_at, deleted_at \
                  FROM trip_plans WHERE visibility::TEXT = 'public' AND deleted_at IS NULL \
@@ -296,6 +288,16 @@ impl PlanRepository for PgPlanRepository {
             items,
             pagination: PaginationInfo::new(params.page(), params.limit(), total),
         })
+    }
+
+    async fn update_cities(&self, plan_id: Uuid, cities: &[String]) -> Result<(), DomainError> {
+        sqlx::query("UPDATE trip_plans SET cities = $2, updated_at = NOW() WHERE id = $1")
+            .bind(plan_id)
+            .bind(cities)
+            .execute(&self.pool)
+            .await
+            .map_err(crate::map_db_err)?;
+        Ok(())
     }
 
     async fn soft_delete(&self, id: Uuid) -> Result<(), DomainError> {
