@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { publicApi, type Comment } from '../api/public'
 import type { TripPlan } from '../types/api'
+import { formatPlanCities } from '../utils/plan-cities'
 import { useAuthStore } from '../stores/auth-store'
 import { useToast } from '../components/toast-context'
 
@@ -113,7 +114,7 @@ export default function ExploreDetailPage() {
         {plan.title}
       </h1>
       <p style={{ color: 'var(--text-muted)', fontSize: 14, marginBottom: 4 }}>
-        {plan.destination_city} · {plan.start_date || '日期待定'}
+        {[formatPlanCities(plan.cities), plan.start_date || '日期待定'].filter(Boolean).join(' · ')}
         {plan.end_date ? ` - ${plan.end_date}` : ''}
       </p>
       {plan.description && (

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { publicApi } from '../api/public'
 import type { TripPlan } from '../types/api'
 import { getPlanDayCount } from '../utils/plan-utils'
+import { formatPlanCities } from '../utils/plan-cities'
 import TabBar from '../components/TabBar'
 import { useToast } from '../components/toast-context'
 import { PlanListSkeleton } from '../components/Skeleton'
@@ -124,7 +125,7 @@ export default function ExplorePage() {
   const keyword = search.trim().toLowerCase()
   const filteredPlans = keyword
     ? plans.filter(p =>
-        [p.title, p.destination_city, p.description || ''].some(value => value.toLowerCase().includes(keyword)),
+        [p.title, p.cities.join(' '), p.description || ''].some(value => value.toLowerCase().includes(keyword)),
       )
     : plans
 
@@ -223,7 +224,7 @@ export default function ExplorePage() {
                 <div style={{ padding: '14px 16px' }}>
                   <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text)', marginBottom: 3 }}>{p.title}</div>
                   <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 10 }}>
-                    {p.destination_city} · {p.start_date || '日期待定'}
+                    {[formatPlanCities(p.cities), p.start_date || '日期待定'].filter(Boolean).join(' · ')}
                     {p.end_date && ` - ${p.end_date}`}
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -242,7 +243,7 @@ export default function ExplorePage() {
                           <circle cx="6" cy="5" r="2.5" />
                           <path d="M6 1C4 1 2 2.5 2 4.5 2 7 6 11 6 11s4-4 4-6.5C10 2.5 8 1 6 1z" />
                         </svg>
-                        {p.destination_city}
+                        {formatPlanCities(p.cities)}
                       </span>
                       {days && (
                         <span

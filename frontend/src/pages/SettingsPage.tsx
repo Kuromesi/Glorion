@@ -63,7 +63,7 @@ export default function SettingsPage() {
     }
   }
 
-  const cityCount = new Set(plans.map(p => p.destination_city).filter(Boolean)).size
+  const cityCount = new Set(plans.flatMap(p => p.cities)).size
   const dayTotal = plans.reduce((sum, p) => sum + (p.day_count || 0), 0)
   const publicCount = plans.filter(p => p.visibility === 'public').length
 
