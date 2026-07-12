@@ -17,6 +17,14 @@ function sortOnlineFirst(a: Friendship, b: Friendship) {
   return a.online ? -1 : 1
 }
 
+const UsersIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="9" cy="8" r="3.2" />
+    <path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5" />
+    <path d="M16 5.5a3 3 0 010 5.6M17.5 14c2.4.4 4 2.3 4 5" />
+  </svg>
+)
+
 export default function FriendPicker({ existingMemberUserIds, onInvite, inviting }: FriendPickerProps) {
   const { data: friends, isLoading, isError } = useFriends()
   const [term, setTerm] = useState('')
@@ -28,6 +36,10 @@ export default function FriendPicker({ existingMemberUserIds, onInvite, inviting
     const filtered = needle ? list.filter(f => f.friend_display_name.toLowerCase().includes(needle)) : list
     return [...filtered].sort(sortOnlineFirst)
   }, [friends, term])
+
+  // Avatars for the invite button — derived from the full list so a search filter
+  // doesn't drop already-picked friends from the button preview.
+  const selectedFriends = useMemo(() => (friends ?? []).filter(f => selected.has(f.friend_id)), [friends, selected])
 
   const toggle = (friendId: string) => {
     setSelected(previous => {
@@ -71,7 +83,11 @@ export default function FriendPicker({ existingMemberUserIds, onInvite, inviting
             搭子列表加载失败
           </p>
         ) : rows.length === 0 ? (
-          <p className="friend-picker__state">{term.trim() ? '没有匹配的搭子' : '还没有搭子，先去「搭子」页添加吧'}</p>
+          <div className="friend-picker__state">
+            <UsersIcon />
+            <span>{term.trim() ? '没有匹配的搭子' : '还没有搭子，先去「搭子」页添加吧'}</span>
+            {!term.trim() ? <small>加了搭子，就能一键拉他们一起排这趟</small> : null}
+          </div>
         ) : (
           rows.map(friend => {
             const alreadyMember = existingMemberUserIds.has(friend.friend_id)
@@ -114,7 +130,14 @@ export default function FriendPicker({ existingMemberUserIds, onInvite, inviting
         disabled={selected.size === 0 || inviting}
         onClick={handleInvite}
       >
-        {inviting ? '邀请中…' : selected.size > 0 ? `邀请 ${selected.size} 位搭子` : '选择搭子后邀请'}
+        {selected.size > 0 && !inviting ? (
+          <span className="friend-picker__cta-stack" aria-hidden="true">
+            {selectedFriends.slice(0, 3).map(f => (
+              <FriendsAvatar key={f.friend_id} name={f.friend_display_name} avatarUrl={f.friend_avatar_url} size="sm" />
+            ))}
+          </span>
+        ) : null}
+        <span>{inviting ? '邀请中…' : selected.size > 0 ? `邀请 ${selected.size} 位搭子` : '选择搭子后邀请'}</span>
       </button>
     </div>
   )

@@ -62,18 +62,28 @@ beforeEach(() => {
 
 describe('SharePanel permissions', () => {
   it('defaults the owner to the friends tab with an email fallback tab', () => {
-    const view = render(createElement(SharePanel, { planId: 'plan-1', canManage: true, onClose: vi.fn() }))
+    const view = render(
+      createElement(SharePanel, {
+        planId: 'plan-1',
+        canManage: true,
+        onClose: vi.fn(),
+        trip: { city: '京都', days: 5, visibility: 'private' },
+      }),
+    )
 
     // Friends tab is active by default; the email input lives behind the 邮箱 tab.
-    expect(view.getByRole('tab', { name: '搭子' }).getAttribute('aria-selected')).toBe('true')
+    expect(view.getByRole('dialog', { name: '邀请搭子共同编辑' })).toBeTruthy()
+    expect(view.getByText('京都')).toBeTruthy()
+    expect(view.getByText('5 天 · 私密')).toBeTruthy()
+    expect(view.getByRole('tab', { name: '我的搭子' }).getAttribute('aria-selected')).toBe('true')
     expect(view.queryByRole('textbox', { name: '搭子邮箱' })).toBeNull()
-    expect(view.getByRole('tab', { name: '邮箱' })).toBeTruthy()
+    expect(view.getByRole('tab', { name: '邮箱邀请' })).toBeTruthy()
   })
 
   it('lets the plan owner invite by email and remove collaborators', async () => {
     const view = render(createElement(SharePanel, { planId: 'plan-1', canManage: true, onClose: vi.fn() }))
 
-    fireEvent.click(view.getByRole('tab', { name: '邮箱' }))
+    fireEvent.click(view.getByRole('tab', { name: '邮箱邀请' }))
     expect(view.getByRole('textbox', { name: '搭子邮箱' })).toBeTruthy()
     expect(view.getByRole('button', { name: '邀请搭子' })).toBeTruthy()
     await waitFor(() => expect(view.getByRole('button', { name: '移除 Alice' })).toBeTruthy())
@@ -84,7 +94,7 @@ describe('SharePanel permissions', () => {
       createElement(SharePanel, { planId: 'plan-1', canManage: true, onClose: vi.fn(), initialTab: 'email' }),
     )
 
-    expect(view.getByRole('tab', { name: '邮箱' }).getAttribute('aria-selected')).toBe('true')
+    expect(view.getByRole('tab', { name: '邮箱邀请' }).getAttribute('aria-selected')).toBe('true')
     expect(view.getByRole('textbox', { name: '搭子邮箱' })).toBeTruthy()
   })
 
@@ -101,7 +111,7 @@ describe('SharePanel permissions', () => {
   it('copies an acceptance link for pending invitations', async () => {
     const view = render(createElement(SharePanel, { planId: 'plan-1', canManage: true, onClose: vi.fn() }))
 
-    fireEvent.click(view.getByRole('tab', { name: '邮箱' }))
+    fireEvent.click(view.getByRole('tab', { name: '邮箱邀请' }))
     const copyButton = await view.findByRole('button', { name: '复制 Alice 的邀请链接' })
     fireEvent.click(copyButton)
 
@@ -111,5 +121,27 @@ describe('SharePanel permissions', () => {
       ),
     )
     expect(showToast).toHaveBeenCalledWith('邀请链接已复制', 'success')
+  })
+
+  it('closes with Escape', () => {
+    const onClose = vi.fn()
+    const view = render(createElement(SharePanel, { planId: 'plan-1', canManage: true, onClose }))
+
+    fireEvent.keyDown(view.getByRole('dialog', { name: '邀请搭子共同编辑' }), { key: 'Escape' })
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not close the share panel when dismissing the nested remove confirmation', async () => {
+    const onClose = vi.fn()
+    const view = render(createElement(SharePanel, { planId: 'plan-1', canManage: true, onClose }))
+    fireEvent.click(view.getByRole('tab', { name: '邮箱邀请' }))
+    fireEvent.click(await view.findByRole('button', { name: '移除 Alice' }))
+
+    const removeDialog = view.getByRole('dialog', { name: '移除搭子' })
+    fireEvent.mouseDown(removeDialog.parentElement as HTMLElement)
+
+    expect(onClose).not.toHaveBeenCalled()
+    expect(view.queryByRole('dialog', { name: '移除搭子' })).toBeNull()
   })
 })

@@ -2,28 +2,51 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  gap: 12px;
+  width: 100%;
+  gap: 10px;
 }
 
 .friend-picker__search {
   margin: 0;
 }
 
+/* Grow only to fit the rows (capped), so a short list never leaves a big void
+   between the search box and the invite button. Scrolls when there are many. */
 .friend-picker__list {
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
-  overflow: auto;
+  max-height: 46vh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
+  scrollbar-width: thin;
 }
 
+/* ---- empty / loading / error states: fill the space with direction ---- */
 .friend-picker__state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   text-align: center;
-  color: var(--text-faint);
-  font-size: var(--text-md);
-  padding: 20px 8px;
+  padding: 28px 16px;
   margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-md);
+  line-height: 1.6;
+}
+.friend-picker__state svg {
+  width: 34px;
+  height: 34px;
+  stroke: var(--text-faint);
+  fill: none;
+  stroke-width: 1.6;
+}
+.friend-picker__state small {
+  color: var(--text-faint);
+  font-size: var(--text-base);
 }
 
 .friend-picker__row {
@@ -31,29 +54,49 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 9px 10px;
   border: 1px solid transparent;
-  border-radius: 12px;
+  border-radius: 13px;
   background: none;
   cursor: pointer;
   text-align: left;
+  position: relative;
   transition:
     background 0.15s ease,
     border-color 0.15s ease;
 }
-
 .friend-picker__row:hover:not(:disabled) {
-  background: var(--bg);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.friend-picker__row:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
 }
 
+/* selected = coral edge bar + tinted row + ringed avatar */
 .friend-picker__row.is-selected {
-  background: color-mix(in srgb, var(--primary) 8%, transparent);
-  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.friend-picker__row.is-selected::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 11px;
+  bottom: 11px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+}
+.friend-picker__row.is-selected .friends-avatar {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--accent);
 }
 
 .friend-picker__row:disabled {
   cursor: default;
-  opacity: 0.55;
+  opacity: 0.5;
 }
 
 .friend-picker__who {
@@ -62,7 +105,6 @@
   display: flex;
   flex-direction: column;
 }
-
 .friend-picker__who strong {
   font-size: var(--text-lg);
   font-weight: 700;
@@ -71,18 +113,18 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
 .friend-picker__who span {
   font-size: var(--text-base);
   color: var(--text-muted);
 }
 
 .friend-picker__badge {
+  flex-shrink: 0;
   font-size: var(--text-sm);
   font-weight: 600;
-  padding: 3px 8px;
-  border-radius: 12px;
-  background: var(--bg);
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
   color: var(--text-muted);
   white-space: nowrap;
 }
@@ -93,33 +135,76 @@
   height: 24px;
   border-radius: 50%;
   border: 1.5px solid var(--border);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   font-size: 14px;
   font-weight: 700;
   color: #fff;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
 }
-
 .friend-picker__row.is-selected .friend-picker__check {
-  background: var(--primary);
-  border-color: var(--primary);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
+/* ---- invite button: shows the party you've picked ---- */
 .friend-picker__submit {
   flex-shrink: 0;
-  height: 46px;
+  min-height: 48px;
+  margin-top: 2px;
   border: none;
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--primary);
   color: #fff;
   font-size: var(--text-lg);
-  font-weight: 700;
+  font-weight: 800;
+  letter-spacing: 0.01em;
   cursor: pointer;
-  transition: opacity 0.15s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--primary) 70%, transparent);
+  transition:
+    opacity 0.15s ease,
+    transform 0.12s ease;
+}
+.friend-picker__submit:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+.friend-picker__submit:active:not(:disabled) {
+  transform: scale(0.99);
+}
+.friend-picker__submit:disabled {
+  background: color-mix(in srgb, var(--text) 12%, var(--surface));
+  color: var(--text-faint);
+  box-shadow: none;
+  cursor: not-allowed;
 }
 
-.friend-picker__submit:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.friend-picker__cta-stack {
+  display: inline-flex;
+  align-items: center;
+}
+.friend-picker__cta-stack .friends-avatar {
+  width: 24px;
+  height: 24px;
+  font-size: 10px;
+  border: 2px solid var(--primary);
+}
+.friend-picker__cta-stack .friends-avatar + .friends-avatar {
+  margin-left: -9px;
+}
+.friend-picker__cta-stack .friends-avatar__status {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .friend-picker__row,
+  .friend-picker__check,
+  .friend-picker__submit {
+    transition: none;
+  }
 }

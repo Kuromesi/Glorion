@@ -1322,7 +1322,12 @@ export default function PlanEditPage() {
 
       {showSearch && <SearchPanel onSelect={handleSearchSelect} onClose={() => setShowSearch(false)} />}
       {showShare && id && canManageShare && (
-        <SharePanel planId={id} canManage={canManageShare} onClose={() => setShowShare(false)} />
+        <SharePanel
+          planId={id}
+          canManage={canManageShare}
+          onClose={() => setShowShare(false)}
+          trip={{ city: plan.destination_city, days: plan.day_count, visibility: plan.visibility }}
+        />
       )}
 
       <ConfirmModals

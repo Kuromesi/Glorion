@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useId, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
 import { membersApi, type PlanMember } from '../api/members'
@@ -6,19 +6,38 @@ import FriendPicker from './friends/FriendPicker'
 import Modal from './Modal'
 import { useToast } from './toast-context'
 import { copyToClipboard } from '../utils/clipboard'
+import './SharePanel.css'
 
 gsap.registerPlugin(useGSAP)
 
 type ShareTab = 'friends' | 'email'
+
+interface TripInfo {
+  city?: string
+  days?: number | null
+  visibility?: 'private' | 'shared' | 'public'
+}
 
 interface Props {
   planId: string
   canManage: boolean
   onClose: () => void
   initialTab?: ShareTab
+  /** Trip context for the header (你 → 城市 · N天). Optional; falls back to a plain title. */
+  trip?: TripInfo
 }
 
-export default function SharePanel({ planId, canManage, onClose, initialTab = 'friends' }: Props) {
+const VISIBILITY_LABEL: Record<string, string> = { private: '私密', shared: '共享', public: '公开' }
+const FOCUSABLE_SELECTOR = 'button, input, textarea, select, [tabindex]'
+
+function getFocusableElements(root: HTMLElement): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    element => !element.hasAttribute('disabled') && element.tabIndex >= 0,
+  )
+}
+
+export default function SharePanel({ planId, canManage, onClose, initialTab = 'friends', trip }: Props) {
+  const titleId = useId()
   const overlayRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const inviteInFlightRef = useRef(false)
@@ -56,6 +75,33 @@ export default function SharePanel({ planId, canManage, onClose, initialTab = 'f
         showToast('共享成员加载失败', 'error')
       })
   }, [planId, showToast])
+
+  useEffect(() => {
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const firstFocusable = panelRef.current ? getFocusableElements(panelRef.current)[0] : null
+    firstFocusable?.focus()
+    return () => previouslyFocused?.focus()
+  }, [])
+
+  const handleDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      onClose()
+      return
+    }
+    if (event.key !== 'Tab' || !panelRef.current || removeTarget) return
+    const focusable = getFocusableElements(panelRef.current)
+    if (focusable.length === 0) return
+    const first = focusable[0]
+    const last = focusable[focusable.length - 1]
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault()
+      first.focus()
+    }
+  }
 
   const handleInvite = async () => {
     const normalizedEmail = email.trim()
@@ -273,84 +319,80 @@ export default function SharePanel({ planId, canManage, onClose, initialTab = 'f
   return (
     <div
       ref={overlayRef}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(0,0,0,0.4)',
-        zIndex: 1000,
-        display: 'flex',
-        alignItems: 'flex-end',
-        justifyContent: 'center',
+      className="share-panel__overlay"
+      onMouseDown={event => {
+        if (event.target === event.currentTarget) onClose()
       }}
     >
       <div
         ref={panelRef}
-        style={{
-          background: 'var(--surface)',
-          borderRadius: '20px 20px 0 0',
-          width: '100%',
-          maxWidth: 500,
-          maxHeight: '70vh',
-          display: 'flex',
-          flexDirection: 'column',
-        }}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="share-panel__dialog"
+        onMouseDown={event => event.stopPropagation()}
+        onKeyDown={handleDialogKeyDown}
       >
-        {/* Header */}
-        <div
-          style={{ padding: '20px 20px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-        >
-          <div>
-            <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text)' }}>
-              {canManage ? '搭子共享' : '协作成员'}
-            </h3>
-            <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
-              {canManage ? '邀请注册用户共同编辑这份规划' : '查看正在共同编辑这份规划的成员'}
-            </p>
+        <header className="share-panel__header">
+          <span className="share-panel__header-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <circle cx="9" cy="8" r="3" />
+              <path d="M3.8 18c.5-3 2.2-4.6 5.2-4.6 1.3 0 2.4.3 3.2.9M17 8v6m-3-3h6" strokeLinecap="round" />
+            </svg>
+          </span>
+          <div className="share-panel__header-copy">
+            <h2 id={titleId}>{canManage ? '邀请搭子共同编辑' : '协作成员'}</h2>
+            <p>{canManage ? '选择已有搭子，或通过邮箱邀请新成员。' : '查看正在共同编辑这份规划的成员。'}</p>
           </div>
-          <button
-            aria-label="关闭共享面板"
-            onClick={onClose}
-            style={{
-              minWidth: 44,
-              minHeight: 44,
-              background: 'none',
-              border: 'none',
-              fontSize: 20,
-              cursor: 'pointer',
-              color: 'var(--text-muted)',
-            }}
-          >
-            ×
-          </button>
-        </div>
+          <button className="share-panel__close" aria-label="关闭共享面板" onClick={onClose}>×</button>
+        </header>
+
+        {trip?.city ? (
+          <div className="share-panel__trip">
+            <span>本次规划</span>
+            <strong>{trip.city}</strong>
+            <span className="share-panel__trip-meta">
+              {trip.days ? `${trip.days} 天 · ` : ''}{VISIBILITY_LABEL[trip.visibility ?? 'private']}
+            </span>
+          </div>
+        ) : null}
 
         {/* Only the owner may invite or remove members. Accepted editors get a
             read-only roster instead of controls that the API would reject. */}
         {canManage ? (
           <>
-            <div className="friends-segments share-panel__tabs" role="tablist" aria-label="邀请方式">
+            <div className="share-panel__tabs" role="tablist" aria-label="邀请方式">
               <button
+                id="share-panel-tab-friends"
                 type="button"
                 role="tab"
                 aria-selected={tab === 'friends'}
+                aria-controls="share-panel-panel-friends"
                 className={tab === 'friends' ? 'is-active' : ''}
                 onClick={() => setTab('friends')}
               >
-                搭子
+                我的搭子
               </button>
               <button
+                id="share-panel-tab-email"
                 type="button"
                 role="tab"
                 aria-selected={tab === 'email'}
+                aria-controls="share-panel-panel-email"
                 className={tab === 'email' ? 'is-active' : ''}
                 onClick={() => setTab('email')}
               >
-                邮箱
+                邮箱邀请
               </button>
             </div>
 
             {tab === 'friends' ? (
-              <div role="tabpanel" style={{ flex: 1, minHeight: 0, display: 'flex', padding: '4px 20px 20px' }}>
+              <div
+                id="share-panel-panel-friends"
+                role="tabpanel"
+                aria-labelledby="share-panel-tab-friends"
+                className="share-panel__tabpanel share-panel__tabpanel--friends"
+              >
                 <FriendPicker
                   existingMemberUserIds={existingMemberUserIds}
                   onInvite={handleInviteFriends}
@@ -358,7 +400,12 @@ export default function SharePanel({ planId, canManage, onClose, initialTab = 'f
                 />
               </div>
             ) : (
-              <div role="tabpanel" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+              <div
+                id="share-panel-panel-email"
+                role="tabpanel"
+                aria-labelledby="share-panel-tab-email"
+                className="share-panel__tabpanel share-panel__tabpanel--email"
+              >
                 <div style={{ padding: '4px 20px 8px', display: 'flex', gap: 8 }}>
                   <input
                     aria-label="搭子邮箱"
