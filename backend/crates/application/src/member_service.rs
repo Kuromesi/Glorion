@@ -433,6 +433,13 @@ mod tests {
         async fn soft_delete(&self, _: Uuid) -> Result<(), DomainError> {
             unused()
         }
+        async fn list_by_owner_visibility(
+            &self,
+            _: Uuid,
+            _: &[PlanVisibility],
+        ) -> Result<Vec<TripPlan>, DomainError> {
+            unused()
+        }
     }
 
     /// `find_by_id`/`find_by_email` each return the configured user (or None).

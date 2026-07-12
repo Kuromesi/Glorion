@@ -721,6 +721,13 @@ mod tests {
         async fn soft_delete(&self, _id: Uuid) -> Result<(), DomainError> {
             unimplemented!()
         }
+        async fn list_by_owner_visibility(
+            &self,
+            _owner_id: Uuid,
+            _visibilities: &[PlanVisibility],
+        ) -> Result<Vec<TripPlan>, DomainError> {
+            unimplemented!()
+        }
     }
 
     struct FakePointRepo {

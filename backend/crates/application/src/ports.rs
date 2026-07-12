@@ -123,6 +123,11 @@ pub trait PlanRepository: Send + Sync {
     /// point mutation. Does not bump resource_version.
     async fn update_cities(&self, plan_id: Uuid, cities: &[String]) -> Result<(), DomainError>;
     async fn soft_delete(&self, id: Uuid) -> Result<(), DomainError>;
+    async fn list_by_owner_visibility(
+        &self,
+        owner_id: Uuid,
+        visibilities: &[domain::trip_plan::PlanVisibility],
+    ) -> Result<Vec<domain::trip_plan::TripPlan>, DomainError>;
 }
 
 #[async_trait]
