@@ -5,9 +5,10 @@ import PlansPage from './pages/PlansPage'
 import PlanEditPage from './pages/PlanEditPage'
 import InvitePage from './pages/InvitePage'
 import AdminPage from './pages/AdminPage'
+import ExploreDetailPage from './pages/ExploreDetailPage'
 // TODO: re-enable once polished
 // import ExplorePage from './pages/ExplorePage'
-// import ExploreDetailPage from './pages/ExploreDetailPage'
+import ProfilePage from './pages/ProfilePage'
 import SettingsPage from './pages/SettingsPage'
 import FriendsPage from './pages/FriendsPage'
 import ProtectedRoute from './components/ProtectedRoute'
@@ -46,7 +47,22 @@ export default function App() {
             />
             {/* TODO: re-enable once polished */}
             {/* <Route path="/explore" element={<ExplorePage />} /> */}
-            {/* <Route path="/explore/:id" element={<ExploreDetailPage />} /> */}
+            <Route
+              path="/u/:userId"
+              element={
+                <ProtectedRoute>
+                  <ProfilePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/explore/:id"
+              element={
+                <ProtectedRoute>
+                  <ExploreDetailPage />
+                </ProtectedRoute>
+              }
+            />
             <Route
               path="/invites/:id"
               element={

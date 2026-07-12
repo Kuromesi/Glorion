@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import type { Friendship } from '../../api/friends'
 import FriendsAvatar from './FriendsAvatar'
 
@@ -20,9 +21,29 @@ function lastSeenLabel(friendship: Friendship) {
 }
 
 export default function FriendRow({ friendship, onRemove, onInvite }: FriendRowProps) {
+  const navigate = useNavigate()
   const [managing, setManaging] = useState(false)
+
+  const handleOpenProfile = () => {
+    navigate(`/u/${friendship.friend_id}`)
+  }
+
+  const handleRowKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      handleOpenProfile()
+    }
+  }
+
   return (
-    <article className="friends-row">
+    <article
+      className="friends-row"
+      role="button"
+      tabIndex={0}
+      aria-label={`查看${friendship.friend_display_name}的主页`}
+      onClick={handleOpenProfile}
+      onKeyDown={handleRowKeyDown}
+    >
       <FriendsAvatar
         name={friendship.friend_display_name}
         avatarUrl={friendship.friend_avatar_url}
@@ -40,7 +61,14 @@ export default function FriendRow({ friendship, onRemove, onInvite }: FriendRowP
         {friendship.shared_trips}
         <span className="friends-sr-only">共同 {friendship.shared_trips} 段旅程</span>
       </span>
-      <button type="button" className="friends-row__invite" onClick={() => onInvite(friendship)}>
+      <button
+        type="button"
+        className="friends-row__invite"
+        onClick={event => {
+          event.stopPropagation()
+          onInvite(friendship)
+        }}
+      >
         邀请
       </button>
       <button
@@ -48,13 +76,22 @@ export default function FriendRow({ friendship, onRemove, onInvite }: FriendRowP
         className="friends-row__manage"
         aria-label={`管理${friendship.friend_display_name}`}
         aria-expanded={managing}
-        onClick={() => setManaging(value => !value)}
+        onClick={event => {
+          event.stopPropagation()
+          setManaging(value => !value)
+        }}
       >
         •••
       </button>
       {managing ? (
         <div className="friends-row__menu">
-          <button type="button" onClick={() => onRemove(friendship)}>
+          <button
+            type="button"
+            onClick={event => {
+              event.stopPropagation()
+              onRemove(friendship)
+            }}
+          >
             删除搭子
           </button>
         </div>
