@@ -5,7 +5,7 @@ use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use domain::error::DomainError;
-use domain::plan_member::{MemberRole, MemberStatus, PlanMember};
+use domain::plan_member::{MemberRole, MemberStatus, PlanCollaborator, PlanMember};
 use domain::trip_plan::TripPlan;
 
 use application::ports::MemberRepository;
@@ -51,6 +51,18 @@ fn map_row_to_plan_member(row: &PgRow) -> Result<PlanMember, DomainError> {
             .map_err(crate::map_db_err)?,
         user_email: row
             .try_get::<Option<String>, _>("email")
+            .map_err(crate::map_db_err)?,
+    })
+}
+
+fn map_row_to_collaborator(row: &PgRow) -> Result<PlanCollaborator, DomainError> {
+    let role_str: String = row.try_get("role").map_err(crate::map_db_err)?;
+    Ok(PlanCollaborator {
+        user_id: row.try_get("user_id").map_err(crate::map_db_err)?,
+        role: str_to_role(&role_str)?,
+        display_name: row.try_get("display_name").map_err(crate::map_db_err)?,
+        avatar_url: row
+            .try_get::<Option<String>, _>("avatar_url")
             .map_err(crate::map_db_err)?,
     })
 }
@@ -130,6 +142,27 @@ impl MemberRepository for PgMemberRepository {
 
         rows.iter()
             .map(map_row_to_plan_member)
+            .collect::<Result<Vec<_>, _>>()
+    }
+
+    async fn list_accepted_collaborators(
+        &self,
+        plan_id: Uuid,
+    ) -> Result<Vec<PlanCollaborator>, DomainError> {
+        let rows = sqlx::query(
+            "SELECT pm.user_id, pm.role::TEXT as role, u.display_name, u.avatar_url \
+             FROM plan_members pm \
+             JOIN users u ON pm.user_id = u.id \
+             WHERE pm.plan_id = $1 AND pm.status = 'accepted' \
+             ORDER BY pm.created_at",
+        )
+        .bind(plan_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(crate::map_db_err)?;
+
+        rows.iter()
+            .map(map_row_to_collaborator)
             .collect::<Result<Vec<_>, _>>()
     }
 

@@ -897,38 +897,46 @@ export default function PlanEditPage() {
                 </svg>
               )}
             </button>
-            {canManageShare && (
-              <button
-                className="plan-share-trigger"
-                aria-label="邀请搭子"
-                onClick={() => setShowShare(true)}
-                style={{
-                  minHeight: 44,
-                  padding: '0 12px',
-                  borderRadius: 16,
-                  background: 'color-mix(in srgb, var(--primary) 9%, transparent)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 6,
-                  border: 'none',
-                  cursor: 'pointer',
-                  color: 'var(--primary)',
-                  flexShrink: 0,
-                }}
-              >
+            {/* Owner invites & manages; a non-owner member (only members can stay
+                on this collaborative page) gets a read-only "查看协作成员" entry. */}
+            <button
+              className="plan-share-trigger"
+              aria-label={canManageShare ? '邀请搭子' : '查看协作成员'}
+              onClick={() => setShowShare(true)}
+              style={{
+                minHeight: 44,
+                padding: '0 12px',
+                borderRadius: 16,
+                background: 'color-mix(in srgb, var(--primary) 9%, transparent)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                border: 'none',
+                cursor: 'pointer',
+                color: 'var(--primary)',
+                flexShrink: 0,
+              }}
+            >
+              {canManageShare ? (
                 <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7">
                   <circle cx="7" cy="7" r="3" />
                   <path d="M2.5 16c.4-3 2-4.5 4.5-4.5s4.1 1.5 4.5 4.5M14 6v6M11 9h6" />
                 </svg>
-                <span
-                  className="plan-share-trigger__label"
-                  style={{ fontSize: 12, fontWeight: 650, whiteSpace: 'nowrap' }}
-                >
-                  邀请搭子
-                </span>
-              </button>
-            )}
+              ) : (
+                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7">
+                  <circle cx="7" cy="7.5" r="2.5" />
+                  <circle cx="14" cy="7.5" r="2.5" />
+                  <path d="M2 16c.3-2.6 1.8-4 4.5-4s4.2 1.4 4.5 4M12.5 12.2c2.2.2 3.6 1.5 3.9 3.8" />
+                </svg>
+              )}
+              <span
+                className="plan-share-trigger__label"
+                style={{ fontSize: 12, fontWeight: 650, whiteSpace: 'nowrap' }}
+              >
+                {canManageShare ? '邀请搭子' : '查看协作成员'}
+              </span>
+            </button>
             <button
               aria-label="添加地点"
               onClick={() => setShowSearch(true)}
@@ -1321,7 +1329,7 @@ export default function PlanEditPage() {
       )}
 
       {showSearch && <SearchPanel onSelect={handleSearchSelect} onClose={() => setShowSearch(false)} />}
-      {showShare && id && canManageShare && (
+      {showShare && id && (
         <SharePanel
           planId={id}
           canManage={canManageShare}

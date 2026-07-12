@@ -1,4 +1,5 @@
 import { useNavigate, useLocation } from 'react-router-dom'
+import { useFriendRequests } from '../hooks/use-friends'
 
 const CalendarIcon = ({ active }: { active: boolean }) => (
   <svg
@@ -61,6 +62,10 @@ const tabs = [
 export default function TabBar() {
   const navigate = useNavigate()
   const location = useLocation()
+  // Global perception of pending 搭子 requests: this query polls (use-friends.ts),
+  // so the count stays fresh on whichever tab the user is looking at.
+  const { data: friendRequests } = useFriendRequests()
+  const requestCount = friendRequests?.length ?? 0
 
   const activeIndex = Math.max(
     0,
@@ -110,10 +115,13 @@ export default function TabBar() {
         />
         {tabs.map(tab => {
           const isActive = location.pathname.startsWith(tab.path)
+          const badgeCount = tab.path === '/friends' ? requestCount : 0
+          const hasBadge = badgeCount > 0
+          const badgeLabel = badgeCount > 99 ? '99+' : String(badgeCount)
           return (
             <button
               key={tab.path}
-              aria-label={tab.label}
+              aria-label={hasBadge ? `${tab.label}（${badgeCount} 个新请求）` : tab.label}
               aria-current={isActive ? 'page' : undefined}
               onClick={() => navigate(tab.path)}
               style={{
@@ -135,12 +143,38 @@ export default function TabBar() {
             >
               <span
                 style={{
+                  position: 'relative',
                   display: 'block',
                   transition: 'transform 0.42s var(--ease-spring)',
                   transform: isActive ? 'translateY(-1px) scale(1.05)' : 'none',
                 }}
               >
                 <tab.Icon active={isActive} />
+                {hasBadge ? (
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      top: -5,
+                      left: '50%',
+                      marginLeft: 3,
+                      minWidth: 16,
+                      height: 16,
+                      padding: '0 4px',
+                      borderRadius: 999,
+                      background: 'var(--accent)',
+                      color: '#fff',
+                      fontSize: 10,
+                      fontWeight: 700,
+                      lineHeight: '16px',
+                      textAlign: 'center',
+                      border: '2px solid var(--surface)',
+                      boxShadow: '0 2px 6px color-mix(in srgb, var(--accent) 50%, transparent)',
+                    }}
+                  >
+                    {badgeLabel}
+                  </span>
+                ) : null}
               </span>
               <span
                 style={{

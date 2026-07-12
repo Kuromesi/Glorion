@@ -171,7 +171,7 @@ mod tests {
     use async_trait::async_trait;
     use chrono::Utc;
     use domain::pagination::PaginationInfo;
-    use domain::plan_member::{MemberRole, MemberStatus, PlanMember};
+    use domain::plan_member::{MemberRole, MemberStatus, PlanCollaborator, PlanMember};
     use domain::trip_plan::PlanVisibility;
 
     fn sample_plan(owner_id: Uuid, plan_id: Uuid) -> TripPlan {
@@ -315,6 +315,13 @@ mod tests {
         }
 
         async fn list_by_plan(&self, _plan_id: Uuid) -> Result<Vec<PlanMember>, DomainError> {
+            unimplemented!()
+        }
+
+        async fn list_accepted_collaborators(
+            &self,
+            _plan_id: Uuid,
+        ) -> Result<Vec<PlanCollaborator>, DomainError> {
             unimplemented!()
         }
 

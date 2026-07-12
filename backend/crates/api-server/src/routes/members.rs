@@ -35,6 +35,15 @@ pub async fn list_members(
     Ok(ApiResponse(members))
 }
 
+pub async fn list_collaborators(
+    State(state): State<Arc<MemberRouteState>>,
+    AuthUser(user_id): AuthUser,
+    Path(plan_id): Path<Uuid>,
+) -> Result<impl axum::response::IntoResponse, ApiError> {
+    let collaborators = state.service.list_collaborators(plan_id, user_id).await?;
+    Ok(ApiResponse(collaborators))
+}
+
 pub async fn update_member(
     State(state): State<Arc<MemberRouteState>>,
     AuthUser(user_id): AuthUser,

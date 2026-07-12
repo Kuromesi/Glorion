@@ -327,7 +327,7 @@ mod tests {
     use domain::{
         pagination::{PaginatedResult, PaginationParams},
         plan_connection::{CreateConnectionRequest, PlanConnection},
-        plan_member::PlanMember,
+        plan_member::{PlanCollaborator, PlanMember},
         trip_plan::{CreatePlanRequest, PlanVisibility, TripPlan, UpdatePlanRequest},
     };
     use rust_decimal::Decimal;
@@ -487,6 +487,13 @@ mod tests {
         }
 
         async fn list_by_plan(&self, _plan_id: Uuid) -> Result<Vec<PlanMember>, DomainError> {
+            unimplemented!()
+        }
+
+        async fn list_accepted_collaborators(
+            &self,
+            _plan_id: Uuid,
+        ) -> Result<Vec<PlanCollaborator>, DomainError> {
             unimplemented!()
         }
 

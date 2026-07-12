@@ -4,7 +4,8 @@ use uuid::Uuid;
 use domain::error::DomainError;
 use domain::friend::FriendStatus;
 use domain::plan_member::{
-    InviteMemberRequest, MemberRole, MemberStatus, PlanMember, UpdateMemberRequest,
+    InviteMemberRequest, MemberRole, MemberStatus, PlanCollaborator, PlanMember,
+    UpdateMemberRequest,
 };
 
 use crate::ports::{FriendRepository, MemberRepository, PlanRepository, UserRepository};
@@ -135,6 +136,51 @@ impl MemberService {
         }
 
         self.member_repo.list_by_plan(plan_id).await
+    }
+
+    /// Privacy-safe participant list for any member of the plan (owner or an
+    /// accepted editor). Unlike `list_members` this exposes no email or invite
+    /// metadata, so editors can see who they collaborate with without leaking
+    /// the owner's bookkeeping. Strangers — including public-plan viewers — are
+    /// refused. The owner has no member row, so it is prepended explicitly.
+    pub async fn list_collaborators(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Vec<PlanCollaborator>, DomainError> {
+        let plan = self
+            .plan_repo
+            .find_by_id(plan_id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound("plan not found".into()))?;
+
+        if plan.deleted_at.is_some() {
+            return Err(DomainError::NotFound("plan not found".into()));
+        }
+
+        if plan.owner_id != user_id {
+            let membership = self.member_repo.find_membership(plan_id, user_id).await?;
+            let is_member = membership
+                .map(|m| m.status == MemberStatus::Accepted && m.role == MemberRole::Editor)
+                .unwrap_or(false);
+            if !is_member {
+                return Err(DomainError::Forbidden(
+                    "you do not have access to this plan".into(),
+                ));
+            }
+        }
+
+        let mut collaborators = Vec::new();
+        if let Some(owner) = self.user_repo.find_by_id(plan.owner_id).await? {
+            collaborators.push(PlanCollaborator {
+                user_id: owner.id,
+                display_name: owner.display_name,
+                avatar_url: owner.avatar_url,
+                role: MemberRole::Owner,
+            });
+        }
+        collaborators.extend(self.member_repo.list_accepted_collaborators(plan_id).await?);
+        Ok(collaborators)
     }
 
     pub async fn update_member(
@@ -459,7 +505,12 @@ mod tests {
     }
 
     /// Records the invitee passed to `invite` so tests can assert who was invited.
-    struct Members;
+    /// `membership` and `collaborators` back the collaborator-listing paths.
+    #[derive(Default)]
+    struct Members {
+        membership: Option<PlanMember>,
+        collaborators: Vec<PlanCollaborator>,
+    }
     #[async_trait]
     impl MemberRepository for Members {
         async fn invite(
@@ -488,6 +539,12 @@ mod tests {
         async fn list_by_plan(&self, _: Uuid) -> Result<Vec<PlanMember>, DomainError> {
             Ok(vec![])
         }
+        async fn list_accepted_collaborators(
+            &self,
+            _: Uuid,
+        ) -> Result<Vec<PlanCollaborator>, DomainError> {
+            Ok(self.collaborators.clone())
+        }
         async fn update_status(&self, _: Uuid, _: MemberStatus) -> Result<(), DomainError> {
             unused()
         }
@@ -507,7 +564,7 @@ mod tests {
             _: Uuid,
             _: Uuid,
         ) -> Result<Option<PlanMember>, DomainError> {
-            Ok(None)
+            Ok(self.membership.clone())
         }
         async fn list_plans_for_user(
             &self,
@@ -519,11 +576,45 @@ mod tests {
 
     fn service(users: Users, friends: Friends) -> MemberService {
         MemberService::new(
-            Arc::new(Members),
+            Arc::new(Members::default()),
             Arc::new(Plans),
             Arc::new(users),
             Arc::new(friends),
         )
+    }
+
+    /// Build a service whose member repo is pre-seeded, for collaborator tests.
+    fn service_with_members(users: Users, members: Members) -> MemberService {
+        MemberService::new(
+            Arc::new(members),
+            Arc::new(Plans),
+            Arc::new(users),
+            Arc::new(Friends(None)),
+        )
+    }
+
+    fn collaborator(id: Uuid) -> PlanCollaborator {
+        PlanCollaborator {
+            user_id: id,
+            display_name: "Editor".into(),
+            avatar_url: None,
+            role: MemberRole::Editor,
+        }
+    }
+
+    fn accepted_editor(user_id: Uuid) -> PlanMember {
+        PlanMember {
+            id: Uuid::from_u128(200),
+            plan_id: PLAN,
+            user_id,
+            role: MemberRole::Editor,
+            status: MemberStatus::Accepted,
+            invited_by: OWNER,
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+            user_display_name: None,
+            user_email: None,
+        }
     }
 
     fn invite_by_user(id: Uuid) -> InviteMemberRequest {
@@ -654,5 +745,68 @@ mod tests {
             .await
             .expect("email invite should still work");
         assert_eq!(member.user_id, FRIEND);
+    }
+
+    #[tokio::test]
+    async fn collaborators_include_owner_first_and_never_leak_email() {
+        let svc = service_with_members(
+            Users {
+                by_id: Some(user(OWNER)),
+                by_email: None,
+            },
+            Members {
+                membership: None,
+                collaborators: vec![collaborator(FRIEND)],
+            },
+        );
+        let list = svc
+            .list_collaborators(PLAN, OWNER)
+            .await
+            .expect("owner may list collaborators");
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].user_id, OWNER);
+        assert_eq!(list[0].role, MemberRole::Owner);
+        assert_eq!(list[1].user_id, FRIEND);
+        // Privacy: the serialized payload must carry no email field.
+        let json = serde_json::to_string(&list).unwrap();
+        assert!(!json.contains("email"), "collaborator payload leaked email: {json}");
+    }
+
+    #[tokio::test]
+    async fn accepted_editor_may_list_collaborators() {
+        let svc = service_with_members(
+            Users {
+                by_id: Some(user(OWNER)),
+                by_email: None,
+            },
+            Members {
+                membership: Some(accepted_editor(FRIEND)),
+                collaborators: vec![collaborator(FRIEND)],
+            },
+        );
+        let list = svc
+            .list_collaborators(PLAN, FRIEND)
+            .await
+            .expect("accepted editor may list collaborators");
+        assert_eq!(list.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn stranger_cannot_list_collaborators() {
+        let svc = service_with_members(
+            Users {
+                by_id: Some(user(OWNER)),
+                by_email: None,
+            },
+            Members {
+                membership: None,
+                collaborators: vec![],
+            },
+        );
+        let err = svc
+            .list_collaborators(PLAN, FRIEND)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DomainError::Forbidden(_)));
     }
 }

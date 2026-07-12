@@ -24,8 +24,14 @@ describe('randomId', () => {
   })
 
   it('falls back to a valid UUID when crypto.randomUUID is missing (insecure context)', () => {
-    vi.stubGlobal('crypto', {})
-    expect(randomId()).toMatch(UUID_RE)
+    const getRandomValues = vi.fn((bytes: Uint8Array) => {
+      bytes.fill(0)
+      return bytes
+    })
+    vi.stubGlobal('crypto', { getRandomValues })
+
+    expect(randomId()).toBe('00000000-0000-4000-8000-000000000000')
+    expect(getRandomValues).toHaveBeenCalledOnce()
   })
 
   it('falls back when crypto itself is undefined', () => {

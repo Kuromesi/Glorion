@@ -1,4 +1,5 @@
 import type { FeedEvent } from '../../api/friends'
+import { relativeTimeLabel } from '../../utils/relative-time'
 import FriendsAvatar from './FriendsAvatar'
 
 interface FriendFeedProps {
@@ -45,16 +46,6 @@ function actionLabel(event: FeedEvent) {
   return '看主页'
 }
 
-function eventTimeLabel(value: string) {
-  const time = new Date(value)
-  if (Number.isNaN(time.getTime())) return value
-  const elapsedMinutes = Math.max(0, Math.floor((Date.now() - time.getTime()) / 60_000))
-  if (elapsedMinutes < 1) return '刚刚'
-  if (elapsedMinutes < 60) return `${elapsedMinutes} 分钟前`
-  if (elapsedMinutes < 24 * 60) return `${Math.floor(elapsedMinutes / 60)} 小时前`
-  return time.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
-}
-
 export default function FriendFeed({ events, onAction }: FriendFeedProps) {
   if (events.length === 0)
     return <div className="friends-feed-empty friends-glass">好友公开规划、同行邀请和新搭子会出现在这里。</div>
@@ -69,7 +60,7 @@ export default function FriendFeed({ events, onAction }: FriendFeedProps) {
           <header>
             <FriendsAvatar name={event.actor.name} avatarUrl={event.actor.avatar_url} online={event.online} size="sm" />
             <strong>{event.actor.name}</strong>
-            <time dateTime={event.time}>{eventTimeLabel(event.time)}</time>
+            <time dateTime={event.time}>{relativeTimeLabel(event.time)}</time>
           </header>
           <p>{bodyFor(event)}</p>
           {event.online && event.is_editing ? <span className="friends-feed-chip">在线 · 适合现在一起弄</span> : null}

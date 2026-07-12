@@ -8,6 +8,7 @@ import type { PendingAiMapPoint } from './use-map-overlays'
 import type { PopoverContent } from '../components/MapPopover'
 import { optionalText, optionalNumber } from '../utils/optional-helpers'
 import { buildDayChainConnections } from '../utils/plan-connections'
+import { randomId } from '../utils/random-id'
 
 interface UseAiPlanWorkflowParams {
   id: string | undefined
@@ -77,7 +78,7 @@ export function useAiPlanWorkflow({
           })
           .map((point, index) => ({
             ...point,
-            clientId: crypto.randomUUID?.() ?? `ai-point-${Date.now()}-${index}`,
+            clientId: `ai-point-${index}-${randomId()}`,
           }))
         return [...prev, ...nextPoints]
       })

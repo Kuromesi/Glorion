@@ -22,6 +22,10 @@ export function useFriendRequests() {
     queryKey: friendRequestsQueryKey,
     queryFn: async () => (await friendsApi.requests()).data.data,
     staleTime: 15_000,
+    // The 搭子 tab badge reads this query app-wide, so keep it fresh without a
+    // manual refresh: poll every 30s and re-check whenever the tab regains focus.
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
   })
 }
 

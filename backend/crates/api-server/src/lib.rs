@@ -199,6 +199,7 @@ pub fn create_router(
     let member_routes = Router::new()
         .route("/", post(routes::members::invite_member))
         .route("/", get(routes::members::list_members))
+        .route("/collaborators", get(routes::members::list_collaborators))
         .route("/{member_id}", patch(routes::members::update_member))
         .route("/{member_id}", delete(routes::members::remove_member))
         .with_state(Arc::new(routes::members::MemberRouteState {

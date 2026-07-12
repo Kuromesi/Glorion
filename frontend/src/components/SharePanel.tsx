@@ -1,11 +1,12 @@
 import { useState, useEffect, useId, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
-import { membersApi, type PlanMember } from '../api/members'
+import { membersApi, type PlanCollaborator, type PlanMember } from '../api/members'
 import FriendPicker from './friends/FriendPicker'
 import Modal from './Modal'
 import { useToast } from './toast-context'
 import { copyToClipboard } from '../utils/clipboard'
+import { apiErrorMessage } from '../utils/api-error'
 import './SharePanel.css'
 
 gsap.registerPlugin(useGSAP)
@@ -43,6 +44,7 @@ export default function SharePanel({ planId, canManage, onClose, initialTab = 'f
   const inviteInFlightRef = useRef(false)
   const removeInFlightRef = useRef(false)
   const [members, setMembers] = useState<PlanMember[]>([])
+  const [collaborators, setCollaborators] = useState<PlanCollaborator[]>([])
   const [tab, setTab] = useState<ShareTab>(initialTab)
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
@@ -68,13 +70,24 @@ export default function SharePanel({ planId, canManage, onClose, initialTab = 'f
   )
 
   useEffect(() => {
-    membersApi
-      .list(planId)
-      .then(({ data }) => setMembers(data.data))
-      .catch(() => {
-        showToast('共享成员加载失败', 'error')
-      })
-  }, [planId, showToast])
+    // Owners get the full management roster (emails, statuses); non-owner members
+    // get the privacy-safe collaborator list the backend exposes to participants.
+    if (canManage) {
+      membersApi
+        .list(planId)
+        .then(({ data }) => setMembers(data.data))
+        .catch(() => {
+          showToast('共享成员加载失败', 'error')
+        })
+    } else {
+      membersApi
+        .collaborators(planId)
+        .then(({ data }) => setCollaborators(data.data))
+        .catch(() => {
+          showToast('协作成员加载失败', 'error')
+        })
+    }
+  }, [planId, canManage, showToast])
 
   useEffect(() => {
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -115,8 +128,14 @@ export default function SharePanel({ planId, canManage, onClose, initialTab = 'f
       setEmail('')
       showToast('邀请已创建，请复制链接发送给搭子', 'success')
     } catch (err: unknown) {
-      const response = (err as { response?: { data?: { error?: { message?: string } } } }).response
-      setError(response?.data?.error?.message || '邀请失败')
+      setError(
+        apiErrorMessage(err, '邀请失败', {
+          CONFLICT: '这位搭子已在这份规划中',
+          NOT_FOUND: '没有找到使用该邮箱的用户',
+          FORBIDDEN: '只有规划所有者可以邀请成员',
+          VALIDATION_ERROR: '请检查邮箱是否填写正确',
+        }),
+      )
     } finally {
       inviteInFlightRef.current = false
       setLoading(false)
@@ -316,6 +335,64 @@ export default function SharePanel({ planId, canManage, onClose, initialTab = 'f
     </div>
   )
 
+  // Read-only roster for non-owner members: avatar + name + role, no emails or
+  // invite controls (the backend's collaborator payload carries none of that).
+  const collaboratorRoster = (
+    <div style={{ flex: 1, overflow: 'auto', padding: '0 20px 20px' }}>
+      {collaborators.length === 0 ? (
+        <p style={{ textAlign: 'center', color: 'var(--text-faint)', padding: 20 }}>暂无协作成员</p>
+      ) : (
+        collaborators.map(c => (
+          <div
+            key={c.user_id}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              padding: '12px 0',
+              borderBottom: '1px solid var(--border)',
+            }}
+          >
+            <div
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: '50%',
+                background: c.avatar_url ? `center/cover url(${c.avatar_url})` : 'var(--info)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#fff',
+                fontWeight: 700,
+                fontSize: 14,
+                flexShrink: 0,
+              }}
+            >
+              {c.avatar_url ? '' : (c.display_name || '?')[0].toUpperCase()}
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div
+                style={{
+                  fontSize: 14,
+                  fontWeight: 700,
+                  color: 'var(--text)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {c.display_name}
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                {c.role === 'owner' ? '拥有者' : '可编辑'}
+              </div>
+            </div>
+          </div>
+        ))
+      )}
+    </div>
+  )
+
   return (
     <div
       ref={overlayRef}
@@ -464,7 +541,7 @@ export default function SharePanel({ planId, canManage, onClose, initialTab = 'f
             >
               只有规划所有者可以邀请或移除成员
             </p>
-            {memberRoster}
+            {collaboratorRoster}
           </>
         )}
       </div>

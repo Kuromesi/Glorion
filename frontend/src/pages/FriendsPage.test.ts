@@ -171,30 +171,31 @@ describe('FriendsPage', () => {
     )
     const view = renderPage()
 
-    fireEvent.click(await view.findByRole('button', { name: '查看 1 个好友请求' }))
+    fireEvent.click(await view.findByRole('button', { name: /个新的好友请求/ }))
     fireEvent.click(view.getByRole('button', { name: '接受苏苏的好友请求' }))
 
     await waitFor(() => expect(friendsApi.respond).toHaveBeenCalledWith('request-1', 'accepted'))
     expect(showToast).toHaveBeenCalledWith('已和苏苏成为搭子', 'success')
   })
 
-  it('traps focus in requests, closes on Escape, and restores the banner focus', async () => {
+  it('expands the request banner in place and collapses it again', async () => {
     vi.mocked(friendsApi.requests).mockReturnValue(
       response([{ ...friend, id: 'request-1', status: 'pending' as const, friend_display_name: '苏苏' }]),
     )
     const view = renderPage()
-    const banner = await view.findByRole('button', { name: '查看 1 个好友请求' })
-    banner.focus()
+
+    const banner = await view.findByRole('button', { name: /个新的好友请求/ })
+    expect(banner.getAttribute('aria-expanded')).toBe('false')
+    expect(banner.textContent).toContain('1 个新的好友请求')
+    expect(view.queryByRole('list')).toBeNull()
+
     fireEvent.click(banner)
+    expect(banner.getAttribute('aria-expanded')).toBe('true')
+    expect(view.getByRole('list')).toBeTruthy()
+    expect(view.getByRole('button', { name: '拒绝苏苏的好友请求' })).toBeTruthy()
 
-    const close = view.getByRole('button', { name: '关闭好友请求' })
-    await waitFor(() => expect(document.activeElement).toBe(close))
-    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true })
-    expect(document.activeElement).toBe(view.getByRole('button', { name: '拒绝苏苏的好友请求' }))
-    fireEvent.keyDown(document, { key: 'Escape' })
-
-    expect(view.queryByRole('dialog')).toBeNull()
-    expect(document.activeElement).toBe(banner)
+    fireEvent.click(banner)
+    expect(view.queryByRole('list')).toBeNull()
   })
 
   it('refreshes the feed after accepting a trip invitation', async () => {

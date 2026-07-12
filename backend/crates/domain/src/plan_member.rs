@@ -72,6 +72,18 @@ pub struct PlanMember {
     pub user_email: Option<String>,
 }
 
+/// A privacy-safe view of a plan participant, for non-owner members. Unlike
+/// `PlanMember` it omits email and invitation bookkeeping (invited_by, status,
+/// timestamps): an editor may see who they collaborate with, not the owner's
+/// invite metadata. Only accepted participants (plus the owner) appear here.
+#[derive(Debug, Clone, Serialize)]
+pub struct PlanCollaborator {
+    pub user_id: Uuid,
+    pub display_name: String,
+    pub avatar_url: Option<String>,
+    pub role: MemberRole,
+}
+
 /// Invite a member either by their registered `email` or by `user_id` (used when
 /// picking from the inviter's accepted friends). Exactly one must be provided.
 #[derive(Debug, Deserialize)]
