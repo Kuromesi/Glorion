@@ -232,6 +232,14 @@ mod tests {
             unimplemented!()
         }
 
+        async fn update_cities(
+            &self,
+            _plan_id: Uuid,
+            _cities: &[String],
+        ) -> Result<(), DomainError> {
+            Ok(())
+        }
+
         async fn soft_delete(&self, _id: Uuid) -> Result<(), DomainError> {
             unimplemented!()
         }

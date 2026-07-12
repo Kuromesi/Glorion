@@ -421,6 +421,9 @@ mod tests {
         ) -> Result<PaginatedResult<TripPlan>, DomainError> {
             unused()
         }
+        async fn update_cities(&self, _: Uuid, _: &[String]) -> Result<(), DomainError> {
+            Ok(())
+        }
         async fn soft_delete(&self, _: Uuid) -> Result<(), DomainError> {
             unused()
         }

@@ -242,7 +242,7 @@ impl MemberRepository for PgMemberRepository {
         user_id: Uuid,
     ) -> Result<Vec<(TripPlan, MemberRole)>, DomainError> {
         let rows = sqlx::query(
-            "SELECT tp.id, tp.owner_id, tp.title, tp.destination_city, tp.start_date, \
+            "SELECT tp.id, tp.owner_id, tp.title, tp.cities, tp.start_date, \
                     tp.end_date, tp.description, tp.visibility::TEXT as visibility, \
                     tp.cover_image_url, tp.day_count, tp.resource_version, tp.published_at, \
                     tp.created_at, tp.updated_at, tp.deleted_at, pm.role::TEXT as role \

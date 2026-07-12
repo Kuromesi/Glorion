@@ -112,6 +112,9 @@ pub trait PlanRepository: Send + Sync {
         params: &PaginationParams,
         city: Option<&str>,
     ) -> Result<PaginatedResult<TripPlan>, DomainError>;
+    /// Overwrite the plan's derived cities set. Called by PointService after any
+    /// point mutation. Does not bump resource_version.
+    async fn update_cities(&self, plan_id: Uuid, cities: &[String]) -> Result<(), DomainError>;
     async fn soft_delete(&self, id: Uuid) -> Result<(), DomainError>;
 }
 
