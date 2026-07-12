@@ -128,7 +128,10 @@ pub fn create_router(
         .with_state(auth_service.clone());
 
     let user_routes = Router::new()
-        .route("/me", get(routes::auth::me))
+        .route(
+            "/me",
+            get(routes::auth::me).patch(routes::auth::update_me),
+        )
         .with_state(auth_service.clone());
 
     let plan_service_for_collab = plan_service.clone();

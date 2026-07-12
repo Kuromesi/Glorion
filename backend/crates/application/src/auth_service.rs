@@ -184,6 +184,25 @@ impl AuthService {
         Ok(UserProfile::from(user))
     }
 
+    pub async fn update_profile(
+        &self,
+        user_id: Uuid,
+        display_name: Option<String>,
+        bio: Option<String>,
+        home_city: Option<String>,
+    ) -> Result<UserProfile, DomainError> {
+        let user = self
+            .user_repo
+            .update_profile(
+                user_id,
+                display_name.as_deref(),
+                bio.as_deref(),
+                home_city.as_deref(),
+            )
+            .await?;
+        Ok(user.into())
+    }
+
     /// Authorize an admin action: the user must exist, be an admin, and be active.
     pub async fn require_admin(&self, user_id: Uuid) -> Result<Uuid, DomainError> {
         let user = self

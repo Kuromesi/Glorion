@@ -46,18 +46,20 @@ pub async fn list_public_plans(
 
 pub async fn get_public_plan(
     State(svc): State<Arc<PublicService>>,
+    AuthUser(viewer): AuthUser,
     Path(plan_id): Path<Uuid>,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
-    let plan = svc.get_public_plan(plan_id).await?;
+    let plan = svc.get_public_plan(viewer, plan_id).await?;
     Ok(ApiResponse(plan))
 }
 
 pub async fn list_comments(
     State(svc): State<Arc<PublicService>>,
+    AuthUser(viewer): AuthUser,
     Path(plan_id): Path<Uuid>,
     Query(params): Query<PaginationParams>,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
-    let result = svc.list_comments(plan_id, params).await?;
+    let result = svc.list_comments(viewer, plan_id, params).await?;
     Ok(ApiPaginated {
         items: result.items,
         pagination: result.pagination,

@@ -263,7 +263,7 @@ async fn main() {
         friend_repo.clone(),
     ));
     let friend_service = Arc::new(FriendService::new(
-        friend_repo,
+        friend_repo.clone(),
         user_repo,
         frontend_url.clone(),
     ));
@@ -272,6 +272,7 @@ async fn main() {
         point_repo.clone(),
         rating_repo,
         comment_repo,
+        friend_repo,
     ));
 
     let settings_repo = Arc::new(PgSettingsRepository::new(pool.clone()));

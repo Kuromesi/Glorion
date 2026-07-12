@@ -5,9 +5,10 @@ use domain::comment::{Comment, CreateCommentRequest};
 use domain::error::DomainError;
 use domain::pagination::{PaginatedResult, PaginationParams};
 use domain::rating::{CreateRatingRequest, Rating};
-use domain::trip_plan::TripPlan;
+use domain::friend::FriendStatus;
+use domain::trip_plan::{PlanVisibility, TripPlan};
 
-use crate::ports::{CommentRepository, PlanRepository, PointRepository, RatingRepository};
+use crate::ports::{CommentRepository, FriendRepository, PlanRepository, PointRepository, RatingRepository};
 
 pub struct PublicService {
     plan_repo: Arc<dyn PlanRepository>,
@@ -15,6 +16,7 @@ pub struct PublicService {
     point_repo: Arc<dyn PointRepository>,
     rating_repo: Arc<dyn RatingRepository>,
     comment_repo: Arc<dyn CommentRepository>,
+    friend_repo: Arc<dyn FriendRepository>,
 }
 
 impl PublicService {
@@ -23,12 +25,14 @@ impl PublicService {
         point_repo: Arc<dyn PointRepository>,
         rating_repo: Arc<dyn RatingRepository>,
         comment_repo: Arc<dyn CommentRepository>,
+        friend_repo: Arc<dyn FriendRepository>,
     ) -> Self {
         Self {
             plan_repo,
             point_repo,
             rating_repo,
             comment_repo,
+            friend_repo,
         }
     }
 
@@ -40,7 +44,7 @@ impl PublicService {
         self.plan_repo.list_public(&params, city.as_deref()).await
     }
 
-    pub async fn get_public_plan(&self, plan_id: Uuid) -> Result<TripPlan, DomainError> {
+    pub async fn get_public_plan(&self, viewer: Uuid, plan_id: Uuid) -> Result<TripPlan, DomainError> {
         let plan = self
             .plan_repo
             .find_by_id(plan_id)
@@ -51,11 +55,25 @@ impl PublicService {
             return Err(DomainError::NotFound("plan not found".into()));
         }
 
-        if plan.visibility != domain::trip_plan::PlanVisibility::Public {
-            return Err(DomainError::Forbidden("this plan is not public".into()));
+        match plan.visibility {
+            PlanVisibility::Public => Ok(plan),
+            PlanVisibility::Friends => {
+                if plan.owner_id == viewer {
+                    return Ok(plan);
+                }
+                match self.friend_repo.find_between(viewer, plan.owner_id).await? {
+                    Some(f) if f.status == FriendStatus::Accepted => Ok(plan),
+                    _ => Err(DomainError::Forbidden("this plan is friends-only".into())),
+                }
+            }
+            PlanVisibility::Private => {
+                if plan.owner_id == viewer {
+                    Ok(plan)
+                } else {
+                    Err(DomainError::Forbidden("this plan is private".into()))
+                }
+            }
         }
-
-        Ok(plan)
     }
 
     pub async fn rate_plan(
@@ -70,8 +88,8 @@ impl PublicService {
             ));
         }
 
-        // Verify plan exists and is public
-        let plan = self.get_public_plan(plan_id).await?;
+        // Verify plan exists and is accessible to the acting user
+        let plan = self.get_public_plan(user_id, plan_id).await?;
 
         // Can't rate own plan
         if plan.owner_id == user_id {
@@ -96,19 +114,20 @@ impl PublicService {
             ));
         }
 
-        // Verify plan exists and is public
-        self.get_public_plan(plan_id).await?;
+        // Verify plan exists and is accessible to the acting user
+        self.get_public_plan(user_id, plan_id).await?;
 
         self.comment_repo.create(plan_id, user_id, content).await
     }
 
     pub async fn list_comments(
         &self,
+        viewer: Uuid,
         plan_id: Uuid,
         params: PaginationParams,
     ) -> Result<PaginatedResult<Comment>, DomainError> {
-        // Verify plan exists and is public
-        self.get_public_plan(plan_id).await?;
+        // Verify plan exists and is accessible to the viewer
+        self.get_public_plan(viewer, plan_id).await?;
 
         self.comment_repo.list_by_plan(plan_id, &params).await
     }
