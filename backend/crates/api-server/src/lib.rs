@@ -252,6 +252,10 @@ pub fn create_router(
         .route("/plans", get(routes::public::list_public_plans))
         .route("/plans/{plan_id}", get(routes::public::get_public_plan))
         .route(
+            "/plans/{plan_id}/points",
+            get(routes::public::list_public_plan_points),
+        )
+        .route(
             "/plans/{plan_id}/comments",
             get(routes::public::list_comments),
         )

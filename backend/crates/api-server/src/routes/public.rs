@@ -53,6 +53,15 @@ pub async fn get_public_plan(
     Ok(ApiResponse(plan))
 }
 
+pub async fn list_public_plan_points(
+    State(svc): State<Arc<PublicService>>,
+    AuthUser(viewer): AuthUser,
+    Path(plan_id): Path<Uuid>,
+) -> Result<impl axum::response::IntoResponse, ApiError> {
+    let points = svc.list_plan_points(viewer, plan_id).await?;
+    Ok(ApiResponse(points))
+}
+
 pub async fn list_comments(
     State(svc): State<Arc<PublicService>>,
     AuthUser(viewer): AuthUser,

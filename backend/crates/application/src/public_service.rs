@@ -4,6 +4,7 @@ use uuid::Uuid;
 use domain::comment::{Comment, CreateCommentRequest};
 use domain::error::DomainError;
 use domain::pagination::{PaginatedResult, PaginationParams};
+use domain::plan_point::PlanPoint;
 use domain::rating::{CreateRatingRequest, Rating};
 use domain::friend::FriendStatus;
 use domain::trip_plan::{PlanVisibility, TripPlan};
@@ -12,7 +13,6 @@ use crate::ports::{CommentRepository, FriendRepository, PlanRepository, PointRep
 
 pub struct PublicService {
     plan_repo: Arc<dyn PlanRepository>,
-    #[allow(dead_code)]
     point_repo: Arc<dyn PointRepository>,
     rating_repo: Arc<dyn RatingRepository>,
     comment_repo: Arc<dyn CommentRepository>,
@@ -74,6 +74,17 @@ impl PublicService {
                 }
             }
         }
+    }
+
+    pub async fn list_plan_points(
+        &self,
+        viewer: Uuid,
+        plan_id: Uuid,
+    ) -> Result<Vec<PlanPoint>, DomainError> {
+        // Reuse the exact same visibility gate — authorizes Public/Friends/Private access
+        self.get_public_plan(viewer, plan_id).await?;
+
+        self.point_repo.list_by_plan(plan_id).await
     }
 
     pub async fn rate_plan(
