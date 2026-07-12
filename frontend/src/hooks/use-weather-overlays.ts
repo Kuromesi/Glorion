@@ -9,7 +9,7 @@ interface UseWeatherOverlaysOptions {
   AMap: MutableRefObject<any>
   ready: boolean
   points: PlanPoint[]
-  /** Fallback grouping key when point.city is missing, usually plan.destination_city. */
+  /** Fallback grouping key when point.city is missing, usually the plan's primary city. */
   fallbackCity: string
   onBadgeClick: (pointId: string, data: WeatherData, cx: number, cy: number) => void
   /** Called at zoom >= 12 to show the city weather card instead of per-point bubbles; null leaves the city tier. */

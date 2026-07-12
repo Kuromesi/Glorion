@@ -2,7 +2,7 @@ import type { PlanPoint } from '../api/points'
 import { haversineDistance } from './geo-utils'
 
 export interface CityGroup {
-  /** Group key: point.city, then plan.destination_city, then "unknown". */
+  /** Group key: point.city, then the plan's primary city, then "unknown". */
   city: string
   points: PlanPoint[]
   centroid: { lng: number; lat: number }
@@ -12,7 +12,7 @@ export interface CityGroup {
 
 /**
  * Groups points by city for the zoom < 9 city aggregation layer.
- * Falls back to fallbackCity, usually plan.destination_city, when point.city is empty.
+ * Falls back to fallbackCity, usually the plan's primary city, when point.city is empty.
  * Pure function with no side effects.
  */
 export function groupPointsByCity(points: PlanPoint[], fallbackCity: string): CityGroup[] {

@@ -20,6 +20,7 @@ import type { WeatherData } from '../api/weather'
 import { type RouteMode, type PointTypeKey, type MapConnection } from '../utils/constants'
 import { amapTypeToPointType } from '../utils/poi-type'
 import { optionalText, optionalNumber } from '../utils/optional-helpers'
+import { formatPlanCities } from '../utils/plan-cities'
 import { isDuplicateSavedPoint } from '../utils/point-dedup'
 import SearchPanel from '../components/SearchPanel'
 import SharePanel from '../components/SharePanel'
@@ -233,7 +234,7 @@ export default function PlanEditPage() {
   })
 
   const { map, AMap, ready, containerRef } = useAMap({
-    center: [121.4737, 31.2304],
+    center: [121.4737, 31.2304], // ultimate fallback; overridden on ready below
     zoom: 13,
   })
 
@@ -317,7 +318,7 @@ export default function PlanEditPage() {
         name: point.name,
         address: optionalText(point.address),
         amap_poi_id: optionalText(point.amap_poi_id),
-        city: optionalText(point.city ?? plan?.destination_city),
+        city: optionalText(point.city ?? plan?.cities?.[0]),
         longitude: point.longitude,
         latitude: point.latitude,
         stay_minutes: optionalNumber(point.stay_minutes),
@@ -347,7 +348,7 @@ export default function PlanEditPage() {
     AMap,
     ready,
     points,
-    fallbackCity: plan?.destination_city ?? '',
+    fallbackCity: plan?.cities?.[0] ?? '',
     onBadgeClick: handleWeatherBadgeClick,
     onCityCard: setCityCard,
     onError: message => showToast(message, 'error'),
@@ -393,7 +394,7 @@ export default function PlanEditPage() {
         y: pos.y,
         lng,
         lat,
-        city: planRef.current?.destination_city ?? null,
+        city: planRef.current?.cities?.[0] ?? null,
       })
     }
     m.on('click', handler)
@@ -443,7 +444,7 @@ export default function PlanEditPage() {
         y: pos.y,
         category: null,
         address: null,
-        city: planRef.current?.destination_city ?? null,
+        city: planRef.current?.cities?.[0] ?? null,
         guessedType: null,
       })
       // Graceful enrichment — bubble works even if this fails
@@ -488,6 +489,27 @@ export default function PlanEditPage() {
       m.off('zoomchange', dismiss)
     }
   }, [map, ready, openPopover])
+
+  // One-time initial centering: fitView over existing points, else geolocate the user.
+  const didInitCenter = useRef(false)
+  useEffect(() => {
+    const m = map.current
+    if (!m || !ready || didInitCenter.current) return
+    if (points.length > 0) {
+      didInitCenter.current = true
+      m.setFitView(null, false, [60, 60, 60, 60])
+      return
+    }
+    // Empty plan: center on the user's location, fall back to the default center.
+    if (navigator.geolocation) {
+      didInitCenter.current = true
+      navigator.geolocation.getCurrentPosition(
+        pos => m.setCenter([pos.coords.longitude, pos.coords.latitude]),
+        () => {}, // keep default center on denial/error
+        { timeout: 5000 },
+      )
+    }
+  }, [map, ready, points])
 
   const handleSearchSelect = (place: PlaceResult) => {
     if (!id) return
@@ -1334,7 +1356,7 @@ export default function PlanEditPage() {
           planId={id}
           canManage={canManageShare}
           onClose={() => setShowShare(false)}
-          trip={{ city: plan.destination_city, days: plan.day_count, visibility: plan.visibility }}
+          trip={{ city: formatPlanCities(plan.cities), days: plan.day_count, visibility: plan.visibility }}
         />
       )}
 

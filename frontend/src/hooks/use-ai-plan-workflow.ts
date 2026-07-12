@@ -108,7 +108,7 @@ export function useAiPlanWorkflow({
       name: point.name,
       address: optionalText(point.address),
       amap_poi_id: optionalText(point.amap_poi_id),
-      city: optionalText(point.city ?? plan?.destination_city),
+      city: optionalText(point.city ?? plan?.cities?.[0]),
       longitude: point.longitude,
       latitude: point.latitude,
       stay_minutes: optionalNumber(point.stay_minutes),
@@ -150,7 +150,7 @@ export function useAiPlanWorkflow({
       showToast('采用方案失败，请重试', 'error')
       setSaving(false)
     }
-  }, [id, adoptTarget, plan?.destination_city, reload, setSaving, flashSaving, showToast])
+  }, [id, adoptTarget, plan?.cities, reload, setSaving, flashSaving, showToast])
 
   return {
     pendingAiPoints,
