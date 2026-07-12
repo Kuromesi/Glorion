@@ -23,7 +23,7 @@ impl PgPlanRepository {
 fn visibility_to_str(v: PlanVisibility) -> &'static str {
     match v {
         PlanVisibility::Private => "private",
-        PlanVisibility::Shared => "shared",
+        PlanVisibility::Friends => "friends",
         PlanVisibility::Public => "public",
     }
 }
@@ -31,7 +31,9 @@ fn visibility_to_str(v: PlanVisibility) -> &'static str {
 fn str_to_visibility(s: &str) -> Result<PlanVisibility, DomainError> {
     match s {
         "private" => Ok(PlanVisibility::Private),
-        "shared" => Ok(PlanVisibility::Shared),
+        "friends" => Ok(PlanVisibility::Friends),
+        // 兼容历史脏数据:迁移前的 'shared' 也解析为 Friends
+        "shared" => Ok(PlanVisibility::Friends),
         "public" => Ok(PlanVisibility::Public),
         other => Err(DomainError::Internal(format!(
             "unknown visibility value: {other}"

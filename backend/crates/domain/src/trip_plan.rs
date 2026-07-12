@@ -7,7 +7,7 @@ use validator::Validate;
 #[serde(rename_all = "lowercase")]
 pub enum PlanVisibility {
     Private,
-    Shared,
+    Friends,
     Public,
 }
 
