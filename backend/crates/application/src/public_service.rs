@@ -189,7 +189,7 @@ mod tests {
         TripPlan {
             id,
             owner_id,
-            title: format!("{:?} plan", vis),
+            title: format!("{vis:?} plan"),
             cities: vec!["Tokyo".into()],
             start_date: None,
             end_date: None,
@@ -487,8 +487,7 @@ mod tests {
         let result = svc.get_public_plan(stranger, plan_id).await;
         assert!(
             matches!(result, Err(DomainError::Forbidden(_))),
-            "stranger should be forbidden from friends-only plan, got {:?}",
-            result
+            "stranger should be forbidden from friends-only plan, got {result:?}"
         );
     }
 
@@ -518,8 +517,7 @@ mod tests {
         let result = svc.get_public_plan(other, plan_id).await;
         assert!(
             matches!(result, Err(DomainError::Forbidden(_))),
-            "non-owner should be forbidden from private plan, got {:?}",
-            result
+            "non-owner should be forbidden from private plan, got {result:?}"
         );
     }
 }

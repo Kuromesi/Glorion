@@ -216,7 +216,7 @@ mod tests {
         TripPlan {
             id: Uuid::new_v4(),
             owner_id,
-            title: format!("{:?} plan", vis),
+            title: format!("{vis:?} plan"),
             cities: cities.into_iter().map(String::from).collect(),
             start_date: None,
             end_date: None,
