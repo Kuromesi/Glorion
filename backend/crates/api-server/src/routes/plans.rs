@@ -7,6 +7,7 @@ use axum::{
     extract::{Path, Query, State},
 };
 use domain::pagination::{PaginationInfo, PaginationParams};
+use domain::plan_operation::{ActorKind, OpContext};
 use domain::trip_plan::{CreatePlanRequest, UpdatePlanRequest};
 use std::sync::Arc;
 use uuid::Uuid;
@@ -54,7 +55,8 @@ pub async fn update_plan(
     Path(plan_id): Path<Uuid>,
     Json(req): Json<UpdatePlanRequest>,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
-    let plan = svc.update_plan(plan_id, user_id, req).await?;
+    let ctx = OpContext::new(user_id, ActorKind::User);
+    let plan = svc.update_plan(plan_id, user_id, req, &ctx).await?;
     Ok(ApiResponse(plan))
 }
 
@@ -63,6 +65,7 @@ pub async fn delete_plan(
     AuthUser(user_id): AuthUser,
     Path(plan_id): Path<Uuid>,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
-    svc.delete_plan(plan_id, user_id).await?;
+    let ctx = OpContext::new(user_id, ActorKind::User);
+    svc.delete_plan(plan_id, user_id, &ctx).await?;
     Ok(ApiResponse(serde_json::json!({"deleted": true})))
 }

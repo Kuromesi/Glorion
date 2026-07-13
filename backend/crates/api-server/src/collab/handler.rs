@@ -32,6 +32,7 @@ use application::plan_service::PlanService;
 use application::point_service::PointService;
 use domain::error::DomainError;
 use domain::plan_connection::{CreateConnectionRequest, UpdateConnectionRequest};
+use domain::plan_operation::{ActorKind, OpContext};
 use domain::plan_point::{CreatePointRequest, UpdatePointRequest};
 use domain::trip_plan::UpdatePlanRequest;
 use serde::Serialize;
@@ -108,7 +109,8 @@ impl OpHandler {
             )
         })?;
 
-        match self.point_service.add_point(plan_id, user_id, req).await {
+        let ctx = OpContext::new(user_id, ActorKind::User);
+        match self.point_service.add_point(plan_id, user_id, req, &ctx).await {
             Ok(point) => Ok(ack(
                 "point.add",
                 point.id,
@@ -142,9 +144,10 @@ impl OpHandler {
             )
         })?;
 
+        let ctx = OpContext::new(user_id, ActorKind::User);
         match self
             .point_service
-            .update_point(plan_id, point_id, user_id, req, Some(client_version))
+            .update_point(plan_id, point_id, user_id, req, Some(client_version), &ctx)
             .await
         {
             Ok(point) => Ok(ack(
@@ -178,9 +181,10 @@ impl OpHandler {
             .await
             .unwrap_or_default();
 
+        let ctx = OpContext::new(user_id, ActorKind::User);
         match self
             .point_service
-            .delete_point(plan_id, point_id, user_id)
+            .delete_point(plan_id, point_id, user_id, &ctx)
             .await
         {
             Ok(()) => Ok(ServerMessage::OpAck {
@@ -229,9 +233,10 @@ impl OpHandler {
             }
         };
 
+        let ctx = OpContext::new(user_id, ActorKind::User);
         match self
             .point_service
-            .reorder_points(plan_id, user_id, ordered_ids.clone())
+            .reorder_points(plan_id, user_id, ordered_ids.clone(), &ctx)
             .await
         {
             // The ack carries the final ordered id list so every client (peers
@@ -295,9 +300,10 @@ impl OpHandler {
             photos: None,
         };
 
+        let ctx = OpContext::new(user_id, ActorKind::User);
         match self
             .point_service
-            .update_point(plan_id, point_id, user_id, req, Some(client_version))
+            .update_point(plan_id, point_id, user_id, req, Some(client_version), &ctx)
             .await
         {
             Ok(point) => Ok(ack(
@@ -416,9 +422,10 @@ impl OpHandler {
             }
         }
 
+        let ctx = OpContext::new(user_id, ActorKind::User);
         match self
             .connection_service
-            .add_connection(plan_id, user_id, req)
+            .add_connection(plan_id, user_id, req, &ctx)
             .await
         {
             Ok(conn) => Ok(ack(
@@ -454,9 +461,10 @@ impl OpHandler {
             )
         })?;
 
+        let ctx = OpContext::new(user_id, ActorKind::User);
         match self
             .connection_service
-            .update_connection(plan_id, connection_id, user_id, req, Some(client_version))
+            .update_connection(plan_id, connection_id, user_id, req, Some(client_version), &ctx)
             .await
         {
             Ok(conn) => Ok(ack(
@@ -486,9 +494,10 @@ impl OpHandler {
         plan_id: Uuid,
         connection_id: Uuid,
     ) -> Result<ServerMessage, ServerMessage> {
+        let ctx = OpContext::new(user_id, ActorKind::User);
         match self
             .connection_service
-            .delete_connection(plan_id, connection_id, user_id)
+            .delete_connection(plan_id, connection_id, user_id, &ctx)
             .await
         {
             Ok(()) => Ok(ServerMessage::OpAck {
@@ -584,7 +593,8 @@ impl OpHandler {
             )
         })?;
 
-        match self.plan_service.update_plan(plan_id, user_id, req).await {
+        let ctx = OpContext::new(user_id, ActorKind::User);
+        match self.plan_service.update_plan(plan_id, user_id, req, &ctx).await {
             Ok(plan) => Ok(ack(
                 "plan.update",
                 plan.id,
@@ -694,7 +704,12 @@ mod tests {
         ) -> Result<PaginatedResult<TripPlan>, DomainError> {
             unimplemented!()
         }
-        async fn update(&self, _id: Uuid, r: &UpdatePlanRequest) -> Result<TripPlan, DomainError> {
+        async fn update(
+            &self,
+            _id: Uuid,
+            r: &UpdatePlanRequest,
+            _ctx: &domain::plan_operation::OpContext,
+        ) -> Result<TripPlan, DomainError> {
             // Echo an updated plan the way the real repo would: apply changed
             // fields and bump the version so the ack carries the new value.
             let mut updated = self.plan.clone();
@@ -718,7 +733,11 @@ mod tests {
         ) -> Result<(), DomainError> {
             Ok(())
         }
-        async fn soft_delete(&self, _id: Uuid) -> Result<(), DomainError> {
+        async fn soft_delete(
+            &self,
+            _id: Uuid,
+            _ctx: &domain::plan_operation::OpContext,
+        ) -> Result<(), DomainError> {
             unimplemented!()
         }
         async fn list_by_owner_visibility(
@@ -742,6 +761,7 @@ mod tests {
             plan_id: Uuid,
             created_by: Uuid,
             req: &CreatePointRequest,
+            _ctx: &domain::plan_operation::OpContext,
         ) -> Result<PlanPoint, DomainError> {
             Ok(sample_point(
                 self.point_id,
@@ -756,6 +776,7 @@ mod tests {
             _p: Uuid,
             _c: Uuid,
             _r: &[CreatePointRequest],
+            _ctx: &domain::plan_operation::OpContext,
         ) -> Result<Vec<PlanPoint>, DomainError> {
             unimplemented!()
         }
@@ -768,6 +789,7 @@ mod tests {
             point_id: Uuid,
             req: &UpdatePointRequest,
             _client_version: Option<i32>,
+            _ctx: &domain::plan_operation::OpContext,
         ) -> Result<PlanPoint, DomainError> {
             Ok(sample_point(
                 point_id,
@@ -782,13 +804,24 @@ mod tests {
             _p: Uuid,
             _id: Uuid,
             _u: &[String],
+            _ctx: &domain::plan_operation::OpContext,
         ) -> Result<PlanPoint, DomainError> {
             unimplemented!()
         }
-        async fn delete(&self, _plan_id: Uuid, _point_id: Uuid) -> Result<(), DomainError> {
+        async fn delete(
+            &self,
+            _plan_id: Uuid,
+            _point_id: Uuid,
+            _ctx: &domain::plan_operation::OpContext,
+        ) -> Result<(), DomainError> {
             Ok(())
         }
-        async fn reorder(&self, _plan_id: Uuid, _ids: &[Uuid]) -> Result<(), DomainError> {
+        async fn reorder(
+            &self,
+            _plan_id: Uuid,
+            _ids: &[Uuid],
+            _ctx: &domain::plan_operation::OpContext,
+        ) -> Result<(), DomainError> {
             Ok(())
         }
     }
@@ -805,6 +838,7 @@ mod tests {
             plan_id: Uuid,
             created_by: Uuid,
             req: &CreateConnectionRequest,
+            _ctx: &domain::plan_operation::OpContext,
         ) -> Result<PlanConnection, DomainError> {
             Ok(sample_connection(
                 self.connection_id,
@@ -824,6 +858,7 @@ mod tests {
             id: Uuid,
             mode: &str,
             _client_version: Option<i32>,
+            _ctx: &domain::plan_operation::OpContext,
         ) -> Result<PlanConnection, DomainError> {
             Ok(sample_connection(
                 id,
@@ -834,7 +869,12 @@ mod tests {
                 mode,
             ))
         }
-        async fn delete(&self, _plan_id: Uuid, _id: Uuid) -> Result<(), DomainError> {
+        async fn delete(
+            &self,
+            _plan_id: Uuid,
+            _id: Uuid,
+            _ctx: &domain::plan_operation::OpContext,
+        ) -> Result<(), DomainError> {
             Ok(())
         }
     }

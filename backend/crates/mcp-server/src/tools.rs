@@ -6,8 +6,11 @@ use application::{
     ports::MapProvider, route_service::RouteService,
 };
 use domain::{
-    pagination::PaginationParams, plan_point::CreatePointRequest,
-    plan_route::CalculateRouteRequest, trip_plan::CreatePlanRequest,
+    pagination::PaginationParams,
+    plan_operation::{ActorKind, OpContext},
+    plan_point::CreatePointRequest,
+    plan_route::CalculateRouteRequest,
+    trip_plan::CreatePlanRequest,
 };
 use rmcp::{
     ServerHandler,
@@ -245,7 +248,8 @@ impl TripPlanMcpServer {
             tags: None,
             note: None,
         };
-        match self.point_service.add_point(plan_id, user_id, req).await {
+        let ctx = OpContext::new(user_id, ActorKind::User);
+        match self.point_service.add_point(plan_id, user_id, req, &ctx).await {
             Ok(point) => {
                 serde_json::to_string_pretty(&point).unwrap_or_else(|e| format!("Error: {e}"))
             }
@@ -271,9 +275,10 @@ impl TripPlanMcpServer {
             Ok(id) => id,
             Err(_) => return "Invalid point_id".to_string(),
         };
+        let ctx = OpContext::new(user_id, ActorKind::User);
         match self
             .point_service
-            .delete_point(plan_id, point_id, user_id)
+            .delete_point(plan_id, point_id, user_id, &ctx)
             .await
         {
             Ok(()) => "Point removed successfully".to_string(),

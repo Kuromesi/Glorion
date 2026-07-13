@@ -7,6 +7,7 @@ use axum::{
     extract::{Path, State},
 };
 use domain::plan_connection::{CreateConnectionRequest, UpdateConnectionRequest};
+use domain::plan_operation::{ActorKind, OpContext};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -16,7 +17,8 @@ pub async fn add_connection(
     Path(plan_id): Path<Uuid>,
     Json(req): Json<CreateConnectionRequest>,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
-    let conn = svc.add_connection(plan_id, user_id, req).await?;
+    let ctx = OpContext::new(user_id, ActorKind::User);
+    let conn = svc.add_connection(plan_id, user_id, req, &ctx).await?;
     Ok(ApiCreated(conn))
 }
 
@@ -37,8 +39,9 @@ pub async fn update_connection(
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
     // REST is a single-writer path with no client-supplied version, so skip the
     // optimistic-lock predicate (None); the repo still bumps resource_version.
+    let ctx = OpContext::new(user_id, ActorKind::User);
     let conn = svc
-        .update_connection(plan_id, connection_id, user_id, req, None)
+        .update_connection(plan_id, connection_id, user_id, req, None, &ctx)
         .await?;
     Ok(ApiResponse(conn))
 }
@@ -48,7 +51,8 @@ pub async fn delete_connection(
     AuthUser(user_id): AuthUser,
     Path((plan_id, connection_id)): Path<(Uuid, Uuid)>,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
-    svc.delete_connection(plan_id, connection_id, user_id)
+    let ctx = OpContext::new(user_id, ActorKind::User);
+    svc.delete_connection(plan_id, connection_id, user_id, &ctx)
         .await?;
     Ok(ApiResponse(serde_json::json!({"deleted": true})))
 }
