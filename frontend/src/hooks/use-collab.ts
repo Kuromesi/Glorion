@@ -135,10 +135,20 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         const orderedIds: string[] | undefined = result?.ordered_point_ids
         if (Array.isArray(orderedIds)) {
           const orderMap = new Map(orderedIds.map((id, index) => [id, index]))
+          // Reorder bumps each moved point's resource_version server-side.
+          // The ack carries the new per-point versions so peers don't hold
+          // stale cached versions (which would cause spurious VersionConflict
+          // on their next edit of a reordered point). Guard for old servers
+          // that don't include point_versions yet.
+          const pointVersions: Record<string, number> | undefined = result?.point_versions
           setPoints(prev =>
             prev.map(p => {
               const order = orderMap.get(p.id)
-              return order === undefined ? p : { ...p, sort_order: order }
+              if (order === undefined) return p
+              const version = pointVersions ? pointVersions[p.id] : undefined
+              return version !== undefined
+                ? { ...p, sort_order: order, resource_version: version }
+                : { ...p, sort_order: order }
             }),
           )
         }

@@ -241,18 +241,43 @@ impl OpHandler {
         {
             // The ack carries the final ordered id list so every client (peers
             // that never saw the optimistic reorder) can apply the new order.
-            Ok(()) => Ok(ServerMessage::OpAck {
-                client_op_id: String::new(),
-                op_type: "point.reorder".to_string(),
-                resource_id: Uuid::nil(),
-                result: serde_json::json!({
-                    "reordered": true,
-                    "ordered_point_ids": ordered_ids,
-                }),
-                resource_version: 0,
-                user_id,
-                user_display_name: String::new(),
-            }),
+            // Reorder bumps each moved point's resource_version in the DB; we
+            // fetch the current versions and include them in the ack so peers
+            // don't hold stale cached versions (which would cause spurious
+            // VersionConflict on their next edit of a reordered point). A
+            // list_points failure degrades gracefully to an empty version map
+            // rather than failing the ack — peers will reconcile on the next
+            // init if needed.
+            Ok(()) => {
+                let point_versions: serde_json::Value = match self
+                    .point_service
+                    .list_points(plan_id, user_id)
+                    .await
+                {
+                    Ok(points) => {
+                        let map: serde_json::Map<String, serde_json::Value> = points
+                            .iter()
+                            .filter(|p| ordered_ids.contains(&p.id))
+                            .map(|p| (p.id.to_string(), serde_json::json!(p.resource_version)))
+                            .collect();
+                        serde_json::Value::Object(map)
+                    }
+                    Err(_) => serde_json::json!({}),
+                };
+                Ok(ServerMessage::OpAck {
+                    client_op_id: String::new(),
+                    op_type: "point.reorder".to_string(),
+                    resource_id: Uuid::nil(),
+                    result: serde_json::json!({
+                        "reordered": true,
+                        "ordered_point_ids": ordered_ids,
+                        "point_versions": point_versions,
+                    }),
+                    resource_version: 0,
+                    user_id,
+                    user_display_name: String::new(),
+                })
+            }
             Err(e) => Err(reject(
                 "point.reorder",
                 Uuid::nil(),
@@ -1297,6 +1322,17 @@ mod tests {
                 assert_eq!(
                     result["ordered_point_ids"],
                     serde_json::json!([point, second])
+                );
+                // point_versions must be present and carry the seeded point's
+                // resource_version (7) so peers don't hold stale cached versions
+                // after a reorder — which would cause spurious VersionConflict on
+                // their next edit of a reordered point.
+                let versions = &result["point_versions"];
+                assert!(versions.is_object(), "point_versions is an object");
+                assert_eq!(
+                    versions[point.to_string()],
+                    serde_json::json!(7),
+                    "seeded point carries its list_points version"
                 );
             }
             other => panic!("expected OpAck, got {other:?}"),

@@ -312,6 +312,49 @@ describe('useCollab', () => {
     expect(result.current.points.find(p => p.id === 'point-1')?.sort_order).toBe(1)
   })
 
+  // Regression: reorder bumps each moved point's resource_version server-side.
+  // The ack now carries point_versions so peers update their cached versions;
+  // without this, a peer's next edit of a reordered point hits spurious
+  // VersionConflict because its cached version is stale.
+  it('should apply point_versions from a point.reorder ack', () => {
+    const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
+
+    act(() => {
+      onMessageCallback({
+        type: 'init',
+        plan: { id: 'plan-123' },
+        points: [
+          { id: 'point-1', sort_order: 0, resource_version: 1 },
+          { id: 'point-2', sort_order: 1, resource_version: 2 },
+        ],
+        connections: [],
+        users_online: [],
+      })
+    })
+
+    act(() => {
+      onMessageCallback({
+        type: 'op_ack',
+        op_type: 'point.reorder',
+        client_op_id: 'peer-op',
+        resource_id: '00000000-0000-0000-0000-000000000000',
+        result: {
+          reordered: true,
+          ordered_point_ids: ['point-2', 'point-1'],
+          point_versions: { 'point-1': 5, 'point-2': 6 },
+        },
+        resource_version: 0,
+      })
+    })
+
+    // sort_order updated as before.
+    expect(result.current.points.find(p => p.id === 'point-2')?.sort_order).toBe(0)
+    expect(result.current.points.find(p => p.id === 'point-1')?.sort_order).toBe(1)
+    // resource_version updated from point_versions.
+    expect(result.current.points.find(p => p.id === 'point-1')?.resource_version).toBe(5)
+    expect(result.current.points.find(p => p.id === 'point-2')?.resource_version).toBe(6)
+  })
+
   it('should toast a version_conflict reject (M1)', () => {
     const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
 
