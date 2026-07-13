@@ -364,6 +364,24 @@ impl UndoService {
         let can_redo = self.op_log.can_redo(plan_id, user_id).await?;
         Ok((can_undo, can_redo))
     }
+
+    /// Mark the user's undone actions obsolete after a new forward edit, then
+    /// return fresh `(can_undo, can_redo)`. Forward edits invalidate the redo
+    /// stack (you can't redo an action whose timeline was forked by a new op),
+    /// so we call `mark_user_undone_obsolete` first and recompute both flags.
+    ///
+    /// Best-effort from the WS layer: callers should log-and-continue on error
+    /// rather than fail the triggering forward op over undo bookkeeping.
+    pub async fn note_forward_edit(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<(bool, bool), DomainError> {
+        self.op_log
+            .mark_user_undone_obsolete(plan_id, user_id)
+            .await?;
+        self.undo_state(plan_id, user_id).await
+    }
 }
 
 #[cfg(test)]
@@ -477,6 +495,7 @@ mod tests {
     struct OpLogObserver {
         mark_undone_called: Arc<AtomicBool>,
         mark_applied_called: Arc<AtomicBool>,
+        mark_user_undone_obsolete_called: Arc<AtomicBool>,
     }
 
     struct MockOpLog {
@@ -500,6 +519,7 @@ mod tests {
             let observer = OpLogObserver {
                 mark_undone_called: Arc::new(AtomicBool::new(false)),
                 mark_applied_called: Arc::new(AtomicBool::new(false)),
+                mark_user_undone_obsolete_called: Arc::new(AtomicBool::new(false)),
             };
             (
                 Self {
@@ -549,6 +569,9 @@ mod tests {
             _plan_id: Uuid,
             _user_id: Uuid,
         ) -> Result<(), DomainError> {
+            self.observer
+                .mark_user_undone_obsolete_called
+                .store(true, Ordering::SeqCst);
             Ok(())
         }
         async fn can_undo(&self, _plan_id: Uuid, _user_id: Uuid) -> Result<bool, DomainError> {
@@ -1284,5 +1307,29 @@ mod tests {
         assert!(obs.mark_applied_called.load(Ordering::SeqCst));
         // mark_undone must NOT have been called (this is redo, not undo).
         assert!(!obs.mark_undone_called.load(Ordering::SeqCst));
+    }
+
+    /// note_forward_edit must call mark_user_undone_obsolete exactly once and
+    /// return fresh (can_undo, can_redo) from undo_state. This is the
+    /// redo-invalidation hook called after every successful forward op.
+    #[tokio::test]
+    async fn note_forward_edit_marks_undone_obsolete_and_returns_state() {
+        let owner = Uuid::new_v4();
+        let plan = make_plan(owner);
+        let plan_id = plan.id;
+
+        // can_undo=true, can_redo=false after a forward edit invalidates redo.
+        let (op_log, obs) = MockOpLog::new(None, None, true, false, 1);
+        let svc = build_service(op_log, plan, vec![], vec![], vec![]);
+
+        let (can_undo, can_redo) = svc.note_forward_edit(plan_id, owner).await.unwrap();
+
+        assert!(
+            obs.mark_user_undone_obsolete_called
+                .load(Ordering::SeqCst),
+            "mark_user_undone_obsolete must be called on forward edit"
+        );
+        assert!(can_undo);
+        assert!(!can_redo);
     }
 }
