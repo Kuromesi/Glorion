@@ -257,6 +257,14 @@ mod tests {
         ) -> Result<Vec<TripPlan>, DomainError> {
             unimplemented!()
         }
+
+        async fn restore_plan(
+            &self,
+            _plan_id: Uuid,
+            _snapshot: &serde_json::Value,
+        ) -> Result<TripPlan, DomainError> {
+            unimplemented!()
+        }
     }
 
     struct MockConnectionRepo {
@@ -303,6 +311,23 @@ mod tests {
             _ctx: &OpContext,
         ) -> Result<(), DomainError> {
             Ok(())
+        }
+
+        async fn restore_connection(
+            &self,
+            _plan_id: Uuid,
+            _id: Uuid,
+            _snapshot: &serde_json::Value,
+        ) -> Result<PlanConnection, DomainError> {
+            unimplemented!()
+        }
+
+        async fn remove_connection_for_undo(
+            &self,
+            _plan_id: Uuid,
+            _id: Uuid,
+        ) -> Result<(), DomainError> {
+            unimplemented!()
         }
     }
 

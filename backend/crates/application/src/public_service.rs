@@ -279,6 +279,14 @@ mod tests {
         ) -> Result<Vec<TripPlan>, DomainError> {
             unimplemented!()
         }
+
+        async fn restore_plan(
+            &self,
+            _plan_id: Uuid,
+            _snapshot: &serde_json::Value,
+        ) -> Result<TripPlan, DomainError> {
+            unimplemented!()
+        }
     }
 
     /// Mock FriendRepository that returns a configurable friendship for find_between.
@@ -398,6 +406,23 @@ mod tests {
             _: Uuid,
             _: &[Uuid],
             _: &domain::plan_operation::OpContext,
+        ) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+
+        async fn restore_point(
+            &self,
+            _plan_id: Uuid,
+            _point_id: Uuid,
+            _snapshot: &serde_json::Value,
+        ) -> Result<PlanPoint, DomainError> {
+            unimplemented!()
+        }
+
+        async fn remove_point_for_undo(
+            &self,
+            _plan_id: Uuid,
+            _point_id: Uuid,
         ) -> Result<(), DomainError> {
             unimplemented!()
         }

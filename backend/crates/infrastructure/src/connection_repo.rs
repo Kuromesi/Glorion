@@ -247,4 +247,57 @@ impl ConnectionRepository for PgConnectionRepository {
         tx.commit().await.map_err(crate::map_db_err)?;
         Ok(())
     }
+
+    async fn restore_connection(
+        &self,
+        plan_id: Uuid,
+        id: Uuid,
+        snapshot: &serde_json::Value,
+    ) -> Result<PlanConnection, DomainError> {
+        let snap: PlanConnection = serde_json::from_value(snapshot.clone()).map_err(|e| {
+            DomainError::Internal(format!("failed to deserialize connection snapshot: {e}"))
+        })?;
+
+        let row = sqlx::query(
+            "UPDATE plan_connections SET \
+                from_point_id = $1, to_point_id = $2, mode = $3, \
+                deleted_at = NULL, resource_version = resource_version + 1, updated_at = NOW() \
+             WHERE id = $4 AND plan_id = $5 \
+             RETURNING *",
+        )
+        .bind(snap.from_point_id)
+        .bind(snap.to_point_id)
+        .bind(&snap.mode)
+        .bind(id)
+        .bind(plan_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(crate::map_db_err)?
+        .ok_or_else(|| DomainError::NotFound("connection not found for restore".into()))?;
+
+        map_row(&row)
+    }
+
+    async fn remove_connection_for_undo(
+        &self,
+        plan_id: Uuid,
+        id: Uuid,
+    ) -> Result<(), DomainError> {
+        let result = sqlx::query(
+            "UPDATE plan_connections SET deleted_at = NOW(), resource_version = resource_version + 1 \
+             WHERE id = $1 AND plan_id = $2",
+        )
+        .bind(id)
+        .bind(plan_id)
+        .execute(&self.pool)
+        .await
+        .map_err(crate::map_db_err)?;
+
+        if result.rows_affected() == 0 {
+            return Err(DomainError::NotFound(
+                "connection not found for undo removal".into(),
+            ));
+        }
+        Ok(())
+    }
 }

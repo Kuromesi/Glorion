@@ -414,4 +414,41 @@ impl PlanRepository for PgPlanRepository {
         .map_err(crate::map_db_err)?;
         rows.iter().map(map_row_to_trip_plan).collect()
     }
+
+    async fn restore_plan(
+        &self,
+        plan_id: Uuid,
+        snapshot: &serde_json::Value,
+    ) -> Result<TripPlan, DomainError> {
+        let snap: TripPlan = serde_json::from_value(snapshot.clone()).map_err(|e| {
+            DomainError::Internal(format!("failed to deserialize plan snapshot: {e}"))
+        })?;
+
+        let row = sqlx::query(
+            "UPDATE trip_plans SET \
+                title = $1, cities = $2, start_date = $3, end_date = $4, \
+                description = $5, visibility = $6::plan_visibility, \
+                cover_image_url = $7, day_count = $8, \
+                deleted_at = NULL, resource_version = resource_version + 1, updated_at = NOW() \
+             WHERE id = $9 \
+             RETURNING id, owner_id, title, cities, start_date, end_date, description, \
+                       visibility::TEXT as visibility, cover_image_url, day_count, resource_version, published_at, \
+                       created_at, updated_at, deleted_at",
+        )
+        .bind(&snap.title)
+        .bind(&snap.cities)
+        .bind(snap.start_date)
+        .bind(snap.end_date)
+        .bind(&snap.description)
+        .bind(visibility_to_str(snap.visibility))
+        .bind(&snap.cover_image_url)
+        .bind(snap.day_count)
+        .bind(plan_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(crate::map_db_err)?
+        .ok_or_else(|| DomainError::NotFound("plan not found for restore".into()))?;
+
+        map_row_to_trip_plan(&row)
+    }
 }

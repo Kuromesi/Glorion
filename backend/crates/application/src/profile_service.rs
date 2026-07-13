@@ -350,6 +350,14 @@ mod tests {
                 .cloned()
                 .collect())
         }
+
+        async fn restore_plan(
+            &self,
+            _plan_id: Uuid,
+            _snapshot: &serde_json::Value,
+        ) -> Result<TripPlan, DomainError> {
+            unimplemented!()
+        }
     }
 
     struct MockFriendRepo {

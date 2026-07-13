@@ -8,7 +8,6 @@ use uuid::Uuid;
 use domain::error::DomainError;
 use domain::plan_operation::{EntityType, NewOperation, OpContext, OpKind};
 use domain::plan_point::{CreatePointRequest, PlanPoint, UpdatePointRequest};
-
 use application::ports::PointRepository;
 
 pub struct PgPointRepository {
@@ -525,6 +524,77 @@ impl PointRepository for PgPointRepository {
 
         tx.commit().await.map_err(crate::map_db_err)?;
 
+        Ok(())
+    }
+
+    async fn restore_point(
+        &self,
+        plan_id: Uuid,
+        point_id: Uuid,
+        snapshot: &serde_json::Value,
+    ) -> Result<PlanPoint, DomainError> {
+        // Deserialize the snapshot into a PlanPoint so we can bind each business
+        // column by name. The snapshot was originally produced via
+        // `serde_json::to_value(&plan_point)`, so every field is present.
+        let snap: PlanPoint = serde_json::from_value(snapshot.clone()).map_err(|e| {
+            DomainError::Internal(format!("failed to deserialize point snapshot: {e}"))
+        })?;
+
+        let row = sqlx::query(
+            "UPDATE plan_points SET \
+                day_index = $1, sort_order = $2, name = $3, address = $4, \
+                amap_poi_id = $5, city = $6, point_type = $7, \
+                longitude = $8::DECIMAL, latitude = $9::DECIMAL, \
+                stay_minutes = $10, tags = $11::TEXT[], photos = $12, note = $13, \
+                deleted_at = NULL, resource_version = resource_version + 1, updated_at = NOW() \
+             WHERE id = $14 AND plan_id = $15 \
+             RETURNING id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
+                       city, point_type, longitude, latitude, stay_minutes, tags, photos, note, \
+                       resource_version, created_by, created_at, updated_at, deleted_at",
+        )
+        .bind(snap.day_index)
+        .bind(snap.sort_order)
+        .bind(&snap.name)
+        .bind(&snap.address)
+        .bind(&snap.amap_poi_id)
+        .bind(&snap.city)
+        .bind(&snap.point_type)
+        .bind(snap.longitude)
+        .bind(snap.latitude)
+        .bind(snap.stay_minutes)
+        .bind(&snap.tags)
+        .bind(&snap.photos)
+        .bind(&snap.note)
+        .bind(point_id)
+        .bind(plan_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(crate::map_db_err)?
+        .ok_or_else(|| DomainError::NotFound("point not found for restore".into()))?;
+
+        map_row_to_plan_point(&row)
+    }
+
+    async fn remove_point_for_undo(
+        &self,
+        plan_id: Uuid,
+        point_id: Uuid,
+    ) -> Result<(), DomainError> {
+        let result = sqlx::query(
+            "UPDATE plan_points SET deleted_at = NOW(), resource_version = resource_version + 1 \
+             WHERE id = $1 AND plan_id = $2",
+        )
+        .bind(point_id)
+        .bind(plan_id)
+        .execute(&self.pool)
+        .await
+        .map_err(crate::map_db_err)?;
+
+        if result.rows_affected() == 0 {
+            return Err(DomainError::NotFound(
+                "point not found for undo removal".into(),
+            ));
+        }
         Ok(())
     }
 }

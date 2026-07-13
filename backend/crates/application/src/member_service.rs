@@ -449,6 +449,14 @@ mod tests {
         ) -> Result<Vec<TripPlan>, DomainError> {
             unused()
         }
+
+        async fn restore_plan(
+            &self,
+            _: Uuid,
+            _: &serde_json::Value,
+        ) -> Result<TripPlan, DomainError> {
+            unused()
+        }
     }
 
     /// `find_by_id`/`find_by_email` each return the configured user (or None).
