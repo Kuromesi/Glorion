@@ -23,6 +23,8 @@ pub struct User {
     pub status: String,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    pub bio: Option<String>,
+    pub home_city: Option<String>,
 }
 
 #[derive(Debug, Validate, Deserialize)]
@@ -56,6 +58,8 @@ pub struct UserProfile {
     pub role: String,
     pub status: String,
     pub created_at: DateTime<Utc>,
+    pub bio: Option<String>,
+    pub home_city: Option<String>,
 }
 
 impl From<User> for UserProfile {
@@ -68,6 +72,8 @@ impl From<User> for UserProfile {
             role: u.role,
             status: u.status,
             created_at: u.created_at,
+            bio: u.bio,
+            home_city: u.home_city,
         }
     }
 }
@@ -91,6 +97,8 @@ mod user_profile_tests {
             status: STATUS_ACTIVE.into(),
             created_at: Utc::now(),
             updated_at: Utc::now(),
+            bio: None,
+            home_city: None,
         };
         let profile = UserProfile::from(user);
         assert_eq!(profile.role, "admin");

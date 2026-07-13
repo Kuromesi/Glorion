@@ -81,12 +81,28 @@ export default function SettingsPage() {
         <div className="tab-card settings-profile">
           <div className="settings-profile__top">
             <div className="tab-page__avatar settings-profile__avatar">
-              {(user?.display_name || '?')[0].toUpperCase()}
+              {user?.avatar_url ? (
+                <img src={user.avatar_url} alt={`${user.display_name}的头像`} />
+              ) : (
+                (user?.display_name || '?')[0].toUpperCase()
+              )}
             </div>
-            <div>
+            <div className="settings-profile__identity">
               <div className="settings-profile__name">{user?.display_name || '加载中...'}</div>
               <div className="settings-profile__email">{user?.email || ''}</div>
             </div>
+            <button
+              type="button"
+              className="settings-profile__edit"
+              aria-label="编辑资料"
+              onClick={() => navigate('/profile/edit')}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+              </svg>
+              编辑
+            </button>
           </div>
           <div className="settings-profile__joined">
             注册时间：{user?.created_at ? new Date(user.created_at).toLocaleDateString() : '-'}

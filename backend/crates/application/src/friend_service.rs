@@ -314,6 +314,8 @@ mod tests {
             status: STATUS_ACTIVE.into(),
             created_at: Utc::now(),
             updated_at: Utc::now(),
+            bio: None,
+            home_city: None,
         }
     }
 
@@ -343,6 +345,15 @@ mod tests {
         }
         async fn search(&self, _: &str, _: i64, _: i64) -> Result<Vec<User>, DomainError> {
             Ok(vec![self.0.clone()])
+        }
+        async fn update_profile(
+            &self,
+            _: Uuid,
+            _: Option<&str>,
+            _: Option<&str>,
+            _: Option<&str>,
+        ) -> Result<User, DomainError> {
+            Ok(self.0.clone())
         }
     }
 
@@ -395,6 +406,14 @@ mod tests {
         }
         async fn shared_trip_count(&self, _: Uuid, _: Uuid) -> Result<i64, DomainError> {
             Ok(0)
+        }
+        async fn mutual_friends(
+            &self,
+            _: Uuid,
+            _: Uuid,
+            _: i64,
+        ) -> Result<Vec<domain::friend::MutualFriend>, DomainError> {
+            Ok(vec![])
         }
         async fn list_feed(&self, _: Uuid, _: i64) -> Result<Vec<FeedEvent>, DomainError> {
             Ok(vec![])

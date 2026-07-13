@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { friendsApi, type FeedEvent, type FriendRequest, type Friendship } from '../api/friends'
 import { membersApi } from '../api/members'
 import AddFriendSheet from '../components/friends/AddFriendSheet'
@@ -45,6 +46,7 @@ function FriendsLoading() {
 }
 
 export default function FriendsPage() {
+  const navigate = useNavigate()
   const { showToast } = useToast()
   const { data: friends = [], isLoading: friendsLoading, isError: friendsError, refetch: refetchFriends } = useFriends()
   const { data: requests = [], isError: requestsError, refetch: refetchRequests } = useFriendRequests()
@@ -184,7 +186,11 @@ export default function FriendsPage() {
       }
       return
     }
-    showToast('主页与公开规划详情即将开放', 'info')
+    if (event.type === 'public_trip_updated' && event.trip?.id) {
+      navigate(`/explore/${event.trip.id}`)
+      return
+    }
+    navigate(`/u/${event.actor.id}`)
   }
 
   return (

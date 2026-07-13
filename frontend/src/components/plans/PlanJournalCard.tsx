@@ -29,15 +29,15 @@ export default function PlanJournalCard({ plan, featured, index, isOwner, onOpen
     ? 'badge-ai'
     : plan.visibility === 'public'
       ? 'badge-public'
-      : plan.visibility === 'shared'
+      : plan.visibility === 'friends'
         ? 'badge-ai'
         : 'badge-active'
   const badgeText = !isOwner
     ? '与我共享'
     : plan.visibility === 'public'
       ? '已公开'
-      : plan.visibility === 'shared'
-        ? '已共享'
+      : plan.visibility === 'friends'
+        ? '搭子可见'
         : '编辑中'
 
   return (

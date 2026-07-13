@@ -45,6 +45,10 @@ design/admin-mockups/
 DESIGN.md
 docs/superpowers/
 
+# CCD / superpowers local scratch (design specs & plans, not tracked)
+.claude/plans/
+.claude/specs/
+
 # Root-level verification screenshots
 /*.png
 /*.jpg

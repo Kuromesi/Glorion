@@ -23,7 +23,7 @@ impl PgPlanRepository {
 fn visibility_to_str(v: PlanVisibility) -> &'static str {
     match v {
         PlanVisibility::Private => "private",
-        PlanVisibility::Shared => "shared",
+        PlanVisibility::Friends => "friends",
         PlanVisibility::Public => "public",
     }
 }
@@ -31,7 +31,9 @@ fn visibility_to_str(v: PlanVisibility) -> &'static str {
 fn str_to_visibility(s: &str) -> Result<PlanVisibility, DomainError> {
     match s {
         "private" => Ok(PlanVisibility::Private),
-        "shared" => Ok(PlanVisibility::Shared),
+        "friends" => Ok(PlanVisibility::Friends),
+        // 兼容历史脏数据:迁移前的 'shared' 也解析为 Friends
+        "shared" => Ok(PlanVisibility::Friends),
         "public" => Ok(PlanVisibility::Public),
         other => Err(DomainError::Internal(format!(
             "unknown visibility value: {other}"
@@ -310,5 +312,30 @@ impl PlanRepository for PgPlanRepository {
         .map_err(crate::map_db_err)?;
 
         Ok(())
+    }
+
+    async fn list_by_owner_visibility(
+        &self,
+        owner_id: Uuid,
+        visibilities: &[PlanVisibility],
+    ) -> Result<Vec<TripPlan>, DomainError> {
+        let vis: Vec<String> = visibilities
+            .iter()
+            .map(|v| visibility_to_str(*v).to_string())
+            .collect();
+        let rows = sqlx::query(
+            "SELECT id, owner_id, title, cities, start_date, end_date, description, \
+                    visibility::TEXT as visibility, cover_image_url, day_count, resource_version, \
+                    published_at, created_at, updated_at, deleted_at \
+             FROM trip_plans \
+             WHERE owner_id = $1 AND deleted_at IS NULL AND visibility::TEXT = ANY($2) \
+             ORDER BY published_at DESC NULLS LAST, created_at DESC",
+        )
+        .bind(owner_id)
+        .bind(&vis)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(crate::map_db_err)?;
+        rows.iter().map(map_row_to_trip_plan).collect()
     }
 }

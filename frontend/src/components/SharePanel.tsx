@@ -16,7 +16,7 @@ type ShareTab = 'friends' | 'email'
 interface TripInfo {
   city?: string
   days?: number | null
-  visibility?: 'private' | 'shared' | 'public'
+  visibility?: 'private' | 'friends' | 'public'
 }
 
 interface Props {
@@ -28,7 +28,7 @@ interface Props {
   trip?: TripInfo
 }
 
-const VISIBILITY_LABEL: Record<string, string> = { private: '私密', shared: '共享', public: '公开' }
+const VISIBILITY_LABEL: Record<string, string> = { private: '仅自己', friends: '搭子可见', public: '公开' }
 const FOCUSABLE_SELECTOR = 'button, input, textarea, select, [tabindex]'
 
 function getFocusableElements(root: HTMLElement): HTMLElement[] {

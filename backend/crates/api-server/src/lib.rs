@@ -18,6 +18,7 @@ use application::{
     plan_service::PlanService,
     point_service::PointService,
     ports::{MapProvider, WeatherProvider},
+    profile_service::ProfileService,
     public_service::PublicService,
     route_service::RouteService,
     settings_service::SettingsService,
@@ -86,6 +87,7 @@ pub fn create_router(
     route_service: Arc<RouteService>,
     member_service: Arc<MemberService>,
     friend_service: Arc<FriendService>,
+    profile_service: Arc<ProfileService>,
     public_service: Arc<PublicService>,
     settings_service: Arc<SettingsService>,
     ai_service: Arc<AiService>,
@@ -126,7 +128,12 @@ pub fn create_router(
         .with_state(auth_service.clone());
 
     let user_routes = Router::new()
-        .route("/me", get(routes::auth::me))
+        .route("/me", get(routes::auth::me).patch(routes::auth::update_me))
+        .with_state(auth_service.clone());
+    let avatar_body_limit = uploads.max_file_bytes.saturating_add(64 * 1024);
+    let avatar_routes = Router::new()
+        .route("/", post(routes::uploads::upload_avatar))
+        .layer(axum::extract::DefaultBodyLimit::max(avatar_body_limit))
         .with_state(auth_service.clone());
 
     let plan_service_for_collab = plan_service.clone();
@@ -236,11 +243,20 @@ pub fn create_router(
         )
         .with_state(friend_state);
 
+    let profile_routes = Router::new()
+        .route("/{id}/profile", get(routes::users::get_user_profile))
+        .route("/{id}/plans", get(routes::users::list_user_plans))
+        .with_state(profile_service);
+
     let public_service_clone = public_service.clone();
 
     let public_routes = Router::new()
         .route("/plans", get(routes::public::list_public_plans))
         .route("/plans/{plan_id}", get(routes::public::get_public_plan))
+        .route(
+            "/plans/{plan_id}/points",
+            get(routes::public::list_public_plan_points),
+        )
         .route(
             "/plans/{plan_id}/comments",
             get(routes::public::list_comments),
@@ -322,6 +338,8 @@ pub fn create_router(
     let api = Router::new()
         .nest("/api/v1/auth", auth_routes)
         .nest("/api/v1/users", user_routes)
+        .nest("/api/v1/users/me/avatar", avatar_routes)
+        .nest("/api/v1/users", profile_routes)
         .nest("/api/v1/plans", plan_routes)
         .nest("/api/v1/map", map_routes)
         .nest("/api/v1/plans/{plan_id}/points", point_routes)

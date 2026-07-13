@@ -1,5 +1,6 @@
 import client from './client'
 import type { ApiResponse, TripPlan, PaginationInfo } from '../types/api'
+import type { PlanPoint } from './points'
 
 export interface PublicPlanResponse {
   data: TripPlan[]
@@ -27,6 +28,8 @@ export const publicApi = {
   listPlans: (params?: { page?: number; city?: string }) =>
     client.get<ApiResponse<TripPlan[]>>('/public/plans', { params }),
   getPlan: (id: string) => client.get<ApiResponse<TripPlan>>(`/public/plans/${id}`),
+  listPoints: (planId: string) =>
+    client.get<ApiResponse<PlanPoint[]>>(`/public/plans/${planId}/points`),
   listComments: (planId: string, page = 1) =>
     client.get<ApiResponse<Comment[]>>(`/public/plans/${planId}/comments`, { params: { page } }),
   ratePlan: (planId: string, score: number) => client.post<ApiResponse<Rating>>(`/plans/${planId}/ratings`, { score }),

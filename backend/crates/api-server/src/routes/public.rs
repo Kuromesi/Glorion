@@ -44,20 +44,39 @@ pub async fn list_public_plans(
     })
 }
 
+/// Requires an authenticated viewer (AuthUser) — the visibility gate needs the viewer identity.
+/// NOTE: if the anonymous /explore square is re-enabled for logged-out browsing, switch these to
+/// an OptionalAuthUser extractor (viewer: Option<Uuid>, treat None as stranger) so public plans
+/// stay readable without a token.
 pub async fn get_public_plan(
     State(svc): State<Arc<PublicService>>,
+    AuthUser(viewer): AuthUser,
     Path(plan_id): Path<Uuid>,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
-    let plan = svc.get_public_plan(plan_id).await?;
+    let plan = svc.get_public_plan(viewer, plan_id).await?;
     Ok(ApiResponse(plan))
 }
 
+pub async fn list_public_plan_points(
+    State(svc): State<Arc<PublicService>>,
+    AuthUser(viewer): AuthUser,
+    Path(plan_id): Path<Uuid>,
+) -> Result<impl axum::response::IntoResponse, ApiError> {
+    let points = svc.list_plan_points(viewer, plan_id).await?;
+    Ok(ApiResponse(points))
+}
+
+/// Requires an authenticated viewer (AuthUser) — the visibility gate needs the viewer identity.
+/// NOTE: if the anonymous /explore square is re-enabled for logged-out browsing, switch these to
+/// an OptionalAuthUser extractor (viewer: Option<Uuid>, treat None as stranger) so public plans
+/// stay readable without a token.
 pub async fn list_comments(
     State(svc): State<Arc<PublicService>>,
+    AuthUser(viewer): AuthUser,
     Path(plan_id): Path<Uuid>,
     Query(params): Query<PaginationParams>,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
-    let result = svc.list_comments(plan_id, params).await?;
+    let result = svc.list_comments(viewer, plan_id, params).await?;
     Ok(ApiPaginated {
         items: result.items,
         pagination: result.pagination,

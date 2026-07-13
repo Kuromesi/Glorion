@@ -29,3 +29,21 @@ pub async fn me(
     let profile = auth.get_profile(user_id).await?;
     Ok(ApiResponse(profile))
 }
+
+#[derive(serde::Deserialize)]
+pub struct UpdateProfileReq {
+    pub display_name: Option<String>,
+    pub bio: Option<String>,
+    pub home_city: Option<String>,
+}
+
+pub async fn update_me(
+    State(auth): State<Arc<AuthService>>,
+    AuthUser(user_id): AuthUser,
+    Json(req): Json<UpdateProfileReq>,
+) -> Result<ApiResponse<UserProfile>, ApiError> {
+    let profile = auth
+        .update_profile(user_id, req.display_name, req.bio, req.home_city)
+        .await?;
+    Ok(ApiResponse(profile))
+}

@@ -297,6 +297,14 @@ mod tests {
             );
             Ok(())
         }
+
+        async fn list_by_owner_visibility(
+            &self,
+            _owner_id: Uuid,
+            _visibilities: &[PlanVisibility],
+        ) -> Result<Vec<TripPlan>, DomainError> {
+            unimplemented!()
+        }
     }
 
     #[derive(Default)]

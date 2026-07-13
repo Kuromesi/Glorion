@@ -1,0 +1,462 @@
+/* ============================================================
+   ProfilePage — /u/:userId
+   Visual source of truth: .claude/design-mockups/profile-mockup.html
+   Reuses tab-page.css for .tab-page / .tab-page__shell / .glass-card via
+   .tab-card recipe. Tokens come from index.css; not redefined here.
+   ============================================================ */
+
+.profile-page .glass-card {
+  background: var(--tab-glass);
+  border: 1px solid var(--tab-glass-border);
+  border-radius: 20px;
+  box-shadow: var(--tab-glass-shadow);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+}
+
+/* ---- top bar (standalone route needs its own nav) ---- */
+.profile-page .topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.profile-page .iconbtn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--glass-edge);
+  background: var(--tab-glass);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  cursor: pointer;
+  color: var(--text);
+  transition: transform 0.2s var(--ease-out);
+}
+
+.profile-page .iconbtn:hover {
+  transform: translateY(-1px);
+}
+
+.profile-page .iconbtn svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---- identity header ---- */
+.identity {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.avatar-xl {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 700;
+  background: linear-gradient(150deg, var(--primary-hover), var(--primary) 70%);
+  box-shadow:
+    0 14px 30px color-mix(in srgb, var(--primary) 30%, transparent),
+    inset 0 2px 0 rgba(255, 255, 255, 0.28);
+}
+
+.avatar-xl img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+.avatar-xl__ring {
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 2.5px solid var(--surface);
+  box-shadow: 0 0 0 2.5px var(--primary-20);
+  z-index: 1;
+}
+
+.identity h2 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 24px;
+  margin: 14px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.identity h2 .flag {
+  font-size: 15px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.meta-line {
+  margin-top: 7px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.rel-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 11px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-10);
+  color: var(--accent);
+}
+
+.rel-chip.is-self {
+  background: var(--primary-10);
+  color: var(--primary);
+}
+
+.join {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.bio {
+  margin-top: 12px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text-muted);
+  max-width: 280px;
+}
+
+.bio .loc {
+  color: var(--primary);
+  font-weight: 500;
+}
+
+/* ---- action row ---- */
+.actions {
+  display: flex;
+  gap: 10px;
+  margin: 20px 0 8px;
+}
+
+.btn {
+  flex: 1;
+  height: 46px;
+  border-radius: 14px;
+  border: none;
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  transition:
+    transform 0.18s var(--ease-out),
+    opacity 0.2s;
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.btn--primary {
+  background: var(--primary);
+  color: #fff;
+  box-shadow: 0 10px 22px -10px color-mix(in srgb, var(--primary) 60%, transparent);
+}
+
+.btn--primary:hover {
+  background: var(--primary-hover);
+}
+
+.btn--ghost {
+  flex: 0 0 auto;
+  width: 46px;
+  background: var(--tab-glass);
+  border: 1px solid var(--glass-edge);
+  color: var(--text);
+  backdrop-filter: blur(16px);
+}
+
+.btn--soft {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  color: var(--text);
+}
+
+/* ---- section heading ---- */
+.sec {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 28px 2px 12px;
+}
+
+.sec h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 18px;
+}
+
+.sec small {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-family: var(--font-tagline);
+  font-size: 12px;
+}
+
+/* ---- stat row ---- */
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.stat {
+  padding: 16px 12px;
+  text-align: center;
+}
+
+.stat .num {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 26px;
+  line-height: 1;
+  color: var(--primary);
+}
+
+.stat:nth-child(2) .num {
+  color: var(--accent);
+}
+
+.stat:nth-child(3) .num {
+  color: var(--info);
+}
+
+.stat .lbl {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* ---- city tagcloud ---- */
+.tagcloud {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.citychip {
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.citychip.hot {
+  background: var(--primary-10);
+  color: var(--primary);
+  border-color: transparent;
+}
+
+.citychip .n {
+  opacity: 0.55;
+  margin-left: 4px;
+  font-size: 11px;
+}
+
+/* ---- shared block ---- */
+.shared {
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.shared .txt {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.shared .txt b {
+  color: var(--primary);
+}
+
+.shared .txt small {
+  display: block;
+  color: var(--text-faint);
+  font-size: 11.5px;
+  margin-top: 2px;
+}
+
+.shared .go {
+  margin-left: auto;
+  color: var(--text-faint);
+}
+
+.shared .go svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+/* ---- plan card grid ---- */
+.plan-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.plan-card {
+  position: relative;
+  border-radius: 20px;
+  overflow: hidden;
+  cursor: pointer;
+  transition:
+    transform 0.3s var(--ease-out),
+    box-shadow 0.32s var(--ease-out);
+}
+
+.plan-card:hover {
+  transform: translateY(-5px);
+  box-shadow:
+    var(--tab-glass-shadow),
+    0 20px 38px -16px var(--shadow);
+}
+
+.plan-card:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.plan-art {
+  position: relative;
+  height: 128px;
+  background: linear-gradient(160deg, var(--primary-10), transparent 65%);
+  overflow: hidden;
+}
+
+.plan-art .route-artwork {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.plan-body {
+  padding: 14px 16px 16px;
+}
+
+.plan-body h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+
+.plan-body .sub {
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.plan-foot {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: var(--radius-xl);
+}
+
+.badge-public {
+  background: color-mix(in srgb, var(--accent) 20%, var(--surface));
+  color: var(--accent);
+}
+
+.badge-friends {
+  background: color-mix(in srgb, var(--info) 20%, var(--surface));
+  color: var(--info);
+}
+
+.badge-private {
+  background: color-mix(in srgb, var(--text-faint) 30%, transparent);
+  color: var(--text-muted);
+}
+
+.plan-days {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.plan-days svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+/* ---- empty states ---- */
+.profile-empty {
+  padding: 32px 20px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.empty-hint {
+  margin: 8px 0 24px;
+  font-size: 13px;
+  color: var(--text-faint);
+}

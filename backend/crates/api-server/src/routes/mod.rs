@@ -13,4 +13,5 @@ pub mod public;
 pub mod routes;
 pub mod settings;
 pub mod uploads;
+pub mod users;
 pub mod weather;

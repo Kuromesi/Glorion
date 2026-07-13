@@ -216,10 +216,10 @@ fn parse_visibility(value: Option<String>) -> Result<Option<PlanVisibility>, AiT
     value
         .map(|visibility| match visibility.as_str() {
             "private" => Ok(PlanVisibility::Private),
-            "shared" => Ok(PlanVisibility::Shared),
+            "friends" => Ok(PlanVisibility::Friends),
             "public" => Ok(PlanVisibility::Public),
             _ => Err(AiToolError(
-                "invalid visibility; use private, shared, or public".to_string(),
+                "invalid visibility; use private, friends, or public".to_string(),
             )),
         })
         .transpose()
@@ -579,7 +579,7 @@ impl Tool for UpdatePlanTool {
                     "start_date": {"type": ["string", "null"], "description": "Start date as YYYY-MM-DD, or null to clear"},
                     "end_date": {"type": ["string", "null"], "description": "End date as YYYY-MM-DD, or null to clear"},
                     "description": {"type": ["string", "null"], "description": "Plan description, or null to clear"},
-                    "visibility": {"type": "string", "enum": ["private", "shared", "public"]},
+                    "visibility": {"type": "string", "enum": ["private", "friends", "public"]},
                     "day_count": {"type": "integer", "minimum": 1}
                 }
             }),

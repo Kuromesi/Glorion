@@ -7,7 +7,8 @@ use uuid::Uuid;
 use application::ports::FriendRepository;
 use domain::error::DomainError;
 use domain::friend::{
-    FeedAction, FeedActor, FeedEvent, FeedTrip, FriendStatus, Friendship, UserSearchResult,
+    FeedAction, FeedActor, FeedEvent, FeedTrip, FriendStatus, Friendship, MutualFriend,
+    UserSearchResult,
 };
 
 pub struct PgFriendRepository {
@@ -408,6 +409,43 @@ impl FriendRepository for PgFriendRepository {
         .await
         .map_err(crate::map_db_err)?;
         row.try_get("count").map_err(crate::map_db_err)
+    }
+
+    async fn mutual_friends(
+        &self,
+        a: Uuid,
+        b: Uuid,
+        limit: i64,
+    ) -> Result<Vec<MutualFriend>, DomainError> {
+        let sql = "WITH fa AS ( \
+              SELECT CASE WHEN requester_id = $1 THEN addressee_id ELSE requester_id END AS uid \
+              FROM friendships WHERE status = 'accepted' AND ($1 IN (requester_id, addressee_id)) \
+            ), fb AS ( \
+              SELECT CASE WHEN requester_id = $2 THEN addressee_id ELSE requester_id END AS uid \
+              FROM friendships WHERE status = 'accepted' AND ($2 IN (requester_id, addressee_id)) \
+            ) \
+            SELECT u.id, u.display_name, u.avatar_url \
+            FROM fa JOIN fb ON fa.uid = fb.uid \
+            JOIN users u ON u.id = fa.uid \
+            WHERE u.id NOT IN ($1, $2) \
+            ORDER BY u.display_name, u.id \
+            LIMIT $3";
+        let rows = sqlx::query(sql)
+            .bind(a)
+            .bind(b)
+            .bind(limit)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(crate::map_db_err)?;
+        rows.iter()
+            .map(|r| {
+                Ok(MutualFriend {
+                    id: r.try_get("id").map_err(crate::map_db_err)?,
+                    display_name: r.try_get("display_name").map_err(crate::map_db_err)?,
+                    avatar_url: r.try_get("avatar_url").map_err(crate::map_db_err)?,
+                })
+            })
+            .collect()
     }
 
     async fn list_feed(&self, user_id: Uuid, limit: i64) -> Result<Vec<FeedEvent>, DomainError> {

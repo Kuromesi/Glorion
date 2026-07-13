@@ -78,7 +78,7 @@ export default function PlansPage() {
               <h1 className="tab-page__title">我的规划</h1>
             </div>
             <div className="tab-page__avatar" aria-label="当前用户">
-              {initial}
+              {user?.avatar_url ? <img src={user.avatar_url} alt={`${user.display_name}的头像`} /> : initial}
             </div>
           </div>
           <div className="plans-page__actions">

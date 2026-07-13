@@ -248,6 +248,14 @@ async fn main() {
     let comment_repo = Arc::new(PgCommentRepository::new(pool.clone()));
 
     let friend_repo = Arc::new(PgFriendRepository::new(pool.clone()));
+    // ProfileService needs user_repo, plan_repo, friend_repo — all of which are
+    // about to be moved into FriendService / PublicService below. Clone them here
+    // so we don't have to reconstruct or fabricate a second pool.
+    let profile_service = Arc::new(application::profile_service::ProfileService::new(
+        user_repo.clone(),
+        plan_repo.clone(),
+        friend_repo.clone(),
+    ));
     let member_service = Arc::new(MemberService::new(
         member_repo,
         plan_repo.clone(),
@@ -255,7 +263,7 @@ async fn main() {
         friend_repo.clone(),
     ));
     let friend_service = Arc::new(FriendService::new(
-        friend_repo,
+        friend_repo.clone(),
         user_repo,
         frontend_url.clone(),
     ));
@@ -264,6 +272,7 @@ async fn main() {
         point_repo.clone(),
         rating_repo,
         comment_repo,
+        friend_repo,
     ));
 
     let settings_repo = Arc::new(PgSettingsRepository::new(pool.clone()));
@@ -385,6 +394,7 @@ async fn main() {
         route_service,
         member_service,
         friend_service,
+        profile_service,
         public_service,
         settings_service,
         ai_service,

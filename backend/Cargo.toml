@@ -47,3 +47,4 @@ url = "2"
 tower_governor = "0.7"
 governor = "0.8"
 infer = "0.16"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }

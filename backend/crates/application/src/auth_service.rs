@@ -19,6 +19,32 @@ use domain::user::{ROLE_ADMIN, STATUS_ACTIVE, STATUS_DISABLED, STATUS_PENDING, S
 
 const JWT_ISSUER: &str = "glorion";
 const JWT_AUDIENCE: &str = "glorion-web";
+const PROFILE_DISPLAY_NAME_MAX_CHARS: usize = 50;
+const PROFILE_BIO_MAX_CHARS: usize = 100;
+const PROFILE_HOME_CITY_MAX_CHARS: usize = 50;
+
+fn has_unsafe_identity_characters(value: &str) -> bool {
+    value.chars().any(|character| {
+        let code_point = character as u32;
+        character.is_control()
+            || code_point == 0x061c
+            || (0x200b..=0x200f).contains(&code_point)
+            || (0x202a..=0x202e).contains(&code_point)
+            || (0x2066..=0x2069).contains(&code_point)
+            || code_point == 0xfeff
+    })
+}
+
+fn is_managed_avatar_url(user_id: Uuid, value: &str) -> bool {
+    let prefix = format!("/uploads/avatar-{user_id}-");
+    let Some(filename) = value.strip_prefix(&prefix) else {
+        return false;
+    };
+    let Some((id, extension)) = filename.rsplit_once('.') else {
+        return false;
+    };
+    Uuid::parse_str(id).is_ok() && matches!(extension, "png" | "jpg" | "webp")
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 struct Claims {
@@ -184,6 +210,97 @@ impl AuthService {
         Ok(UserProfile::from(user))
     }
 
+    pub async fn update_profile(
+        &self,
+        user_id: Uuid,
+        display_name: Option<String>,
+        bio: Option<String>,
+        home_city: Option<String>,
+    ) -> Result<UserProfile, DomainError> {
+        if display_name.is_none() && bio.is_none() && home_city.is_none() {
+            return Err(DomainError::Validation("nothing to update".into()));
+        }
+
+        let display_name = display_name.map(|value| value.trim().to_owned());
+        let bio = bio.map(|value| value.trim().to_owned());
+        let home_city = home_city.map(|value| value.trim().to_owned());
+
+        if let Some(value) = display_name.as_deref() {
+            if value.is_empty() {
+                return Err(DomainError::Validation(
+                    "display name must not be empty".into(),
+                ));
+            }
+            if value.chars().count() > PROFILE_DISPLAY_NAME_MAX_CHARS {
+                return Err(DomainError::Validation(
+                    "display name must be at most 50 characters".into(),
+                ));
+            }
+            if has_unsafe_identity_characters(value) {
+                return Err(DomainError::Validation(
+                    "display name contains unsupported characters".into(),
+                ));
+            }
+        }
+        if bio
+            .as_deref()
+            .is_some_and(|value| value.chars().count() > PROFILE_BIO_MAX_CHARS)
+        {
+            return Err(DomainError::Validation(
+                "bio must be at most 100 characters".into(),
+            ));
+        }
+        if home_city
+            .as_deref()
+            .is_some_and(|value| value.chars().count() > PROFILE_HOME_CITY_MAX_CHARS)
+        {
+            return Err(DomainError::Validation(
+                "home city must be at most 50 characters".into(),
+            ));
+        }
+        if home_city
+            .as_deref()
+            .is_some_and(has_unsafe_identity_characters)
+        {
+            return Err(DomainError::Validation(
+                "home city contains unsupported characters".into(),
+            ));
+        }
+
+        let current_user = self
+            .user_repo
+            .find_by_id(user_id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound("user not found".into()))?;
+        if current_user.status != STATUS_ACTIVE {
+            return Err(DomainError::Forbidden("active account required".into()));
+        }
+
+        let user = self
+            .user_repo
+            .update_profile(
+                user_id,
+                display_name.as_deref(),
+                bio.as_deref(),
+                home_city.as_deref(),
+            )
+            .await?;
+        Ok(user.into())
+    }
+
+    pub async fn update_avatar(
+        &self,
+        user_id: Uuid,
+        avatar_url: String,
+    ) -> Result<(UserProfile, Option<String>), DomainError> {
+        if !is_managed_avatar_url(user_id, &avatar_url) {
+            return Err(DomainError::Validation("invalid managed avatar URL".into()));
+        }
+        let (user, previous_avatar_url) =
+            self.user_repo.update_avatar(user_id, &avatar_url).await?;
+        Ok((user.into(), previous_avatar_url))
+    }
+
     /// Authorize an admin action: the user must exist, be an admin, and be active.
     pub async fn require_admin(&self, user_id: Uuid) -> Result<Uuid, DomainError> {
         let user = self
@@ -245,6 +362,8 @@ mod enforcement_tests {
             status: status.into(),
             created_at: Utc::now(),
             updated_at: Utc::now(),
+            bio: None,
+            home_city: None,
         }
     }
 
@@ -268,6 +387,8 @@ mod enforcement_tests {
                 status: status.into(),
                 created_at: Utc::now(),
                 updated_at: Utc::now(),
+                bio: None,
+                home_city: None,
             })
         }
         async fn find_by_id(&self, _id: Uuid) -> Result<Option<User>, DomainError> {
@@ -292,6 +413,38 @@ mod enforcement_tests {
             _offset: i64,
         ) -> Result<Vec<User>, DomainError> {
             Ok(self.existing.clone().into_iter().collect())
+        }
+        async fn update_profile(
+            &self,
+            _id: Uuid,
+            _display_name: Option<&str>,
+            _bio: Option<&str>,
+            _home_city: Option<&str>,
+        ) -> Result<User, DomainError> {
+            self.existing
+                .clone()
+                .ok_or_else(|| DomainError::NotFound("user".into()))
+        }
+        async fn update_avatar(
+            &self,
+            _id: Uuid,
+            avatar_url: &str,
+        ) -> Result<(User, Option<String>), DomainError> {
+            let user = self
+                .existing
+                .clone()
+                .ok_or_else(|| DomainError::NotFound("user".into()))?;
+            if user.status != STATUS_ACTIVE {
+                return Err(DomainError::Forbidden("active account required".into()));
+            }
+            let previous_avatar_url = user.avatar_url.clone();
+            Ok((
+                User {
+                    avatar_url: Some(avatar_url.to_owned()),
+                    ..user
+                },
+                previous_avatar_url,
+            ))
         }
     }
 
@@ -394,6 +547,122 @@ mod enforcement_tests {
         assert!(!tokens.access_token.is_empty());
     }
 
+    #[tokio::test]
+    async fn update_profile_rejects_invalid_user_input() {
+        let user = user_with(STATUS_ACTIVE, "unused");
+        let id = user.id;
+        let svc = service(
+            MockUsers {
+                existing: Some(user),
+            },
+            true,
+        );
+
+        for result in [
+            svc.update_profile(id, None, None, None).await,
+            svc.update_profile(id, Some("   ".into()), None, None).await,
+            svc.update_profile(id, Some("林".repeat(51)), None, None)
+                .await,
+            svc.update_profile(id, None, Some("旅".repeat(101)), None)
+                .await,
+            svc.update_profile(id, None, None, Some("杭".repeat(51)))
+                .await,
+            svc.update_profile(id, Some("\u{202e}admin".into()), None, None)
+                .await,
+            svc.update_profile(id, None, None, Some("杭\n州".into()))
+                .await,
+        ] {
+            assert!(matches!(result, Err(DomainError::Validation(_))));
+        }
+    }
+
+    #[tokio::test]
+    async fn update_profile_rejects_non_active_accounts() {
+        for status in [STATUS_PENDING, STATUS_REJECTED, STATUS_DISABLED] {
+            let user = user_with(status, "unused");
+            let id = user.id;
+            let svc = service(
+                MockUsers {
+                    existing: Some(user),
+                },
+                true,
+            );
+
+            assert!(matches!(
+                svc.update_profile(id, Some("新昵称".into()), None, None)
+                    .await,
+                Err(DomainError::Forbidden(_))
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn update_profile_accepts_supported_field_limits() {
+        let user = user_with(STATUS_ACTIVE, "unused");
+        let id = user.id;
+        let svc = service(
+            MockUsers {
+                existing: Some(user),
+            },
+            true,
+        );
+        assert!(
+            svc.update_profile(
+                id,
+                Some("林".repeat(50)),
+                Some("旅".repeat(100)),
+                Some("杭".repeat(50)),
+            )
+            .await
+            .is_ok()
+        );
+    }
+
+    #[tokio::test]
+    async fn update_avatar_requires_an_active_account_and_a_managed_url() {
+        let user = user_with(STATUS_ACTIVE, "unused");
+        let id = user.id;
+        let svc = service(
+            MockUsers {
+                existing: Some(user),
+            },
+            true,
+        );
+        let url = format!("/uploads/avatar-{id}-{}.png", Uuid::new_v4());
+        assert_eq!(
+            svc.update_avatar(id, url.clone())
+                .await
+                .unwrap()
+                .0
+                .avatar_url,
+            Some(url)
+        );
+
+        assert!(matches!(
+            svc.update_avatar(id, "https://example.com/avatar.png".into())
+                .await,
+            Err(DomainError::Validation(_))
+        ));
+
+        let disabled = user_with(STATUS_DISABLED, "unused");
+        let disabled_id = disabled.id;
+        let disabled_svc = service(
+            MockUsers {
+                existing: Some(disabled),
+            },
+            true,
+        );
+        assert!(matches!(
+            disabled_svc
+                .update_avatar(
+                    disabled_id,
+                    format!("/uploads/avatar-{disabled_id}-{}.png", Uuid::new_v4()),
+                )
+                .await,
+            Err(DomainError::Forbidden(_))
+        ));
+    }
+
     fn admin_user(role: &str, status: &str) -> User {
         User {
             id: Uuid::new_v4(),
@@ -406,6 +675,8 @@ mod enforcement_tests {
             status: status.into(),
             created_at: Utc::now(),
             updated_at: Utc::now(),
+            bio: None,
+            home_city: None,
         }
     }
 

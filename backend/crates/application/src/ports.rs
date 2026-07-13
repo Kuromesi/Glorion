@@ -37,6 +37,22 @@ pub trait UserRepository: Send + Sync {
         ))
     }
     async fn search(&self, term: &str, limit: i64, offset: i64) -> Result<Vec<User>, DomainError>;
+    async fn update_profile(
+        &self,
+        id: Uuid,
+        display_name: Option<&str>,
+        bio: Option<&str>,
+        home_city: Option<&str>,
+    ) -> Result<User, DomainError>;
+    async fn update_avatar(
+        &self,
+        _id: Uuid,
+        _avatar_url: &str,
+    ) -> Result<(User, Option<String>), DomainError> {
+        Err(DomainError::Internal(
+            "avatar updates are not supported".into(),
+        ))
+    }
 }
 
 /// Minimal write port used by authenticated transports to record user activity.
@@ -90,6 +106,12 @@ pub trait FriendRepository: Send + Sync {
         Ok(Vec::new())
     }
     async fn shared_trip_count(&self, first: Uuid, second: Uuid) -> Result<i64, DomainError>;
+    async fn mutual_friends(
+        &self,
+        a: Uuid,
+        b: Uuid,
+        limit: i64,
+    ) -> Result<Vec<domain::friend::MutualFriend>, DomainError>;
     async fn list_feed(&self, user_id: Uuid, limit: i64) -> Result<Vec<FeedEvent>, DomainError>;
 }
 
@@ -116,6 +138,11 @@ pub trait PlanRepository: Send + Sync {
     /// point mutation. Does not bump resource_version.
     async fn update_cities(&self, plan_id: Uuid, cities: &[String]) -> Result<(), DomainError>;
     async fn soft_delete(&self, id: Uuid) -> Result<(), DomainError>;
+    async fn list_by_owner_visibility(
+        &self,
+        owner_id: Uuid,
+        visibilities: &[domain::trip_plan::PlanVisibility],
+    ) -> Result<Vec<domain::trip_plan::TripPlan>, DomainError>;
 }
 
 #[async_trait]
