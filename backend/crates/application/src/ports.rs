@@ -8,6 +8,7 @@ use domain::{
     pagination::{PaginatedResult, PaginationParams},
     plan_connection::{CreateConnectionRequest, PlanConnection},
     plan_member::{MemberRole, MemberStatus, PlanCollaborator, PlanMember},
+    plan_operation::OpContext,
     plan_point::{CreatePointRequest, PlanPoint, UpdatePointRequest},
     plan_route::{PlanRoute, RouteCalculationResult, RouteMode},
     trip_plan::{CreatePlanRequest, TripPlan, UpdatePlanRequest},
@@ -128,7 +129,12 @@ pub trait PlanRepository: Send + Sync {
         owner_id: Uuid,
         params: &PaginationParams,
     ) -> Result<PaginatedResult<TripPlan>, DomainError>;
-    async fn update(&self, id: Uuid, req: &UpdatePlanRequest) -> Result<TripPlan, DomainError>;
+    async fn update(
+        &self,
+        id: Uuid,
+        req: &UpdatePlanRequest,
+        ctx: &OpContext,
+    ) -> Result<TripPlan, DomainError>;
     async fn list_public(
         &self,
         params: &PaginationParams,
@@ -137,7 +143,7 @@ pub trait PlanRepository: Send + Sync {
     /// Overwrite the plan's derived cities set. Called by PointService after any
     /// point mutation. Does not bump resource_version.
     async fn update_cities(&self, plan_id: Uuid, cities: &[String]) -> Result<(), DomainError>;
-    async fn soft_delete(&self, id: Uuid) -> Result<(), DomainError>;
+    async fn soft_delete(&self, id: Uuid, ctx: &OpContext) -> Result<(), DomainError>;
     async fn list_by_owner_visibility(
         &self,
         owner_id: Uuid,
@@ -152,12 +158,14 @@ pub trait PointRepository: Send + Sync {
         plan_id: Uuid,
         created_by: Uuid,
         req: &CreatePointRequest,
+        ctx: &OpContext,
     ) -> Result<PlanPoint, DomainError>;
     async fn create_many(
         &self,
         plan_id: Uuid,
         created_by: Uuid,
         reqs: &[CreatePointRequest],
+        ctx: &OpContext,
     ) -> Result<Vec<PlanPoint>, DomainError>;
     async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanPoint>, DomainError>;
     /// Update a point. When `client_version` is `Some`, the write is guarded by
@@ -170,15 +178,27 @@ pub trait PointRepository: Send + Sync {
         point_id: Uuid,
         req: &UpdatePointRequest,
         client_version: Option<i32>,
+        ctx: &OpContext,
     ) -> Result<PlanPoint, DomainError>;
     async fn append_photos(
         &self,
         plan_id: Uuid,
         point_id: Uuid,
         urls: &[String],
+        ctx: &OpContext,
     ) -> Result<PlanPoint, DomainError>;
-    async fn delete(&self, plan_id: Uuid, point_id: Uuid) -> Result<(), DomainError>;
-    async fn reorder(&self, plan_id: Uuid, ordered_ids: &[Uuid]) -> Result<(), DomainError>;
+    async fn delete(
+        &self,
+        plan_id: Uuid,
+        point_id: Uuid,
+        ctx: &OpContext,
+    ) -> Result<(), DomainError>;
+    async fn reorder(
+        &self,
+        plan_id: Uuid,
+        ordered_ids: &[Uuid],
+        ctx: &OpContext,
+    ) -> Result<(), DomainError>;
 }
 
 #[async_trait]
@@ -272,6 +292,7 @@ pub trait ConnectionRepository: Send + Sync {
         plan_id: Uuid,
         created_by: Uuid,
         req: &CreateConnectionRequest,
+        ctx: &OpContext,
     ) -> Result<PlanConnection, DomainError>;
     async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanConnection>, DomainError>;
     /// Update a connection's mode. When `client_version` is `Some`, the write is
@@ -284,8 +305,14 @@ pub trait ConnectionRepository: Send + Sync {
         id: Uuid,
         mode: &str,
         client_version: Option<i32>,
+        ctx: &OpContext,
     ) -> Result<PlanConnection, DomainError>;
-    async fn delete(&self, plan_id: Uuid, id: Uuid) -> Result<(), DomainError>;
+    async fn delete(
+        &self,
+        plan_id: Uuid,
+        id: Uuid,
+        ctx: &OpContext,
+    ) -> Result<(), DomainError>;
 }
 
 #[async_trait]

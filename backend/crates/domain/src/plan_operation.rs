@@ -17,7 +17,7 @@ impl ActorKind {
             ActorKind::Ai => "ai",
         }
     }
-    pub fn from_str(s: &str) -> Option<Self> {
+    pub fn parse(s: &str) -> Option<Self> {
         match s {
             "user" => Some(ActorKind::User),
             "ai" => Some(ActorKind::Ai),
@@ -41,7 +41,7 @@ impl EntityType {
             EntityType::Connection => "connection",
         }
     }
-    pub fn from_str(s: &str) -> Option<Self> {
+    pub fn parse(s: &str) -> Option<Self> {
         match s {
             "plan" => Some(EntityType::Plan),
             "point" => Some(EntityType::Point),
@@ -66,7 +66,7 @@ impl OpKind {
             OpKind::Delete => "delete",
         }
     }
-    pub fn from_str(s: &str) -> Option<Self> {
+    pub fn parse(s: &str) -> Option<Self> {
         match s {
             "create" => Some(OpKind::Create),
             "update" => Some(OpKind::Update),
@@ -127,16 +127,16 @@ mod tests {
     fn actor_kind_str_round_trips() {
         assert_eq!(ActorKind::User.as_str(), "user");
         assert_eq!(ActorKind::Ai.as_str(), "ai");
-        assert_eq!(ActorKind::from_str("ai"), Some(ActorKind::Ai));
-        assert_eq!(ActorKind::from_str("nope"), None);
+        assert_eq!(ActorKind::parse("ai"), Some(ActorKind::Ai));
+        assert_eq!(ActorKind::parse("nope"), None);
     }
 
     #[test]
     fn entity_and_op_kind_str_round_trip() {
         assert_eq!(EntityType::Point.as_str(), "point");
-        assert_eq!(EntityType::from_str("connection"), Some(EntityType::Connection));
+        assert_eq!(EntityType::parse("connection"), Some(EntityType::Connection));
         assert_eq!(OpKind::Delete.as_str(), "delete");
-        assert_eq!(OpKind::from_str("create"), Some(OpKind::Create));
+        assert_eq!(OpKind::parse("create"), Some(OpKind::Create));
     }
 
     #[test]

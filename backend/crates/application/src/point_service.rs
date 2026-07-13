@@ -4,6 +4,7 @@ use validator::Validate;
 
 use domain::error::DomainError;
 use domain::plan_member::{MemberRole, MemberStatus};
+use domain::plan_operation::OpContext;
 use domain::plan_point::{
     BatchCreatePointsRequest, BatchCreatePointsResult, CreatePointRequest, PlanPoint,
     UpdatePointRequest,
@@ -68,13 +69,14 @@ impl PointService {
         plan_id: Uuid,
         user_id: Uuid,
         req: CreatePointRequest,
+        ctx: &OpContext,
     ) -> Result<PlanPoint, DomainError> {
         req.validate()
             .map_err(|e| DomainError::Validation(e.to_string()))?;
         // Owner or accepted editor may add points.
         self.verify_access(user_id, plan_id).await?;
         self.ensure_not_duplicate_point(plan_id, &req).await?;
-        let created = self.point_repo.create(plan_id, user_id, &req).await?;
+        let created = self.point_repo.create(plan_id, user_id, &req, ctx).await?;
         self.recompute_cities(plan_id).await?;
         Ok(created)
     }
@@ -95,6 +97,7 @@ impl PointService {
         plan_id: Uuid,
         user_id: Uuid,
         req: BatchCreatePointsRequest,
+        ctx: &OpContext,
     ) -> Result<BatchCreatePointsResult, DomainError> {
         if req.points.is_empty() {
             return Err(DomainError::Validation("points must not be empty".into()));
@@ -137,7 +140,7 @@ impl PointService {
 
         let created = self
             .point_repo
-            .create_many(plan_id, user_id, &accepted)
+            .create_many(plan_id, user_id, &accepted, ctx)
             .await?;
 
         self.recompute_cities(plan_id).await?;
@@ -185,9 +188,10 @@ impl PointService {
         plan_id: Uuid,
         point_id: Uuid,
         user_id: Uuid,
+        ctx: &OpContext,
     ) -> Result<(), DomainError> {
         self.verify_access(user_id, plan_id).await?;
-        self.point_repo.delete(plan_id, point_id).await?;
+        self.point_repo.delete(plan_id, point_id, ctx).await?;
         self.recompute_cities(plan_id).await
     }
 
@@ -219,6 +223,7 @@ impl PointService {
         user_id: Uuid,
         req: UpdatePointRequest,
         client_version: Option<i32>,
+        ctx: &OpContext,
     ) -> Result<PlanPoint, DomainError> {
         req.validate()
             .map_err(|e| DomainError::Validation(e.to_string()))?;
@@ -233,7 +238,7 @@ impl PointService {
         self.verify_access(user_id, plan_id).await?;
         let updated = self
             .point_repo
-            .update(plan_id, point_id, &req, client_version)
+            .update(plan_id, point_id, &req, client_version, ctx)
             .await?;
         self.recompute_cities(plan_id).await?;
         Ok(updated)
@@ -245,10 +250,11 @@ impl PointService {
         point_id: Uuid,
         user_id: Uuid,
         urls: Vec<String>,
+        ctx: &OpContext,
     ) -> Result<PlanPoint, DomainError> {
         self.verify_access(user_id, plan_id).await?;
         self.point_repo
-            .append_photos(plan_id, point_id, &urls)
+            .append_photos(plan_id, point_id, &urls, ctx)
             .await
     }
 
@@ -257,9 +263,10 @@ impl PointService {
         plan_id: Uuid,
         user_id: Uuid,
         ordered_ids: Vec<Uuid>,
+        ctx: &OpContext,
     ) -> Result<(), DomainError> {
         self.verify_access(user_id, plan_id).await?;
-        self.point_repo.reorder(plan_id, &ordered_ids).await
+        self.point_repo.reorder(plan_id, &ordered_ids, ctx).await
     }
 }
 
@@ -343,6 +350,7 @@ mod tests {
         pagination::{PaginatedResult, PaginationParams},
         plan_connection::{CreateConnectionRequest, PlanConnection},
         plan_member::{PlanCollaborator, PlanMember},
+        plan_operation::{ActorKind, OpContext},
         trip_plan::{CreatePlanRequest, PlanVisibility, TripPlan, UpdatePlanRequest},
     };
     use rust_decimal::Decimal;
@@ -379,6 +387,7 @@ mod tests {
             &self,
             _id: Uuid,
             _req: &UpdatePlanRequest,
+            _ctx: &OpContext,
         ) -> Result<TripPlan, DomainError> {
             unimplemented!()
         }
@@ -400,7 +409,7 @@ mod tests {
             Ok(())
         }
 
-        async fn soft_delete(&self, _id: Uuid) -> Result<(), DomainError> {
+        async fn soft_delete(&self, _id: Uuid, _ctx: &OpContext) -> Result<(), DomainError> {
             unimplemented!()
         }
 
@@ -415,6 +424,7 @@ mod tests {
 
     struct MockPointRepo {
         points: Vec<PlanPoint>,
+        last_action_id: std::sync::Mutex<Option<Uuid>>,
     }
 
     #[async_trait]
@@ -424,7 +434,9 @@ mod tests {
             _plan_id: Uuid,
             _created_by: Uuid,
             req: &CreatePointRequest,
+            ctx: &OpContext,
         ) -> Result<PlanPoint, DomainError> {
+            *self.last_action_id.lock().unwrap() = Some(ctx.action_id);
             Ok(make_point(
                 _plan_id,
                 _created_by,
@@ -440,6 +452,7 @@ mod tests {
             plan_id: Uuid,
             created_by: Uuid,
             reqs: &[CreatePointRequest],
+            _ctx: &OpContext,
         ) -> Result<Vec<PlanPoint>, DomainError> {
             Ok(reqs
                 .iter()
@@ -466,6 +479,7 @@ mod tests {
             _point_id: Uuid,
             req: &UpdatePointRequest,
             _client_version: Option<i32>,
+            _ctx: &OpContext,
         ) -> Result<PlanPoint, DomainError> {
             Ok(make_point(
                 plan_id,
@@ -482,15 +496,26 @@ mod tests {
             _plan_id: Uuid,
             _point_id: Uuid,
             _urls: &[String],
+            _ctx: &OpContext,
         ) -> Result<PlanPoint, DomainError> {
             unimplemented!()
         }
 
-        async fn delete(&self, _plan_id: Uuid, _point_id: Uuid) -> Result<(), DomainError> {
+        async fn delete(
+            &self,
+            _plan_id: Uuid,
+            _point_id: Uuid,
+            _ctx: &OpContext,
+        ) -> Result<(), DomainError> {
             Ok(())
         }
 
-        async fn reorder(&self, _plan_id: Uuid, _ordered_ids: &[Uuid]) -> Result<(), DomainError> {
+        async fn reorder(
+            &self,
+            _plan_id: Uuid,
+            _ordered_ids: &[Uuid],
+            _ctx: &OpContext,
+        ) -> Result<(), DomainError> {
             Ok(())
         }
     }
@@ -578,6 +603,7 @@ mod tests {
             _plan_id: Uuid,
             _created_by: Uuid,
             _req: &CreateConnectionRequest,
+            _ctx: &OpContext,
         ) -> Result<PlanConnection, DomainError> {
             unimplemented!()
         }
@@ -592,11 +618,17 @@ mod tests {
             _id: Uuid,
             _mode: &str,
             _client_version: Option<i32>,
+            _ctx: &OpContext,
         ) -> Result<PlanConnection, DomainError> {
             unimplemented!()
         }
 
-        async fn delete(&self, _plan_id: Uuid, _id: Uuid) -> Result<(), DomainError> {
+        async fn delete(
+            &self,
+            _plan_id: Uuid,
+            _id: Uuid,
+            _ctx: &OpContext,
+        ) -> Result<(), DomainError> {
             unimplemented!()
         }
     }
@@ -638,6 +670,7 @@ mod tests {
             )],
         );
 
+        let ctx = test_ctx(owner_id);
         let result = service
             .add_point(
                 plan_id,
@@ -648,6 +681,7 @@ mod tests {
                     dec("120.141381"),
                     dec("30.259245"),
                 ),
+                &ctx,
             )
             .await;
 
@@ -675,6 +709,7 @@ mod tests {
         let service = PointService::new(
             Arc::new(MockPointRepo {
                 points: vec![sh1, sh2, hz],
+                last_action_id: std::sync::Mutex::new(None),
             }),
             plan_repo.clone(),
             Arc::new(MockMemberRepo { membership: None }),
@@ -683,11 +718,13 @@ mod tests {
             }),
         );
 
+        let ctx = OpContext::new(owner_id, ActorKind::User);
         service
             .add_point(
                 plan_id,
                 owner_id,
                 make_request("南京路", None, dec("121.47"), dec("31.23")),
+                &ctx,
             )
             .await
             .unwrap();
@@ -715,6 +752,7 @@ mod tests {
             )],
         );
 
+        let ctx = test_ctx(owner_id);
         let result = service
             .add_point(
                 plan_id,
@@ -725,6 +763,7 @@ mod tests {
                     dec("120.141450"),
                     dec("30.259300"),
                 ),
+                &ctx,
             )
             .await;
 
@@ -748,11 +787,13 @@ mod tests {
             )],
         );
 
+        let ctx = test_ctx(owner_id);
         let result = service
             .add_point(
                 plan_id,
                 owner_id,
                 make_request("咖啡店", None, dec("120.151380"), dec("30.269244")),
+                &ctx,
             )
             .await;
 
@@ -776,11 +817,13 @@ mod tests {
             )),
         );
 
+        let ctx = test_ctx(editor_id);
         let result = service
             .add_point(
                 plan_id,
                 editor_id,
                 make_request("外滩", None, dec("121.490"), dec("31.240")),
+                &ctx,
             )
             .await;
 
@@ -820,8 +863,9 @@ mod tests {
             photos: None,
         };
 
+        let ctx = test_ctx(editor_id);
         let result = service
-            .update_point(plan_id, point_id, editor_id, req, None)
+            .update_point(plan_id, point_id, editor_id, req, None, &ctx)
             .await;
         assert!(result.is_ok());
     }
@@ -844,7 +888,8 @@ mod tests {
             )),
         );
 
-        let result = service.delete_point(plan_id, point_id, editor_id).await;
+        let ctx = test_ctx(editor_id);
+        let result = service.delete_point(plan_id, point_id, editor_id, &ctx).await;
         assert!(result.is_ok());
     }
 
@@ -930,8 +975,9 @@ mod tests {
             )),
         );
 
+        let ctx = test_ctx(editor_id);
         let result = service
-            .reorder_points(plan_id, editor_id, vec![Uuid::new_v4()])
+            .reorder_points(plan_id, editor_id, vec![Uuid::new_v4()], &ctx)
             .await;
         assert!(result.is_ok());
     }
@@ -944,11 +990,13 @@ mod tests {
         // No membership: a stranger is neither owner nor editor.
         let service = make_service(owner_id, plan_id, vec![]);
 
+        let ctx = test_ctx(stranger_id);
         let result = service
             .add_point(
                 plan_id,
                 stranger_id,
                 make_request("外滩", None, dec("121.490"), dec("31.240")),
+                &ctx,
             )
             .await;
 
@@ -973,11 +1021,13 @@ mod tests {
             )),
         );
 
+        let ctx = test_ctx(member_id);
         let result = service
             .add_point(
                 plan_id,
                 member_id,
                 make_request("外滩", None, dec("121.490"), dec("31.240")),
+                &ctx,
             )
             .await;
 
@@ -994,6 +1044,7 @@ mod tests {
         let plan_id = Uuid::new_v4();
         let service = make_service(owner_id, plan_id, vec![]);
 
+        let ctx = test_ctx(owner_id);
         let result = service
             .add_points(
                 plan_id,
@@ -1002,6 +1053,7 @@ mod tests {
                     make_request("外滩", None, dec("121.490"), dec("31.240")),
                     make_request("南京路", None, dec("121.475"), dec("31.235")),
                 ]),
+                &ctx,
             )
             .await
             .expect("batch add succeeds");
@@ -1027,6 +1079,7 @@ mod tests {
             )],
         );
 
+        let ctx = test_ctx(owner_id);
         let result = service
             .add_points(
                 plan_id,
@@ -1035,6 +1088,7 @@ mod tests {
                     make_request("外滩", Some("B001"), dec("121.490"), dec("31.240")),
                     make_request("南京路", None, dec("121.475"), dec("31.235")),
                 ]),
+                &ctx,
             )
             .await
             .expect("batch add succeeds");
@@ -1049,6 +1103,7 @@ mod tests {
         let plan_id = Uuid::new_v4();
         let service = make_service(owner_id, plan_id, vec![]);
 
+        let ctx = test_ctx(owner_id);
         let result = service
             .add_points(
                 plan_id,
@@ -1057,6 +1112,7 @@ mod tests {
                     make_request("外滩", None, dec("121.490"), dec("31.240")),
                     make_request("外滩", None, dec("121.490"), dec("31.240")),
                 ]),
+                &ctx,
             )
             .await
             .expect("batch add succeeds");
@@ -1072,6 +1128,7 @@ mod tests {
         let plan_id = Uuid::new_v4();
         let service = make_service(owner_id, plan_id, vec![]);
 
+        let ctx = test_ctx(other_id);
         let result = service
             .add_points(
                 plan_id,
@@ -1082,6 +1139,7 @@ mod tests {
                     dec("121.490"),
                     dec("31.240"),
                 )]),
+                &ctx,
             )
             .await;
 
@@ -1094,8 +1152,9 @@ mod tests {
         let plan_id = Uuid::new_v4();
         let service = make_service(owner_id, plan_id, vec![]);
 
+        let ctx = test_ctx(owner_id);
         let result = service
-            .add_points(plan_id, owner_id, make_batch(vec![]))
+            .add_points(plan_id, owner_id, make_batch(vec![]), &ctx)
             .await;
 
         assert!(matches!(result, Err(DomainError::Validation(_))));
@@ -1111,8 +1170,9 @@ mod tests {
             .map(|i| make_request(&format!("点 {i}"), None, dec("121.4"), dec("31.2")))
             .collect();
 
+        let ctx = test_ctx(owner_id);
         let result = service
-            .add_points(plan_id, owner_id, make_batch(reqs))
+            .add_points(plan_id, owner_id, make_batch(reqs), &ctx)
             .await;
 
         assert!(matches!(result, Err(DomainError::Validation(_))));
@@ -1181,7 +1241,10 @@ mod tests {
         connections: Vec<PlanConnection>,
     ) -> PointService {
         PointService::new(
-            Arc::new(MockPointRepo { points }),
+            Arc::new(MockPointRepo {
+                points,
+                last_action_id: std::sync::Mutex::new(None),
+            }),
             Arc::new(MockPlanRepo {
                 plan: sample_plan(owner_id, plan_id),
                 cities_written: std::sync::Mutex::new(Vec::new()),
@@ -1248,6 +1311,10 @@ mod tests {
         Decimal::from_str(value).expect("valid decimal")
     }
 
+    fn test_ctx(user_id: Uuid) -> OpContext {
+        OpContext::new(user_id, ActorKind::User)
+    }
+
     #[tokio::test]
     async fn update_point_rejects_bad_day_index() {
         let owner_id = Uuid::new_v4();
@@ -1268,8 +1335,9 @@ mod tests {
             note: None,
             photos: None,
         };
+        let ctx = test_ctx(owner_id);
         let err = svc
-            .update_point(plan_id, point_id, owner_id, req, None)
+            .update_point(plan_id, point_id, owner_id, req, None, &ctx)
             .await
             .unwrap_err();
         assert!(matches!(err, DomainError::Validation(_)));
@@ -1295,10 +1363,43 @@ mod tests {
             note: None,
             photos: None,
         };
+        let ctx = test_ctx(owner_id);
         let err = svc
-            .update_point(plan_id, point_id, owner_id, req, None)
+            .update_point(plan_id, point_id, owner_id, req, None, &ctx)
             .await
             .unwrap_err();
         assert!(matches!(err, DomainError::Validation(_)));
+    }
+
+    #[tokio::test]
+    async fn add_point_forwards_op_context_action_id() {
+        let owner_id = Uuid::new_v4();
+        let plan_id = Uuid::new_v4();
+        let point_repo = Arc::new(MockPointRepo {
+            points: vec![],
+            last_action_id: std::sync::Mutex::new(None),
+        });
+        let service = PointService::new(
+            point_repo.clone(),
+            Arc::new(MockPlanRepo {
+                plan: sample_plan(owner_id, plan_id),
+                cities_written: std::sync::Mutex::new(Vec::new()),
+            }),
+            Arc::new(MockMemberRepo { membership: None }),
+            Arc::new(MockConnectionRepo { connections: vec![] }),
+        );
+        let ctx = OpContext::new(owner_id, ActorKind::User);
+
+        service
+            .add_point(
+                plan_id,
+                owner_id,
+                make_request("外滩", None, dec("121.49"), dec("31.24")),
+                &ctx,
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(*point_repo.last_action_id.lock().unwrap(), Some(ctx.action_id));
     }
 }

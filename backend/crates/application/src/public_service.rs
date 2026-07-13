@@ -247,7 +247,12 @@ mod tests {
         ) -> Result<PaginatedResult<TripPlan>, DomainError> {
             unimplemented!()
         }
-        async fn update(&self, _: Uuid, _: &UpdatePlanRequest) -> Result<TripPlan, DomainError> {
+        async fn update(
+            &self,
+            _: Uuid,
+            _: &UpdatePlanRequest,
+            _: &domain::plan_operation::OpContext,
+        ) -> Result<TripPlan, DomainError> {
             unimplemented!()
         }
         async fn list_public(
@@ -260,7 +265,11 @@ mod tests {
         async fn update_cities(&self, _: Uuid, _: &[String]) -> Result<(), DomainError> {
             unimplemented!()
         }
-        async fn soft_delete(&self, _: Uuid) -> Result<(), DomainError> {
+        async fn soft_delete(
+            &self,
+            _: Uuid,
+            _: &domain::plan_operation::OpContext,
+        ) -> Result<(), DomainError> {
             unimplemented!()
         }
         async fn list_by_owner_visibility(
@@ -341,6 +350,7 @@ mod tests {
             _: Uuid,
             _: Uuid,
             _: &CreatePointRequest,
+            _: &domain::plan_operation::OpContext,
         ) -> Result<PlanPoint, DomainError> {
             unimplemented!()
         }
@@ -349,6 +359,7 @@ mod tests {
             _: Uuid,
             _: Uuid,
             _: &[CreatePointRequest],
+            _: &domain::plan_operation::OpContext,
         ) -> Result<Vec<PlanPoint>, DomainError> {
             unimplemented!()
         }
@@ -361,6 +372,7 @@ mod tests {
             _: Uuid,
             _: &UpdatePointRequest,
             _: Option<i32>,
+            _: &domain::plan_operation::OpContext,
         ) -> Result<PlanPoint, DomainError> {
             unimplemented!()
         }
@@ -369,13 +381,24 @@ mod tests {
             _: Uuid,
             _: Uuid,
             _: &[String],
+            _: &domain::plan_operation::OpContext,
         ) -> Result<PlanPoint, DomainError> {
             unimplemented!()
         }
-        async fn delete(&self, _: Uuid, _: Uuid) -> Result<(), DomainError> {
+        async fn delete(
+            &self,
+            _: Uuid,
+            _: Uuid,
+            _: &domain::plan_operation::OpContext,
+        ) -> Result<(), DomainError> {
             unimplemented!()
         }
-        async fn reorder(&self, _: Uuid, _: &[Uuid]) -> Result<(), DomainError> {
+        async fn reorder(
+            &self,
+            _: Uuid,
+            _: &[Uuid],
+            _: &domain::plan_operation::OpContext,
+        ) -> Result<(), DomainError> {
             unimplemented!()
         }
     }

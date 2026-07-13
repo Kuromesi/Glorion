@@ -6,6 +6,7 @@ use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use domain::error::DomainError;
+use domain::plan_operation::{EntityType, NewOperation, OpContext, OpKind};
 use domain::plan_point::{CreatePointRequest, PlanPoint, UpdatePointRequest};
 
 use application::ports::PointRepository;
@@ -59,6 +60,58 @@ fn map_row_to_plan_point(row: &PgRow) -> Result<PlanPoint, DomainError> {
     })
 }
 
+/// Build a point op-log entry. `before`/`after` are the point snapshots (or None
+/// for create/delete). Serialization failure surfaces as an internal error.
+fn new_point_op(
+    ctx: &OpContext,
+    plan_id: Uuid,
+    point_id: Uuid,
+    op_kind: OpKind,
+    before: Option<&PlanPoint>,
+    after: Option<&PlanPoint>,
+) -> NewOperation {
+    let to_val = |p: Option<&PlanPoint>| {
+        p.map(|p| serde_json::to_value(p).expect("PlanPoint serializes"))
+    };
+    let expected_version = after.map(|p| p.resource_version);
+    NewOperation {
+        plan_id,
+        action_id: ctx.action_id,
+        actor_user_id: ctx.actor_user_id,
+        actor_kind: ctx.actor_kind,
+        entity_type: EntityType::Point,
+        entity_id: point_id,
+        op_kind,
+        before: to_val(before),
+        after: to_val(after),
+        expected_version,
+    }
+}
+
+/// Read a single point (regardless of deleted_at) inside a transaction, for
+/// capturing before-images. Returns None if no such row exists.
+async fn fetch_point_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    plan_id: Uuid,
+    point_id: Uuid,
+) -> Result<Option<PlanPoint>, DomainError> {
+    let row = sqlx::query(
+        "SELECT id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
+                city, point_type, longitude, latitude, stay_minutes, tags, photos, note, \
+                resource_version, created_by, created_at, updated_at, deleted_at \
+         FROM plan_points WHERE id = $1 AND plan_id = $2",
+    )
+    .bind(point_id)
+    .bind(plan_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(crate::map_db_err)?;
+    match row {
+        Some(r) => Ok(Some(map_row_to_plan_point(&r)?)),
+        None => Ok(None),
+    }
+}
+
 const INSERT_POINT_SQL: &str = "INSERT INTO plan_points (plan_id, day_index, sort_order, name, address, amap_poi_id, \
      city, point_type, longitude, latitude, stay_minutes, tags, note, created_by) \
      VALUES ($1, $2, \
@@ -76,8 +129,10 @@ impl PointRepository for PgPointRepository {
         plan_id: Uuid,
         created_by: Uuid,
         req: &CreatePointRequest,
+        ctx: &OpContext,
     ) -> Result<PlanPoint, DomainError> {
         let tags: Vec<String> = req.tags.clone().unwrap_or_default();
+        let mut tx = self.pool.begin().await.map_err(crate::map_db_err)?;
 
         let row = sqlx::query(INSERT_POINT_SQL)
             .bind(plan_id)
@@ -93,11 +148,19 @@ impl PointRepository for PgPointRepository {
             .bind(&tags)
             .bind(&req.note)
             .bind(created_by)
-            .fetch_one(&self.pool)
+            .fetch_one(&mut *tx)
             .await
             .map_err(crate::map_db_err)?;
+        let point = map_row_to_plan_point(&row)?;
 
-        map_row_to_plan_point(&row)
+        crate::op_log::insert_operation(
+            &mut tx,
+            &new_point_op(ctx, plan_id, point.id, OpKind::Create, None, Some(&point)),
+        )
+        .await?;
+
+        tx.commit().await.map_err(crate::map_db_err)?;
+        Ok(point)
     }
 
     async fn create_many(
@@ -105,6 +168,7 @@ impl PointRepository for PgPointRepository {
         plan_id: Uuid,
         created_by: Uuid,
         reqs: &[CreatePointRequest],
+        ctx: &OpContext,
     ) -> Result<Vec<PlanPoint>, DomainError> {
         if reqs.is_empty() {
             return Ok(Vec::new());
@@ -137,7 +201,13 @@ impl PointRepository for PgPointRepository {
                 .await
                 .map_err(crate::map_db_err)?;
 
-            created.push(map_row_to_plan_point(&row)?);
+            let point = map_row_to_plan_point(&row)?;
+            crate::op_log::insert_operation(
+                &mut tx,
+                &new_point_op(ctx, plan_id, point.id, OpKind::Create, None, Some(&point)),
+            )
+            .await?;
+            created.push(point);
         }
 
         tx.commit().await.map_err(crate::map_db_err)?;
@@ -170,7 +240,13 @@ impl PointRepository for PgPointRepository {
         point_id: Uuid,
         req: &UpdatePointRequest,
         client_version: Option<i32>,
+        ctx: &OpContext,
     ) -> Result<PlanPoint, DomainError> {
+        let mut tx = self.pool.begin().await.map_err(crate::map_db_err)?;
+
+        // before-image for the op-log; None if the row is already gone.
+        let before = fetch_point_in_tx(&mut tx, plan_id, point_id).await?;
+
         // Optimistic lock: when a client_version is supplied, guard the write with
         // `AND resource_version = $15` so a stale write affects 0 rows. Always bump
         // resource_version on success so collab clients observe monotonic versions.
@@ -227,17 +303,33 @@ impl PointRepository for PgPointRepository {
         }
 
         let row = query
-            .fetch_optional(&self.pool)
+            .fetch_optional(&mut *tx)
             .await
             .map_err(crate::map_db_err)?;
 
-        match row {
-            Some(row) => map_row_to_plan_point(&row),
+        let updated = match row {
+            Some(row) => map_row_to_plan_point(&row)?,
             // A version-checked write that hits 0 rows is a lost optimistic-lock
             // race; an unchecked write that hits 0 rows means the row is gone.
-            None if client_version.is_some() => Err(DomainError::VersionConflict),
-            None => Err(DomainError::NotFound("point not found".into())),
-        }
+            None if client_version.is_some() => return Err(DomainError::VersionConflict),
+            None => return Err(DomainError::NotFound("point not found".into())),
+        };
+
+        crate::op_log::insert_operation(
+            &mut tx,
+            &new_point_op(
+                ctx,
+                plan_id,
+                point_id,
+                OpKind::Update,
+                before.as_ref(),
+                Some(&updated),
+            ),
+        )
+        .await?;
+
+        tx.commit().await.map_err(crate::map_db_err)?;
+        Ok(updated)
     }
 
     async fn append_photos(
@@ -245,9 +337,15 @@ impl PointRepository for PgPointRepository {
         plan_id: Uuid,
         point_id: Uuid,
         urls: &[String],
+        ctx: &OpContext,
     ) -> Result<PlanPoint, DomainError> {
+        let mut tx = self.pool.begin().await.map_err(crate::map_db_err)?;
+
+        let before = fetch_point_in_tx(&mut tx, plan_id, point_id).await?;
+
         let row = sqlx::query(
-            "UPDATE plan_points SET photos = array_cat(photos, $1), updated_at = NOW() \
+            "UPDATE plan_points SET photos = array_cat(photos, $1), \
+                    resource_version = resource_version + 1, updated_at = NOW() \
              WHERE id = $2 AND plan_id = $3 AND deleted_at IS NULL \
              RETURNING id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
                        city, point_type, longitude, latitude, stay_minutes, tags, photos, note, \
@@ -256,20 +354,43 @@ impl PointRepository for PgPointRepository {
         .bind(urls)
         .bind(point_id)
         .bind(plan_id)
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await
         .map_err(crate::map_db_err)?
         .ok_or_else(|| DomainError::NotFound("point not found".into()))?;
 
-        map_row_to_plan_point(&row)
+        let updated = map_row_to_plan_point(&row)?;
+
+        crate::op_log::insert_operation(
+            &mut tx,
+            &new_point_op(
+                ctx,
+                plan_id,
+                point_id,
+                OpKind::Update,
+                before.as_ref(),
+                Some(&updated),
+            ),
+        )
+        .await?;
+
+        tx.commit().await.map_err(crate::map_db_err)?;
+        Ok(updated)
     }
 
-    async fn delete(&self, plan_id: Uuid, point_id: Uuid) -> Result<(), DomainError> {
+    async fn delete(
+        &self,
+        plan_id: Uuid,
+        point_id: Uuid,
+        ctx: &OpContext,
+    ) -> Result<(), DomainError> {
         // Soft delete does NOT trigger the FK `ON DELETE CASCADE` (no row is
         // actually removed), so we must soft-delete the referencing connections
         // ourselves. Do both in one transaction so a point can never survive with
         // orphaned live connections (or vice versa) on a partial failure.
         let mut tx = self.pool.begin().await.map_err(crate::map_db_err)?;
+
+        let before_point = fetch_point_in_tx(&mut tx, plan_id, point_id).await?;
 
         // Scope by plan_id so a caller authorized on one plan cannot delete another
         // plan's point by supplying a foreign point_id.
@@ -287,6 +408,19 @@ impl PointRepository for PgPointRepository {
             return Err(DomainError::NotFound("point not found".into()));
         }
 
+        // Capture the live connections that reference this point BEFORE cascading,
+        // so each cascade soft-delete is its own undoable op-log row.
+        let conn_rows = sqlx::query(
+            "SELECT id, resource_version FROM plan_connections \
+             WHERE plan_id = $1 AND deleted_at IS NULL \
+               AND (from_point_id = $2 OR to_point_id = $2)",
+        )
+        .bind(plan_id)
+        .bind(point_id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(crate::map_db_err)?;
+
         // Soft-delete every live connection that references this point on either
         // endpoint, mirroring the CASCADE the collab handler assumes so reconnect
         // init never reloads connections to a deleted point.
@@ -301,25 +435,79 @@ impl PointRepository for PgPointRepository {
         .await
         .map_err(crate::map_db_err)?;
 
+        // Point delete op (before = the live point, after = None).
+        if let Some(bp) = &before_point {
+            crate::op_log::insert_operation(
+                &mut tx,
+                &new_point_op(ctx, plan_id, point_id, OpKind::Delete, Some(bp), None),
+            )
+            .await?;
+        }
+        // One delete op per cascaded connection (full before-image so undo restores it).
+        for cr in &conn_rows {
+            let conn_id: Uuid = cr.try_get("id").map_err(crate::map_db_err)?;
+            let before_conn =
+                crate::connection_repo::fetch_connection_in_tx(&mut tx, plan_id, conn_id).await?;
+            if let Some(bc) = &before_conn {
+                crate::op_log::insert_operation(
+                    &mut tx,
+                    &crate::connection_repo::new_connection_op(
+                        ctx,
+                        plan_id,
+                        conn_id,
+                        OpKind::Delete,
+                        Some(bc),
+                        None,
+                    ),
+                )
+                .await?;
+            }
+        }
+
         tx.commit().await.map_err(crate::map_db_err)?;
 
         Ok(())
     }
 
-    async fn reorder(&self, plan_id: Uuid, ordered_ids: &[Uuid]) -> Result<(), DomainError> {
+    async fn reorder(
+        &self,
+        plan_id: Uuid,
+        ordered_ids: &[Uuid],
+        ctx: &OpContext,
+    ) -> Result<(), DomainError> {
         let mut tx = self.pool.begin().await.map_err(crate::map_db_err)?;
 
         for (idx, point_id) in ordered_ids.iter().enumerate() {
-            sqlx::query(
-                "UPDATE plan_points SET sort_order = $1, updated_at = NOW() \
-                 WHERE id = $2 AND plan_id = $3 AND deleted_at IS NULL",
+            let before = fetch_point_in_tx(&mut tx, plan_id, *point_id).await?;
+            let row = sqlx::query(
+                "UPDATE plan_points SET sort_order = $1, resource_version = resource_version + 1, \
+                    updated_at = NOW() \
+                 WHERE id = $2 AND plan_id = $3 AND deleted_at IS NULL \
+                 RETURNING id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
+                           city, point_type, longitude, latitude, stay_minutes, tags, photos, note, \
+                           resource_version, created_by, created_at, updated_at, deleted_at",
             )
             .bind(idx as i32)
             .bind(point_id)
             .bind(plan_id)
-            .execute(&mut *tx)
+            .fetch_optional(&mut *tx)
             .await
             .map_err(crate::map_db_err)?;
+            if let (Some(row), Some(before)) = (row, before) {
+                let after = map_row_to_plan_point(&row)?;
+                crate::op_log::insert_operation(
+                    &mut tx,
+                    &new_point_op(
+                        ctx,
+                        plan_id,
+                        *point_id,
+                        OpKind::Update,
+                        Some(&before),
+                        Some(&after),
+                    ),
+                )
+                .await?;
+            }
         }
 
         tx.commit().await.map_err(crate::map_db_err)?;
