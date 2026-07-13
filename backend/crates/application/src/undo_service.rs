@@ -164,46 +164,39 @@ impl UndoService {
                 ))
             }
             Some(snap) => {
-                let new_version = match row.entity_type {
+                let (new_version, entity_json) = match row.entity_type {
                     EntityType::Point => {
                         let restored = self
                             .point_repo
                             .restore_point(plan_id, row.entity_id, snap)
                             .await?;
-                        restored.resource_version
+                        let json = serde_json::to_value(&restored).map_err(|e| {
+                            DomainError::Internal(format!(
+                                "failed to serialize restored point: {e}"
+                            ))
+                        })?;
+                        (restored.resource_version, json)
                     }
                     EntityType::Connection => {
                         let restored = self
                             .connection_repo
                             .restore_connection(plan_id, row.entity_id, snap)
                             .await?;
-                        restored.resource_version
+                        let json = serde_json::to_value(&restored).map_err(|e| {
+                            DomainError::Internal(format!(
+                                "failed to serialize restored connection: {e}"
+                            ))
+                        })?;
+                        (restored.resource_version, json)
                     }
                     EntityType::Plan => {
                         let restored = self.plan_repo.restore_plan(row.entity_id, snap).await?;
-                        restored.resource_version
-                    }
-                };
-                let entity_json = match row.entity_type {
-                    EntityType::Point => {
-                        let pts = self.point_repo.list_by_plan(plan_id).await?;
-                        pts.iter()
-                            .find(|p| p.id == row.entity_id)
-                            .map(|p| serde_json::to_value(p).unwrap_or_default())
-                            .unwrap_or_default()
-                    }
-                    EntityType::Connection => {
-                        let conns = self.connection_repo.list_by_plan(plan_id).await?;
-                        conns
-                            .iter()
-                            .find(|c| c.id == row.entity_id)
-                            .map(|c| serde_json::to_value(c).unwrap_or_default())
-                            .unwrap_or_default()
-                    }
-                    EntityType::Plan => {
-                        let plan = self.plan_repo.find_by_id(row.entity_id).await?;
-                        plan.map(|p| serde_json::to_value(p).unwrap_or_default())
-                            .unwrap_or_default()
+                        let json = serde_json::to_value(&restored).map_err(|e| {
+                            DomainError::Internal(format!(
+                                "failed to serialize restored plan: {e}"
+                            ))
+                        })?;
+                        (restored.resource_version, json)
                     }
                 };
                 Ok((
@@ -317,6 +310,15 @@ impl UndoService {
                 continue;
             }
 
+            // Symmetric to the undo-side Delete-skip: redoing an undone Create
+            // re-creates a currently-absent entity (undo removed it). The row has
+            // after=Some (the created snapshot) and current is None because undo
+            // soft-deleted / removed it. Absence is expected; skip version check.
+            // If someone else recreated the entity, restore will fail at DB level.
+            if row.after.is_some() && row.before.is_none() && current.is_none() {
+                continue;
+            }
+
             match (expected, current) {
                 (Some(exp), Some(cur)) if exp == cur => {} // OK
                 _ => {
@@ -357,6 +359,7 @@ impl UndoService {
         plan_id: Uuid,
         user_id: Uuid,
     ) -> Result<(bool, bool), DomainError> {
+        self.verify_access(user_id, plan_id).await?;
         let can_undo = self.op_log.can_undo(plan_id, user_id).await?;
         let can_redo = self.op_log.can_redo(plan_id, user_id).await?;
         Ok((can_undo, can_redo))
@@ -379,6 +382,8 @@ mod tests {
     use rust_decimal::Decimal;
     use std::str::FromStr;
     use std::sync::Mutex;
+
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     // ── helpers ────────────────────────────────────────────────────────
 
@@ -467,15 +472,48 @@ mod tests {
 
     // ── Mock repos ─────────────────────────────────────────────────────
 
+    /// Observable handle to mock op-log counters — survives the move into Arc.
+    #[derive(Clone)]
+    struct OpLogObserver {
+        mark_undone_called: Arc<AtomicBool>,
+        mark_applied_called: Arc<AtomicBool>,
+    }
+
     struct MockOpLog {
         undo_target_result: Mutex<Option<ActionGroup>>,
         redo_target_result: Mutex<Option<ActionGroup>>,
         can_undo_result: bool,
         can_redo_result: bool,
         next_seq: i64,
-        mark_undone_called: Mutex<bool>,
-        mark_applied_called: Mutex<bool>,
+        observer: OpLogObserver,
         set_expected_versions: Mutex<Vec<(Uuid, i32)>>,
+    }
+
+    impl MockOpLog {
+        fn new(
+            undo_target: Option<ActionGroup>,
+            redo_target: Option<ActionGroup>,
+            can_undo: bool,
+            can_redo: bool,
+            next_seq: i64,
+        ) -> (Self, OpLogObserver) {
+            let observer = OpLogObserver {
+                mark_undone_called: Arc::new(AtomicBool::new(false)),
+                mark_applied_called: Arc::new(AtomicBool::new(false)),
+            };
+            (
+                Self {
+                    undo_target_result: Mutex::new(undo_target),
+                    redo_target_result: Mutex::new(redo_target),
+                    can_undo_result: can_undo,
+                    can_redo_result: can_redo,
+                    next_seq,
+                    observer: observer.clone(),
+                    set_expected_versions: Mutex::new(vec![]),
+                },
+                observer,
+            )
+        }
     }
 
     #[async_trait]
@@ -495,11 +533,15 @@ mod tests {
             Ok(self.redo_target_result.lock().unwrap().take())
         }
         async fn mark_undone(&self, _action_id: Uuid, _undo_seq: i64) -> Result<(), DomainError> {
-            *self.mark_undone_called.lock().unwrap() = true;
+            self.observer
+                .mark_undone_called
+                .store(true, Ordering::SeqCst);
             Ok(())
         }
         async fn mark_applied(&self, _action_id: Uuid) -> Result<(), DomainError> {
-            *self.mark_applied_called.lock().unwrap() = true;
+            self.observer
+                .mark_applied_called
+                .store(true, Ordering::SeqCst);
             Ok(())
         }
         async fn mark_user_undone_obsolete(
@@ -914,16 +956,7 @@ mod tests {
             }],
         };
 
-        let op_log = MockOpLog {
-            undo_target_result: Mutex::new(Some(group)),
-            redo_target_result: Mutex::new(None),
-            can_undo_result: false,
-            can_redo_result: true,
-            next_seq: 1,
-            mark_undone_called: Mutex::new(false),
-            mark_applied_called: Mutex::new(false),
-            set_expected_versions: Mutex::new(vec![]),
-        };
+        let (op_log, _obs) = MockOpLog::new(Some(group), None, false, true, 1);
 
         let svc = build_service(op_log, plan, vec![current_point], vec![], vec![]);
         let outcome = svc.undo(plan_id, owner).await.unwrap();
@@ -939,7 +972,7 @@ mod tests {
     }
 
     /// Conflict: current version != expected → Err(Conflict("stale_undo")),
-    /// mark_undone NOT called.
+    /// mark_undone NOT called, no restore/remove occurred.
     #[tokio::test]
     async fn undo_conflict_stale_version() {
         let owner = Uuid::new_v4();
@@ -973,16 +1006,7 @@ mod tests {
             }],
         };
 
-        let op_log = MockOpLog {
-            undo_target_result: Mutex::new(Some(group)),
-            redo_target_result: Mutex::new(None),
-            can_undo_result: true,
-            can_redo_result: false,
-            next_seq: 1,
-            mark_undone_called: Mutex::new(false),
-            mark_applied_called: Mutex::new(false),
-            set_expected_versions: Mutex::new(vec![]),
-        };
+        let (op_log, obs) = MockOpLog::new(Some(group), None, true, false, 1);
 
         let svc = build_service(op_log, plan, vec![current_point], vec![], vec![]);
         let result = svc.undo(plan_id, owner).await;
@@ -990,6 +1014,15 @@ mod tests {
         assert!(result.is_err());
         let err = result.unwrap_err();
         assert!(matches!(err, DomainError::Conflict(msg) if msg == "stale_undo"));
+        // No state mutation on conflict.
+        assert!(
+            !obs.mark_undone_called.load(Ordering::SeqCst),
+            "mark_undone must not be called on conflict"
+        );
+        assert!(
+            !obs.mark_applied_called.load(Ordering::SeqCst),
+            "mark_applied must not be called on conflict"
+        );
     }
 
     /// Delete-action group (point delete + connection delete, both before=Some):
@@ -1061,16 +1094,7 @@ mod tests {
             ],
         };
 
-        let op_log = MockOpLog {
-            undo_target_result: Mutex::new(Some(group)),
-            redo_target_result: Mutex::new(None),
-            can_undo_result: false,
-            can_redo_result: true,
-            next_seq: 1,
-            mark_undone_called: Mutex::new(false),
-            mark_applied_called: Mutex::new(false),
-            set_expected_versions: Mutex::new(vec![]),
-        };
+        let (op_log, _obs) = MockOpLog::new(Some(group), None, false, true, 1);
 
         let svc = build_service(
             op_log,
@@ -1127,16 +1151,7 @@ mod tests {
             }],
         };
 
-        let op_log = MockOpLog {
-            undo_target_result: Mutex::new(Some(group)),
-            redo_target_result: Mutex::new(None),
-            can_undo_result: false,
-            can_redo_result: true,
-            next_seq: 1,
-            mark_undone_called: Mutex::new(false),
-            mark_applied_called: Mutex::new(false),
-            set_expected_versions: Mutex::new(vec![]),
-        };
+        let (op_log, _obs) = MockOpLog::new(Some(group), None, false, true, 1);
 
         let svc = build_service(op_log, plan, vec![current_point], vec![], vec![]);
         let outcome = svc.undo(plan_id, owner).await.unwrap();
@@ -1158,16 +1173,7 @@ mod tests {
         // User B is an accepted editor.
         let member = make_member(plan_id, user_b);
 
-        let op_log = MockOpLog {
-            undo_target_result: Mutex::new(None), // Nothing for user B.
-            redo_target_result: Mutex::new(None),
-            can_undo_result: false,
-            can_redo_result: false,
-            next_seq: 1,
-            mark_undone_called: Mutex::new(false),
-            mark_applied_called: Mutex::new(false),
-            set_expected_versions: Mutex::new(vec![]),
-        };
+        let (op_log, _obs) = MockOpLog::new(None, None, false, false, 1);
 
         let svc = build_service(op_log, plan, vec![], vec![], vec![member]);
         let outcome = svc.undo(plan_id, user_b).await.unwrap();
@@ -1215,16 +1221,7 @@ mod tests {
             }],
         };
 
-        let op_log = MockOpLog {
-            undo_target_result: Mutex::new(None),
-            redo_target_result: Mutex::new(Some(group)),
-            can_undo_result: true,
-            can_redo_result: false,
-            next_seq: 1,
-            mark_undone_called: Mutex::new(false),
-            mark_applied_called: Mutex::new(false),
-            set_expected_versions: Mutex::new(vec![]),
-        };
+        let (op_log, _obs) = MockOpLog::new(None, Some(group), true, false, 1);
 
         let svc = build_service(op_log, plan, vec![current_point], vec![], vec![]);
         let outcome = svc.redo(plan_id, owner).await.unwrap();
@@ -1236,5 +1233,56 @@ mod tests {
         ));
         assert!(outcome.can_undo);
         assert!(!outcome.can_redo);
+    }
+
+    /// Redo of an undone Create: entity is currently absent (undo removed it),
+    /// redo re-creates via restore. Must NOT conflict — symmetric to the
+    /// undo-side Delete-skip where absence is expected.
+    #[tokio::test]
+    async fn redo_of_undone_create_recreates() {
+        let owner = Uuid::new_v4();
+        let plan = make_plan(owner);
+        let plan_id = plan.id;
+        let point_id = Uuid::new_v4();
+        let action_id = Uuid::new_v4();
+
+        // The create snapshot (what was originally created, then undone).
+        let created_point = make_point(plan_id, point_id, 1);
+        let after_snap = point_to_value(&created_point);
+
+        let group = ActionGroup {
+            action_id,
+            actor_user_id: owner,
+            rows: vec![OperationRow {
+                id: Uuid::new_v4(),
+                action_id,
+                seq: 1,
+                actor_user_id: owner,
+                entity_type: EntityType::Point,
+                entity_id: point_id,
+                op_kind: OpKind::Create,
+                before: None,       // Create has no before
+                after: Some(after_snap),
+                expected_version: Some(1),
+            }],
+        };
+
+        let (op_log, obs) = MockOpLog::new(None, Some(group), true, false, 1);
+
+        // Entity is currently absent (list_by_plan returns empty — undo removed it).
+        let svc = build_service(op_log, plan, vec![], vec![], vec![]);
+        let outcome = svc.redo(plan_id, owner).await.unwrap();
+
+        // Redo should succeed with one Upsert change (re-created from snapshot).
+        assert_eq!(outcome.changes.len(), 1);
+        assert!(matches!(
+            outcome.changes[0].kind,
+            EntityChangeKind::Upsert(_)
+        ));
+        assert_eq!(outcome.changes[0].entity_id, point_id);
+        // mark_applied must have been called (not a conflict path).
+        assert!(obs.mark_applied_called.load(Ordering::SeqCst));
+        // mark_undone must NOT have been called (this is redo, not undo).
+        assert!(!obs.mark_undone_called.load(Ordering::SeqCst));
     }
 }
