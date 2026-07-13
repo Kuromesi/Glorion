@@ -84,6 +84,10 @@ export default function PlanEditPage() {
     setFocus,
     reconnect,
     refresh,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
   } = useCollab(id ?? '', token ?? '')
 
   useEffect(() => {
@@ -92,6 +96,28 @@ export default function PlanEditPage() {
     showToast(terminalCloseReason === 'superseded' ? '该规划已在另一窗口打开' : '共享权限已失效', 'error')
     navigate('/plans', { replace: true })
   }, [terminalCloseReason, navigate, queryClient, showToast])
+
+  // Undo / redo keyboard shortcuts. Ignored when focus is in a text field so
+  // normal typing isn't hijacked.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey)) return
+      const t = e.target as HTMLElement | null
+      const tag = t?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || t?.isContentEditable) return
+      const key = e.key.toLowerCase()
+      if (key === 'z') {
+        e.preventDefault()
+        if (e.shiftKey) redo()
+        else undo()
+      } else if (key === 'y') {
+        e.preventDefault()
+        redo()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [undo, redo])
 
   // Adapter (B2): the page + map overlays consume `MapConnection` ({ id, fromId,
   // toId, mode }); the collab hook returns the wire `PlanConnectionDto`.
@@ -887,6 +913,50 @@ export default function PlanEditPage() {
             </div>
           </div>
           <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}>
+            <button
+              aria-label="撤回"
+              disabled={!canUndo}
+              onClick={() => undo()}
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: '50%',
+                background: 'rgba(136,136,136,0.1)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                border: 'none',
+                cursor: canUndo ? 'pointer' : 'default',
+                opacity: canUndo ? 1 : 0.35,
+              }}
+            >
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="var(--text-muted)" strokeWidth="1.7">
+                <path d="M7 4L3 8l4 4" />
+                <path d="M3 8h9a5 5 0 015 5v0a5 5 0 01-5 5H7" />
+              </svg>
+            </button>
+            <button
+              aria-label="重做"
+              disabled={!canRedo}
+              onClick={() => redo()}
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: '50%',
+                background: 'rgba(136,136,136,0.1)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                border: 'none',
+                cursor: canRedo ? 'pointer' : 'default',
+                opacity: canRedo ? 1 : 0.35,
+              }}
+            >
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="var(--text-muted)" strokeWidth="1.7">
+                <path d="M13 4l4 4-4 4" />
+                <path d="M17 8H8a5 5 0 00-5 5v0a5 5 0 005 5h5" />
+              </svg>
+            </button>
             <button
               aria-label={plan.visibility === 'public' ? '切换为私密' : '切换为公开'}
               onClick={() => {
