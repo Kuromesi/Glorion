@@ -4,10 +4,10 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::ports::{FriendRepository, PlanRepository, UserRepository};
 use domain::error::DomainError;
 use domain::friend::{FriendStatus, MutualFriend};
 use domain::trip_plan::{PlanVisibility, TripPlan};
-use crate::ports::{FriendRepository, PlanRepository, UserRepository};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -114,9 +114,7 @@ impl ProfileService {
             (ProfileRelation::SelfUser, None)
         } else {
             match self.friend_repo.find_between(viewer, target).await? {
-                Some(f) if f.status == FriendStatus::Accepted => {
-                    (ProfileRelation::Friend, Some(f))
-                }
+                Some(f) if f.status == FriendStatus::Accepted => (ProfileRelation::Friend, Some(f)),
                 other => (ProfileRelation::Stranger, other),
             }
         };
@@ -127,8 +125,7 @@ impl ProfileService {
             .await?;
 
         // stats + cities
-        let mut counts: std::collections::HashMap<String, i64> =
-            std::collections::HashMap::new();
+        let mut counts: std::collections::HashMap<String, i64> = std::collections::HashMap::new();
         let mut total_days = 0i64;
         let mut public_plan_count = 0i64;
         for p in &plans {
@@ -210,7 +207,12 @@ mod tests {
         }
     }
 
-    fn sample_plan(owner_id: Uuid, vis: PlanVisibility, day_count: i32, cities: Vec<&str>) -> TripPlan {
+    fn sample_plan(
+        owner_id: Uuid,
+        vis: PlanVisibility,
+        day_count: i32,
+        cities: Vec<&str>,
+    ) -> TripPlan {
         TripPlan {
             id: Uuid::new_v4(),
             owner_id,
@@ -376,13 +378,22 @@ mod tests {
         async fn delete(&self, _: Uuid, _: Uuid) -> Result<bool, DomainError> {
             unimplemented!()
         }
-        async fn list_suggestions(&self, _: Uuid, _: i64) -> Result<Vec<UserSearchResult>, DomainError> {
+        async fn list_suggestions(
+            &self,
+            _: Uuid,
+            _: i64,
+        ) -> Result<Vec<UserSearchResult>, DomainError> {
             unimplemented!()
         }
         async fn shared_trip_count(&self, _: Uuid, _: Uuid) -> Result<i64, DomainError> {
             unimplemented!()
         }
-        async fn mutual_friends(&self, _: Uuid, _: Uuid, _: i64) -> Result<Vec<MutualFriend>, DomainError> {
+        async fn mutual_friends(
+            &self,
+            _: Uuid,
+            _: Uuid,
+            _: i64,
+        ) -> Result<Vec<MutualFriend>, DomainError> {
             Ok(vec![])
         }
         async fn list_feed(&self, _: Uuid, _: i64) -> Result<Vec<FeedEvent>, DomainError> {
@@ -421,7 +432,11 @@ mod tests {
 
         let visible = svc.list_visible_plans(viewer, target).await.unwrap();
         assert_eq!(visible.len(), 2);
-        assert!(visible.iter().all(|p| p.visibility != PlanVisibility::Private));
+        assert!(
+            visible
+                .iter()
+                .all(|p| p.visibility != PlanVisibility::Private)
+        );
     }
 
     #[tokio::test]

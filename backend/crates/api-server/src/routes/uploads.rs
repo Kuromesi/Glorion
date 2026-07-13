@@ -169,12 +169,10 @@ pub async fn upload_avatar(
     if let Some(old_path) = previous_avatar_url
         .as_deref()
         .and_then(|old_url| managed_avatar_path(user_id, old_url))
+        && let Err(error) = tokio::fs::remove_file(old_path).await
+        && error.kind() != std::io::ErrorKind::NotFound
     {
-        if let Err(error) = tokio::fs::remove_file(old_path).await {
-            if error.kind() != std::io::ErrorKind::NotFound {
-                tracing::warn!(error = %error, "failed to remove replaced avatar");
-            }
-        }
+        tracing::warn!(error = %error, "failed to remove replaced avatar");
     }
     Ok(ApiResponse(updated))
 }

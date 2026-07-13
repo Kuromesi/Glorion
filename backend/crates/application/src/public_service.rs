@@ -3,13 +3,15 @@ use uuid::Uuid;
 
 use domain::comment::{Comment, CreateCommentRequest};
 use domain::error::DomainError;
+use domain::friend::FriendStatus;
 use domain::pagination::{PaginatedResult, PaginationParams};
 use domain::plan_point::PlanPoint;
 use domain::rating::{CreateRatingRequest, Rating};
-use domain::friend::FriendStatus;
 use domain::trip_plan::{PlanVisibility, TripPlan};
 
-use crate::ports::{CommentRepository, FriendRepository, PlanRepository, PointRepository, RatingRepository};
+use crate::ports::{
+    CommentRepository, FriendRepository, PlanRepository, PointRepository, RatingRepository,
+};
 
 pub struct PublicService {
     plan_repo: Arc<dyn PlanRepository>,
@@ -44,7 +46,11 @@ impl PublicService {
         self.plan_repo.list_public(&params, city.as_deref()).await
     }
 
-    pub async fn get_public_plan(&self, viewer: Uuid, plan_id: Uuid) -> Result<TripPlan, DomainError> {
+    pub async fn get_public_plan(
+        &self,
+        viewer: Uuid,
+        plan_id: Uuid,
+    ) -> Result<TripPlan, DomainError> {
         let plan = self
             .plan_repo
             .find_by_id(plan_id)
@@ -378,12 +384,7 @@ mod tests {
 
     #[async_trait]
     impl RatingRepository for MockRatingRepo {
-        async fn upsert(
-            &self,
-            _: Uuid,
-            _: Uuid,
-            _: i32,
-        ) -> Result<Rating, DomainError> {
+        async fn upsert(&self, _: Uuid, _: Uuid, _: i32) -> Result<Rating, DomainError> {
             unimplemented!()
         }
         async fn get_average(&self, _: Uuid) -> Result<Option<f64>, DomainError> {
@@ -395,12 +396,7 @@ mod tests {
 
     #[async_trait]
     impl CommentRepository for MockCommentRepo {
-        async fn create(
-            &self,
-            _: Uuid,
-            _: Uuid,
-            _: &str,
-        ) -> Result<Comment, DomainError> {
+        async fn create(&self, _: Uuid, _: Uuid, _: &str) -> Result<Comment, DomainError> {
             unimplemented!()
         }
         async fn find_by_id(&self, _: Uuid) -> Result<Option<Comment>, DomainError> {
@@ -418,10 +414,7 @@ mod tests {
         }
     }
 
-    fn build_service(
-        plan: Option<TripPlan>,
-        friendship: Option<Friendship>,
-    ) -> PublicService {
+    fn build_service(plan: Option<TripPlan>, friendship: Option<Friendship>) -> PublicService {
         PublicService::new(
             Arc::new(MockPlanRepo { plan }),
             Arc::new(MockPointRepo),
@@ -458,7 +451,10 @@ mod tests {
         );
 
         let result = svc.get_public_plan(owner, plan_id).await;
-        assert!(result.is_ok(), "owner should see their own friends-only plan");
+        assert!(
+            result.is_ok(),
+            "owner should see their own friends-only plan"
+        );
     }
 
     #[tokio::test]
@@ -472,7 +468,10 @@ mod tests {
         );
 
         let result = svc.get_public_plan(friend, plan_id).await;
-        assert!(result.is_ok(), "accepted friend should see a friends-only plan");
+        assert!(
+            result.is_ok(),
+            "accepted friend should see a friends-only plan"
+        );
     }
 
     #[tokio::test]

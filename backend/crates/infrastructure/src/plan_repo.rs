@@ -319,7 +319,10 @@ impl PlanRepository for PgPlanRepository {
         owner_id: Uuid,
         visibilities: &[PlanVisibility],
     ) -> Result<Vec<TripPlan>, DomainError> {
-        let vis: Vec<String> = visibilities.iter().map(|v| visibility_to_str(*v).to_string()).collect();
+        let vis: Vec<String> = visibilities
+            .iter()
+            .map(|v| visibility_to_str(*v).to_string())
+            .collect();
         let rows = sqlx::query(
             "SELECT id, owner_id, title, cities, start_date, end_date, description, \
                     visibility::TEXT as visibility, cover_image_url, day_count, resource_version, \
