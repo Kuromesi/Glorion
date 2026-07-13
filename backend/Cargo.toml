@@ -16,34 +16,34 @@ rust-version = "1.88"
 [workspace.dependencies]
 tokio = { version = "1", features = ["full"] }
 axum = { version = "0.8", features = ["macros", "multipart", "ws"] }
-axum-extra = { version = "0.10", features = ["typed-header", "cookie"] }
+axum-extra = { version = "0.12", features = ["typed-header", "cookie"] }
 tower = { version = "0.5", features = ["full"] }
-tower-http = { version = "0.6", features = ["cors", "trace", "limit", "fs"] }
-sqlx = { version = "0.8", features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "json", "rust_decimal"] }
+tower-http = { version = "0.7", features = ["cors", "trace", "limit", "fs"] }
+sqlx = { version = "0.9", features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "json", "rust_decimal"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-jsonwebtoken = "9"
+jsonwebtoken = "10"
 argon2 = "0.5"
 uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 rust_decimal = { version = "1", features = ["serde-with-str"] }
-validator = { version = "0.19", features = ["derive"] }
+validator = { version = "0.20", features = ["derive"] }
 thiserror = "2"
 anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 dotenvy = "0.15"
 async-trait = "0.1"
-reqwest = { version = "0.12", features = ["json"] }
+reqwest = { version = "0.13", features = ["json"] }
 rmcp = { version = "2", features = ["server", "macros", "transport-io"] }
 schemars = "1.0"
-toml = "0.8"
+toml = "1.1"
 rig-core = { version = "0.39", features = ["derive"] }
 tokio-stream = "0.1"
 futures = "0.3"
-aes-gcm = "0.10"
+aes-gcm = "0.11"
 hex = "0.4"
 url = "2"
-tower_governor = "0.7"
-governor = "0.8"
-infer = "0.16"
+tower_governor = "0.8"
+governor = "0.10"
+infer = "0.19"
