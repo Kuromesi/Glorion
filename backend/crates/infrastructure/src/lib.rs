@@ -43,6 +43,7 @@ pub mod member_repo;
 pub mod message_repo;
 pub mod open_meteo_provider;
 pub mod openweathermap_provider;
+pub mod op_log;
 pub mod plan_repo;
 pub mod point_repo;
 pub mod rating_repo;
