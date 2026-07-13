@@ -43,6 +43,17 @@ export interface UseCollabReturn {
    *  client in the room. Used after an out-of-band REST batch (e.g. AI adopt) so
    *  peers reconcile too, not just the writer's own socket. */
   refresh: () => void
+  /** Ask the server to undo the acting user's last reversible op. No-op when
+   *  `canUndo` is false; rejected with `stale_undo` if another user edited the
+   *  affected entity in the meantime. */
+  undo: () => void
+  /** Ask the server to redo the acting user's last undone op. No-op when
+   *  `canRedo` is false. */
+  redo: () => void
+  /** True when the server reports the acting user has at least one op to undo. */
+  canUndo: boolean
+  /** True when the server reports the acting user has at least one op to redo. */
+  canRedo: boolean
 }
 
 /**
@@ -76,6 +87,8 @@ function rejectMessage(reason: string | undefined): string {
       return '没有编辑权限'
     case 'validation':
       return '操作无效'
+    case 'stale_undo':
+      return '已被他人修改，无法撤回'
     default:
       // Includes deserialization failures reported as `invalid_payload: …`.
       return reason?.startsWith('invalid_payload') ? '操作无效' : '操作失败'
@@ -88,6 +101,8 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
   const [points, setPoints] = useState<PlanPoint[]>([])
   const [connections, setConnections] = useState<PlanConnectionDto[]>([])
   const [usersOnline, setUsersOnline] = useState<OnlineUser[]>([])
+  const [canUndo, setCanUndo] = useState(false)
+  const [canRedo, setCanRedo] = useState(false)
 
   // client_op_id -> optimistic temp id, for correlating add acks/rejects.
   const pendingAdds = useRef<Map<string, string>>(new Map())
@@ -258,6 +273,49 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
         case 'user_joined':
         case 'user_left':
           setUsersOnline(data.users_online)
+          break
+        case 'state_change': {
+          // Server-side undo/redo (or any authoritative mutation) broadcasts the
+          // resulting entity deltas. Apply them idempotently so every client in
+          // the room converges on the same snapshot regardless of which user
+          // triggered the change.
+          for (const change of data.changes ?? []) {
+            const { entity_type, entity_id, action, entity } = change
+            if (entity_type === 'point') {
+              if (action === 'remove') {
+                setPoints(prev => prev.filter(p => p.id !== entity_id))
+              } else {
+                setPoints(prev =>
+                  prev.some(p => p.id === entity_id)
+                    ? prev.map(p => (p.id === entity_id ? { ...p, ...entity } : p))
+                    : [...prev, entity],
+                )
+              }
+            } else if (entity_type === 'connection') {
+              if (action === 'remove') {
+                setConnections(prev => prev.filter(c => c.id !== entity_id))
+              } else {
+                setConnections(prev =>
+                  prev.some(c => c.id === entity_id)
+                    ? prev.map(c => (c.id === entity_id ? { ...c, ...entity } : c))
+                    : [...prev, entity],
+                )
+              }
+            } else if (entity_type === 'plan') {
+              // Plan has no remove action — only upsert merges fields onto the
+              // existing plan; a null plan would be a protocol error we ignore.
+              if (action === 'upsert') {
+                setPlan(prev => (prev ? { ...prev, ...entity } : entity))
+              }
+            }
+          }
+          break
+        }
+        case 'undo_state':
+          // Per-user flags; only the acting user receives this frame after each
+          // op / undo / redo that mutates their personal undo stack.
+          setCanUndo(!!data.can_undo)
+          setCanRedo(!!data.can_redo)
           break
       }
     },
@@ -534,6 +592,22 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
     send({ type: 'refresh' })
   }, [send])
 
+  const undo = useCallback(() => {
+    if (!connected) {
+      showToast(DISCONNECTED_MESSAGE, 'error')
+      return
+    }
+    send({ type: 'undo' })
+  }, [send, connected, showToast])
+
+  const redo = useCallback(() => {
+    if (!connected) {
+      showToast(DISCONNECTED_MESSAGE, 'error')
+      return
+    }
+    send({ type: 'redo' })
+  }, [send, connected, showToast])
+
   return {
     plan,
     points,
@@ -552,5 +626,9 @@ export function useCollab(planId: string, token: string): UseCollabReturn {
     setFocus,
     reconnect,
     refresh,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
   }
 }

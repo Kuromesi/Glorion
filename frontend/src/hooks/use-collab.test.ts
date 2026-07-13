@@ -640,6 +640,34 @@ describe('useCollab', () => {
     expect(mockSend).toHaveBeenCalledWith({ type: 'presence', focus: null })
   })
 
+  it('applies state_change upsert/remove and undo_state (undo/redo)', () => {
+    const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
+    act(() => {
+      onMessageCallback({ type: 'init', plan: { id: 'plan-123' },
+        points: [{ id: 'p1', name: 'A', resource_version: 1 }], connections: [], users_online: [] })
+    })
+    // undo_state drives flags
+    act(() => onMessageCallback({ type: 'undo_state', can_undo: true, can_redo: false }))
+    expect(result.current.canUndo).toBe(true)
+    expect(result.current.canRedo).toBe(false)
+    // state_change remove drops the point
+    act(() => onMessageCallback({ type: 'state_change',
+      changes: [{ entity_type: 'point', entity_id: 'p1', action: 'remove', entity: null }] }))
+    expect(result.current.points.find(p => p.id === 'p1')).toBeUndefined()
+    // state_change upsert re-adds it
+    act(() => onMessageCallback({ type: 'state_change',
+      changes: [{ entity_type: 'point', entity_id: 'p1', action: 'upsert',
+        entity: { id: 'p1', name: 'A', resource_version: 3 } }] }))
+    expect(result.current.points.find(p => p.id === 'p1')?.resource_version).toBe(3)
+  })
+
+  it('undo() and redo() send frames when connected', () => {
+    const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
+    act(() => { result.current.undo(); result.current.redo() })
+    expect(mockSend).toHaveBeenCalledWith({ type: 'undo' })
+    expect(mockSend).toHaveBeenCalledWith({ type: 'redo' })
+  })
+
   // Regression (H1): while the socket is down, mutations must NOT apply an
   // optimistic update. send() drops the op silently, so an optimistic change
   // would look saved and then get clobbered by the next `init` on reconnect —
