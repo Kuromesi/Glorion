@@ -20,6 +20,8 @@ export interface UserProfile {
   role: string
   status: string
   created_at: string
+  bio?: string | null
+  home_city?: string | null
 }
 
 export interface AuthTokens {

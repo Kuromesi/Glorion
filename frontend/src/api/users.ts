@@ -17,12 +17,18 @@ export const usersApi = {
       params: { q: term, limit, offset },
     }),
 
-  getProfile: (id: string) =>
-    client.get<ApiResponse<UserProfileView>>(`/users/${id}/profile`),
+  getProfile: (id: string) => client.get<ApiResponse<UserProfileView>>(`/users/${id}/profile`),
 
-  listPlans: (id: string) =>
-    client.get<ApiResponse<TripPlan[]>>(`/users/${id}/plans`),
+  listPlans: (id: string) => client.get<ApiResponse<TripPlan[]>>(`/users/${id}/plans`),
 
   updateMe: (data: { display_name?: string; bio?: string; home_city?: string }) =>
     client.patch<ApiResponse<UserProfile>>('/users/me', data),
+
+  uploadAvatar: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return client.post<ApiResponse<UserProfile>>('/users/me/avatar', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+  },
 }

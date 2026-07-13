@@ -189,6 +189,36 @@ impl UserRepository for PgUserRepository {
         .map_err(crate::map_db_err)?;
         map_row_to_user(&row)
     }
+
+    async fn update_avatar(
+        &self,
+        id: Uuid,
+        avatar_url: &str,
+    ) -> Result<(User, Option<String>), DomainError> {
+        let mut transaction = self.pool.begin().await.map_err(crate::map_db_err)?;
+        let previous = sqlx::query(
+            "SELECT avatar_url FROM users WHERE id = $1 AND status = 'active' FOR UPDATE",
+        )
+        .bind(id)
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(crate::map_db_err)?
+        .ok_or_else(|| DomainError::Forbidden("active account required".into()))?;
+        let previous_avatar_url = previous.try_get("avatar_url").map_err(crate::map_db_err)?;
+        let row = sqlx::query(
+            "UPDATE users SET avatar_url = $2, updated_at = NOW() \
+             WHERE id = $1 AND status = 'active' RETURNING *",
+        )
+        .bind(id)
+        .bind(avatar_url)
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(crate::map_db_err)?
+        .ok_or_else(|| DomainError::Forbidden("active account required".into()))?;
+        let user = map_row_to_user(&row)?;
+        transaction.commit().await.map_err(crate::map_db_err)?;
+        Ok((user, previous_avatar_url))
+    }
 }
 
 fn escape_like_pattern(term: &str) -> String {

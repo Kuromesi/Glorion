@@ -128,10 +128,12 @@ pub fn create_router(
         .with_state(auth_service.clone());
 
     let user_routes = Router::new()
-        .route(
-            "/me",
-            get(routes::auth::me).patch(routes::auth::update_me),
-        )
+        .route("/me", get(routes::auth::me).patch(routes::auth::update_me))
+        .with_state(auth_service.clone());
+    let avatar_body_limit = uploads.max_file_bytes.saturating_add(64 * 1024);
+    let avatar_routes = Router::new()
+        .route("/", post(routes::uploads::upload_avatar))
+        .layer(axum::extract::DefaultBodyLimit::max(avatar_body_limit))
         .with_state(auth_service.clone());
 
     let plan_service_for_collab = plan_service.clone();
@@ -336,6 +338,7 @@ pub fn create_router(
     let api = Router::new()
         .nest("/api/v1/auth", auth_routes)
         .nest("/api/v1/users", user_routes)
+        .nest("/api/v1/users/me/avatar", avatar_routes)
         .nest("/api/v1/users", profile_routes)
         .nest("/api/v1/plans", plan_routes)
         .nest("/api/v1/map", map_routes)

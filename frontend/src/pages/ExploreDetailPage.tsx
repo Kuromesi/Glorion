@@ -3,12 +3,11 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { publicApi, type Comment } from '../api/public'
 import type { PlanPoint } from '../api/points'
-import type { TripPlan } from '../types/api'
 import { usersApi } from '../api/users'
 import { useAuthStore } from '../stores/auth-store'
 import { useToast } from '../components/toast-context'
 import { Skeleton } from '../components/Skeleton'
-import { TYPE_META, type PointTypeKey } from '../utils/constants'
+import { TYPE_META } from '../utils/constants'
 import './ExploreDetailPage.css'
 
 // ---------------------------------------------------------------------------
@@ -288,7 +287,13 @@ export default function ExploreDetailPage() {
         <div className="ed-hero__caption">
           {ownerQ.data && (
             <span className="ed-owner-pill">
-              <span className="av">{initialOf(ownerQ.data.display_name)}</span>
+              <span className="av">
+                {ownerQ.data.avatar_url ? (
+                  <img src={ownerQ.data.avatar_url} alt="" />
+                ) : (
+                  initialOf(ownerQ.data.display_name)
+                )}
+              </span>
               {ownerQ.data.display_name} 的规划
             </span>
           )}

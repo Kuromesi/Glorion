@@ -34,7 +34,7 @@ function initialOf(name: string): string {
 }
 
 export function ProfilePage() {
-  const userId = useParams<{ userId: string }>().userId!
+  const userId = useParams<{ userId: string }>().userId ?? ''
   const me = useAuthStore(s => s.user)
   const { data: p, isLoading, isError } = useUserProfile(userId)
   const { data: plans = [] } = useUserPlans(userId)
@@ -103,9 +103,9 @@ export function ProfilePage() {
         </nav>
         {/* identity */}
         <section className="identity" aria-label="个人信息">
-          <div className="avatar-xl" aria-hidden="true">
+          <div className="avatar-xl">
             <span className="avatar-xl__ring"></span>
-            {initialOf(p.display_name)}
+            {p.avatar_url ? <img src={p.avatar_url} alt={`${p.display_name}的头像`} /> : initialOf(p.display_name)}
           </div>
           <h2>{p.display_name}{isSelf ? <span className="flag">·你</span> : null}</h2>
           <div className="meta-line">
@@ -133,7 +133,7 @@ export function ProfilePage() {
             </>
           ) : isSelf ? (
             <>
-              <button type="button" className="btn btn--soft" onClick={stub}>编辑资料</button>
+              <button type="button" className="btn btn--soft" onClick={() => navigate('/profile/edit')}>编辑资料</button>
               <button type="button" className="btn btn--primary" onClick={stub}>分享名片</button>
             </>
           ) : (

@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   prepend: vi.fn(),
   remove: vi.fn(),
   showToast: vi.fn(),
+  user: { id: 'owner-1', display_name: '小林', avatar_url: null as string | null },
   query: {
     data: [] as TripPlan[],
     isLoading: false,
@@ -32,7 +33,7 @@ vi.mock('../api/plans', () => ({
 }))
 
 vi.mock('../stores/auth-store', () => ({
-  useAuthStore: () => ({ user: { id: 'owner-1', display_name: '小林' } }),
+  useAuthStore: () => ({ user: mocks.user }),
 }))
 
 vi.mock('../components/toast-context', () => ({
@@ -77,11 +78,18 @@ beforeEach(() => {
   mocks.query.data = [ownerPlan, sharedPlan]
   mocks.query.isLoading = false
   mocks.query.isError = false
+  mocks.user.avatar_url = null
   vi.mocked(plansApi.create).mockResolvedValue({ data: { data: ownerPlan } } as never)
   vi.mocked(plansApi.delete).mockResolvedValue({} as never)
 })
 
 describe('PlansPage route journal', () => {
+  it('renders the current uploaded avatar', () => {
+    mocks.user.avatar_url = '/uploads/avatar-owner-1.png'
+    const view = render(createElement(PlansPage))
+    expect(view.getByRole('img', { name: '小林的头像' }).getAttribute('src')).toBe('/uploads/avatar-owner-1.png')
+  })
+
   it('renders accessible plan controls and opens a plan', () => {
     const view = render(createElement(PlansPage))
 
@@ -111,9 +119,7 @@ describe('PlansPage route journal', () => {
     expect(confirm.hasAttribute('disabled')).toBe(false)
     fireEvent.click(confirm)
 
-    await waitFor(() =>
-      expect(plansApi.create).toHaveBeenCalledWith({ title: '南京秋日漫游' }),
-    )
+    await waitFor(() => expect(plansApi.create).toHaveBeenCalledWith({ title: '南京秋日漫游' }))
     expect(mocks.prepend).toHaveBeenCalledWith(createdPlan)
     expect(mocks.showToast).toHaveBeenCalledWith('规划已创建', 'success')
     expect(view.queryByRole('dialog', { name: '创建规划' })).toBeNull()

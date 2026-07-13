@@ -44,6 +44,15 @@ pub trait UserRepository: Send + Sync {
         bio: Option<&str>,
         home_city: Option<&str>,
     ) -> Result<User, DomainError>;
+    async fn update_avatar(
+        &self,
+        _id: Uuid,
+        _avatar_url: &str,
+    ) -> Result<(User, Option<String>), DomainError> {
+        Err(DomainError::Internal(
+            "avatar updates are not supported".into(),
+        ))
+    }
 }
 
 /// Minimal write port used by authenticated transports to record user activity.
