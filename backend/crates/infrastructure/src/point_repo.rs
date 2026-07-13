@@ -61,7 +61,8 @@ fn map_row_to_plan_point(row: &PgRow) -> Result<PlanPoint, DomainError> {
 }
 
 /// Build a point op-log entry. `before`/`after` are the point snapshots (or None
-/// for create/delete). Serialization failure surfaces as an internal error.
+/// for create/delete). Domain structs derive `Serialize` infallibly, so the
+/// `expect` never fires.
 fn new_point_op(
     ctx: &OpContext,
     plan_id: Uuid,
@@ -408,10 +409,12 @@ impl PointRepository for PgPointRepository {
             return Err(DomainError::NotFound("point not found".into()));
         }
 
-        // Capture the live connections that reference this point BEFORE cascading,
-        // so each cascade soft-delete is its own undoable op-log row.
-        let conn_rows = sqlx::query(
-            "SELECT id, resource_version FROM plan_connections \
+        // Capture FULL snapshots of live connections referencing this point BEFORE
+        // cascading, so each op-log `before` image reflects the true pre-delete
+        // state (deleted_at = NULL). Reading after the cascade would record
+        // deleted_at = <timestamp>, defeating undo.
+        let conn_id_rows = sqlx::query(
+            "SELECT id FROM plan_connections \
              WHERE plan_id = $1 AND deleted_at IS NULL \
                AND (from_point_id = $2 OR to_point_id = $2)",
         )
@@ -420,6 +423,17 @@ impl PointRepository for PgPointRepository {
         .fetch_all(&mut *tx)
         .await
         .map_err(crate::map_db_err)?;
+
+        let mut before_conns: Vec<domain::plan_connection::PlanConnection> =
+            Vec::with_capacity(conn_id_rows.len());
+        for cr in &conn_id_rows {
+            let conn_id: Uuid = cr.try_get("id").map_err(crate::map_db_err)?;
+            if let Some(conn) =
+                crate::connection_repo::fetch_connection_in_tx(&mut tx, plan_id, conn_id).await?
+            {
+                before_conns.push(conn);
+            }
+        }
 
         // Soft-delete every live connection that references this point on either
         // endpoint, mirroring the CASCADE the collab handler assumes so reconnect
@@ -443,25 +457,20 @@ impl PointRepository for PgPointRepository {
             )
             .await?;
         }
-        // One delete op per cascaded connection (full before-image so undo restores it).
-        for cr in &conn_rows {
-            let conn_id: Uuid = cr.try_get("id").map_err(crate::map_db_err)?;
-            let before_conn =
-                crate::connection_repo::fetch_connection_in_tx(&mut tx, plan_id, conn_id).await?;
-            if let Some(bc) = &before_conn {
-                crate::op_log::insert_operation(
-                    &mut tx,
-                    &crate::connection_repo::new_connection_op(
-                        ctx,
-                        plan_id,
-                        conn_id,
-                        OpKind::Delete,
-                        Some(bc),
-                        None,
-                    ),
-                )
-                .await?;
-            }
+        // One delete op per cascaded connection using the pre-cascade snapshot.
+        for bc in &before_conns {
+            crate::op_log::insert_operation(
+                &mut tx,
+                &crate::connection_repo::new_connection_op(
+                    ctx,
+                    plan_id,
+                    bc.id,
+                    OpKind::Delete,
+                    Some(bc),
+                    None,
+                ),
+            )
+            .await?;
         }
 
         tx.commit().await.map_err(crate::map_db_err)?;
@@ -478,16 +487,20 @@ impl PointRepository for PgPointRepository {
         let mut tx = self.pool.begin().await.map_err(crate::map_db_err)?;
 
         for (idx, point_id) in ordered_ids.iter().enumerate() {
+            let new_order = idx as i32;
+            // Read before-image up front; only used if the UPDATE actually fires.
             let before = fetch_point_in_tx(&mut tx, plan_id, *point_id).await?;
+            // Only update (and bump resource_version / record op) when sort_order
+            // actually changes; points already at the target position are skipped.
             let row = sqlx::query(
                 "UPDATE plan_points SET sort_order = $1, resource_version = resource_version + 1, \
                     updated_at = NOW() \
-                 WHERE id = $2 AND plan_id = $3 AND deleted_at IS NULL \
+                 WHERE id = $2 AND plan_id = $3 AND deleted_at IS NULL AND sort_order <> $1 \
                  RETURNING id, plan_id, day_index, sort_order, name, address, amap_poi_id, \
                            city, point_type, longitude, latitude, stay_minutes, tags, photos, note, \
                            resource_version, created_by, created_at, updated_at, deleted_at",
             )
-            .bind(idx as i32)
+            .bind(new_order)
             .bind(point_id)
             .bind(plan_id)
             .fetch_optional(&mut *tx)
