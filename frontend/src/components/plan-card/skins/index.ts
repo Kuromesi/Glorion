@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react'
 import type { PlanCardView } from '../types'
 import BoardingPassPlanCard from './BoardingPassPlanCard'
+import EditorialPlanCard from './EditorialPlanCard'
 
 /**
  * Registered visual styles ("skins") for the AI plan card.
@@ -10,11 +11,12 @@ import BoardingPassPlanCard from './BoardingPassPlanCard'
  * its key to the union. Everything else (data, tab switching, adopt/preview
  * wiring) is handled by `<PlanCard>` and shared across skins.
  */
-export type PlanCardSkin = 'boarding-pass'
+export type PlanCardSkin = 'editorial' | 'boarding-pass'
 
 export const PLAN_CARD_SKINS: Record<PlanCardSkin, ComponentType<{ view: PlanCardView }>> = {
+  editorial: EditorialPlanCard,
   'boarding-pass': BoardingPassPlanCard,
 }
 
 /** Fallback skin when none is specified. Wire skin selection to this default. */
-export const DEFAULT_PLAN_CARD_SKIN: PlanCardSkin = 'boarding-pass'
+export const DEFAULT_PLAN_CARD_SKIN: PlanCardSkin = 'editorial'

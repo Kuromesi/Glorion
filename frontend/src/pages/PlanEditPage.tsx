@@ -1068,8 +1068,10 @@ export default function PlanEditPage() {
       <div
         ref={containerRef}
         style={{
-          // While previewing a plan, shrink the AI drawer so the map gets room to breathe.
-          flex: showAI ? (previewPlanOption ? '0 0 66%' : '0 0 40%') : '1',
+          // A preview should keep the map visible without turning the plan details
+          // into a cramped strip. Cap the map on tall screens and leave the AI
+          // drawer as the primary surface for comparing and adopting the plan.
+          flex: showAI ? (previewPlanOption ? '0 0 min(44%, 400px)' : '0 0 40%') : '1',
           minHeight: 200,
           transition: 'flex 0.3s ease',
           position: 'relative',
