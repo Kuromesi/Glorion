@@ -69,6 +69,69 @@ describe('parseAiStreamEvent', () => {
     })
   })
 
+  it('keeps a question with no usable options as a free-text prompt', () => {
+    // The chat panel always renders a built-in free-text entry, so a question
+    // whose options are empty/malformed must still surface instead of being
+    // dropped (which stranded the user on the intro sentence with no buttons).
+    const event = parseAiStreamEvent(
+      'question',
+      JSON.stringify({
+        question: '你想去天津的哪个区域？',
+        options: [],
+      }),
+    )
+
+    expect(event).toEqual({
+      type: 'question',
+      question: {
+        question: '你想去天津的哪个区域？',
+        options: [],
+        allowFreeText: true,
+      },
+    })
+  })
+
+  it('degrades malformed options to a free-text prompt', () => {
+    for (const options of ['invalid', [{}], [{ label: '   ' }], [42, null]]) {
+      const event = parseAiStreamEvent(
+        'question',
+        JSON.stringify({ question: '你想去天津的哪个区域？', options }),
+      )
+      expect(event).toEqual({
+        type: 'question',
+        question: { question: '你想去天津的哪个区域？', options: [], allowFreeText: true },
+      })
+    }
+  })
+
+  it('keeps only usable options and drops blank ones', () => {
+    const event = parseAiStreamEvent(
+      'question',
+      JSON.stringify({
+        question: '你想去天津的哪个区域？',
+        options: [{ label: '  ' }, { label: '海河沿线', value: '海河沿线' }],
+      }),
+    )
+    expect(event).toMatchObject({
+      type: 'question',
+      question: { options: [{ label: '海河沿线', value: '海河沿线' }] },
+    })
+  })
+
+  it('still drops a question event that has no question text', () => {
+    expect(parseAiStreamEvent('question', JSON.stringify({ question: '  ', options: [] }))).toBeNull()
+  })
+
+  it('parses status events for the progress indicator', () => {
+    const event = parseAiStreamEvent('status', JSON.stringify({ phase: 'started', label: '正在思考…' }))
+    expect(event).toEqual({ type: 'status', phase: 'started', label: '正在思考…' })
+  })
+
+  it('tolerates a status event with a missing label', () => {
+    const event = parseAiStreamEvent('status', JSON.stringify({ phase: 'started' }))
+    expect(event).toMatchObject({ type: 'status', phase: 'started', label: '' })
+  })
+
   it('parses plan option events with preview points', () => {
     const event = parseAiStreamEvent(
       'plan_options',

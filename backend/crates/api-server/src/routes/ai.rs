@@ -75,6 +75,10 @@ pub async fn get_conversation(
 
 fn to_sse_event(ev: SseEvent) -> Event {
     let (name, payload) = match ev {
+        SseEvent::Status { phase, label } => (
+            "status",
+            serde_json::json!({ "phase": phase, "label": label }),
+        ),
         SseEvent::Delta(text) => ("delta", serde_json::json!({ "text": text })),
         SseEvent::Tool { name, label } => {
             ("tool", serde_json::json!({ "name": name, "label": label }))

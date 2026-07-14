@@ -136,14 +136,14 @@ impl Tool for PreviewPlanOptionsTool {
     async fn definition(&self, _prompt: String) -> ToolDefinition {
         ToolDefinition {
             name: Self::NAME.to_string(),
-            description: "Send 2-4 alternative itinerary options to the app so the user can click each option and preview its temporary points on the map before saving anything. Use this whenever you present multiple route or itinerary alternatives. Do not call save_point from this tool.".to_string(),
+            description: "Send itinerary options to the app so the user can preview each option's temporary points on the map and then adopt one (adopting saves all of that option's points at once). Pass 1 option to present a single complete itinerary draft (the normal case for '帮我规划/生成一个行程'), or 2-4 options to offer alternatives. This never saves anything by itself and does not call save_point.".to_string(),
             parameters: serde_json::json!({
                 "type": "object",
                 "required": ["options"],
                 "properties": {
                     "options": {
                         "type": "array",
-                        "minItems": 2,
+                        "minItems": 1,
                         "maxItems": 4,
                         "items": {
                             "type": "object",
@@ -302,7 +302,7 @@ impl Tool for SearchPlacesTool {
     async fn definition(&self, _prompt: String) -> ToolDefinition {
         ToolDefinition {
             name: Self::NAME.to_string(),
-            description: "Search for places/POIs by keyword in a given city using the map service. Returns a list of places with name, address, coordinates, and POI ID.".to_string(),
+            description: "Search for places/POIs by keyword in a given city using the map service. Provide a specific keyword and city for good results. Returns a list of places with name, address, coordinates, and POI ID.".to_string(),
             parameters: serde_json::json!({
                 "type": "object",
                 "required": ["keyword", "city"],
@@ -371,7 +371,7 @@ impl Tool for AddPointTool {
     async fn definition(&self, _prompt: String) -> ToolDefinition {
         ToolDefinition {
             name: Self::NAME.to_string(),
-            description: "Prepare a point/place as a pending candidate for the user's confirmation. This does not save the point to the itinerary; the app will show an accept/reject marker on the map.".to_string(),
+            description: "Prepare a point/place as a pending candidate for the user's confirmation. This does NOT save the point to the itinerary; the app shows an accept/reject marker on the map. After calling, ask the user to confirm on the map — do not claim the point has already been added or saved.".to_string(),
             parameters: serde_json::json!({
                 "type": "object",
                 "required": ["name", "longitude", "latitude"],
@@ -960,7 +960,7 @@ impl Tool for CalculateRouteTool {
     async fn definition(&self, _prompt: String) -> ToolDefinition {
         ToolDefinition {
             name: Self::NAME.to_string(),
-            description: "Calculate and save the route for one day of the current itinerary. Requires at least two points on that day.".to_string(),
+            description: "Calculate AND persist the route for one day of the current itinerary (this modifies the plan). Requires at least two saved points on that day. Only call after the user has approved routing; for a tentative suggestion, explain it first and wait for confirmation.".to_string(),
             parameters: serde_json::json!({
                 "type": "object",
                 "required": ["day_index", "mode"],
@@ -1426,5 +1426,21 @@ mod tests {
         assert_eq!(points.len(), 1);
         assert_eq!(points[0].name, "杭州西湖风景名胜区");
         assert_eq!(points[0].amap_poi_id.as_deref(), Some("B023B187XT"));
+    }
+
+    #[tokio::test]
+    async fn preview_plan_options_allows_a_single_full_itinerary() {
+        // A generated full itinerary is a single draft: the model must be able
+        // to preview it as one option (then the user adopts → batch save).
+        let def = PreviewPlanOptionsTool.definition(String::new()).await;
+        assert_eq!(
+            def.parameters["properties"]["options"]["minItems"].as_u64(),
+            Some(1),
+            "a single complete itinerary must be previewable"
+        );
+        assert!(
+            def.description.contains("single") || def.description.contains("one"),
+            "description should permit one complete itinerary draft"
+        );
     }
 }
