@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Glorion AI 对话过程 UI 方案对比</title>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700&family=Inter:wght@400;500;600;700&display=swap');
+
+      :root {
+        --page: #eee9df;
+        --surface: #fffdf8;
+        --raised: #ffffff;
+        --soft: #f5f1e8;
+        --primary: #1a5c4c;
+        --primary-2: #2f806c;
+        --primary-soft: #e7f0eb;
+        --primary-faint: #f1f6f3;
+        --accent: #e0654e;
+        --info: #4f8797;
+        --text: #29251f;
+        --muted: #746d62;
+        --faint: #aaa295;
+        --border: #e2dbcf;
+        --line: #d5cdc0;
+        --shadow: rgba(65, 52, 35, 0.13);
+        --display: 'Noto Serif SC', 'Songti SC', serif;
+        --body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      }
+
+      [data-theme='dark'] {
+        --page: #11100d;
+        --surface: #1d1a15;
+        --raised: #24201a;
+        --soft: #28231d;
+        --primary: #58c8a8;
+        --primary-2: #76d5ba;
+        --primary-soft: #243a32;
+        --primary-faint: #202c27;
+        --accent: #fb8e76;
+        --info: #75b5c4;
+        --text: #f0ebe1;
+        --muted: #aaa295;
+        --faint: #6e665a;
+        --border: #39332a;
+        --line: #494137;
+        --shadow: rgba(0, 0, 0, 0.42);
+      }
+
+      * { box-sizing: border-box; }
+
+      html { scroll-behavior: smooth; }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        color: var(--text);
+        background:
+          linear-gradient(color-mix(in srgb, var(--page) 92%, transparent), color-mix(in srgb, var(--page) 96%, transparent)),
+          radial-gradient(circle at 15% 10%, color-mix(in srgb, var(--primary) 14%, transparent), transparent 27%),
+          var(--page);
+        font-family: var(--body);
+        transition: background 180ms ease, color 180ms ease;
+      }
+
+      button { color: inherit; font: inherit; }
+      button:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+
+      .page {
+        width: min(1500px, 100%);
+        margin: 0 auto;
+        padding: 28px 28px 38px;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 24px;
+        margin-bottom: 22px;
+      }
+
+      h1 {
+        margin: 0 0 7px;
+        font-family: var(--display);
+        font-size: clamp(22px, 2.3vw, 31px);
+        line-height: 1.25;
+        letter-spacing: -0.02em;
+      }
+
+      .intro {
+        margin: 0;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.65;
+      }
+
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .icon-button,
+      .state-button,
+      .view-button {
+        border: 1px solid var(--border);
+        background: color-mix(in srgb, var(--surface) 90%, transparent);
+        cursor: pointer;
+        transition: transform 150ms ease, border-color 150ms ease, background 150ms ease;
+      }
+
+      .icon-button:hover,
+      .state-button:hover,
+      .view-button:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); }
+
+      .icon-button {
+        width: 39px;
+        height: 39px;
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+      }
+
+      .control-strip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 22px;
+        padding: 8px;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        background: color-mix(in srgb, var(--surface) 72%, transparent);
+        backdrop-filter: blur(12px);
+      }
+
+      .views,
+      .states { display: flex; align-items: center; gap: 5px; }
+
+      .view-button,
+      .state-button {
+        min-height: 32px;
+        padding: 0 11px;
+        border-radius: 9px;
+        color: var(--muted);
+        font-size: 10.5px;
+        font-weight: 650;
+      }
+
+      .view-button.active,
+      .state-button.active {
+        color: #fff;
+        border-color: var(--primary);
+        background: var(--primary);
+      }
+
+      .comparison {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(260px, 1fr));
+        gap: 18px;
+        align-items: start;
+      }
+
+      .variant {
+        min-width: 0;
+        transition: opacity 180ms ease, transform 180ms ease;
+      }
+
+      body:not([data-view='all']) .variant { display: none; }
+      body[data-view='a'] .variant-a,
+      body[data-view='b'] .variant-b,
+      body[data-view='c'] .variant-c,
+      body[data-view='d'] .variant-d {
+        display: grid;
+        grid-template-columns: minmax(330px, 420px) minmax(220px, 310px);
+        align-items: center;
+        justify-content: center;
+        gap: 42px;
+        grid-column: 1 / -1;
+      }
+
+      .variant-info { margin-bottom: 11px; }
+      body:not([data-view='all']) .variant-info { grid-column: 2; grid-row: 1; margin: 0; }
+      body:not([data-view='all']) .phone { grid-column: 1; grid-row: 1; height: min(720px, calc(100vh - 170px)); }
+
+      .variant-kicker {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 4px;
+        color: var(--primary);
+        font-size: 9px;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+
+      .variant-kicker::before { content: ''; width: 20px; height: 1px; background: currentColor; }
+      .variant h2 { margin: 0 0 5px; font-family: var(--display); font-size: 17px; }
+      .variant-info p { margin: 0; min-height: 35px; color: var(--muted); font-size: 10.5px; line-height: 1.65; }
+      body:not([data-view='all']) .variant h2 { font-size: 25px; }
+      body:not([data-view='all']) .variant-info p { min-height: 0; font-size: 12px; line-height: 1.8; }
+
+      .recommend {
+        display: inline-flex;
+        margin-top: 13px;
+        padding: 6px 9px;
+        border-radius: 7px;
+        color: var(--primary);
+        background: var(--primary-soft);
+        font-size: 9.5px;
+        font-weight: 750;
+      }
+
+      .phone {
+        position: relative;
+        height: min(610px, calc(100vh - 205px));
+        min-height: 570px;
+        padding: 5px;
+        border-radius: 27px;
+        background: color-mix(in srgb, var(--text) 90%, #000);
+        box-shadow: 0 18px 46px var(--shadow);
+      }
+
+      .screen {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        border-radius: 22px;
+        background: var(--surface);
+      }
+
+      .grabber { width: 29px; height: 3px; margin: 8px auto 4px; border-radius: 4px; background: var(--faint); opacity: .55; }
+
+      .chat-head {
+        min-height: 46px;
+        padding: 6px 11px 8px;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .ai-mark {
+        width: 23px;
+        height: 23px;
+        display: grid;
+        place-items: center;
+        flex: 0 0 auto;
+        border-radius: 50%;
+        color: #fff;
+        background: var(--primary);
+      }
+
+      .chat-name { min-width: 0; flex: 1; }
+      .chat-name strong { display: block; color: var(--primary); font-size: 10px; line-height: 1.35; }
+      .chat-name span { display: block; color: var(--muted); font-size: 7.5px; }
+      .model { padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); font-size: 7px; font-weight: 700; }
+      .collapse { border: 0; padding: 5px 0; color: var(--muted); background: transparent; font-size: 8px; }
+
+      .messages { flex: 1; overflow: hidden; padding: 15px 14px 10px; }
+      .user-row { display: flex; justify-content: flex-end; margin-bottom: 17px; }
+      .user-bubble {
+        max-width: 84%;
+        padding: 8px 10px;
+        border: 1px solid var(--border);
+        border-radius: 12px 12px 3px 12px;
+        background: var(--raised);
+        font-size: 10px;
+        line-height: 1.55;
+      }
+
+      .ai-copy { position: relative; padding-left: 17px; font-size: 10.5px; line-height: 1.7; }
+      .ai-copy::before { content: ''; position: absolute; top: 5px; left: 1px; width: 6px; height: 6px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+      .ai-copy p { margin: 0; }
+
+      .composer { padding: 8px 9px 10px; border-top: 1px solid var(--border); }
+      .composer-box {
+        min-height: 40px;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 5px 5px 10px;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        background: var(--raised);
+      }
+      .placeholder { flex: 1; color: var(--faint); font-size: 9px; }
+      .stop, .send { width: 29px; height: 29px; display: grid; place-items: center; border: 0; border-radius: 50%; cursor: pointer; }
+      .stop { background: var(--text); }
+      .stop::after { content: ''; width: 7px; height: 7px; border-radius: 1px; background: var(--surface); }
+      .send { display: none; color: #fff; background: var(--primary); }
+      .hint { margin-top: 4px; color: var(--faint); font-size: 7px; text-align: center; }
+
+      /* A — route rail */
+      .route-rail { position: relative; margin: 14px 0 0 17px; padding-left: 15px; }
+      .route-rail::before { content: ''; position: absolute; top: 6px; bottom: 9px; left: 3px; width: 1px; background: var(--line); }
+      .route-step { position: relative; min-height: 25px; padding-bottom: 9px; }
+      .route-dot { position: absolute; top: 3px; left: -16px; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+      .route-step.done .route-dot { width: 7px; height: 7px; background: var(--primary-2); box-shadow: none; }
+      .route-line { display: flex; justify-content: space-between; gap: 7px; color: var(--muted); font-size: 8.5px; font-weight: 650; }
+      .route-step.active .route-line { color: var(--primary); }
+      .route-line em { color: var(--faint); font-size: 7.5px; font-style: normal; font-weight: 500; }
+      .route-tool { margin-top: 6px; padding: 8px; border: 1px solid color-mix(in srgb, var(--primary) 26%, var(--border)); border-radius: 9px; background: var(--primary-faint); }
+      .tool-row { display: flex; align-items: center; gap: 7px; }
+      .tool-symbol { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; color: var(--primary); background: var(--primary-soft); }
+      .tool-text { min-width: 0; flex: 1; }
+      .tool-text strong, .tool-text span { display: block; }
+      .tool-text strong { font-size: 8.5px; }
+      .tool-text span { margin-top: 1px; color: var(--muted); font-size: 7.5px; }
+      .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--primary); animation: pulse 1.15s ease-in-out infinite; }
+      .bar { height: 2px; margin-top: 7px; overflow: hidden; border-radius: 2px; background: var(--primary-soft); }
+      .bar::after { content: ''; display: block; width: 35%; height: 100%; background: var(--primary); animation: seek 1.6s ease-in-out infinite; }
+
+      /* B — whisper */
+      .whisper {
+        margin: 17px 0 0 17px;
+        padding: 11px 0;
+        border-top: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+      }
+      .whisper-now { display: flex; align-items: center; gap: 8px; color: var(--primary); font-size: 9px; font-weight: 700; }
+      .orb { position: relative; width: 13px; height: 13px; flex: 0 0 auto; }
+      .orb::before, .orb::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: var(--primary); }
+      .orb::after { inset: 0; opacity: .18; animation: ping 1.35s ease-out infinite; }
+      .whisper-detail { margin: 7px 0 0 21px; color: var(--muted); font-size: 8px; line-height: 1.55; }
+      .whisper-more { margin: 8px 0 0 21px; padding: 0; border: 0; color: var(--faint); background: transparent; font-size: 7.5px; cursor: pointer; }
+      .whisper-log { display: none; margin: 8px 0 0 21px; padding-left: 9px; border-left: 1px solid var(--line); color: var(--muted); font-size: 7.5px; line-height: 1.8; }
+      .whisper.expanded .whisper-log { display: block; }
+
+      /* C — bottom activity dock */
+      .variant-c .messages { padding-bottom: 7px; }
+      .activity-dock {
+        margin: 0 9px 8px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--raised);
+        box-shadow: 0 6px 18px var(--shadow);
+      }
+      .dock-head { padding: 8px 9px; display: flex; align-items: center; gap: 7px; }
+      .radar { position: relative; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border)); }
+      .radar::before { content: ''; width: 4px; height: 4px; border-radius: 50%; background: var(--primary); }
+      .radar::after { content: ''; position: absolute; width: 50%; height: 1px; left: 50%; top: 50%; transform-origin: left center; background: var(--primary); animation: radar 1.8s linear infinite; }
+      .dock-copy { min-width: 0; flex: 1; }
+      .dock-copy strong { display: block; font-size: 8.7px; }
+      .dock-copy span { display: block; margin-top: 2px; color: var(--muted); font-size: 7.5px; }
+      .dock-count { color: var(--primary); font-size: 7.5px; font-weight: 750; }
+      .dock-tools { display: flex; gap: 5px; padding: 0 9px 8px 38px; }
+      .dock-chip { padding: 4px 6px; border-radius: 6px; color: var(--muted); background: var(--soft); font-size: 7px; }
+
+      /* D — workbench */
+      .workbench { margin: 14px 0 0 17px; display: grid; gap: 7px; }
+      .work-card { padding: 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--raised); }
+      .work-card.active { border-color: color-mix(in srgb, var(--info) 42%, var(--border)); background: color-mix(in srgb, var(--info) 6%, var(--raised)); }
+      .work-top { display: flex; align-items: center; gap: 7px; }
+      .work-icon { width: 19px; height: 19px; display: grid; place-items: center; border-radius: 5px; color: var(--info); background: color-mix(in srgb, var(--info) 13%, transparent); }
+      .work-name { min-width: 0; flex: 1; font-size: 8.5px; font-weight: 700; }
+      .work-state { color: var(--faint); font-size: 7px; }
+      .work-card.active .work-state { color: var(--info); }
+      .work-summary { margin: 5px 0 0 26px; color: var(--muted); font-size: 7.5px; line-height: 1.45; }
+      .mini-loader { display: inline-flex; gap: 2px; }
+      .mini-loader i { width: 3px; height: 3px; border-radius: 50%; background: var(--info); animation: bounce 1s infinite; }
+      .mini-loader i:nth-child(2) { animation-delay: .15s; }
+      .mini-loader i:nth-child(3) { animation-delay: .3s; }
+
+      .complete-summary,
+      .result { display: none; }
+      .complete-summary {
+        margin: 14px 0 0 17px;
+        padding: 8px 9px;
+        align-items: center;
+        gap: 7px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        color: var(--muted);
+        background: var(--soft);
+        font-size: 8px;
+      }
+      .complete-summary svg { color: var(--primary); }
+      .result { margin: 11px 0 0 17px; padding-top: 10px; border-top: 1px solid var(--border); }
+      .result strong { display: block; margin-bottom: 4px; font-family: var(--display); font-size: 12px; }
+      .result p { margin: 0; color: var(--muted); font-size: 8.5px; line-height: 1.6; }
+
+      body[data-state='complete'] .live-process,
+      body[data-state='complete'] .stop { display: none; }
+      body[data-state='complete'] .complete-summary,
+      body[data-state='complete'] .result { display: flex; }
+      body[data-state='complete'] .result { display: block; }
+      body[data-state='complete'] .send { display: grid; }
+
+      .selection-note {
+        margin-top: 20px;
+        padding: 15px 17px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: color-mix(in srgb, var(--surface) 74%, transparent);
+        color: var(--muted);
+        font-size: 11px;
+        line-height: 1.65;
+      }
+      .selection-note strong { color: var(--text); }
+
+      @keyframes pulse { 0%, 100% { opacity: .35; transform: scale(.72); } 50% { opacity: 1; transform: scale(1); } }
+      @keyframes ping { 0% { transform: scale(.55); opacity: .28; } 85%, 100% { transform: scale(1.25); opacity: 0; } }
+      @keyframes seek { 0% { transform: translateX(-120%); } 55% { transform: translateX(170%); } 100% { transform: translateX(300%); } }
+      @keyframes radar { to { transform: rotate(360deg); } }
+      @keyframes bounce { 0%, 65%, 100% { transform: translateY(0); opacity: .4; } 30% { transform: translateY(-3px); opacity: 1; } }
+
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+      }
+
+      @media (max-width: 1180px) {
+        .comparison { grid-template-columns: repeat(2, minmax(280px, 1fr)); gap: 24px 18px; }
+        .phone { height: 610px; }
+      }
+
+      @media (max-width: 700px) {
+        .page { padding: 17px 12px 26px; }
+        .topbar { align-items: center; margin-bottom: 15px; }
+        .intro { max-width: 280px; }
+        .control-strip { align-items: stretch; flex-direction: column; gap: 8px; overflow-x: auto; }
+        .views, .states { min-width: max-content; }
+        .comparison { display: block; }
+        .variant { margin-bottom: 27px; }
+        .phone { width: min(390px, 100%); height: 620px; margin: 0 auto; }
+        body:not([data-view='all']) .variant-a,
+        body:not([data-view='all']) .variant-b,
+        body:not([data-view='all']) .variant-c,
+        body:not([data-view='all']) .variant-d { display: flex; flex-direction: column; gap: 14px; }
+        body:not([data-view='all']) .variant-info { order: 0; }
+        body:not([data-view='all']) .phone { order: 1; height: min(650px, calc(100vh - 230px)); min-height: 560px; }
+        .selection-note { display: block; }
+      }
+    </style>
+  </head>
+  <body data-view="all" data-state="live">
+    <main class="page">
+      <header class="topbar">
+        <div>
+          <h1>同一轮对话，四种过程表达</h1>
+          <p class="intro">都保留 Glorion 的暖纸与森林绿，只改变加载、思考和工具调用的组织方式。</p>
+        </div>
+        <div class="controls">
+          <button class="icon-button" id="themeToggle" type="button" aria-label="切换深浅色">
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
+              <circle cx="10" cy="10" r="3.1" />
+              <path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.35 4.35l1.4 1.4M14.25 14.25l1.4 1.4M15.65 4.35l-1.4 1.4M5.75 14.25l-1.4 1.4" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <nav class="control-strip" aria-label="Mockup 控制">
+        <div class="views">
+          <button class="view-button active" type="button" data-view-button="all">四种全览</button>
+          <button class="view-button" type="button" data-view-button="a">A 行程轨迹</button>
+          <button class="view-button" type="button" data-view-button="b">B 极简呼吸</button>
+          <button class="view-button" type="button" data-view-button="c">C 活动抽屉</button>
+          <button class="view-button" type="button" data-view-button="d">D 工作台卡片</button>
+        </div>
+        <div class="states">
+          <button class="state-button active" type="button" data-state-button="live">执行中</button>
+          <button class="state-button" type="button" data-state-button="complete">完成后</button>
+        </div>
+      </nav>
+
+      <section class="comparison">
+        <article class="variant variant-a">
+          <div class="variant-info">
+            <div class="variant-kicker">A · Journey rail</div>
+            <h2>行程轨迹</h2>
+            <p>把处理过程变成一条微型路线，步骤与工具自然串联，最贴合旅行产品。</p>
+            <span class="recommend">推荐：品牌感最强</span>
+          </div>
+          <div class="phone">
+            <div class="screen">
+              <div class="grabber"></div>
+              <header class="chat-head">
+                <span class="ai-mark"><svg width="11" height="11" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4.5h12v9H9l-4.5 3v-12Z" /></svg></span>
+                <div class="chat-name"><strong>AI 旅行助手</strong><span>杭州 · 3 天行程</span></div>
+                <span class="model">GPT-5.2</span><button class="collapse">收起 ↓</button>
+              </header>
+              <div class="messages">
+                <div class="user-row"><div class="user-bubble">把第二天安排得松弛一点，想看日落，也想找一家安静的咖啡馆。</div></div>
+                <div class="ai-copy"><p>好，我会拿掉跨城区的地点，围绕日落时间重新调整顺序。</p></div>
+                <div class="route-rail live-process">
+                  <div class="route-step done"><span class="route-dot"></span><div class="route-line"><span>理解你的偏好</span><em>完成</em></div></div>
+                  <div class="route-step done"><span class="route-dot"></span><div class="route-line"><span>查看第二天已有地点</span><em>4 个地点</em></div></div>
+                  <div class="route-step active"><span class="route-dot"></span><div class="route-line"><span>寻找日落前的咖啡馆</span><em>搜索中</em></div>
+                    <div class="route-tool"><div class="tool-row"><span class="tool-symbol"><svg width="10" height="10" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8.5" cy="8.5" r="4.5"/><path d="m12 12 4 4"/></svg></span><div class="tool-text"><strong>搜索附近地点</strong><span>北山街 · 安静 · 步行可达</span></div><span class="pulse"></span></div><div class="bar"></div></div>
+                  </div>
+                </div>
+                <div class="complete-summary"><svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8" cy="8" r="6"/><path d="m5 8 2 2 4-4"/></svg>已完成 3 个步骤 · 6 秒</div>
+                <div class="result"><strong>把第二天留给北山街与孤山</strong><p>午后慢慢散步，在「山前白夜」休息后，17:40 前往曲院风荷看日落。</p></div>
+              </div>
+              <footer class="composer"><div class="composer-box"><span class="placeholder">问 AI 任何问题…</span><button class="stop" aria-label="停止生成"></button><button class="send" aria-label="发送"><svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M10 15V5M6 9l4-4 4 4"/></svg></button></div><div class="hint">AI 正在工作，你可以随时停止</div></footer>
+            </div>
+          </div>
+        </article>
+
+        <article class="variant variant-b">
+          <div class="variant-info">
+            <div class="variant-kicker">B · Quiet disclosure</div>
+            <h2>极简呼吸</h2>
+            <p>默认只保留一句当前动作，完整过程按需展开，最接近 Claude 的安静气质。</p>
+            <span class="recommend">推荐：最克制</span>
+          </div>
+          <div class="phone">
+            <div class="screen">
+              <div class="grabber"></div>
+              <header class="chat-head">
+                <span class="ai-mark"><svg width="11" height="11" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4.5h12v9H9l-4.5 3v-12Z" /></svg></span>
+                <div class="chat-name"><strong>AI 旅行助手</strong><span>杭州 · 3 天行程</span></div>
+                <span class="model">GPT-5.2</span><button class="collapse">收起 ↓</button>
+              </header>
+              <div class="messages">
+                <div class="user-row"><div class="user-bubble">把第二天安排得松弛一点，想看日落，也想找一家安静的咖啡馆。</div></div>
+                <div class="ai-copy"><p>好，我会拿掉跨城区的地点，围绕日落时间重新调整顺序。</p></div>
+                <div class="whisper live-process" id="whisper">
+                  <div class="whisper-now"><span class="orb"></span><span>正在寻找日落前适合停留的咖啡馆</span></div>
+                  <div class="whisper-detail">搜索北山街附近，优先安静、步行可达的地点</div>
+                  <button class="whisper-more" id="whisperToggle" type="button">查看已完成的 2 个步骤⌄</button>
+                  <div class="whisper-log">✓ 理解你的偏好<br />✓ 查看第二天已有地点</div>
+                </div>
+                <div class="complete-summary"><svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8" cy="8" r="6"/><path d="m5 8 2 2 4-4"/></svg>处理过程 · 3 个步骤 · 6 秒</div>
+                <div class="result"><strong>把第二天留给北山街与孤山</strong><p>午后慢慢散步，在「山前白夜」休息后，17:40 前往曲院风荷看日落。</p></div>
+              </div>
+              <footer class="composer"><div class="composer-box"><span class="placeholder">问 AI 任何问题…</span><button class="stop" aria-label="停止生成"></button><button class="send" aria-label="发送"><svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M10 15V5M6 9l4-4 4 4"/></svg></button></div><div class="hint">AI 正在工作，你可以随时停止</div></footer>
+            </div>
+          </div>
+        </article>
+
+        <article class="variant variant-c">
+          <div class="variant-info">
+            <div class="variant-kicker">C · Activity dock</div>
+            <h2>活动抽屉</h2>
+            <p>把工具过程沉到输入框上方，正文区域只保留对话，适合频繁调用工具的场景。</p>
+            <span class="recommend">推荐：正文最干净</span>
+          </div>
+          <div class="phone">
+            <div class="screen">
+              <div class="grabber"></div>
+              <header class="chat-head">
+                <span class="ai-mark"><svg width="11" height="11" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4.5h12v9H9l-4.5 3v-12Z" /></svg></span>
+                <div class="chat-name"><strong>AI 旅行助手</strong><span>杭州 · 3 天行程</span></div>
+                <span class="model">GPT-5.2</span><button class="collapse">收起 ↓</button>
+              </header>
+              <div class="messages">
+                <div class="user-row"><div class="user-bubble">把第二天安排得松弛一点，想看日落，也想找一家安静的咖啡馆。</div></div>
+                <div class="ai-copy"><p>好，我会拿掉跨城区的地点，围绕日落时间重新调整顺序。</p></div>
+                <div class="complete-summary"><svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8" cy="8" r="6"/><path d="m5 8 2 2 4-4"/></svg>已完成 3 个步骤 · 6 秒</div>
+                <div class="result"><strong>把第二天留给北山街与孤山</strong><p>午后慢慢散步，在「山前白夜」休息后，17:40 前往曲院风荷看日落。</p></div>
+              </div>
+              <div class="activity-dock live-process">
+                <div class="dock-head"><span class="radar"></span><div class="dock-copy"><strong>正在调整第二天行程</strong><span>搜索附近地点 · 北山街</span></div><span class="dock-count">2/3</span></div>
+                <div class="dock-tools"><span class="dock-chip">✓ 读取行程</span><span class="dock-chip">搜索地点</span></div>
+              </div>
+              <footer class="composer"><div class="composer-box"><span class="placeholder">问 AI 任何问题…</span><button class="stop" aria-label="停止生成"></button><button class="send" aria-label="发送"><svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M10 15V5M6 9l4-4 4 4"/></svg></button></div><div class="hint">AI 正在工作，你可以随时停止</div></footer>
+            </div>
+          </div>
+        </article>
+
+        <article class="variant variant-d">
+          <div class="variant-info">
+            <div class="variant-kicker">D · Tool workbench</div>
+            <h2>工作台卡片</h2>
+            <p>每项工具拥有独立状态与结果摘要，可扩展到多个并行调用，信息最透明。</p>
+            <span class="recommend">推荐：扩展性最好</span>
+          </div>
+          <div class="phone">
+            <div class="screen">
+              <div class="grabber"></div>
+              <header class="chat-head">
+                <span class="ai-mark"><svg width="11" height="11" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4.5h12v9H9l-4.5 3v-12Z" /></svg></span>
+                <div class="chat-name"><strong>AI 旅行助手</strong><span>杭州 · 3 天行程</span></div>
+                <span class="model">GPT-5.2</span><button class="collapse">收起 ↓</button>
+              </header>
+              <div class="messages">
+                <div class="user-row"><div class="user-bubble">把第二天安排得松弛一点，想看日落，也想找一家安静的咖啡馆。</div></div>
+                <div class="ai-copy"><p>好，我会拿掉跨城区的地点，围绕日落时间重新调整顺序。</p></div>
+                <div class="workbench live-process">
+                  <div class="work-card"><div class="work-top"><span class="work-icon"><svg width="10" height="10" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 3v14M9 6h6M9 10h6M9 14h4"/></svg></span><span class="work-name">读取当前行程</span><span class="work-state">完成 ✓</span></div><div class="work-summary">第二天 · 4 个地点 · 预计步行 6.2km</div></div>
+                  <div class="work-card active"><div class="work-top"><span class="work-icon"><svg width="10" height="10" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8.5" cy="8.5" r="4.5"/><path d="m12 12 4 4"/></svg></span><span class="work-name">搜索附近地点</span><span class="work-state"><span class="mini-loader"><i></i><i></i><i></i></span></span></div><div class="work-summary">北山街 · 安静的咖啡馆 · 步行可达</div></div>
+                </div>
+                <div class="complete-summary"><svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8" cy="8" r="6"/><path d="m5 8 2 2 4-4"/></svg>工具活动 · 2 项 · 6 秒</div>
+                <div class="result"><strong>把第二天留给北山街与孤山</strong><p>午后慢慢散步，在「山前白夜」休息后，17:40 前往曲院风荷看日落。</p></div>
+              </div>
+              <footer class="composer"><div class="composer-box"><span class="placeholder">问 AI 任何问题…</span><button class="stop" aria-label="停止生成"></button><button class="send" aria-label="发送"><svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M10 15V5M6 9l4-4 4 4"/></svg></button></div><div class="hint">AI 正在工作，你可以随时停止</div></footer>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <aside class="selection-note">
+        <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="var(--primary)" stroke-width="1.7"><path d="M10 2.5 17 6v5c0 3.5-2.3 5.7-7 6.8C5.3 16.7 3 14.5 3 11V6l7-3.5Z"/><path d="m7 10 2 2 4-4"/></svg>
+        <span><strong>我的建议：</strong>A 最适合成为默认方案；如果你更喜欢 Claude 那种存在感很低的过程提示，可以选 B。C 与 D 更适合未来工具调用明显增多时再考虑。</span>
+      </aside>
+    </main>
+
+    <script>
+      const body = document.body
+      const viewButtons = [...document.querySelectorAll('[data-view-button]')]
+      const stateButtons = [...document.querySelectorAll('[data-state-button]')]
+
+      viewButtons.forEach(button => button.addEventListener('click', () => {
+        body.dataset.view = button.dataset.viewButton
+        viewButtons.forEach(item => item.classList.toggle('active', item === button))
+      }))
+
+      stateButtons.forEach(button => button.addEventListener('click', () => {
+        body.dataset.state = button.dataset.stateButton
+        stateButtons.forEach(item => item.classList.toggle('active', item === button))
+        document.querySelectorAll('.hint').forEach(hint => {
+          hint.textContent = body.dataset.state === 'complete'
+            ? 'AI 生成的内容可能有误，请核对重要信息'
+            : 'AI 正在工作，你可以随时停止'
+        })
+      }))
+
+      document.getElementById('themeToggle').addEventListener('click', () => {
+        document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
+      })
+
+      document.getElementById('whisperToggle').addEventListener('click', event => {
+        const whisper = document.getElementById('whisper')
+        whisper.classList.toggle('expanded')
+        event.currentTarget.textContent = whisper.classList.contains('expanded')
+          ? '收起已完成步骤⌃'
+          : '查看已完成的 2 个步骤⌄'
+      })
+    </script>
+  </body>
+</html>

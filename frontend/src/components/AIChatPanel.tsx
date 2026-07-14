@@ -7,7 +7,10 @@ import { useAiModels, useAiSettings } from '../hooks/use-ai'
 import ModelChip from './ModelChip'
 import MarkdownMessage from './MarkdownMessage'
 import PlanCard from './plan-card/PlanCard'
+import AIProcessDisclosure from './AIProcessDisclosure'
+import { appendCompletedProcessStep } from './ai-process-activity'
 import { useToast } from './toast-context'
+import './AIChatPanel.css'
 import {
   PLAN_OPTIONS_FALLBACK_TEXT,
   initialAiMessage,
@@ -37,6 +40,10 @@ interface Props {
   initialPrompt?: string
 }
 
+interface ProcessSummary {
+  elapsedSeconds: number
+}
+
 export default function AIChatPanel({
   plan,
   points,
@@ -55,6 +62,15 @@ export default function AIChatPanel({
   const [historyLoading, setHistoryLoading] = useState(true)
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [toolStatus, setToolStatus] = useState<string | null>(null)
+  // Label for the "still working" row shown during model think-pauses (before
+  // any text/tool). Overridable by a server `status` event; defaults to 思考.
+  const [statusLabel, setStatusLabel] = useState('正在思考…')
+  const [completedProcessSteps, setCompletedProcessSteps] = useState<string[]>([])
+  const [processSummary, setProcessSummary] = useState<ProcessSummary | null>(null)
+  const [processRunId, setProcessRunId] = useState(0)
+  const activeProcessLabelRef = useRef<string | null>(null)
+  const completedProcessStepsRef = useRef<string[]>([])
+  const processStartedAtRef = useRef<number | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   // Synchronous re-entrancy lock: `loading` state updates asynchronously, so a
   // rapid double-click can pass the loading guard twice before React re-renders.
@@ -139,6 +155,39 @@ export default function AIChatPanel({
     return id
   }
 
+  const resetProcessActivity = () => {
+    activeProcessLabelRef.current = '正在思考…'
+    completedProcessStepsRef.current = []
+    processStartedAtRef.current = Date.now()
+    setCompletedProcessSteps([])
+    setProcessSummary(null)
+    setProcessRunId(value => value + 1)
+  }
+
+  const moveProcessActivity = (nextLabel: string) => {
+    const label = nextLabel.trim()
+    if (!label || activeProcessLabelRef.current === label) return
+
+    const nextSteps = appendCompletedProcessStep(completedProcessStepsRef.current, activeProcessLabelRef.current)
+    if (nextSteps !== completedProcessStepsRef.current) {
+      completedProcessStepsRef.current = nextSteps
+      setCompletedProcessSteps(nextSteps)
+    }
+    activeProcessLabelRef.current = label
+  }
+
+  const completeProcessActivity = () => {
+    const nextSteps = appendCompletedProcessStep(completedProcessStepsRef.current, activeProcessLabelRef.current)
+    completedProcessStepsRef.current = nextSteps
+    activeProcessLabelRef.current = null
+    setCompletedProcessSteps(nextSteps)
+
+    const startedAt = processStartedAtRef.current
+    setProcessSummary({
+      elapsedSeconds: startedAt == null ? 0 : Math.max(1, Math.round((Date.now() - startedAt) / 1000)),
+    })
+  }
+
   const sendText = async (text: string) => {
     const userMsg = text.trim()
     if (!userMsg || sendingRef.current || loading || historyLoading) return
@@ -147,6 +196,8 @@ export default function AIChatPanel({
     setInput('')
     setLoading(true)
     setToolStatus(null)
+    setStatusLabel('正在思考…')
+    resetProcessActivity()
 
     const appendToLastAi = (fn: (prevText: string) => string, clearStreaming = false) => {
       setMessages(prev => {
@@ -178,14 +229,25 @@ export default function AIChatPanel({
         userMsg,
         currentModel,
         {
+          onStatus: (_phase, label) => {
+            if (label) {
+              setStatusLabel(label)
+              moveProcessActivity(label)
+            }
+          },
           onDelta: text => {
             setToolStatus(null)
+            moveProcessActivity('正在生成…')
             appendToLastAi(prev => prev + text)
           },
-          onTool: (_name, label) => setToolStatus(label),
+          onTool: (_name, label) => {
+            setToolStatus(label)
+            moveProcessActivity(label)
+          },
           onQuestion: question => {
             gotQuestion = true
             setToolStatus(null)
+            completeProcessActivity()
             setMessages(prev => {
               const next = [...prev]
               const lastIndex = next.length - 1
@@ -223,6 +285,7 @@ export default function AIChatPanel({
           },
           onDone: fullContent => {
             setToolStatus(null)
+            completeProcessActivity()
             if (gotQuestion) {
               const text = fullContent.trim()
               if (text.length > 0) {
@@ -243,6 +306,7 @@ export default function AIChatPanel({
           },
           onError: message => {
             setToolStatus(null)
+            completeProcessActivity()
             appendToLastAi(prev => (prev ? `${prev}\n\n⚠️ ${message}` : `⚠️ ${message}`), true)
           },
         },
@@ -250,6 +314,7 @@ export default function AIChatPanel({
       )
     } catch (err: any) {
       setToolStatus(null)
+      completeProcessActivity()
       if (controller.signal.aborted) {
         // User-initiated stop: preserve partial text, append marker, close streaming
         setMessages(prev => {
@@ -325,6 +390,10 @@ export default function AIChatPanel({
   const handleModelChange = (modelId: string) => {
     abortRef.current?.abort()
     setToolStatus(null)
+    setCompletedProcessSteps([])
+    setProcessSummary(null)
+    activeProcessLabelRef.current = null
+    completedProcessStepsRef.current = []
     setLoading(false)
     setModelOverride(modelId)
     setMessages(prev => [
@@ -341,6 +410,10 @@ export default function AIChatPanel({
     abortRef.current?.abort()
     setLoading(false)
     setToolStatus(null)
+    setCompletedProcessSteps([])
+    setProcessSummary(null)
+    activeProcessLabelRef.current = null
+    completedProcessStepsRef.current = []
     try {
       await aiApi.deleteConversation(conversationId)
       setConversationId(null)
@@ -357,7 +430,12 @@ export default function AIChatPanel({
   }
 
   const lastMsg = messages[messages.length - 1]
-  const aiStreamingEmpty = lastMsg?.role === 'ai' && lastMsg.streaming === true && lastMsg.text.length === 0
+  // A progress row is shown for the ENTIRE streaming turn (gated on the AI
+  // message's `streaming` flag, which onQuestion/onDone clear), so it never
+  // disappears during a model think-pause between text and the next event.
+  const turnStreaming = loading && lastMsg?.role === 'ai' && lastMsg.streaming === true
+  // While tokens are arriving, "正在生成…"; before any text, the think label.
+  const progressLabel = lastMsg?.role === 'ai' && lastMsg.text.length > 0 ? '正在生成…' : statusLabel
 
   return (
     <div
@@ -470,25 +548,9 @@ export default function AIChatPanel({
           return (
             <div
               key={i}
-              style={{
-                marginBottom: 8,
-                display: 'flex',
-                justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start',
-              }}
+              className={`ai-chat-message-row ai-chat-message-row--${msg.role === 'user' ? 'user' : 'assistant'}`}
             >
-              <div
-                style={{
-                  maxWidth: '82%',
-                  padding: '8px 12px',
-                  fontSize: 12,
-                  lineHeight: 1.6,
-                  whiteSpace: msg.role === 'user' ? 'pre-wrap' : 'normal',
-                  borderRadius: msg.role === 'user' ? '12px 12px 2px 12px' : '12px 12px 12px 2px',
-                  background: msg.role === 'user' ? 'var(--surface)' : 'var(--primary-05)',
-                  border: msg.role === 'user' ? '1px solid var(--border)' : 'none',
-                  color: msg.role === 'user' ? 'var(--text)' : 'var(--primary)',
-                }}
-              >
+              <div className={`ai-chat-message ai-chat-message--${msg.role === 'user' ? 'user' : 'assistant'}`}>
                 {msg.role === 'user' ? (
                   msg.text
                 ) : (
@@ -675,29 +737,13 @@ export default function AIChatPanel({
             </div>
           )
         })}
-        {(toolStatus || aiStreamingEmpty) && (
-          <div style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: 8 }}>
-            <div
-              style={{
-                padding: '8px 12px',
-                borderRadius: '12px 12px 12px 2px',
-                background: 'color-mix(in srgb, var(--primary) 7%, transparent)',
-                fontSize: 12,
-                color: 'var(--primary)',
-              }}
-            >
-              {toolStatus ? (
-                <span>🔧 {toolStatus}</span>
-              ) : (
-                <span style={{ display: 'inline-flex', gap: 3 }}>
-                  <span style={{ animation: 'pulse 1s infinite' }}>·</span>
-                  <span style={{ animation: 'pulse 1s infinite 0.2s' }}>·</span>
-                  <span style={{ animation: 'pulse 1s infinite 0.4s' }}>·</span>
-                </span>
-              )}
-            </div>
-          </div>
-        )}
+        <AIProcessDisclosure
+          key={`${processRunId}-${processSummary ? 'complete' : 'live'}`}
+          activeLabel={toolStatus || turnStreaming ? (toolStatus ?? progressLabel) : null}
+          completedSteps={completedProcessSteps}
+          elapsedSeconds={processSummary?.elapsedSeconds ?? null}
+          isComplete={processSummary != null && !turnStreaming}
+        />
         <div ref={messagesEndRef} />
       </div>
 

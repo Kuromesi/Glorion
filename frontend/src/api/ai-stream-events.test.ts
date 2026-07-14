@@ -122,6 +122,16 @@ describe('parseAiStreamEvent', () => {
     expect(parseAiStreamEvent('question', JSON.stringify({ question: '  ', options: [] }))).toBeNull()
   })
 
+  it('parses status events for the progress indicator', () => {
+    const event = parseAiStreamEvent('status', JSON.stringify({ phase: 'started', label: '正在思考…' }))
+    expect(event).toEqual({ type: 'status', phase: 'started', label: '正在思考…' })
+  })
+
+  it('tolerates a status event with a missing label', () => {
+    const event = parseAiStreamEvent('status', JSON.stringify({ phase: 'started' }))
+    expect(event).toMatchObject({ type: 'status', phase: 'started', label: '' })
+  })
+
   it('parses plan option events with preview points', () => {
     const event = parseAiStreamEvent(
       'plan_options',

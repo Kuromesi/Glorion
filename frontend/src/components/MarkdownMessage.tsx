@@ -52,7 +52,7 @@ const components: Components = {
 
 export default function MarkdownMessage({ content }: { content: string }) {
   return (
-    <div style={{ fontSize: 12, lineHeight: 1.6, color: 'var(--primary)', wordBreak: 'break-word' }}>
+    <div style={{ fontSize: 12, lineHeight: 1.6, color: 'inherit', wordBreak: 'break-word' }}>
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
         {content}
       </ReactMarkdown>

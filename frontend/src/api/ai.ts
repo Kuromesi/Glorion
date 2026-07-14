@@ -57,6 +57,7 @@ export interface AiQuestion {
 }
 
 export type AiStreamEvent =
+  | { type: 'status'; phase: string; label: string }
   | { type: 'delta'; text: string }
   | { type: 'tool'; name: string; label: string }
   | { type: 'question'; question: AiQuestion }
@@ -88,6 +89,12 @@ export function parseAiStreamEvent(event: string, rawData: string): AiStreamEven
   }
 
   switch (event) {
+    case 'status':
+      return {
+        type: 'status',
+        phase: typeof data.phase === 'string' ? data.phase : '',
+        label: typeof data.label === 'string' ? data.label : '',
+      }
     case 'delta':
       return typeof data.text === 'string' ? { type: 'delta', text: data.text } : null
     case 'tool':
@@ -179,6 +186,7 @@ export const aiApi = {
     content: string,
     modelOverride: string | undefined,
     handlers: {
+      onStatus?: (phase: string, label: string) => void
       onDelta: (text: string) => void
       onTool: (name: string, label: string) => void
       onQuestion: (question: AiQuestion) => void
@@ -214,6 +222,9 @@ export const aiApi = {
       const event = parseAiStreamEvent(msg.event, msg.data)
       if (!event) return
       switch (event.type) {
+        case 'status':
+          handlers.onStatus?.(event.phase, event.label)
+          break
         case 'delta':
           handlers.onDelta(event.text)
           break

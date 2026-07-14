@@ -1,0 +1,1025 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Glorion AI 对话过程流 Mockup</title>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700&family=Inter:wght@400;500;600;700&display=swap');
+
+      :root {
+        --page: #e9e3d7;
+        --surface: #fffdf7;
+        --surface-raised: #ffffff;
+        --surface-soft: #f6f2e9;
+        --primary: #1a5c4c;
+        --primary-soft: #e9f1ed;
+        --primary-faint: #f3f7f4;
+        --accent: #e0654e;
+        --text: #2a2622;
+        --muted: #766f64;
+        --faint: #aaa295;
+        --border: #e4ddd0;
+        --line: #d7d0c4;
+        --shadow: rgba(74, 60, 40, 0.13);
+        --error: #b74b43;
+        --success: #397d66;
+        --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        --font-display: 'Noto Serif SC', 'Songti SC', serif;
+      }
+
+      [data-theme='dark'] {
+        --page: #0f0e0b;
+        --surface: #1e1b16;
+        --surface-raised: #25211b;
+        --surface-soft: #29251e;
+        --primary: #58c8a8;
+        --primary-soft: #243a32;
+        --primary-faint: #202c27;
+        --accent: #fb8e76;
+        --text: #f0ebe1;
+        --muted: #aaa295;
+        --faint: #6f675c;
+        --border: #3a342b;
+        --line: #494238;
+        --shadow: rgba(0, 0, 0, 0.45);
+        --error: #f08e83;
+        --success: #6ad1ae;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        color: var(--text);
+        background:
+          radial-gradient(circle at 12% 16%, color-mix(in srgb, var(--primary) 8%, transparent), transparent 28%),
+          var(--page);
+        font-family: var(--font-body);
+        transition: background 220ms ease, color 220ms ease;
+      }
+
+      button {
+        color: inherit;
+        font: inherit;
+      }
+
+      button:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 3px;
+      }
+
+      .page {
+        min-height: 100vh;
+        padding: 28px;
+      }
+
+      .topbar {
+        width: min(1120px, 100%);
+        margin: 0 auto 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+      }
+
+      .brand-mark {
+        width: 31px;
+        height: 31px;
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+        color: white;
+        background: var(--primary);
+        box-shadow: 0 6px 16px color-mix(in srgb, var(--primary) 24%, transparent);
+      }
+
+      .brand-name {
+        font-family: var(--font-display);
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+
+      .brand-note {
+        margin-left: 7px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 500;
+      }
+
+      .toolbar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .toolbar button,
+      .state-switch button {
+        border: 1px solid var(--border);
+        background: color-mix(in srgb, var(--surface) 88%, transparent);
+        border-radius: 999px;
+        cursor: pointer;
+        transition: transform 160ms ease, border-color 160ms ease, background 160ms ease;
+      }
+
+      .toolbar button {
+        width: 38px;
+        height: 38px;
+        display: grid;
+        place-items: center;
+      }
+
+      .toolbar button:hover,
+      .state-switch button:hover {
+        transform: translateY(-1px);
+        border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+      }
+
+      .workspace {
+        width: min(1120px, 100%);
+        margin: 0 auto;
+        display: grid;
+        grid-template-columns: 280px minmax(370px, 430px) 280px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 36px;
+      }
+
+      .notes {
+        display: grid;
+        gap: 28px;
+      }
+
+      .note {
+        position: relative;
+        padding-top: 15px;
+        border-top: 1px solid color-mix(in srgb, var(--text) 15%, transparent);
+      }
+
+      .note-index {
+        color: var(--primary);
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      .note h2 {
+        margin: 7px 0 7px;
+        font-family: var(--font-display);
+        font-size: 17px;
+        line-height: 1.45;
+      }
+
+      .note p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.75;
+      }
+
+      .note strong {
+        color: var(--text);
+        font-weight: 700;
+      }
+
+      .phone-shell {
+        position: relative;
+        width: 100%;
+        height: min(760px, calc(100vh - 116px));
+        min-height: 640px;
+        max-height: 780px;
+        border-radius: 35px;
+        padding: 8px;
+        background: color-mix(in srgb, var(--text) 86%, #000);
+        box-shadow: 0 28px 72px var(--shadow), 0 5px 18px rgba(0, 0, 0, 0.12);
+      }
+
+      .phone-screen {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        border-radius: 28px;
+        background: var(--surface);
+        border: 1px solid color-mix(in srgb, white 25%, transparent);
+      }
+
+      .grabber {
+        width: 34px;
+        height: 4px;
+        margin: 10px auto 4px;
+        border-radius: 4px;
+        background: var(--faint);
+        opacity: 0.55;
+      }
+
+      .chat-head {
+        min-height: 56px;
+        padding: 7px 15px 10px;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .assistant-mark {
+        width: 27px;
+        height: 27px;
+        display: grid;
+        place-items: center;
+        flex: 0 0 auto;
+        border-radius: 50%;
+        color: #fff;
+        background: var(--primary);
+      }
+
+      .chat-title {
+        min-width: 0;
+        flex: 1;
+      }
+
+      .chat-title strong {
+        display: block;
+        color: var(--primary);
+        font-size: 12px;
+        line-height: 1.35;
+      }
+
+      .chat-title span {
+        display: block;
+        color: var(--muted);
+        font-size: 9px;
+        line-height: 1.45;
+      }
+
+      .model-chip {
+        padding: 5px 8px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        color: var(--muted);
+        font-size: 9px;
+        font-weight: 700;
+        background: transparent;
+      }
+
+      .head-action {
+        padding: 8px 3px;
+        border: 0;
+        color: var(--muted);
+        background: transparent;
+        font-size: 10px;
+        cursor: pointer;
+      }
+
+      .messages {
+        flex: 1;
+        overflow: auto;
+        scrollbar-width: none;
+        padding: 18px 18px 12px;
+      }
+
+      .messages::-webkit-scrollbar {
+        display: none;
+      }
+
+      .date-label {
+        margin-bottom: 17px;
+        color: var(--faint);
+        font-size: 9px;
+        text-align: center;
+      }
+
+      .user-row {
+        display: flex;
+        justify-content: flex-end;
+        margin-bottom: 22px;
+      }
+
+      .user-bubble {
+        max-width: 82%;
+        padding: 9px 12px;
+        border: 1px solid var(--border);
+        border-radius: 14px 14px 3px 14px;
+        background: var(--surface-raised);
+        font-size: 12px;
+        line-height: 1.6;
+        box-shadow: 0 2px 6px color-mix(in srgb, var(--shadow) 55%, transparent);
+      }
+
+      .assistant-block {
+        position: relative;
+        padding-left: 21px;
+      }
+
+      .assistant-block::before {
+        content: '';
+        position: absolute;
+        top: 4px;
+        left: 3px;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--primary);
+        box-shadow: 0 0 0 4px var(--primary-soft);
+      }
+
+      .assistant-copy {
+        font-size: 12.5px;
+        line-height: 1.75;
+      }
+
+      .assistant-copy p {
+        margin: 0 0 9px;
+      }
+
+      .assistant-copy strong {
+        font-weight: 700;
+      }
+
+      .process {
+        position: relative;
+        margin: 14px 0 7px;
+        padding: 3px 0 3px 18px;
+      }
+
+      .process::before {
+        content: '';
+        position: absolute;
+        top: 9px;
+        bottom: 9px;
+        left: 4px;
+        width: 1px;
+        background: var(--line);
+      }
+
+      .process-step {
+        position: relative;
+        min-height: 27px;
+        padding: 1px 0 10px;
+        color: var(--muted);
+      }
+
+      .process-step:last-child {
+        padding-bottom: 1px;
+      }
+
+      .process-dot {
+        position: absolute;
+        top: 4px;
+        left: -18px;
+        width: 9px;
+        height: 9px;
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+        color: var(--surface);
+        background: var(--line);
+      }
+
+      .process-step.done .process-dot {
+        background: var(--success);
+      }
+
+      .process-step.active .process-dot {
+        background: var(--primary);
+        box-shadow: 0 0 0 4px var(--primary-soft);
+      }
+
+      .process-step.active .process-dot::after {
+        content: '';
+        width: 3px;
+        height: 3px;
+        border-radius: 50%;
+        background: currentColor;
+        animation: dot-breathe 1.15s ease-in-out infinite;
+      }
+
+      .step-line {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 9px;
+      }
+
+      .step-title {
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 1.4;
+      }
+
+      .process-step.active .step-title {
+        color: var(--primary);
+      }
+
+      .step-meta {
+        flex: 0 0 auto;
+        color: var(--faint);
+        font-size: 9px;
+      }
+
+      .tool-card {
+        position: relative;
+        overflow: hidden;
+        margin-top: 5px;
+        padding: 10px 11px;
+        border: 1px solid color-mix(in srgb, var(--primary) 26%, var(--border));
+        border-radius: 10px;
+        background: var(--primary-faint);
+      }
+
+      .tool-card::after {
+        content: '';
+        position: absolute;
+        right: -18px;
+        bottom: -21px;
+        width: 66px;
+        height: 66px;
+        border: 1px solid color-mix(in srgb, var(--primary) 16%, transparent);
+        border-radius: 50%;
+      }
+
+      .tool-head {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+
+      .tool-icon {
+        width: 22px;
+        height: 22px;
+        display: grid;
+        place-items: center;
+        flex: 0 0 auto;
+        border-radius: 7px;
+        color: var(--primary);
+        background: var(--primary-soft);
+      }
+
+      .tool-copy {
+        min-width: 0;
+        flex: 1;
+      }
+
+      .tool-copy strong,
+      .tool-copy span {
+        display: block;
+      }
+
+      .tool-copy strong {
+        color: var(--text);
+        font-size: 10.5px;
+        line-height: 1.4;
+      }
+
+      .tool-copy span {
+        margin-top: 1px;
+        color: var(--muted);
+        font-size: 9px;
+        line-height: 1.4;
+      }
+
+      .tool-status {
+        position: relative;
+        width: 14px;
+        height: 14px;
+        flex: 0 0 auto;
+      }
+
+      .tool-status::before,
+      .tool-status::after {
+        content: '';
+        position: absolute;
+        inset: 3px;
+        border-radius: 50%;
+        background: var(--primary);
+      }
+
+      .tool-status::after {
+        inset: 0;
+        opacity: 0.28;
+        animation: ping 1.25s ease-out infinite;
+      }
+
+      .tool-progress {
+        height: 2px;
+        margin-top: 9px;
+        overflow: hidden;
+        border-radius: 3px;
+        background: color-mix(in srgb, var(--primary) 14%, transparent);
+      }
+
+      .tool-progress::after {
+        content: '';
+        display: block;
+        width: 38%;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--primary);
+        animation: seek 1.7s ease-in-out infinite;
+      }
+
+      .result-preview {
+        margin-top: 16px;
+        padding-top: 14px;
+        border-top: 1px solid var(--border);
+      }
+
+      .result-preview .eyebrow {
+        margin-bottom: 7px;
+        color: var(--primary);
+        font-size: 9px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+      }
+
+      .result-preview h3 {
+        margin: 0 0 6px;
+        font-family: var(--font-display);
+        font-size: 15px;
+      }
+
+      .result-preview p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 11.5px;
+        line-height: 1.7;
+      }
+
+      .history-summary {
+        display: none;
+        margin-top: 14px;
+        padding: 9px 10px;
+        align-items: center;
+        gap: 8px;
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        color: var(--muted);
+        background: var(--surface-soft);
+        font-size: 10px;
+        cursor: pointer;
+      }
+
+      .history-summary svg {
+        color: var(--success);
+      }
+
+      .history-summary strong {
+        color: var(--text);
+        font-weight: 650;
+      }
+
+      .error-card {
+        display: none;
+        margin-top: 14px;
+        padding: 10px 11px;
+        border-left: 2px solid var(--error);
+        border-radius: 3px 10px 10px 3px;
+        background: color-mix(in srgb, var(--error) 6%, transparent);
+      }
+
+      .error-card strong {
+        display: block;
+        color: var(--error);
+        font-size: 10.5px;
+      }
+
+      .error-card p {
+        margin: 4px 0 9px;
+        color: var(--muted);
+        font-size: 10px;
+        line-height: 1.55;
+      }
+
+      .retry {
+        padding: 5px 9px;
+        border: 1px solid color-mix(in srgb, var(--error) 28%, var(--border));
+        border-radius: 7px;
+        color: var(--error);
+        background: var(--surface-raised);
+        font-size: 9.5px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .composer {
+        padding: 9px 11px 12px;
+        border-top: 1px solid var(--border);
+        background: color-mix(in srgb, var(--surface) 92%, transparent);
+      }
+
+      .composer-box {
+        min-height: 48px;
+        padding: 7px 7px 7px 13px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        background: var(--surface-raised);
+        box-shadow: 0 3px 12px color-mix(in srgb, var(--shadow) 56%, transparent);
+      }
+
+      .composer-placeholder {
+        flex: 1;
+        color: var(--faint);
+        font-size: 11.5px;
+      }
+
+      .stop-button,
+      .send-button {
+        width: 34px;
+        height: 34px;
+        display: grid;
+        place-items: center;
+        flex: 0 0 auto;
+        border: 0;
+        border-radius: 50%;
+        cursor: pointer;
+      }
+
+      .stop-button {
+        background: var(--text);
+      }
+
+      .stop-button span {
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        background: var(--surface);
+      }
+
+      .send-button {
+        display: none;
+        color: white;
+        background: var(--primary);
+      }
+
+      .composer-hint {
+        margin-top: 5px;
+        color: var(--faint);
+        font-size: 8.5px;
+        text-align: center;
+      }
+
+      .state-switch {
+        margin-top: 20px;
+        display: flex;
+        justify-content: center;
+        gap: 6px;
+      }
+
+      .state-switch button {
+        padding: 7px 11px;
+        color: var(--muted);
+        font-size: 10px;
+        font-weight: 600;
+      }
+
+      .state-switch button.active {
+        color: var(--surface);
+        border-color: var(--primary);
+        background: var(--primary);
+      }
+
+      body[data-state='complete'] .process,
+      body[data-state='complete'] .error-card,
+      body[data-state='complete'] .stop-button,
+      body[data-state='error'] .process,
+      body[data-state='error'] .history-summary,
+      body[data-state='error'] .result-preview,
+      body[data-state='error'] .stop-button {
+        display: none;
+      }
+
+      body[data-state='complete'] .history-summary,
+      body[data-state='complete'] .send-button,
+      body[data-state='error'] .error-card,
+      body[data-state='error'] .send-button {
+        display: flex;
+      }
+
+      body[data-state='complete'] .result-preview {
+        display: block;
+      }
+
+      body[data-state='live'] .result-preview,
+      body[data-state='live'] .history-summary,
+      body[data-state='live'] .error-card,
+      body[data-state='live'] .send-button {
+        display: none;
+      }
+
+      body[data-state='complete'] .composer-placeholder,
+      body[data-state='error'] .composer-placeholder {
+        color: var(--faint);
+      }
+
+      @keyframes ping {
+        0% { transform: scale(0.55); opacity: 0.45; }
+        80%, 100% { transform: scale(1.25); opacity: 0; }
+      }
+
+      @keyframes seek {
+        0% { transform: translateX(-120%); }
+        55% { transform: translateX(150%); }
+        100% { transform: translateX(300%); }
+      }
+
+      @keyframes dot-breathe {
+        0%, 100% { opacity: 0.45; transform: scale(0.75); }
+        50% { opacity: 1; transform: scale(1); }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          scroll-behavior: auto !important;
+        }
+      }
+
+      @media (max-width: 1000px) {
+        .workspace {
+          grid-template-columns: minmax(370px, 430px) 280px;
+          justify-content: center;
+        }
+
+        .notes:first-child {
+          display: none;
+        }
+      }
+
+      @media (max-width: 760px) {
+        .page {
+          padding: 12px;
+        }
+
+        .topbar {
+          margin-bottom: 12px;
+        }
+
+        .brand-note {
+          display: none;
+        }
+
+        .workspace {
+          display: block;
+        }
+
+        .notes {
+          display: none;
+        }
+
+        .phone-shell {
+          width: min(430px, 100%);
+          height: calc(100vh - 118px);
+          min-height: 570px;
+          margin: 0 auto;
+          border-radius: 28px;
+          padding: 5px;
+        }
+
+        .phone-screen {
+          border-radius: 23px;
+        }
+
+        .state-switch {
+          margin-top: 11px;
+        }
+      }
+    </style>
+  </head>
+  <body data-state="live">
+    <main class="page">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M4 4.5h12v9H9l-4.5 3v-12Z" />
+              <path d="m8 9 1.4 1.4L12.5 7" />
+            </svg>
+          </span>
+          <div>
+            <span class="brand-name">Glorion 对话过程流</span>
+            <span class="brand-note">交互 mockup · 不改业务代码</span>
+          </div>
+        </div>
+        <div class="toolbar">
+          <button id="themeToggle" type="button" aria-label="切换深浅色">
+            <svg id="themeIcon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
+              <circle cx="10" cy="10" r="3.1" />
+              <path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.35 4.35l1.4 1.4M14.25 14.25l1.4 1.4M15.65 4.35l-1.4 1.4M5.75 14.25l-1.4 1.4" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <section class="workspace">
+        <aside class="notes" aria-label="设计说明左栏">
+          <article class="note">
+            <span class="note-index">01 · Content</span>
+            <h2>正文不再是一只大气泡</h2>
+            <p>助手回复改为开放式排版，只保留一个小圆点作为角色标识。<strong>气泡只属于用户消息</strong>，阅读层级更像正文。</p>
+          </article>
+          <article class="note">
+            <span class="note-index">02 · Journey line</span>
+            <h2>过程是一条“行程线”</h2>
+            <p>利用旅行产品已有的路线隐喻，把思考、工具调用和生成串起来。它参考 Claude 的克制感，但仍然属于 Glorion。</p>
+          </article>
+        </aside>
+
+        <div>
+          <div class="phone-shell">
+            <div class="phone-screen">
+              <div class="grabber" aria-hidden="true"></div>
+              <header class="chat-head">
+                <span class="assistant-mark" aria-hidden="true">
+                  <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M4 4.5h12v9H9l-4.5 3v-12Z" />
+                  </svg>
+                </span>
+                <div class="chat-title">
+                  <strong>AI 旅行助手</strong>
+                  <span>杭州 · 3 天行程</span>
+                </div>
+                <span class="model-chip">GPT-5.2</span>
+                <button class="head-action" type="button">收起 ↓</button>
+              </header>
+
+              <div class="messages" id="messages">
+                <div class="date-label">今天 14:32</div>
+
+                <div class="user-row">
+                  <div class="user-bubble">帮我把第二天安排得松弛一点，想看日落，也想找一家安静的咖啡馆。</div>
+                </div>
+
+                <section class="assistant-block" aria-label="AI 回复">
+                  <div class="assistant-copy">
+                    <p>好，我会保留西湖边的慢节奏，把跨城区的地点拿掉，再围绕日落时间调整顺序。</p>
+                  </div>
+
+                  <div class="process" aria-label="AI 正在处理">
+                    <div class="process-step done">
+                      <span class="process-dot" aria-hidden="true">
+                        <svg width="6" height="6" viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.5">
+                          <path d="m1.5 4 1.6 1.7 3.4-3.5" />
+                        </svg>
+                      </span>
+                      <div class="step-line">
+                        <span class="step-title">理解你的偏好</span>
+                        <span class="step-meta">完成</span>
+                      </div>
+                    </div>
+
+                    <div class="process-step done">
+                      <span class="process-dot" aria-hidden="true">
+                        <svg width="6" height="6" viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.5">
+                          <path d="m1.5 4 1.6 1.7 3.4-3.5" />
+                        </svg>
+                      </span>
+                      <div class="step-line">
+                        <span class="step-title">查看第二天已有地点</span>
+                        <span class="step-meta">4 个地点</span>
+                      </div>
+                    </div>
+
+                    <div class="process-step active">
+                      <span class="process-dot" aria-hidden="true"></span>
+                      <div class="step-line">
+                        <span class="step-title">寻找适合日落前停留的咖啡馆</span>
+                        <span class="step-meta">搜索中</span>
+                      </div>
+                      <div class="tool-card">
+                        <div class="tool-head">
+                          <span class="tool-icon" aria-hidden="true">
+                            <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
+                              <circle cx="8.5" cy="8.5" r="4.5" />
+                              <path d="m12 12 4 4" />
+                            </svg>
+                          </span>
+                          <div class="tool-copy">
+                            <strong>搜索附近地点</strong>
+                            <span>北山街 · 安静 · 步行可达</span>
+                          </div>
+                          <span class="tool-status" aria-hidden="true"></span>
+                        </div>
+                        <div class="tool-progress" aria-hidden="true"></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <button class="history-summary" id="historySummary" type="button">
+                    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7">
+                      <circle cx="8" cy="8" r="6" />
+                      <path d="m5 8 2 2 4-4" />
+                    </svg>
+                    <span><strong>已完成 3 个步骤</strong> · 用时 6 秒</span>
+                    <svg style="margin-left:auto" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7">
+                      <path d="m5 6 3 3 3-3" />
+                    </svg>
+                  </button>
+
+                  <div class="error-card">
+                    <strong>暂时无法获取附近地点</strong>
+                    <p>地图服务没有响应。你可以重新搜索，已完成的步骤会保留。</p>
+                    <button class="retry" id="retryButton" type="button">重新搜索</button>
+                  </div>
+
+                  <div class="result-preview">
+                    <div class="eyebrow">调整建议</div>
+                    <h3>把第二天留给北山街与孤山</h3>
+                    <p>上午睡到自然醒，午后从北山街慢慢散步到孤山。在「山前白夜」休息后，17:40 前往曲院风荷看日落。</p>
+                  </div>
+                </section>
+              </div>
+
+              <footer class="composer">
+                <div class="composer-box">
+                  <span class="composer-placeholder">问 AI 任何问题…</span>
+                  <button class="stop-button" type="button" aria-label="停止生成"><span></span></button>
+                  <button class="send-button" type="button" aria-label="发送消息">
+                    <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9">
+                      <path d="M10 15V5M6 9l4-4 4 4" />
+                    </svg>
+                  </button>
+                </div>
+                <div class="composer-hint" id="composerHint">AI 正在工作，你仍然可以随时停止</div>
+              </footer>
+            </div>
+          </div>
+
+          <nav class="state-switch" aria-label="切换 mockup 状态">
+            <button class="active" type="button" data-view="live">执行中</button>
+            <button type="button" data-view="complete">已完成</button>
+            <button type="button" data-view="error">调用失败</button>
+          </nav>
+        </div>
+
+        <aside class="notes" aria-label="设计说明右栏">
+          <article class="note">
+            <span class="note-index">03 · Tool</span>
+            <h2>只突出正在发生的动作</h2>
+            <p>工具卡不冒充消息，只显示<strong>动作、参数摘要和状态</strong>。技术名与原始 JSON 不暴露给普通用户。</p>
+          </article>
+          <article class="note">
+            <span class="note-index">04 · After</span>
+            <h2>结束后自动降噪</h2>
+            <p>完成的过程折叠为一行，需要时再展开；失败则就地提供重试，不用新增一只红色错误气泡。</p>
+          </article>
+        </aside>
+      </section>
+    </main>
+
+    <script>
+      const body = document.body
+      const viewButtons = [...document.querySelectorAll('[data-view]')]
+      const themeToggle = document.getElementById('themeToggle')
+      const historySummary = document.getElementById('historySummary')
+      const retryButton = document.getElementById('retryButton')
+      const composerHint = document.getElementById('composerHint')
+      const messages = document.getElementById('messages')
+
+      const hints = {
+        live: 'AI 正在工作，你仍然可以随时停止',
+        complete: 'AI 生成的内容可能有误，请核对重要信息',
+        error: '可以继续对话，或重新执行失败的步骤',
+      }
+
+      function setView(view) {
+        body.dataset.state = view
+        viewButtons.forEach(button => button.classList.toggle('active', button.dataset.view === view))
+        composerHint.textContent = hints[view]
+        requestAnimationFrame(() => {
+          messages.scrollTo({ top: messages.scrollHeight, behavior: 'auto' })
+        })
+      }
+
+      viewButtons.forEach(button => button.addEventListener('click', () => setView(button.dataset.view)))
+
+      themeToggle.addEventListener('click', () => {
+        const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
+        document.documentElement.dataset.theme = next
+        themeToggle.setAttribute('aria-label', next === 'dark' ? '切换浅色模式' : '切换深色模式')
+      })
+
+      retryButton.addEventListener('click', () => setView('live'))
+
+      historySummary.addEventListener('click', () => {
+        setView('live')
+      })
+    </script>
+  </body>
+</html>
