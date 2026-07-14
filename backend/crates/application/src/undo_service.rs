@@ -119,14 +119,19 @@ impl UndoService {
     }
 
     /// Apply one row's inverse (undo uses `before`, redo uses `after`). Returns
-    /// the resulting EntityChange and the new resource_version if a restore
+    /// the resulting EntityChange(s) and the new resource_version if a restore
     /// occurred (so the caller can update expected_version on the op-log row).
+    ///
+    /// Point-removal paths cascade: any live connection referencing the point is
+    /// soft-deleted first (matching the forward delete invariant). The returned
+    /// vec contains the cascaded connection Remove changes followed by the
+    /// point's own change. Restore/upsert paths return a single-element vec.
     async fn apply_inverse(
         &self,
         plan_id: Uuid,
         row: &OperationRow,
         snapshot: &Option<serde_json::Value>,
-    ) -> Result<(EntityChange, Option<i32>), DomainError> {
+    ) -> Result<(Vec<EntityChange>, Option<i32>), DomainError> {
         match snapshot {
             None => {
                 // Inverse of a create is removal; inverse of a delete that had
@@ -134,9 +139,33 @@ impl UndoService {
                 // Either way, remove the entity.
                 match row.entity_type {
                     EntityType::Point => {
+                        // Cascade: soft-delete any live connection referencing
+                        // this point BEFORE removing the point itself, preserving
+                        // the "no live connection references a soft-deleted point"
+                        // invariant that forward delete maintains.
+                        let mut changes = Vec::new();
+                        let conns = self.connection_repo.list_by_plan(plan_id).await?;
+                        for c in conns {
+                            if c.from_point_id == row.entity_id || c.to_point_id == row.entity_id {
+                                self.connection_repo
+                                    .remove_connection_for_undo(plan_id, c.id)
+                                    .await?;
+                                changes.push(EntityChange {
+                                    entity_type: EntityType::Connection,
+                                    entity_id: c.id,
+                                    kind: EntityChangeKind::Remove,
+                                });
+                            }
+                        }
                         self.point_repo
                             .remove_point_for_undo(plan_id, row.entity_id)
                             .await?;
+                        changes.push(EntityChange {
+                            entity_type: row.entity_type,
+                            entity_id: row.entity_id,
+                            kind: EntityChangeKind::Remove,
+                        });
+                        return Ok((changes, None));
                     }
                     EntityType::Connection => {
                         self.connection_repo
@@ -155,11 +184,11 @@ impl UndoService {
                     }
                 }
                 Ok((
-                    EntityChange {
+                    vec![EntityChange {
                         entity_type: row.entity_type,
                         entity_id: row.entity_id,
                         kind: EntityChangeKind::Remove,
-                    },
+                    }],
                     None,
                 ))
             }
@@ -200,11 +229,11 @@ impl UndoService {
                     }
                 };
                 Ok((
-                    EntityChange {
+                    vec![EntityChange {
                         entity_type: row.entity_type,
                         entity_id: row.entity_id,
                         kind: EntityChangeKind::Upsert(entity_json),
-                    },
+                    }],
                     Some(new_version),
                 ))
             }
@@ -254,15 +283,38 @@ impl UndoService {
         let mut rows_sorted: Vec<&OperationRow> = target.rows.iter().collect();
         rows_sorted.sort_by(|a, b| b.seq.cmp(&a.seq));
 
-        let mut changes = Vec::with_capacity(rows_sorted.len());
-        for row in rows_sorted {
-            let (change, new_version) = self
+        let mut changes: Vec<EntityChange> = Vec::with_capacity(rows_sorted.len());
+        let mut touched_point = false;
+        for row in &rows_sorted {
+            if row.entity_type == EntityType::Point {
+                touched_point = true;
+            }
+            let (row_changes, new_version) = self
                 .apply_inverse(plan_id, row, &row.before)
                 .await?;
             if let Some(v) = new_version {
                 self.op_log.set_expected_version(row.id, v).await?;
             }
-            changes.push(change);
+            changes.extend(row_changes);
+        }
+
+        // FIX 1: After all point restores/removes have been applied, recompute
+        // plan.cities from the now-final point set and emit a Plan upsert so
+        // clients receive the updated cities via state_change broadcast.
+        if touched_point {
+            let points = self.point_repo.list_by_plan(plan_id).await?;
+            let cities = domain::cities::derive_cities(&points);
+            self.plan_repo.update_cities(plan_id, &cities).await?;
+            if let Some(plan) = self.plan_repo.find_by_id(plan_id).await? {
+                let plan_json = serde_json::to_value(&plan).map_err(|e| {
+                    DomainError::Internal(format!("failed to serialize plan: {e}"))
+                })?;
+                changes.push(EntityChange {
+                    entity_type: EntityType::Plan,
+                    entity_id: plan.id,
+                    kind: EntityChangeKind::Upsert(plan_json),
+                });
+            }
         }
 
         let undo_seq = self.op_log.next_undo_seq(plan_id).await?;
@@ -331,15 +383,36 @@ impl UndoService {
         let mut rows_sorted: Vec<&OperationRow> = target.rows.iter().collect();
         rows_sorted.sort_by(|a, b| a.seq.cmp(&b.seq));
 
-        let mut changes = Vec::with_capacity(rows_sorted.len());
-        for row in rows_sorted {
-            let (change, new_version) = self
+        let mut changes: Vec<EntityChange> = Vec::with_capacity(rows_sorted.len());
+        let mut touched_point = false;
+        for row in &rows_sorted {
+            if row.entity_type == EntityType::Point {
+                touched_point = true;
+            }
+            let (row_changes, new_version) = self
                 .apply_inverse(plan_id, row, &row.after)
                 .await?;
             if let Some(v) = new_version {
                 self.op_log.set_expected_version(row.id, v).await?;
             }
-            changes.push(change);
+            changes.extend(row_changes);
+        }
+
+        // FIX 1: symmetric to undo — recompute cities after all point rows applied.
+        if touched_point {
+            let points = self.point_repo.list_by_plan(plan_id).await?;
+            let cities = domain::cities::derive_cities(&points);
+            self.plan_repo.update_cities(plan_id, &cities).await?;
+            if let Some(plan) = self.plan_repo.find_by_id(plan_id).await? {
+                let plan_json = serde_json::to_value(&plan).map_err(|e| {
+                    DomainError::Internal(format!("failed to serialize plan: {e}"))
+                })?;
+                changes.push(EntityChange {
+                    entity_type: EntityType::Plan,
+                    entity_id: plan.id,
+                    kind: EntityChangeKind::Upsert(plan_json),
+                });
+            }
         }
 
         self.op_log.mark_applied(target.action_id).await?;
@@ -707,7 +780,7 @@ mod tests {
     struct MockConnectionRepo {
         connections: Mutex<Vec<PlanConnection>>,
         restored: Mutex<Vec<(Uuid, Uuid, serde_json::Value)>>,
-        removed: Mutex<Vec<(Uuid, Uuid)>>,
+        removed: Arc<Mutex<Vec<(Uuid, Uuid)>>>,
     }
 
     #[async_trait]
@@ -784,8 +857,13 @@ mod tests {
         }
     }
 
+    /// Records of `update_cities(plan_id, cities)` calls, shared so tests can
+    /// assert cities were recomputed after an undo/redo.
+    type CityCalls = Arc<Mutex<Vec<(Uuid, Vec<String>)>>>;
+
     struct MockPlanRepo {
-        plan: TripPlan,
+        plan: Mutex<TripPlan>,
+        update_cities_calls: CityCalls,
     }
 
     #[async_trait]
@@ -798,8 +876,9 @@ mod tests {
             unimplemented!()
         }
         async fn find_by_id(&self, id: Uuid) -> Result<Option<TripPlan>, DomainError> {
-            if self.plan.id == id {
-                Ok(Some(self.plan.clone()))
+            let plan = self.plan.lock().unwrap();
+            if plan.id == id {
+                Ok(Some(plan.clone()))
             } else {
                 Ok(None)
             }
@@ -826,7 +905,15 @@ mod tests {
         ) -> Result<PaginatedResult<TripPlan>, DomainError> {
             unimplemented!()
         }
-        async fn update_cities(&self, _plan_id: Uuid, _cities: &[String]) -> Result<(), DomainError> {
+        async fn update_cities(&self, plan_id: Uuid, cities: &[String]) -> Result<(), DomainError> {
+            self.update_cities_calls
+                .lock()
+                .unwrap()
+                .push((plan_id, cities.to_vec()));
+            let mut plan = self.plan.lock().unwrap();
+            if plan.id == plan_id {
+                plan.cities = cities.to_vec();
+            }
             Ok(())
         }
         async fn soft_delete(
@@ -933,10 +1020,57 @@ mod tests {
             Arc::new(MockConnectionRepo {
                 connections: Mutex::new(connections),
                 restored: Mutex::new(vec![]),
-                removed: Mutex::new(vec![]),
+                removed: Arc::new(Mutex::new(vec![])),
             }),
-            Arc::new(MockPlanRepo { plan }),
+            Arc::new(MockPlanRepo {
+                plan: Mutex::new(plan),
+                update_cities_calls: Arc::new(Mutex::new(vec![])),
+            }),
             Arc::new(MockMemberRepo { members }),
+        )
+    }
+
+    /// Build a service with observable plan-mock handles (for asserting on
+    /// update_cities calls). Returns the service + the shared counters/handles.
+    #[allow(dead_code)]
+    struct ServiceHandles {
+        plan_update_cities: CityCalls,
+        conn_removed: Arc<Mutex<Vec<(Uuid, Uuid)>>>,
+    }
+
+    fn build_service_with_handles(
+        op_log: MockOpLog,
+        plan: TripPlan,
+        points: Vec<PlanPoint>,
+        connections: Vec<PlanConnection>,
+        members: Vec<PlanMember>,
+    ) -> (UndoService, ServiceHandles) {
+        let plan_repo = Arc::new(MockPlanRepo {
+            plan: Mutex::new(plan),
+            update_cities_calls: Arc::new(Mutex::new(vec![])),
+        });
+        let conn_repo = Arc::new(MockConnectionRepo {
+            connections: Mutex::new(connections),
+            restored: Mutex::new(vec![]),
+            removed: Arc::new(Mutex::new(vec![])),
+        });
+        let handles = ServiceHandles {
+            plan_update_cities: plan_repo.update_cities_calls.clone(),
+            conn_removed: conn_repo.removed.clone(),
+        };
+        (
+            UndoService::new(
+                Arc::new(op_log),
+                Arc::new(MockPointRepo {
+                    points: Mutex::new(points),
+                    restored: Mutex::new(vec![]),
+                    removed: Mutex::new(vec![]),
+                }),
+                conn_repo,
+                plan_repo,
+                Arc::new(MockMemberRepo { members }),
+            ),
+            handles,
         )
     }
 
@@ -984,12 +1118,18 @@ mod tests {
         let svc = build_service(op_log, plan, vec![current_point], vec![], vec![]);
         let outcome = svc.undo(plan_id, owner).await.unwrap();
 
-        assert_eq!(outcome.changes.len(), 1);
+        // Point upsert + plan upsert (cities recomputed after point touch).
+        assert_eq!(outcome.changes.len(), 2);
         assert!(matches!(
             outcome.changes[0].kind,
             EntityChangeKind::Upsert(_)
         ));
         assert_eq!(outcome.changes[0].entity_id, point_id);
+        assert_eq!(outcome.changes[1].entity_type, EntityType::Plan);
+        assert!(matches!(
+            outcome.changes[1].kind,
+            EntityChangeKind::Upsert(_)
+        ));
         assert!(!outcome.can_undo);
         assert!(outcome.can_redo);
     }
@@ -1128,7 +1268,8 @@ mod tests {
         );
         let outcome = svc.undo(plan_id, owner).await.unwrap();
 
-        assert_eq!(outcome.changes.len(), 2);
+        // Point upsert (seq=2) + Connection upsert (seq=1) + Plan upsert (cities recomputed).
+        assert_eq!(outcome.changes.len(), 3);
         // Reverse order: point (seq=2) first, then connection (seq=1).
         assert_eq!(outcome.changes[0].entity_type, EntityType::Point);
         assert_eq!(outcome.changes[1].entity_type, EntityType::Connection);
@@ -1139,6 +1280,12 @@ mod tests {
         ));
         assert!(matches!(
             outcome.changes[1].kind,
+            EntityChangeKind::Upsert(_)
+        ));
+        // Plan upsert appended after all rows applied.
+        assert_eq!(outcome.changes[2].entity_type, EntityType::Plan);
+        assert!(matches!(
+            outcome.changes[2].kind,
             EntityChangeKind::Upsert(_)
         ));
     }
@@ -1179,9 +1326,73 @@ mod tests {
         let svc = build_service(op_log, plan, vec![current_point], vec![], vec![]);
         let outcome = svc.undo(plan_id, owner).await.unwrap();
 
-        assert_eq!(outcome.changes.len(), 1);
+        // Point Remove + Plan Upsert (cities recomputed after point touch).
+        assert_eq!(outcome.changes.len(), 2);
         assert!(matches!(outcome.changes[0].kind, EntityChangeKind::Remove));
         assert_eq!(outcome.changes[0].entity_id, point_id);
+        assert_eq!(outcome.changes[1].entity_type, EntityType::Plan);
+    }
+
+    /// Undo of a point-create cascade-soft-deletes connections referencing the
+    /// point (mirrors forward delete) and emits Connection Remove changes, so no
+    /// live connection is left pointing at a removed point.
+    #[tokio::test]
+    async fn undo_create_cascades_connection_removal() {
+        let owner = Uuid::new_v4();
+        let plan = make_plan(owner);
+        let plan_id = plan.id;
+        let point_id = Uuid::new_v4();
+        let conn_id = Uuid::new_v4();
+        let action_id = Uuid::new_v4();
+
+        let current_point = make_point(plan_id, point_id, 1);
+        // A live connection (from a different action) references the created point.
+        let conn = make_connection(plan_id, conn_id, point_id, Uuid::new_v4(), 1);
+
+        let group = ActionGroup {
+            action_id,
+            actor_user_id: owner,
+            rows: vec![OperationRow {
+                id: Uuid::new_v4(),
+                action_id,
+                seq: 1,
+                actor_user_id: owner,
+                entity_type: EntityType::Point,
+                entity_id: point_id,
+                op_kind: OpKind::Create,
+                before: None,
+                after: Some(point_to_value(&current_point)),
+                expected_version: Some(1),
+            }],
+        };
+
+        let (op_log, _obs) = MockOpLog::new(Some(group), None, false, true, 1);
+        let (svc, handles) =
+            build_service_with_handles(op_log, plan, vec![current_point], vec![conn], vec![]);
+        let outcome = svc.undo(plan_id, owner).await.unwrap();
+
+        // The referencing connection was soft-deleted for undo.
+        assert!(
+            handles
+                .conn_removed
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|(_, id)| *id == conn_id),
+            "remove_connection_for_undo called for the referencing connection"
+        );
+        // A Connection Remove change is emitted so peers drop it.
+        assert!(
+            outcome.changes.iter().any(|c| c.entity_type == EntityType::Connection
+                && c.entity_id == conn_id
+                && matches!(c.kind, EntityChangeKind::Remove)),
+            "outcome includes a Connection Remove for the cascaded connection"
+        );
+        // Cities were recomputed after the point removal.
+        assert!(
+            !handles.plan_update_cities.lock().unwrap().is_empty(),
+            "update_cities called after point-affecting undo"
+        );
     }
 
     /// Two-user isolation: undo_target for user B returns None when only user A
@@ -1249,11 +1460,13 @@ mod tests {
         let svc = build_service(op_log, plan, vec![current_point], vec![], vec![]);
         let outcome = svc.redo(plan_id, owner).await.unwrap();
 
-        assert_eq!(outcome.changes.len(), 1);
+        // Point Upsert + Plan Upsert (cities recomputed after point touch).
+        assert_eq!(outcome.changes.len(), 2);
         assert!(matches!(
             outcome.changes[0].kind,
             EntityChangeKind::Upsert(_)
         ));
+        assert_eq!(outcome.changes[1].entity_type, EntityType::Plan);
         assert!(outcome.can_undo);
         assert!(!outcome.can_redo);
     }
@@ -1296,13 +1509,14 @@ mod tests {
         let svc = build_service(op_log, plan, vec![], vec![], vec![]);
         let outcome = svc.redo(plan_id, owner).await.unwrap();
 
-        // Redo should succeed with one Upsert change (re-created from snapshot).
-        assert_eq!(outcome.changes.len(), 1);
+        // Redo should succeed with Point Upsert + Plan Upsert (cities recomputed).
+        assert_eq!(outcome.changes.len(), 2);
         assert!(matches!(
             outcome.changes[0].kind,
             EntityChangeKind::Upsert(_)
         ));
         assert_eq!(outcome.changes[0].entity_id, point_id);
+        assert_eq!(outcome.changes[1].entity_type, EntityType::Plan);
         // mark_applied must have been called (not a conflict path).
         assert!(obs.mark_applied_called.load(Ordering::SeqCst));
         // mark_undone must NOT have been called (this is redo, not undo).
