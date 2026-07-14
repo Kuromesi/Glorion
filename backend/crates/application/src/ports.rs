@@ -555,6 +555,49 @@ pub trait AiUsageRepository: Send + Sync {
     async fn increment_and_get(&self, user_id: Uuid, day: NaiveDate) -> Result<i32, DomainError>;
 }
 
+// ── Undo Transactional Apply ──
+
+use domain::plan_operation::EntityType;
+
+#[derive(Debug, Clone)]
+pub enum UndoTxApply {
+    Restore(serde_json::Value),
+    Remove,
+}
+
+#[derive(Debug, Clone)]
+pub struct UndoTxOp {
+    pub op_row_id: Uuid,
+    pub entity_type: EntityType,
+    pub entity_id: Uuid,
+    /// Some(v): in-tx verify current LIVE version == v, else VersionConflict.
+    /// None: skip verify (entity legitimately absent).
+    pub expected_version: Option<i32>,
+    pub apply: UndoTxApply,
+}
+
+#[async_trait]
+pub trait UndoTxRepository: Send + Sync {
+    /// Single DB transaction, all-or-nothing:
+    /// 1. For each op with expected_version=Some(v): SELECT the entity row FOR UPDATE
+    ///    (live only, deleted_at IS NULL) and if its resource_version != v (or it's
+    ///    absent), roll back and return DomainError::VersionConflict.
+    /// 2. Apply each op in the given order (restore/remove + cascade + endpoint skip).
+    /// 3. For each RESTORE op, UPDATE plan_operations SET expected_version = new version.
+    /// 4. If recompute_cities: derive from live points, UPDATE trip_plans, push Plan Upsert.
+    /// 5. UPDATE plan_operations SET status=new_status, undo_seq=$undo_seq WHERE action_id=$action_id.
+    /// 6. commit. Any error → rollback. Return collected EntityChanges.
+    async fn commit_action(
+        &self,
+        plan_id: Uuid,
+        action_id: Uuid,
+        ops: Vec<UndoTxOp>,
+        new_status: &str,
+        undo_seq: Option<i64>,
+        recompute_cities: bool,
+    ) -> Result<Vec<domain::plan_operation::EntityChange>, DomainError>;
+}
+
 // ── Operation Log (undo/redo read side) ──
 
 #[async_trait]

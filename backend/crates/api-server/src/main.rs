@@ -20,7 +20,8 @@ use infrastructure::{
     openweathermap_provider::OpenWeatherMapProvider,
     operation_log_repo::PgOperationLogRepository, plan_repo::PgPlanRepository,
     point_repo::PgPointRepository, rating_repo::PgRatingRepository, route_repo::PgRouteRepository,
-    settings_repo::PgSettingsRepository, user_repo::PgUserRepository,
+    settings_repo::PgSettingsRepository, undo_tx_repo::PgUndoTxRepository,
+    user_repo::PgUserRepository,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -245,8 +246,7 @@ async fn main() {
     // construct fresh ones from the shared pool — same DB, independent ownership.
     let undo_service = Arc::new(UndoService::new(
         Arc::new(PgOperationLogRepository::new(pool.clone())),
-        Arc::new(PgPointRepository::new(pool.clone())),
-        Arc::new(PgConnectionRepository::new(pool.clone())),
+        Arc::new(PgUndoTxRepository::new(pool.clone())),
         plan_repo.clone(),
         member_repo.clone(),
     ));

@@ -20,7 +20,7 @@ impl PgPointRepository {
     }
 }
 
-fn map_row_to_plan_point(row: &PgRow) -> Result<PlanPoint, DomainError> {
+pub(crate) fn map_row_to_plan_point(row: &PgRow) -> Result<PlanPoint, DomainError> {
     let tags: Vec<String> = row.try_get("tags").unwrap_or_default();
 
     Ok(PlanPoint {
