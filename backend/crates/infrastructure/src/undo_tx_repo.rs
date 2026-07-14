@@ -14,6 +14,38 @@ impl PgUndoTxRepository {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
+
+    /// After undoing an entity, re-stamp the highest-seq PREVIOUS applied op for
+    /// the same entity so the next legitimate undo expects the post-restore
+    /// resource_version. Without this, action A's expected_version still points at
+    /// the pre-undo version and the next undo hits Conflict("stale_undo").
+    async fn rebase_predecessor_expected_version(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        plan_id: Uuid,
+        entity_type: &str,
+        entity_id: Uuid,
+        current_action_id: Uuid,
+        new_rv: i32,
+    ) -> Result<(), DomainError> {
+        sqlx::query(
+            "UPDATE plan_operations SET expected_version = $1 \
+             WHERE id = ( \
+               SELECT id FROM plan_operations \
+               WHERE plan_id = $2 AND entity_type = $3 AND entity_id = $4 \
+                 AND status = 'applied' AND action_id <> $5 \
+               ORDER BY seq DESC LIMIT 1 \
+             )",
+        )
+        .bind(new_rv)
+        .bind(plan_id)
+        .bind(entity_type)
+        .bind(entity_id)
+        .bind(current_action_id)
+        .execute(&mut **tx)
+        .await
+        .map_err(crate::map_db_err)?;
+        Ok(())
+    }
 }
 
 #[async_trait]
@@ -140,6 +172,17 @@ impl UndoTxRepository for PgUndoTxRepository {
                             .execute(&mut *tx)
                             .await
                             .map_err(crate::map_db_err)?;
+                            if new_status == "undone" {
+                                Self::rebase_predecessor_expected_version(
+                                    &mut tx,
+                                    plan_id,
+                                    "point",
+                                    op.entity_id,
+                                    action_id,
+                                    restored.resource_version,
+                                )
+                                .await?;
+                            }
                             changes.push(EntityChange {
                                 entity_type: EntityType::Point,
                                 entity_id: op.entity_id,
@@ -227,6 +270,17 @@ impl UndoTxRepository for PgUndoTxRepository {
                             .execute(&mut *tx)
                             .await
                             .map_err(crate::map_db_err)?;
+                            if new_status == "undone" {
+                                Self::rebase_predecessor_expected_version(
+                                    &mut tx,
+                                    plan_id,
+                                    "connection",
+                                    op.entity_id,
+                                    action_id,
+                                    restored.resource_version,
+                                )
+                                .await?;
+                            }
                             changes.push(EntityChange {
                                 entity_type: EntityType::Connection,
                                 entity_id: op.entity_id,
@@ -281,6 +335,17 @@ impl UndoTxRepository for PgUndoTxRepository {
                             .execute(&mut *tx)
                             .await
                             .map_err(crate::map_db_err)?;
+                            if new_status == "undone" {
+                                Self::rebase_predecessor_expected_version(
+                                    &mut tx,
+                                    plan_id,
+                                    "plan",
+                                    op.entity_id,
+                                    action_id,
+                                    restored.resource_version,
+                                )
+                                .await?;
+                            }
                             changes.push(EntityChange {
                                 entity_type: EntityType::Plan,
                                 entity_id: op.entity_id,

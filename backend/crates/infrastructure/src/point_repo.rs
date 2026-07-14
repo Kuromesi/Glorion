@@ -448,15 +448,10 @@ impl PointRepository for PgPointRepository {
         .await
         .map_err(crate::map_db_err)?;
 
-        // Point delete op (before = the live point, after = None).
-        if let Some(bp) = &before_point {
-            crate::op_log::insert_operation(
-                &mut tx,
-                &new_point_op(ctx, plan_id, point_id, OpKind::Delete, Some(bp), None),
-            )
-            .await?;
-        }
         // One delete op per cascaded connection using the pre-cascade snapshot.
+        // These get lower seq values than the point-delete op below, so reverse-seq
+        // undo restores the point first (making endpoints live) before restoring
+        // connections — avoiding the F3 endpoint guard skipping them.
         for bc in &before_conns {
             crate::op_log::insert_operation(
                 &mut tx,
@@ -468,6 +463,15 @@ impl PointRepository for PgPointRepository {
                     Some(bc),
                     None,
                 ),
+            )
+            .await?;
+        }
+        // Point delete op (before = the live point, after = None). Placed after
+        // cascade connection ops so it receives a higher seq and is undone first.
+        if let Some(bp) = &before_point {
+            crate::op_log::insert_operation(
+                &mut tx,
+                &new_point_op(ctx, plan_id, point_id, OpKind::Delete, Some(bp), None),
             )
             .await?;
         }
