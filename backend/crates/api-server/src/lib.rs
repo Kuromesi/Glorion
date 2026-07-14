@@ -123,6 +123,7 @@ pub fn create_router(
     let auth_routes = Router::new()
         .route("/register", post(routes::auth::register))
         .route("/login", post(routes::auth::login))
+        .route("/mcp-token", post(routes::auth::issue_mcp_token))
         .layer(governor_layer(
             rate_limit.auth_per_sec,
             rate_limit.auth_burst,

@@ -2,23 +2,24 @@ use std::sync::Arc;
 
 use application::{
     auth_service::AuthService, plan_service::PlanService, point_service::PointService,
-    route_service::RouteService,
+    route_service::RouteService, tool_kernel::runtime::ToolRuntime,
 };
 use infrastructure::{
     amap_provider::AMapProvider, connection_repo::PgConnectionRepository, db,
-    member_repo::PgMemberRepository, plan_repo::PgPlanRepository, point_repo::PgPointRepository,
-    route_repo::PgRouteRepository, system_settings_repo::PgSystemSettingsRepository,
-    user_repo::PgUserRepository,
+    member_repo::PgMemberRepository, open_meteo_provider::OpenMeteoProvider,
+    plan_repo::PgPlanRepository, point_repo::PgPointRepository, route_repo::PgRouteRepository,
+    system_settings_repo::PgSystemSettingsRepository, user_repo::PgUserRepository,
+};
+use mcp_server::{
+    adapter::CatalogMcpServer,
+    config::{McpConfig, TransportMode},
+    http_transport::serve_http,
 };
 use rmcp::ServiceExt;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
-mod tools;
-
 #[tokio::main]
 async fn main() {
-    dotenvy::dotenv().ok();
-
     tracing_subscriber::registry()
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -29,15 +30,14 @@ async fn main() {
 
     let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
     let jwt_secret = std::env::var("JWT_SECRET").expect("JWT_SECRET must be set");
+    assert!(
+        jwt_secret.len() >= 32,
+        "JWT_SECRET must be at least 32 characters (generate with `openssl rand -hex 32`)"
+    );
 
     let pool = db::create_pool(&database_url)
         .await
         .expect("Failed to connect to database");
-
-    sqlx::migrate!("../migration/migrations")
-        .run(&pool)
-        .await
-        .expect("Failed to run migrations");
 
     let user_repo = Arc::new(PgUserRepository::new(pool.clone()));
     let system_settings_repo = Arc::new(PgSystemSettingsRepository::new(pool.clone()));
@@ -48,6 +48,8 @@ async fn main() {
     let amap_key = std::env::var("AMAP_WEB_SERVICE_KEY").unwrap_or_default();
     let map_provider: Arc<dyn application::ports::MapProvider> =
         Arc::new(AMapProvider::new(amap_key));
+    let weather_provider: Arc<dyn application::ports::WeatherProvider> =
+        Arc::new(OpenMeteoProvider::new());
 
     // The MCP server only verifies tokens (TTL is unused here); keep it in sync
     // with the API server's default via the same env override.
@@ -76,21 +78,36 @@ async fn main() {
         point_repo,
         map_provider.clone(),
     ));
-
-    let server = tools::TripPlanMcpServer::new(
-        auth_service,
+    let runtime = Arc::new(ToolRuntime::new(
+        map_provider,
+        weather_provider,
         plan_service,
         point_service,
         route_service,
-        map_provider,
-    );
-
-    tracing::info!("Starting MCP server on stdio");
-
-    let transport = rmcp::transport::io::stdio();
-    let service = server
-        .serve(transport)
-        .await
-        .expect("Failed to start MCP server");
-    service.waiting().await.expect("MCP server error");
+    ));
+    let config = McpConfig::from_env().expect("invalid MCP transport configuration");
+    match config.transport {
+        TransportMode::Stdio => {
+            let access_token = std::env::var("MCP_ACCESS_TOKEN")
+                .expect("MCP_ACCESS_TOKEN must be set for the stdio MCP server");
+            let server =
+                CatalogMcpServer::new_stdio(runtime, auth_service, access_token, config.scopes)
+                    .await
+                    .expect("Failed to initialize the MCP tool catalog");
+            tracing::info!("Starting MCP server on stdio");
+            let service = server
+                .serve(rmcp::transport::io::stdio())
+                .await
+                .expect("Failed to start MCP server");
+            service.waiting().await.expect("MCP server error");
+        }
+        TransportMode::Http => {
+            let server = CatalogMcpServer::new_http(runtime, config.scopes)
+                .await
+                .expect("Failed to initialize the MCP tool catalog");
+            serve_http(server, auth_service, config.http)
+                .await
+                .expect("MCP Streamable HTTP server failed");
+        }
+    }
 }

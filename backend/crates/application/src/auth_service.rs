@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 
 use argon2::{
     Argon2, PasswordHash, PasswordHasher, PasswordVerifier,
@@ -14,11 +14,14 @@ use domain::error::DomainError;
 use domain::user::{AuthTokens, LoginRequest, RegisterRequest, UserProfile};
 
 use crate::ports::{SystemSettingsRepository, UserRepository};
+use crate::tool_kernel::catalog::ToolScope;
 use domain::system_setting::{KEY_REGISTRATION_ENABLED, KEY_REQUIRE_APPROVAL};
 use domain::user::{ROLE_ADMIN, STATUS_ACTIVE, STATUS_DISABLED, STATUS_PENDING, STATUS_REJECTED};
 
 const JWT_ISSUER: &str = "glorion";
 const JWT_AUDIENCE: &str = "glorion-web";
+const MCP_JWT_AUDIENCE: &str = "glorion-mcp";
+const MCP_ACCESS_TOKEN_TTL_SECS: i64 = 300;
 const PROFILE_DISPLAY_NAME_MAX_CHARS: usize = 50;
 const PROFILE_BIO_MAX_CHARS: usize = 100;
 const PROFILE_HOME_CITY_MAX_CHARS: usize = 50;
@@ -53,6 +56,21 @@ struct Claims {
     iat: i64,
     iss: String,
     aud: String,
+    #[serde(default)]
+    scopes: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct McpTokenIdentity {
+    pub user_id: Uuid,
+    pub scopes: BTreeSet<ToolScope>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct McpAuthTokens {
+    pub access_token: String,
+    pub expires_in: i64,
+    pub scopes: Vec<String>,
 }
 
 /// Mint a JWT for the given user_id. Free function so it can be unit-tested
@@ -65,6 +83,7 @@ fn mint_token(secret: &str, user_id: Uuid, ttl_secs: i64) -> Result<String, Doma
         iat: now,
         iss: JWT_ISSUER.to_string(),
         aud: JWT_AUDIENCE.to_string(),
+        scopes: Vec::new(),
     };
 
     encode(
@@ -77,9 +96,13 @@ fn mint_token(secret: &str, user_id: Uuid, ttl_secs: i64) -> Result<String, Doma
 
 /// Verify a JWT and extract the user_id. Validates issuer and audience claims.
 fn verify_with_secret(secret: &str, token: &str) -> Result<Uuid, DomainError> {
+    Ok(verify_claims(secret, token, JWT_AUDIENCE)?.sub)
+}
+
+fn verify_claims(secret: &str, token: &str, audience: &str) -> Result<Claims, DomainError> {
     let mut validation = Validation::default();
     validation.set_issuer(&[JWT_ISSUER]);
-    validation.set_audience(&[JWT_AUDIENCE]);
+    validation.set_audience(&[audience]);
 
     let token_data = decode::<Claims>(
         token,
@@ -88,7 +111,32 @@ fn verify_with_secret(secret: &str, token: &str) -> Result<Uuid, DomainError> {
     )
     .map_err(|_| DomainError::Unauthorized)?;
 
-    Ok(token_data.claims.sub)
+    Ok(token_data.claims)
+}
+
+fn mint_mcp_token(
+    secret: &str,
+    user_id: Uuid,
+    scopes: &BTreeSet<ToolScope>,
+) -> Result<String, DomainError> {
+    let now = Utc::now().timestamp();
+    let claims = Claims {
+        sub: user_id,
+        exp: now + MCP_ACCESS_TOKEN_TTL_SECS,
+        iat: now,
+        iss: JWT_ISSUER.to_string(),
+        aud: MCP_JWT_AUDIENCE.to_string(),
+        scopes: scopes
+            .iter()
+            .map(|scope| scope.as_str().to_string())
+            .collect(),
+    };
+    encode(
+        &Header::default(),
+        &claims,
+        &EncodingKey::from_secret(secret.as_bytes()),
+    )
+    .map_err(|e| DomainError::Internal(format!("MCP JWT encoding failed: {e}")))
 }
 
 pub struct AuthService {
@@ -198,6 +246,83 @@ impl AuthService {
 
     pub fn verify_token(&self, token: &str) -> Result<Uuid, DomainError> {
         verify_with_secret(&self.jwt_secret, token)
+    }
+
+    /// Revalidate a long-lived connection at the point of use. In addition to
+    /// JWT signature/expiry checks, this prevents a disabled or deleted user
+    /// from retaining access through an already-running MCP process.
+    pub async fn verify_active_token(&self, token: &str) -> Result<Uuid, DomainError> {
+        let user_id = self.verify_token(token)?;
+        let user = self
+            .user_repo
+            .find_by_id(user_id)
+            .await?
+            .ok_or(DomainError::Unauthorized)?;
+        if user.status != STATUS_ACTIVE {
+            return Err(DomainError::Unauthorized);
+        }
+        Ok(user_id)
+    }
+
+    pub async fn issue_mcp_token(
+        &self,
+        user_id: Uuid,
+        requested_scopes: Vec<String>,
+    ) -> Result<McpAuthTokens, DomainError> {
+        let user = self
+            .user_repo
+            .find_by_id(user_id)
+            .await?
+            .ok_or(DomainError::Unauthorized)?;
+        if user.status != STATUS_ACTIVE {
+            return Err(DomainError::Unauthorized);
+        }
+        let scopes = requested_scopes
+            .iter()
+            .map(|scope| {
+                ToolScope::parse(scope).ok_or_else(|| {
+                    DomainError::Validation(format!("unsupported MCP scope: {scope}"))
+                })
+            })
+            .collect::<Result<BTreeSet<_>, _>>()?;
+        if scopes.is_empty() {
+            return Err(DomainError::Validation(
+                "at least one MCP scope is required".into(),
+            ));
+        }
+        let access_token = mint_mcp_token(&self.jwt_secret, user_id, &scopes)?;
+        Ok(McpAuthTokens {
+            access_token,
+            expires_in: MCP_ACCESS_TOKEN_TTL_SECS,
+            scopes: scopes
+                .iter()
+                .map(|scope| scope.as_str().to_string())
+                .collect(),
+        })
+    }
+
+    pub async fn verify_mcp_token(&self, token: &str) -> Result<McpTokenIdentity, DomainError> {
+        let claims = verify_claims(&self.jwt_secret, token, MCP_JWT_AUDIENCE)?;
+        let scopes = claims
+            .scopes
+            .iter()
+            .map(|scope| ToolScope::parse(scope).ok_or(DomainError::Unauthorized))
+            .collect::<Result<BTreeSet<_>, _>>()?;
+        if scopes.is_empty() {
+            return Err(DomainError::Unauthorized);
+        }
+        let user = self
+            .user_repo
+            .find_by_id(claims.sub)
+            .await?
+            .ok_or(DomainError::Unauthorized)?;
+        if user.status != STATUS_ACTIVE {
+            return Err(DomainError::Unauthorized);
+        }
+        Ok(McpTokenIdentity {
+            user_id: claims.sub,
+            scopes,
+        })
     }
 
     pub async fn get_profile(&self, user_id: Uuid) -> Result<UserProfile, DomainError> {
@@ -331,6 +456,22 @@ mod jwt_tests {
     fn garbage_token_rejected() {
         let secret = "test-secret-at-least-32-chars-long-xx";
         assert!(verify_with_secret(secret, "garbage.token.value").is_err());
+    }
+
+    #[test]
+    fn mcp_token_uses_separate_audience_and_carries_scopes() {
+        let secret = "test-secret-at-least-32-chars-long-xx";
+        let uid = Uuid::new_v4();
+        let scopes = BTreeSet::from([ToolScope::MapsRead, ToolScope::PlansWrite]);
+        let token = mint_mcp_token(secret, uid, &scopes).expect("MCP token");
+        let claims = verify_claims(secret, &token, MCP_JWT_AUDIENCE).expect("MCP claims");
+
+        assert_eq!(claims.sub, uid);
+        assert_eq!(
+            claims.scopes,
+            vec!["maps:read".to_string(), "plans:write".to_string()]
+        );
+        assert!(verify_with_secret(secret, &token).is_err());
     }
 }
 
@@ -545,6 +686,33 @@ mod enforcement_tests {
             .await
             .unwrap();
         assert!(!tokens.access_token.is_empty());
+    }
+
+    #[tokio::test]
+    async fn mcp_token_exchange_binds_requested_scopes_and_active_user() {
+        let user = user_with(STATUS_ACTIVE, "unused");
+        let user_id = user.id;
+        let svc = service(
+            MockUsers {
+                existing: Some(user),
+            },
+            true,
+        );
+
+        let tokens = svc
+            .issue_mcp_token(user_id, vec!["maps:read".into(), "plans:read".into()])
+            .await
+            .expect("issue MCP token");
+        let identity = svc
+            .verify_mcp_token(&tokens.access_token)
+            .await
+            .expect("verify MCP token");
+
+        assert_eq!(identity.user_id, user_id);
+        assert_eq!(
+            identity.scopes,
+            BTreeSet::from([ToolScope::MapsRead, ToolScope::PlansRead])
+        );
     }
 
     #[tokio::test]

@@ -21,12 +21,7 @@ use rig_core::completion::{CompletionModel, Message, Prompt};
 use rig_core::providers::{anthropic, openai};
 use rig_core::streaming::{StreamedAssistantContent, StreamingChat};
 
-use crate::ai_tools::{
-    AddPointTool, AskUserTool, CalculateRouteTool, DeletePointTool, GeocodeTool,
-    GetPlaceDetailsTool, GetPlanTool, GetWeatherTool, ListPointsTool, MovePointTool,
-    OptimizeDayTool, PendingAiPoints, PreviewPlanOptionsTool, ReverseGeocodeTool, SavePointTool,
-    SearchPlacesTool, UpdatePlanTool, UpdatePointTool, ValidatePlanTool,
-};
+use crate::ai_tools::PendingAiPoints;
 use crate::custom_model_service::CustomModelService;
 use crate::plan_service::PlanService;
 use crate::point_service::PointService;
@@ -35,6 +30,10 @@ use crate::ports::{
 };
 use crate::route_service::RouteService;
 use crate::settings_service::SettingsService;
+use crate::tool_kernel::{
+    context::{Principal, ToolAudience, ToolContext, ToolPermissions},
+    runtime::ToolRuntime,
+};
 
 #[derive(Clone, Copy)]
 pub enum LlmApiFormat {
@@ -104,9 +103,7 @@ pub struct AiService {
     conversation_repo: Arc<dyn ConversationRepository>,
     message_repo: Arc<dyn MessageRepository>,
     point_service: Arc<PointService>,
-    route_service: Arc<RouteService>,
-    map_provider: Arc<dyn MapProvider>,
-    weather_provider: Arc<dyn WeatherProvider>,
+    tool_runtime: Arc<ToolRuntime>,
     settings_service: Arc<SettingsService>,
     plan_service: Arc<PlanService>,
     custom_model_service: Arc<CustomModelService>,
@@ -155,13 +152,18 @@ impl AiService {
         providers: HashMap<String, LlmProviderConfig>,
         default_provider: LlmProviderConfig,
     ) -> Self {
+        let tool_runtime = Arc::new(ToolRuntime::new(
+            map_provider.clone(),
+            weather_provider.clone(),
+            plan_service.clone(),
+            point_service.clone(),
+            route_service.clone(),
+        ));
         Self {
             conversation_repo,
             message_repo,
             point_service,
-            route_service,
-            map_provider,
-            weather_provider,
+            tool_runtime,
             settings_service,
             plan_service,
             custom_model_service,
@@ -600,110 +602,22 @@ impl AiService {
     where
         M: CompletionModel,
     {
-        let builder = builder
+        let action_id = Uuid::new_v4();
+        let tool_context = ToolContext {
+            principal: Principal::User(user_id),
+            bound_plan_id: conv.plan_id,
+            conversation_id: Some(conv.id),
+            action_id,
+            audience: ToolAudience::InternalAgent,
+            permissions: ToolPermissions::internal(),
+        };
+        let tools = self.tool_runtime.tools(tool_context, pending_points);
+        builder
             .preamble(preamble)
             .max_tokens(max_tokens)
             .default_max_turns(LLM_TOOL_MAX_TURNS)
-            .tool(AskUserTool);
-        if let Some(plan_id) = conv.plan_id {
-            // One action_id per AI turn so all mutations in this turn share
-            // the same op-log grouping key.
-            let action_id = Uuid::new_v4();
-            builder
-                .tool(SearchPlacesTool {
-                    map_provider: self.map_provider.clone(),
-                })
-                .tool(PreviewPlanOptionsTool)
-                .tool(GetPlaceDetailsTool {
-                    map_provider: self.map_provider.clone(),
-                })
-                .tool(GeocodeTool {
-                    map_provider: self.map_provider.clone(),
-                })
-                .tool(ReverseGeocodeTool {
-                    map_provider: self.map_provider.clone(),
-                })
-                .tool(GetWeatherTool {
-                    weather_provider: self.weather_provider.clone(),
-                })
-                .tool(AddPointTool { pending_points })
-                .tool(GetPlanTool {
-                    plan_service: self.plan_service.clone(),
-                    point_service: self.point_service.clone(),
-                    user_id,
-                    plan_id,
-                })
-                .tool(ListPointsTool {
-                    point_service: self.point_service.clone(),
-                    user_id,
-                    plan_id,
-                })
-                .tool(UpdatePlanTool {
-                    plan_service: self.plan_service.clone(),
-                    user_id,
-                    plan_id,
-                    action_id,
-                })
-                .tool(SavePointTool {
-                    point_service: self.point_service.clone(),
-                    user_id,
-                    plan_id,
-                    action_id,
-                })
-                .tool(UpdatePointTool {
-                    point_service: self.point_service.clone(),
-                    user_id,
-                    plan_id,
-                    action_id,
-                })
-                .tool(DeletePointTool {
-                    point_service: self.point_service.clone(),
-                    user_id,
-                    plan_id,
-                    action_id,
-                })
-                .tool(MovePointTool {
-                    point_service: self.point_service.clone(),
-                    user_id,
-                    plan_id,
-                    action_id,
-                })
-                .tool(CalculateRouteTool {
-                    route_service: self.route_service.clone(),
-                    user_id,
-                    plan_id,
-                })
-                .tool(ValidatePlanTool {
-                    plan_service: self.plan_service.clone(),
-                    point_service: self.point_service.clone(),
-                    user_id,
-                    plan_id,
-                })
-                .tool(OptimizeDayTool {
-                    point_service: self.point_service.clone(),
-                    user_id,
-                    plan_id,
-                })
-                .build()
-        } else {
-            builder
-                .tool(SearchPlacesTool {
-                    map_provider: self.map_provider.clone(),
-                })
-                .tool(GetPlaceDetailsTool {
-                    map_provider: self.map_provider.clone(),
-                })
-                .tool(GeocodeTool {
-                    map_provider: self.map_provider.clone(),
-                })
-                .tool(ReverseGeocodeTool {
-                    map_provider: self.map_provider.clone(),
-                })
-                .tool(GetWeatherTool {
-                    weather_provider: self.weather_provider.clone(),
-                })
-                .build()
-        }
+            .tools(tools)
+            .build()
     }
 
     // ── preamble ──────────────────────────────────────────────────────

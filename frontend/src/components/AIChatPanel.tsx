@@ -8,6 +8,7 @@ import ModelChip from './ModelChip'
 import MarkdownMessage from './MarkdownMessage'
 import PlanCard from './plan-card/PlanCard'
 import AIProcessDisclosure from './AIProcessDisclosure'
+import AIPlanInspector, { type PlanInspection } from './AIPlanInspector'
 import { appendCompletedProcessStep } from './ai-process-activity'
 import { useToast } from './toast-context'
 import './AIChatPanel.css'
@@ -68,6 +69,7 @@ export default function AIChatPanel({
   const [completedProcessSteps, setCompletedProcessSteps] = useState<string[]>([])
   const [processSummary, setProcessSummary] = useState<ProcessSummary | null>(null)
   const [processRunId, setProcessRunId] = useState(0)
+  const [planInspection, setPlanInspection] = useState<PlanInspection | null>(null)
   const activeProcessLabelRef = useRef<string | null>(null)
   const completedProcessStepsRef = useRef<string[]>([])
   const processStartedAtRef = useRef<number | null>(null)
@@ -438,107 +440,59 @@ export default function AIChatPanel({
   const progressLabel = lastMsg?.role === 'ai' && lastMsg.text.length > 0 ? '正在生成…' : statusLabel
 
   return (
-    <div
-      style={{
-        flex: 1,
-        background: 'var(--surface)',
-        borderRadius: '18px 18px 0 0',
-        marginTop: -16,
-        position: 'relative',
-        zIndex: 15,
-        boxShadow: '0 -8px 30px rgba(0,0,0,0.06)',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-      }}
-    >
-      <div style={{ width: 36, height: 4, background: 'var(--text-faint)', borderRadius: 2, margin: '10px auto 0' }} />
-
-      <div
-        style={{
-          padding: '10px 16px 8px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          borderBottom: '1px solid var(--border)',
-        }}
-      >
-        <div
-          style={{
-            width: 24,
-            height: 24,
-            borderRadius: '50%',
-            background: 'var(--primary)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-          }}
-        >
-          <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="#fff" strokeWidth="2">
-            <path d="M4 4h12v10H8l-4 3V4z" />
+    <section className="ai-chat-shell" aria-label="AI 旅行规划助手">
+      <div className="ai-chat-shell__grabber" aria-hidden="true" />
+      <header className="ai-chat-header">
+        <span className="ai-chat-header__mark" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8">
+            <path d="M4 4h12v10H9l-4 3V4Z" />
           </svg>
+        </span>
+        <div className="ai-chat-header__identity">
+          <strong>Glorion 规划搭档</strong>
+          <span>{plan.title}</span>
         </div>
-        <div>
-          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--primary)' }}>AI 旅行助手</div>
-          <div style={{ fontSize: 9, color: 'var(--text-muted)' }}>{contextLabel}</div>
-        </div>
-        {models.length > 0 && (
+        {models.length > 0 ? (
           <ModelChip
             models={models}
             currentModel={currentModel}
             defaultModel={defaultModel}
             onChange={handleModelChange}
           />
-        )}
+        ) : null}
         <button
+          type="button"
+          className="ai-chat-header__action"
           aria-label="清除 AI 对话历史"
+          title="清除对话"
           onClick={handleClearConversation}
           disabled={!conversationId || loading || historyLoading}
-          style={{
-            background: 'none',
-            border: 'none',
-            cursor: conversationId && !loading && !historyLoading ? 'pointer' : 'default',
-            fontSize: 12,
-            color: 'var(--text-muted)',
-            padding: '0 6px',
-            minHeight: 44,
-            opacity: conversationId && !loading && !historyLoading ? 1 : 0.45,
-          }}
         >
-          清除
+          <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
+            <path d="M4 6h12M8 6V3.5h4V6M7 9v6M10 9v6M13 9v6M5.5 6l1 11h7l1-11" />
+          </svg>
         </button>
-        <button
-          aria-label="收起 AI 助手"
-          onClick={onClose}
-          style={{
-            background: 'none',
-            border: 'none',
-            cursor: 'pointer',
-            fontSize: 13,
-            color: 'var(--text-muted)',
-            padding: '0 10px',
-            minHeight: 44,
-          }}
-        >
-          收起 ↓
+        <button type="button" className="ai-chat-header__action" aria-label="收起 AI 助手" onClick={onClose}>
+          <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7">
+            <path d="m5 8 5 5 5-5" />
+          </svg>
         </button>
+      </header>
+
+      <div className="ai-chat-context" title={contextLabel}>
+        <span>{plan.day_count} 天行程</span>
+        <span>{points.length} 个地点</span>
+        <span className="ai-chat-context__sync">
+          <i />
+          地图已同步
+        </span>
       </div>
 
-      <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
+      <div className="ai-chat-conversation" hidden={planInspection != null}>
         {historyLoading && (
-          <div style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: 8 }}>
-            <div
-              style={{
-                padding: '8px 12px',
-                borderRadius: '12px 12px 12px 2px',
-                background: 'color-mix(in srgb, var(--primary) 7%, transparent)',
-                fontSize: 12,
-                color: 'var(--primary)',
-              }}
-            >
-              正在加载对话历史…
-            </div>
+          <div className="ai-chat-history-loading">
+            <span className="ai-process__orb" />
+            正在加载对话历史…
           </div>
         )}
         {messages.map((msg, i) => {
@@ -581,12 +535,15 @@ export default function AIChatPanel({
                             groupLocked={groupLocked}
                             onPreview={handlePreviewPlanOption}
                             onAdopt={option => onAdoptPlanOption?.(option)}
+                            onInspect={(mode, inspectedOptions, selectedId, locked) =>
+                              setPlanInspection({ mode, options: inspectedOptions, selectedId, groupLocked: locked })
+                            }
                           />
                         )
                       })()}
                     {msg.question && (
                       <>
-                        <div style={{ display: 'grid', gap: 6, marginTop: 8 }}>
+                        <div className="ai-question-options">
                           {msg.question.options.map(option => {
                             const answered = Boolean(msg.answeredValue)
                             // A model catch-all option opens the free-text input instead of sending its canned value.
@@ -605,52 +562,22 @@ export default function AIChatPanel({
                                   asFreeText ? openCustomQuestionAnswer(i) : handleQuestionOption(i, option.value)
                                 }
                                 disabled={loading || answered}
-                                style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: 10,
-                                  width: '100%',
-                                  textAlign: 'left',
-                                  minHeight: 44,
-                                  padding: '10px 12px',
-                                  borderRadius: 12,
-                                  border: asFreeText
-                                    ? '1.5px dashed var(--primary-20)'
-                                    : selected
-                                      ? '1.5px solid var(--primary)'
-                                      : '1.5px solid var(--border)',
-                                  background: selected ? 'var(--primary-10)' : 'var(--surface)',
-                                  color: asFreeText ? 'var(--text-muted)' : 'var(--text)',
-                                  fontSize: 12.5,
-                                  fontWeight: 700,
-                                  cursor: loading || answered ? 'default' : 'pointer',
-                                  opacity: answered && !selected ? 0.5 : 1,
-                                  transition: 'border-color .16s, background .16s, opacity .16s',
-                                }}
+                                className={`ai-question-option${selected ? ' ai-question-option--selected' : ''}${asFreeText ? ' ai-question-option--custom' : ''}`}
                               >
-                                <span style={{ flex: 1, minWidth: 0 }}>{option.label}</span>
+                                <span>{option.label}</span>
                                 {asFreeText ? (
-                                  <span style={{ fontSize: 13, flexShrink: 0 }}>✎</span>
-                                ) : (
-                                  <span
-                                    style={{
-                                      width: 20,
-                                      height: 20,
-                                      borderRadius: '50%',
-                                      flexShrink: 0,
-                                      border: selected ? '2px solid var(--primary)' : '2px solid var(--text-faint)',
-                                      background: selected ? 'var(--primary)' : 'transparent',
-                                      display: 'grid',
-                                      placeItems: 'center',
-                                      transition: 'border-color .16s, background .16s',
-                                    }}
+                                  <svg
+                                    width="15"
+                                    height="15"
+                                    viewBox="0 0 20 20"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.6"
                                   >
-                                    {selected && (
-                                      <span style={{ color: '#fff', fontSize: 11, fontWeight: 900, lineHeight: 1 }}>
-                                        ✓
-                                      </span>
-                                    )}
-                                  </span>
+                                    <path d="m13 3 4 4L7 17H3v-4L13 3Z" />
+                                  </svg>
+                                ) : (
+                                  <span className="ai-question-option__radio">{selected ? '✓' : ''}</span>
                                 )}
                               </button>
                             )
@@ -662,30 +589,24 @@ export default function AIChatPanel({
                                 type="button"
                                 onClick={() => openCustomQuestionAnswer(i)}
                                 disabled={loading}
-                                style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: 10,
-                                  width: '100%',
-                                  textAlign: 'left',
-                                  minHeight: 44,
-                                  padding: '10px 12px',
-                                  borderRadius: 12,
-                                  border: '1.5px dashed var(--primary-20)',
-                                  background: 'var(--surface)',
-                                  color: 'var(--text-muted)',
-                                  fontSize: 12.5,
-                                  fontWeight: 700,
-                                  cursor: loading ? 'default' : 'pointer',
-                                }}
+                                className="ai-question-option ai-question-option--custom"
                               >
-                                <span style={{ flex: 1, minWidth: 0 }}>其他…</span>
-                                <span style={{ fontSize: 13, flexShrink: 0 }}>✎</span>
+                                <span>其他…</span>
+                                <svg
+                                  width="15"
+                                  height="15"
+                                  viewBox="0 0 20 20"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="1.6"
+                                >
+                                  <path d="m13 3 4 4L7 17H3v-4L13 3Z" />
+                                </svg>
                               </button>
                             )}
                         </div>
                         {msg.question.allowFreeText && msg.customAnswerOpen && !msg.answeredValue && (
-                          <div style={{ display: 'flex', gap: 6, marginTop: 8, width: '100%' }}>
+                          <div className="ai-question-custom-answer">
                             <input
                               value={msg.customAnswerDraft ?? ''}
                               onChange={e => updateCustomQuestionAnswer(i, e.target.value)}
@@ -696,34 +617,11 @@ export default function AIChatPanel({
                               }}
                               placeholder="输入你的答案"
                               autoFocus
-                              style={{
-                                minWidth: 0,
-                                flex: 1,
-                                background: 'var(--surface)',
-                                border: '1.5px solid var(--primary-20)',
-                                borderRadius: 10,
-                                padding: '9px 11px',
-                                fontSize: 12.5,
-                                color: 'var(--text)',
-                                outline: 'none',
-                              }}
                             />
                             <button
                               type="button"
                               onClick={() => submitCustomQuestionAnswer(i)}
                               disabled={!msg.customAnswerDraft?.trim()}
-                              style={{
-                                minHeight: 44,
-                                padding: '0 15px',
-                                borderRadius: 10,
-                                border: 'none',
-                                background: msg.customAnswerDraft?.trim() ? 'var(--primary)' : 'var(--border)',
-                                color: '#fff',
-                                fontSize: 12,
-                                fontWeight: 800,
-                                cursor: msg.customAnswerDraft?.trim() ? 'pointer' : 'default',
-                                flexShrink: 0,
-                              }}
                             >
                               发送
                             </button>
@@ -747,82 +645,58 @@ export default function AIChatPanel({
         <div ref={messagesEndRef} />
       </div>
 
-      <div
-        style={{
-          padding: '8px 12px 12px',
-          borderTop: '1px solid var(--border)',
-          display: 'flex',
-          gap: 8,
-          alignItems: 'center',
-        }}
-      >
-        <input
-          value={input}
-          onChange={e => setInput(e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && !e.nativeEvent.isComposing && handleSend()}
-          placeholder="问 AI 任何问题…"
-          style={{
-            flex: 1,
-            background: 'var(--surface)',
-            border: '1px solid var(--border)',
-            borderRadius: 16,
-            padding: '8px 14px',
-            fontSize: 12,
-            outline: 'none',
-            color: 'var(--text)',
-          }}
+      {planInspection ? (
+        <AIPlanInspector
+          {...planInspection}
+          onBack={() => setPlanInspection(null)}
+          onPreview={handlePreviewPlanOption}
+          onAdopt={option => onAdoptPlanOption?.(option)}
+          onSelect={selectedId => setPlanInspection(current => (current ? { ...current, selectedId } : null))}
         />
-        {loading ? (
-          <button
-            onClick={handleStop}
-            aria-label="停止生成"
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: '50%',
-              background: 'var(--danger, #d9534f)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              border: 'none',
-              cursor: 'pointer',
-              flexShrink: 0,
+      ) : null}
+
+      <footer className="ai-chat-composer-wrap">
+        <div className="ai-chat-composer">
+          <textarea
+            value={input}
+            onChange={e => setInput(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                void handleSend()
+              }
             }}
-          >
-            <div style={{ width: 8, height: 8, background: '#fff', borderRadius: 1 }} />
-          </button>
-        ) : (
-          <button
-            onClick={handleSend}
-            disabled={historyLoading || !input.trim()}
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: '50%',
-              background: input.trim() && !historyLoading ? 'var(--primary)' : 'var(--border)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              border: 'none',
-              cursor: input.trim() && !historyLoading ? 'pointer' : 'default',
-              flexShrink: 0,
-              transition: 'background 0.2s',
-            }}
-            aria-label="发送消息"
-          >
-            <div
-              style={{
-                width: 0,
-                height: 0,
-                borderLeft: '7px solid #fff',
-                borderTop: '5px solid transparent',
-                borderBottom: '5px solid transparent',
-                marginLeft: 2,
-              }}
-            />
-          </button>
-        )}
-      </div>
-    </div>
+            placeholder="继续调整，或说说你想怎样旅行…"
+            rows={2}
+          />
+          <div className="ai-chat-composer__tools">
+            <span>Enter 发送 · Shift + Enter 换行</span>
+            {loading ? (
+              <button
+                type="button"
+                onClick={handleStop}
+                aria-label="停止生成"
+                className="ai-chat-composer__send ai-chat-composer__send--stop"
+              >
+                <span />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleSend}
+                disabled={historyLoading || !input.trim()}
+                className="ai-chat-composer__send"
+                aria-label="发送消息"
+              >
+                <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8">
+                  <path d="M10 15V5M6 9l4-4 4 4" />
+                </svg>
+              </button>
+            )}
+          </div>
+        </div>
+        <p className="ai-chat-composer__note">Glorion 可能会出错，请确认重要行程信息</p>
+      </footer>
+    </section>
   )
 }

@@ -12,6 +12,11 @@ use crate::plan_service::PlanService;
 use crate::point_service::PointService;
 use crate::ports::{MapProvider, WeatherProvider};
 use crate::route_service::RouteService;
+use crate::tool_kernel::{
+    context::ToolContext,
+    error::ToolKernelError,
+    map::{SearchPlacesArgs, ToolKernel},
+};
 use domain::ai_conversation::{AiPlanOption, PendingAiPoint};
 use domain::plan_operation::{ActorKind, OpContext};
 use domain::plan_point::{CreatePointRequest, PlanPoint, UpdatePointRequest};
@@ -23,6 +28,12 @@ use domain::trip_plan::{PlanVisibility, UpdatePlanRequest};
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
 pub struct AiToolError(pub String);
+
+impl From<ToolKernelError> for AiToolError {
+    fn from(error: ToolKernelError) -> Self {
+        Self(error.to_string())
+    }
+}
 
 // ── AskUserTool ───────────────────────────────────────────────────────
 
@@ -281,15 +292,8 @@ fn distance_meters(a: &PlanPoint, b: &PlanPoint) -> f64 {
 // ── SearchPlacesTool ───────────────────────────────────────────────────
 
 pub struct SearchPlacesTool {
-    pub map_provider: Arc<dyn MapProvider>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct SearchPlacesArgs {
-    /// The keyword to search for (e.g. "coffee shop", "museum")
-    pub keyword: String,
-    /// The city to search in, for example Beijing or Shanghai.
-    pub city: String,
+    pub kernel: Arc<ToolKernel>,
+    pub context: ToolContext,
 }
 
 impl Tool for SearchPlacesTool {
@@ -322,10 +326,10 @@ impl Tool for SearchPlacesTool {
 
     async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
         let results = self
-            .map_provider
-            .search_places(&args.keyword, &args.city)
+            .kernel
+            .search_places(&args, &self.context)
             .await
-            .map_err(|e| AiToolError(e.to_string()))?;
+            .map_err(AiToolError::from)?;
 
         serde_json::to_string(&results).map_err(|e| AiToolError(e.to_string()))
     }

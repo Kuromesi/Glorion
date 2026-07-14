@@ -4,18 +4,20 @@ version = "0.1.0"
 edition.workspace = true
 
 [dependencies]
-domain = { path = "../domain" }
 application = { path = "../application" }
+domain = { path = "../domain" }
 infrastructure = { path = "../infrastructure" }
 rmcp = { workspace = true }
 tokio = { workspace = true }
-serde = { workspace = true }
 serde_json = { workspace = true }
+serde = { workspace = true }
+schemars = { workspace = true }
 uuid = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
-dotenvy = { workspace = true }
-sqlx = { workspace = true }
-async-trait = { workspace = true }
-schemars = { workspace = true }
-rust_decimal = { workspace = true }
+rig-core = { workspace = true }
+thiserror = { workspace = true }
+axum = { workspace = true }
+tower = { workspace = true }
+tower-http = { workspace = true }
+futures = { workspace = true }

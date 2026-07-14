@@ -20,6 +20,7 @@ interface PlanCardProps {
   skin?: PlanCardSkin
   onPreview: (option: AiPlanOption, locked: boolean) => void
   onAdopt: (option: AiPlanOption) => void
+  onInspect?: (mode: 'points' | 'compare', options: AiPlanOption[], selectedId: string, groupLocked: boolean) => void
 }
 
 /**
@@ -35,11 +36,11 @@ export default function PlanCard({
   skin,
   onPreview,
   onAdopt,
+  onInspect,
 }: PlanCardProps) {
   const view = useMemo<PlanCardView | null>(() => {
     if (!options || options.length === 0) return null
-    const selectedId =
-      activePreviewId && options.some(o => o.id === activePreviewId) ? activePreviewId : options[0].id
+    const selectedId = activePreviewId && options.some(o => o.id === activePreviewId) ? activePreviewId : options[0].id
     const option = options.find(o => o.id === selectedId) ?? options[0]
     const previewing = activePreviewId === option.id
     const optionAdopted = option.id === adoptedId
@@ -63,8 +64,9 @@ export default function PlanCard({
       optionLabel,
       onPreview: opt => onPreview(opt, groupLocked),
       onAdopt,
+      onInspect: mode => onInspect?.(mode, options, option.id, groupLocked),
     }
-  }, [options, activePreviewId, adoptedId, groupLocked, onPreview, onAdopt])
+  }, [options, activePreviewId, adoptedId, groupLocked, onPreview, onAdopt, onInspect])
 
   if (!view) return null
   const Skin = PLAN_CARD_SKINS[skin ?? DEFAULT_PLAN_CARD_SKIN]

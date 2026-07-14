@@ -30,4 +30,6 @@ export interface PlanCardView {
   onPreview: (option: AiPlanOption) => void
   /** Adopt an option into the itinerary. */
   onAdopt: (option: AiPlanOption) => void
+  /** Open the full point directory or the option comparison inside the chat panel. */
+  onInspect?: (mode: 'points' | 'compare') => void
 }
