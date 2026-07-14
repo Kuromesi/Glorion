@@ -35,7 +35,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 dotenvy = "0.15"
 async-trait = "0.1"
 reqwest = { version = "0.12", features = ["json"] }
-rmcp = { version = "2", features = ["server", "macros", "transport-io"] }
+rmcp = { version = "2", features = ["server", "macros", "transport-io", "elicitation", "schemars"] }
 schemars = "1.0"
 toml = "0.8"
 rig-core = { version = "0.39", features = ["derive"] }

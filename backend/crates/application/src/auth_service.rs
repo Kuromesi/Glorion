@@ -200,6 +200,22 @@ impl AuthService {
         verify_with_secret(&self.jwt_secret, token)
     }
 
+    /// Revalidate a long-lived connection at the point of use. In addition to
+    /// JWT signature/expiry checks, this prevents a disabled or deleted user
+    /// from retaining access through an already-running MCP process.
+    pub async fn verify_active_token(&self, token: &str) -> Result<Uuid, DomainError> {
+        let user_id = self.verify_token(token)?;
+        let user = self
+            .user_repo
+            .find_by_id(user_id)
+            .await?
+            .ok_or(DomainError::Unauthorized)?;
+        if user.status != STATUS_ACTIVE {
+            return Err(DomainError::Unauthorized);
+        }
+        Ok(user_id)
+    }
+
     pub async fn get_profile(&self, user_id: Uuid) -> Result<UserProfile, DomainError> {
         let user = self
             .user_repo

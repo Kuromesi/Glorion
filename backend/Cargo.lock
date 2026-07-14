@@ -1927,16 +1927,12 @@ name = "mcp-server"
 version = "0.1.0"
 dependencies = [
  "application",
- "async-trait",
- "domain",
- "dotenvy",
  "infrastructure",
+ "rig-core",
  "rmcp",
- "rust_decimal",
  "schemars",
  "serde",
  "serde_json",
- "sqlx",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -2934,6 +2930,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "url",
 ]
 
 [[package]]

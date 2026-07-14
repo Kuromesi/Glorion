@@ -14,4 +14,5 @@ pub mod profile_service;
 pub mod public_service;
 pub mod route_service;
 pub mod settings_service;
+pub mod tool_kernel;
 pub mod undo_service;
