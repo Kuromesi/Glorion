@@ -810,6 +810,37 @@ async fn handle_socket(
                                     users_online: ops_room.get_online_users().await,
                                 };
                                 ops_room.broadcast(&init, None).await;
+
+                                // Re-send undo_state to the requesting user so
+                                // their toolbar buttons reflect current stack
+                                // availability after the refresh. Best-effort:
+                                // failure is logged but does not fail the refresh.
+                                match ops_state.undo_service.undo_state(plan_id, user_id).await {
+                                    Ok((can_undo, can_redo)) => {
+                                        let undo_state_msg = ServerMessage::UndoState {
+                                            can_undo,
+                                            can_redo,
+                                        };
+                                        if !ops_room
+                                            .send_to_user_if_current(user_id, &ops_connection_sender, &undo_state_msg)
+                                            .await
+                                        {
+                                            tracing::debug!(
+                                                %plan_id,
+                                                %user_id,
+                                                "failed to send undo_state after refresh"
+                                            );
+                                        }
+                                    }
+                                    Err(err) => {
+                                        tracing::warn!(
+                                            %plan_id,
+                                            %user_id,
+                                            %err,
+                                            "failed to load undo_state after refresh"
+                                        );
+                                    }
+                                }
                             }
                         }
                         // Ping is handled in a later task.

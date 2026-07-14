@@ -207,6 +207,27 @@ impl UndoService {
                         (restored.resource_version, json)
                     }
                     EntityType::Connection => {
+                        // Guard: if either endpoint of the connection has been
+                        // soft-deleted since the snapshot was taken, restoring this
+                        // connection would violate the invariant that no live
+                        // connection may reference a soft-deleted point. Skip the
+                        // restore entirely (no EntityChange emitted).
+                        let from_point_id = snap.get("from_point_id").and_then(|v| v.as_str()).and_then(|s| Uuid::parse_str(s).ok());
+                        let to_point_id = snap.get("to_point_id").and_then(|v| v.as_str()).and_then(|s| Uuid::parse_str(s).ok());
+                        let live_points = self.point_repo.list_by_plan(plan_id).await?;
+                        let live_point_ids: std::collections::HashSet<Uuid> = live_points.iter().map(|p| p.id).collect();
+                        let endpoints_live = match (from_point_id, to_point_id) {
+                            (Some(fid), Some(tid)) => live_point_ids.contains(&fid) && live_point_ids.contains(&tid),
+                            _ => false,
+                        };
+                        if !endpoints_live {
+                            tracing::warn!(
+                                %plan_id,
+                                entity_id = %row.entity_id,
+                                "skipping connection restore: one or both endpoints are soft-deleted"
+                            );
+                            return Ok((vec![], None));
+                        }
                         let restored = self
                             .connection_repo
                             .restore_connection(plan_id, row.entity_id, snap)
@@ -781,6 +802,7 @@ mod tests {
         connections: Mutex<Vec<PlanConnection>>,
         restored: Mutex<Vec<(Uuid, Uuid, serde_json::Value)>>,
         removed: Arc<Mutex<Vec<(Uuid, Uuid)>>>,
+        restore_called: Arc<AtomicBool>,
     }
 
     #[async_trait]
@@ -826,6 +848,7 @@ mod tests {
             id: Uuid,
             snapshot: &serde_json::Value,
         ) -> Result<PlanConnection, DomainError> {
+            self.restore_called.store(true, Ordering::SeqCst);
             self.restored
                 .lock()
                 .unwrap()
@@ -1021,6 +1044,7 @@ mod tests {
                 connections: Mutex::new(connections),
                 restored: Mutex::new(vec![]),
                 removed: Arc::new(Mutex::new(vec![])),
+                restore_called: Arc::new(AtomicBool::new(false)),
             }),
             Arc::new(MockPlanRepo {
                 plan: Mutex::new(plan),
@@ -1053,6 +1077,7 @@ mod tests {
             connections: Mutex::new(connections),
             restored: Mutex::new(vec![]),
             removed: Arc::new(Mutex::new(vec![])),
+            restore_called: Arc::new(AtomicBool::new(false)),
         });
         let handles = ServiceHandles {
             plan_update_cities: plan_repo.update_cities_calls.clone(),
@@ -1213,6 +1238,9 @@ mod tests {
             c
         };
 
+        // The connection's from-point must be live for the restore guard to pass.
+        let from_point = make_point(plan_id, from_id, 1);
+
         let point_before = {
             let mut p = deleted_point.clone();
             p.deleted_at = None;
@@ -1262,7 +1290,7 @@ mod tests {
         let svc = build_service(
             op_log,
             plan,
-            vec![deleted_point],
+            vec![deleted_point, from_point],
             vec![deleted_conn],
             vec![],
         );
@@ -1545,5 +1573,93 @@ mod tests {
         );
         assert!(can_undo);
         assert!(!can_redo);
+    }
+
+    /// Undo that would restore a connection whose endpoint has been soft-deleted
+    /// must SKIP the restore entirely: no restore_connection call, no Connection
+    /// Upsert in the outcome. The rest of the undo still proceeds normally.
+    #[tokio::test]
+    async fn undo_skips_connection_restore_when_endpoint_missing() {
+        let owner = Uuid::new_v4();
+        let plan = make_plan(owner);
+        let plan_id = plan.id;
+        let conn_id = Uuid::new_v4();
+        let from_point_id = Uuid::new_v4(); // This point does NOT exist in live points
+        let to_point_id = Uuid::new_v4();   // This point IS live
+        let action_id = Uuid::new_v4();
+
+        // The connection was deleted (soft-deleted, not in list_by_plan).
+        let deleted_conn = {
+            let mut c = make_connection(plan_id, conn_id, from_point_id, to_point_id, 1);
+            c.deleted_at = Some(Utc::now());
+            c
+        };
+
+        // The before snapshot (pre-delete state) references from_point_id which
+        // is NOT among the plan's live points.
+        let conn_before = {
+            let mut c = deleted_conn.clone();
+            c.deleted_at = None;
+            conn_to_value(&c)
+        };
+
+        // Only to_point_id is live; from_point_id is missing (soft-deleted).
+        let live_point = make_point(plan_id, to_point_id, 1);
+
+        let group = ActionGroup {
+            action_id,
+            actor_user_id: owner,
+            rows: vec![OperationRow {
+                id: Uuid::new_v4(),
+                action_id,
+                seq: 1,
+                actor_user_id: owner,
+                entity_type: EntityType::Connection,
+                entity_id: conn_id,
+                op_kind: OpKind::Delete,
+                before: Some(conn_before),
+                after: None,
+                expected_version: None,
+            }],
+        };
+
+        let (op_log, _obs) = MockOpLog::new(Some(group), None, false, true, 1);
+
+        let conn_repo = Arc::new(MockConnectionRepo {
+            connections: Mutex::new(vec![deleted_conn]),
+            restored: Mutex::new(vec![]),
+            removed: Arc::new(Mutex::new(vec![])),
+            restore_called: Arc::new(AtomicBool::new(false)),
+        });
+        let restore_flag = conn_repo.restore_called.clone();
+
+        let svc = UndoService::new(
+            Arc::new(op_log),
+            Arc::new(MockPointRepo {
+                points: Mutex::new(vec![live_point]),
+                restored: Mutex::new(vec![]),
+                removed: Mutex::new(vec![]),
+            }),
+            conn_repo,
+            Arc::new(MockPlanRepo {
+                plan: Mutex::new(plan),
+                update_cities_calls: Arc::new(Mutex::new(vec![])),
+            }),
+            Arc::new(MockMemberRepo { members: vec![] }),
+        );
+
+        let outcome = svc.undo(plan_id, owner).await.unwrap();
+
+        // restore_connection must NOT have been called (endpoint missing).
+        assert!(
+            !restore_flag.load(Ordering::SeqCst),
+            "restore_connection must not be called when an endpoint is soft-deleted"
+        );
+        // No Connection Upsert should appear in changes.
+        assert!(
+            !outcome.changes.iter().any(|c| c.entity_type == EntityType::Connection
+                && matches!(c.kind, EntityChangeKind::Upsert(_))),
+            "no Connection Upsert change should be emitted for a dangling connection"
+        );
     }
 }
