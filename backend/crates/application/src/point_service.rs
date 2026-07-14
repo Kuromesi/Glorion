@@ -931,7 +931,9 @@ mod tests {
         );
 
         let ctx = test_ctx(editor_id);
-        let result = service.delete_point(plan_id, point_id, editor_id, &ctx).await;
+        let result = service
+            .delete_point(plan_id, point_id, editor_id, &ctx)
+            .await;
         assert!(result.is_ok());
     }
 
@@ -1428,7 +1430,9 @@ mod tests {
                 cities_written: std::sync::Mutex::new(Vec::new()),
             }),
             Arc::new(MockMemberRepo { membership: None }),
-            Arc::new(MockConnectionRepo { connections: vec![] }),
+            Arc::new(MockConnectionRepo {
+                connections: vec![],
+            }),
         );
         let ctx = OpContext::new(owner_id, ActorKind::User);
 
@@ -1442,6 +1446,9 @@ mod tests {
             .await
             .unwrap();
 
-        assert_eq!(*point_repo.last_action_id.lock().unwrap(), Some(ctx.action_id));
+        assert_eq!(
+            *point_repo.last_action_id.lock().unwrap(),
+            Some(ctx.action_id)
+        );
     }
 }

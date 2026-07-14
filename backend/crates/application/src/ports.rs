@@ -218,11 +218,8 @@ pub trait PointRepository: Send + Sync {
     ) -> Result<PlanPoint, DomainError>;
     /// Soft-delete a point as part of an undo action (inverse of create). Does
     /// NOT write to `plan_operations`. Bumps `resource_version`.
-    async fn remove_point_for_undo(
-        &self,
-        plan_id: Uuid,
-        point_id: Uuid,
-    ) -> Result<(), DomainError>;
+    async fn remove_point_for_undo(&self, plan_id: Uuid, point_id: Uuid)
+    -> Result<(), DomainError>;
 }
 
 #[async_trait]
@@ -331,12 +328,7 @@ pub trait ConnectionRepository: Send + Sync {
         client_version: Option<i32>,
         ctx: &OpContext,
     ) -> Result<PlanConnection, DomainError>;
-    async fn delete(
-        &self,
-        plan_id: Uuid,
-        id: Uuid,
-        ctx: &OpContext,
-    ) -> Result<(), DomainError>;
+    async fn delete(&self, plan_id: Uuid, id: Uuid, ctx: &OpContext) -> Result<(), DomainError>;
     /// Restore a connection's business columns from an undo snapshot. Does NOT
     /// write to `plan_operations`. Bumps `resource_version`, clears `deleted_at`,
     /// returns the new row.
@@ -348,11 +340,7 @@ pub trait ConnectionRepository: Send + Sync {
     ) -> Result<PlanConnection, DomainError>;
     /// Soft-delete a connection as part of an undo action (inverse of create).
     /// Does NOT write to `plan_operations`. Bumps `resource_version`.
-    async fn remove_connection_for_undo(
-        &self,
-        plan_id: Uuid,
-        id: Uuid,
-    ) -> Result<(), DomainError>;
+    async fn remove_connection_for_undo(&self, plan_id: Uuid, id: Uuid) -> Result<(), DomainError>;
 }
 
 #[async_trait]
@@ -641,9 +629,5 @@ pub trait OperationLogRepository: Send + Sync {
     /// Re-stamp an existing op-log row's `expected_version` after the undo
     /// engine has restored the entity. Used by UndoService to re-prove the
     /// version it recorded at record time matches the freshly-restored row.
-    async fn set_expected_version(
-        &self,
-        op_row_id: Uuid,
-        version: i32,
-    ) -> Result<(), DomainError>;
+    async fn set_expected_version(&self, op_row_id: Uuid, version: i32) -> Result<(), DomainError>;
 }

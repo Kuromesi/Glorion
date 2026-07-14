@@ -96,11 +96,7 @@ impl UndoService {
         }
     }
 
-    pub async fn undo(
-        &self,
-        plan_id: Uuid,
-        user_id: Uuid,
-    ) -> Result<UndoOutcome, DomainError> {
+    pub async fn undo(&self, plan_id: Uuid, user_id: Uuid) -> Result<UndoOutcome, DomainError> {
         self.verify_access(user_id, plan_id).await?;
 
         let target = match self.op_log.undo_target(plan_id, user_id).await? {
@@ -143,7 +139,14 @@ impl UndoService {
         let undo_seq = self.op_log.next_undo_seq(plan_id).await?;
         let changes = self
             .undo_tx
-            .commit_action(plan_id, target.action_id, ops, "undone", Some(undo_seq), recompute_cities)
+            .commit_action(
+                plan_id,
+                target.action_id,
+                ops,
+                "undone",
+                Some(undo_seq),
+                recompute_cities,
+            )
             .await?;
 
         let can_undo = self.op_log.can_undo(plan_id, user_id).await?;
@@ -156,11 +159,7 @@ impl UndoService {
         })
     }
 
-    pub async fn redo(
-        &self,
-        plan_id: Uuid,
-        user_id: Uuid,
-    ) -> Result<UndoOutcome, DomainError> {
+    pub async fn redo(&self, plan_id: Uuid, user_id: Uuid) -> Result<UndoOutcome, DomainError> {
         self.verify_access(user_id, plan_id).await?;
 
         let target = match self.op_log.redo_target(plan_id, user_id).await? {
@@ -202,7 +201,14 @@ impl UndoService {
 
         let changes = self
             .undo_tx
-            .commit_action(plan_id, target.action_id, ops, "applied", None, recompute_cities)
+            .commit_action(
+                plan_id,
+                target.action_id,
+                ops,
+                "applied",
+                None,
+                recompute_cities,
+            )
             .await?;
 
         let can_undo = self.op_log.can_undo(plan_id, user_id).await?;
@@ -254,7 +260,9 @@ mod tests {
         pagination::{PaginatedResult, PaginationParams},
         plan_connection::PlanConnection,
         plan_member::{PlanCollaborator, PlanMember},
-        plan_operation::{ActionGroup, EntityChange, EntityChangeKind, EntityType, OpKind, OperationRow},
+        plan_operation::{
+            ActionGroup, EntityChange, EntityChangeKind, EntityType, OpKind, OperationRow,
+        },
         plan_point::PlanPoint,
         trip_plan::{CreatePlanRequest, PlanVisibility, TripPlan, UpdatePlanRequest},
     };
@@ -547,7 +555,11 @@ mod tests {
         ) -> Result<PaginatedResult<TripPlan>, DomainError> {
             unimplemented!()
         }
-        async fn update_cities(&self, _plan_id: Uuid, _cities: &[String]) -> Result<(), DomainError> {
+        async fn update_cities(
+            &self,
+            _plan_id: Uuid,
+            _cities: &[String],
+        ) -> Result<(), DomainError> {
             Ok(())
         }
         async fn soft_delete(
@@ -600,11 +612,7 @@ mod tests {
         ) -> Result<Vec<PlanCollaborator>, DomainError> {
             unimplemented!()
         }
-        async fn update_status(
-            &self,
-            _id: Uuid,
-            _status: MemberStatus,
-        ) -> Result<(), DomainError> {
+        async fn update_status(&self, _id: Uuid, _status: MemberStatus) -> Result<(), DomainError> {
             unimplemented!()
         }
         async fn update_role_status(
@@ -716,7 +724,10 @@ mod tests {
         let cap = tx_handle.get_captured().expect("commit_action was called");
         assert_eq!(cap.status, "undone");
         assert_eq!(cap.undo_seq, Some(1));
-        assert!(cap.recompute_cities, "undo of point update must recompute cities");
+        assert!(
+            cap.recompute_cities,
+            "undo of point update must recompute cities"
+        );
         assert_eq!(cap.ops.len(), 1);
         assert!(matches!(cap.ops[0].apply, UndoTxApply::Restore(_)));
         assert_eq!(cap.ops[0].expected_version, Some(2));
@@ -772,7 +783,10 @@ mod tests {
         let cap = tx_handle.get_captured().expect("commit_action was called");
         assert_eq!(cap.status, "undone");
         assert_eq!(cap.undo_seq, Some(1));
-        assert!(cap.recompute_cities, "undo of point create must recompute cities");
+        assert!(
+            cap.recompute_cities,
+            "undo of point create must recompute cities"
+        );
         assert_eq!(cap.ops.len(), 1);
         assert!(matches!(cap.ops[0].apply, UndoTxApply::Remove));
         assert_eq!(cap.ops[0].expected_version, Some(1));
@@ -875,18 +889,27 @@ mod tests {
         let cap = tx_handle.get_captured().expect("commit_action was called");
         assert_eq!(cap.status, "undone");
         assert_eq!(cap.undo_seq, Some(1));
-        assert!(cap.recompute_cities, "undo involving points must recompute cities");
+        assert!(
+            cap.recompute_cities,
+            "undo involving points must recompute cities"
+        );
         assert_eq!(cap.ops.len(), 2);
         // First op: point (seq=2, reversed to front).
         assert!(matches!(cap.ops[0].apply, UndoTxApply::Restore(_)));
         assert_eq!(cap.ops[0].entity_type, EntityType::Point);
         assert_eq!(cap.ops[0].entity_id, point_id);
-        assert_eq!(cap.ops[0].expected_version, None, "undo of delete skips verify (entity absent)");
+        assert_eq!(
+            cap.ops[0].expected_version, None,
+            "undo of delete skips verify (entity absent)"
+        );
         // Second op: connection (seq=1).
         assert!(matches!(cap.ops[1].apply, UndoTxApply::Restore(_)));
         assert_eq!(cap.ops[1].entity_type, EntityType::Connection);
         assert_eq!(cap.ops[1].entity_id, conn_id);
-        assert_eq!(cap.ops[1].expected_version, None, "undo of delete skips verify (entity absent)");
+        assert_eq!(
+            cap.ops[1].expected_version, None,
+            "undo of delete skips verify (entity absent)"
+        );
     }
 
     /// Conflict: commit_action returns VersionConflict → undo propagates it.
@@ -932,7 +955,10 @@ mod tests {
         let err = result.unwrap_err();
         assert!(matches!(err, DomainError::Conflict(msg) if msg == "stale_undo"));
         // Verify commit_action WAS called (error propagated from inside).
-        assert!(tx_handle.was_called(), "commit_action should have been called");
+        assert!(
+            tx_handle.was_called(),
+            "commit_action should have been called"
+        );
     }
 
     /// Two-user isolation: undo_target None → no-op, commit_action NOT called.
@@ -955,7 +981,10 @@ mod tests {
         assert!(!outcome.can_undo);
         assert!(!outcome.can_redo);
         // Verify commit_action was NOT called when there's nothing to undo.
-        assert!(!tx_handle.was_called(), "commit_action should not be called for no-op undo");
+        assert!(
+            !tx_handle.was_called(),
+            "commit_action should not be called for no-op undo"
+        );
     }
 
     /// Redo after undo: uses redo_target, forward order, new_status="applied",
@@ -1016,7 +1045,10 @@ mod tests {
         let cap = tx_handle.get_captured().expect("commit_action was called");
         assert_eq!(cap.status, "applied");
         assert_eq!(cap.undo_seq, None, "redo must not set undo_seq");
-        assert!(cap.recompute_cities, "redo of point update must recompute cities");
+        assert!(
+            cap.recompute_cities,
+            "redo of point update must recompute cities"
+        );
         assert_eq!(cap.ops.len(), 1);
         assert!(matches!(cap.ops[0].apply, UndoTxApply::Restore(_)));
         assert_eq!(cap.ops[0].expected_version, Some(3));

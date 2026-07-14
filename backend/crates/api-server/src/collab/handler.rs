@@ -110,7 +110,11 @@ impl OpHandler {
         })?;
 
         let ctx = OpContext::new(user_id, ActorKind::User);
-        match self.point_service.add_point(plan_id, user_id, req, &ctx).await {
+        match self
+            .point_service
+            .add_point(plan_id, user_id, req, &ctx)
+            .await
+        {
             Ok(point) => Ok(ack(
                 "point.add",
                 point.id,
@@ -249,21 +253,18 @@ impl OpHandler {
             // rather than failing the ack — peers will reconcile on the next
             // init if needed.
             Ok(()) => {
-                let point_versions: serde_json::Value = match self
-                    .point_service
-                    .list_points(plan_id, user_id)
-                    .await
-                {
-                    Ok(points) => {
-                        let map: serde_json::Map<String, serde_json::Value> = points
-                            .iter()
-                            .filter(|p| ordered_ids.contains(&p.id))
-                            .map(|p| (p.id.to_string(), serde_json::json!(p.resource_version)))
-                            .collect();
-                        serde_json::Value::Object(map)
-                    }
-                    Err(_) => serde_json::json!({}),
-                };
+                let point_versions: serde_json::Value =
+                    match self.point_service.list_points(plan_id, user_id).await {
+                        Ok(points) => {
+                            let map: serde_json::Map<String, serde_json::Value> = points
+                                .iter()
+                                .filter(|p| ordered_ids.contains(&p.id))
+                                .map(|p| (p.id.to_string(), serde_json::json!(p.resource_version)))
+                                .collect();
+                            serde_json::Value::Object(map)
+                        }
+                        Err(_) => serde_json::json!({}),
+                    };
                 Ok(ServerMessage::OpAck {
                     client_op_id: String::new(),
                     op_type: "point.reorder".to_string(),
@@ -489,7 +490,14 @@ impl OpHandler {
         let ctx = OpContext::new(user_id, ActorKind::User);
         match self
             .connection_service
-            .update_connection(plan_id, connection_id, user_id, req, Some(client_version), &ctx)
+            .update_connection(
+                plan_id,
+                connection_id,
+                user_id,
+                req,
+                Some(client_version),
+                &ctx,
+            )
             .await
         {
             Ok(conn) => Ok(ack(
@@ -619,7 +627,11 @@ impl OpHandler {
         })?;
 
         let ctx = OpContext::new(user_id, ActorKind::User);
-        match self.plan_service.update_plan(plan_id, user_id, req, &ctx).await {
+        match self
+            .plan_service
+            .update_plan(plan_id, user_id, req, &ctx)
+            .await
+        {
             Ok(plan) => Ok(ack(
                 "plan.update",
                 plan.id,

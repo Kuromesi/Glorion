@@ -5,10 +5,10 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
+use application::ports::PointRepository;
 use domain::error::DomainError;
 use domain::plan_operation::{EntityType, NewOperation, OpContext, OpKind};
 use domain::plan_point::{CreatePointRequest, PlanPoint, UpdatePointRequest};
-use application::ports::PointRepository;
 
 pub struct PgPointRepository {
     pool: PgPool,
@@ -70,9 +70,8 @@ fn new_point_op(
     before: Option<&PlanPoint>,
     after: Option<&PlanPoint>,
 ) -> NewOperation {
-    let to_val = |p: Option<&PlanPoint>| {
-        p.map(|p| serde_json::to_value(p).expect("PlanPoint serializes"))
-    };
+    let to_val =
+        |p: Option<&PlanPoint>| p.map(|p| serde_json::to_value(p).expect("PlanPoint serializes"));
     let expected_version = after.map(|p| p.resource_version);
     NewOperation {
         plan_id,

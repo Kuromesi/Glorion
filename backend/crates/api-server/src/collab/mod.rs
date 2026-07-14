@@ -468,10 +468,7 @@ async fn handle_socket(
     // will reconcile on the next forward op's undo_state frame).
     match state.undo_service.undo_state(plan_id, user_id).await {
         Ok((can_undo, can_redo)) => {
-            let undo_state_msg = ServerMessage::UndoState {
-                can_undo,
-                can_redo,
-            };
+            let undo_state_msg = ServerMessage::UndoState { can_undo, can_redo };
             if !room
                 .send_to_user_if_current(user_id, &connection_sender, &undo_state_msg)
                 .await
@@ -722,8 +719,7 @@ async fn handle_socket(
                                         })
                                         .collect();
                                     if !changes.is_empty() {
-                                        let state_change =
-                                            ServerMessage::StateChange { changes };
+                                        let state_change = ServerMessage::StateChange { changes };
                                         ops_room.broadcast(&state_change, None).await;
                                     }
                                     let undo_msg = ServerMessage::UndoState {
@@ -817,12 +813,14 @@ async fn handle_socket(
                                 // failure is logged but does not fail the refresh.
                                 match ops_state.undo_service.undo_state(plan_id, user_id).await {
                                     Ok((can_undo, can_redo)) => {
-                                        let undo_state_msg = ServerMessage::UndoState {
-                                            can_undo,
-                                            can_redo,
-                                        };
+                                        let undo_state_msg =
+                                            ServerMessage::UndoState { can_undo, can_redo };
                                         if !ops_room
-                                            .send_to_user_if_current(user_id, &ops_connection_sender, &undo_state_msg)
+                                            .send_to_user_if_current(
+                                                user_id,
+                                                &ops_connection_sender,
+                                                &undo_state_msg,
+                                            )
                                             .await
                                         {
                                             tracing::debug!(

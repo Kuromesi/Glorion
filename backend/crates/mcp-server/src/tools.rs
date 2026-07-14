@@ -249,7 +249,11 @@ impl TripPlanMcpServer {
             note: None,
         };
         let ctx = OpContext::new(user_id, ActorKind::User);
-        match self.point_service.add_point(plan_id, user_id, req, &ctx).await {
+        match self
+            .point_service
+            .add_point(plan_id, user_id, req, &ctx)
+            .await
+        {
             Ok(point) => {
                 serde_json::to_string_pretty(&point).unwrap_or_else(|e| format!("Error: {e}"))
             }

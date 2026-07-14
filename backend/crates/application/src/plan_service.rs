@@ -512,7 +512,9 @@ mod tests {
 
         // resource_version matches sample_plan's (1)
         let ctx = OpContext::new(editor_id, ActorKind::User);
-        let result = svc.update_plan(plan_id, editor_id, update_req(1), &ctx).await;
+        let result = svc
+            .update_plan(plan_id, editor_id, update_req(1), &ctx)
+            .await;
         assert!(result.is_ok());
     }
 
@@ -528,7 +530,9 @@ mod tests {
         let svc = service(plan_repo, MockMemberRepo::default());
 
         let ctx = OpContext::new(owner_id, ActorKind::User);
-        let result = svc.update_plan(plan_id, owner_id, update_req(2), &ctx).await;
+        let result = svc
+            .update_plan(plan_id, owner_id, update_req(2), &ctx)
+            .await;
         assert!(matches!(result, Err(DomainError::VersionConflict)));
     }
 

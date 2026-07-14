@@ -17,11 +17,10 @@ use infrastructure::{
     comment_repo::PgCommentRepository, connection_repo::PgConnectionRepository,
     custom_model_repo::PgCustomModelRepository, db, friend_repo::PgFriendRepository,
     member_repo::PgMemberRepository, open_meteo_provider::OpenMeteoProvider,
-    openweathermap_provider::OpenWeatherMapProvider,
-    operation_log_repo::PgOperationLogRepository, plan_repo::PgPlanRepository,
-    point_repo::PgPointRepository, rating_repo::PgRatingRepository, route_repo::PgRouteRepository,
-    settings_repo::PgSettingsRepository, undo_tx_repo::PgUndoTxRepository,
-    user_repo::PgUserRepository,
+    openweathermap_provider::OpenWeatherMapProvider, operation_log_repo::PgOperationLogRepository,
+    plan_repo::PgPlanRepository, point_repo::PgPointRepository, rating_repo::PgRatingRepository,
+    route_repo::PgRouteRepository, settings_repo::PgSettingsRepository,
+    undo_tx_repo::PgUndoTxRepository, user_repo::PgUserRepository,
 };
 use std::collections::HashMap;
 use std::sync::Arc;

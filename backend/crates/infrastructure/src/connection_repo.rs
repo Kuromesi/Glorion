@@ -96,16 +96,18 @@ impl ConnectionRepository for PgConnectionRepository {
 
         // Read the existing (possibly soft-deleted) row so we can tell whether
         // this upsert is a fresh Create or a resurrection/Update.
-        let before = sqlx::query("SELECT * FROM plan_connections \
-             WHERE plan_id = $1 AND from_point_id = $2 AND to_point_id = $3")
-            .bind(plan_id)
-            .bind(req.from_point_id)
-            .bind(req.to_point_id)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(crate::map_db_err)?
-            .map(|r| map_row(&r))
-            .transpose()?;
+        let before = sqlx::query(
+            "SELECT * FROM plan_connections \
+             WHERE plan_id = $1 AND from_point_id = $2 AND to_point_id = $3",
+        )
+        .bind(plan_id)
+        .bind(req.from_point_id)
+        .bind(req.to_point_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(crate::map_db_err)?
+        .map(|r| map_row(&r))
+        .transpose()?;
 
         let mode = req.mode.as_deref().unwrap_or("walking");
         let row = sqlx::query(
@@ -212,12 +214,7 @@ impl ConnectionRepository for PgConnectionRepository {
         Ok(updated)
     }
 
-    async fn delete(
-        &self,
-        plan_id: Uuid,
-        id: Uuid,
-        ctx: &OpContext,
-    ) -> Result<(), DomainError> {
+    async fn delete(&self, plan_id: Uuid, id: Uuid, ctx: &OpContext) -> Result<(), DomainError> {
         let mut tx = self.pool.begin().await.map_err(crate::map_db_err)?;
 
         let before = fetch_connection_in_tx(&mut tx, plan_id, id).await?;
@@ -278,11 +275,7 @@ impl ConnectionRepository for PgConnectionRepository {
         map_row(&row)
     }
 
-    async fn remove_connection_for_undo(
-        &self,
-        plan_id: Uuid,
-        id: Uuid,
-    ) -> Result<(), DomainError> {
+    async fn remove_connection_for_undo(&self, plan_id: Uuid, id: Uuid) -> Result<(), DomainError> {
         let result = sqlx::query(
             "UPDATE plan_connections SET deleted_at = NOW(), resource_version = resource_version + 1 \
              WHERE id = $1 AND plan_id = $2",

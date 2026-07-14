@@ -24,7 +24,9 @@ fn map_op_row(row: &sqlx::postgres::PgRow) -> Result<OperationRow, DomainError> 
     let entity_type_str: String = row.try_get("entity_type").map_err(crate::map_db_err)?;
     let op_kind_str: String = row.try_get("op_kind").map_err(crate::map_db_err)?;
     let entity_type = EntityType::parse(&entity_type_str).ok_or_else(|| {
-        DomainError::Internal(format!("unknown entity_type in plan_operations: {entity_type_str}"))
+        DomainError::Internal(format!(
+            "unknown entity_type in plan_operations: {entity_type_str}"
+        ))
     })?;
     let op_kind = OpKind::parse(&op_kind_str).ok_or_else(|| {
         DomainError::Internal(format!("unknown op_kind in plan_operations: {op_kind_str}"))
@@ -89,10 +91,7 @@ impl OperationLogRepository for PgOperationLogRepository {
         for r in &rows {
             mapped.push(map_op_row(r)?);
         }
-        let actor_user_id = mapped
-            .first()
-            .map(|r| r.actor_user_id)
-            .unwrap_or(user_id);
+        let actor_user_id = mapped.first().map(|r| r.actor_user_id).unwrap_or(user_id);
         Ok(Some(ActionGroup {
             action_id,
             actor_user_id,
@@ -140,10 +139,7 @@ impl OperationLogRepository for PgOperationLogRepository {
         for r in &rows {
             mapped.push(map_op_row(r)?);
         }
-        let actor_user_id = mapped
-            .first()
-            .map(|r| r.actor_user_id)
-            .unwrap_or(user_id);
+        let actor_user_id = mapped.first().map(|r| r.actor_user_id).unwrap_or(user_id);
         Ok(Some(ActionGroup {
             action_id,
             actor_user_id,
@@ -231,11 +227,7 @@ impl OperationLogRepository for PgOperationLogRepository {
         Ok(next)
     }
 
-    async fn set_expected_version(
-        &self,
-        op_row_id: Uuid,
-        version: i32,
-    ) -> Result<(), DomainError> {
+    async fn set_expected_version(&self, op_row_id: Uuid, version: i32) -> Result<(), DomainError> {
         sqlx::query("UPDATE plan_operations SET expected_version = $2 WHERE id = $1")
             .bind(op_row_id)
             .bind(version)

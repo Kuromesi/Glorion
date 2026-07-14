@@ -435,7 +435,9 @@ mod tests {
         let svc = make_service(owner_id, plan_id, Uuid::new_v4());
 
         let ctx = OpContext::new(owner_id, ActorKind::User);
-        let result = svc.add_connection(plan_id, owner_id, create_req(), &ctx).await;
+        let result = svc
+            .add_connection(plan_id, owner_id, create_req(), &ctx)
+            .await;
         assert!(result.is_ok());
     }
 
@@ -452,7 +454,9 @@ mod tests {
         );
 
         let ctx = OpContext::new(editor_id, ActorKind::User);
-        let result = svc.add_connection(plan_id, editor_id, create_req(), &ctx).await;
+        let result = svc
+            .add_connection(plan_id, editor_id, create_req(), &ctx)
+            .await;
         assert!(result.is_ok());
     }
 
@@ -482,7 +486,9 @@ mod tests {
             make_service_with_membership(owner_id, plan_id, conn_id, editor(plan_id, editor_id));
 
         let ctx = OpContext::new(editor_id, ActorKind::User);
-        let result = svc.delete_connection(plan_id, conn_id, editor_id, &ctx).await;
+        let result = svc
+            .delete_connection(plan_id, conn_id, editor_id, &ctx)
+            .await;
         assert!(result.is_ok());
     }
 
@@ -495,7 +501,9 @@ mod tests {
         let svc = make_service(owner_id, plan_id, Uuid::new_v4());
 
         let ctx = OpContext::new(stranger_id, ActorKind::User);
-        let result = svc.add_connection(plan_id, stranger_id, create_req(), &ctx).await;
+        let result = svc
+            .add_connection(plan_id, stranger_id, create_req(), &ctx)
+            .await;
         assert!(matches!(result, Err(DomainError::Forbidden(_))));
     }
 
@@ -518,7 +526,9 @@ mod tests {
         );
 
         let ctx = OpContext::new(member_id, ActorKind::User);
-        let result = svc.add_connection(plan_id, member_id, create_req(), &ctx).await;
+        let result = svc
+            .add_connection(plan_id, member_id, create_req(), &ctx)
+            .await;
         assert!(matches!(result, Err(DomainError::Forbidden(_))));
     }
 
@@ -531,7 +541,9 @@ mod tests {
         let svc = make_service(owner_id, plan_id, conn_id);
 
         let ctx = OpContext::new(stranger_id, ActorKind::User);
-        let result = svc.delete_connection(plan_id, conn_id, stranger_id, &ctx).await;
+        let result = svc
+            .delete_connection(plan_id, conn_id, stranger_id, &ctx)
+            .await;
         assert!(matches!(result, Err(DomainError::Forbidden(_))));
     }
 
@@ -550,7 +562,9 @@ mod tests {
         );
 
         let ctx = OpContext::new(owner_id, ActorKind::User);
-        let result = svc.add_connection(plan_id, owner_id, create_req(), &ctx).await;
+        let result = svc
+            .add_connection(plan_id, owner_id, create_req(), &ctx)
+            .await;
         assert!(matches!(result, Err(DomainError::NotFound(_))));
     }
 }

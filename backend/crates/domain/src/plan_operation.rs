@@ -192,7 +192,10 @@ mod tests {
     #[test]
     fn entity_and_op_kind_str_round_trip() {
         assert_eq!(EntityType::Point.as_str(), "point");
-        assert_eq!(EntityType::parse("connection"), Some(EntityType::Connection));
+        assert_eq!(
+            EntityType::parse("connection"),
+            Some(EntityType::Connection)
+        );
         assert_eq!(OpKind::Delete.as_str(), "delete");
         assert_eq!(OpKind::parse("create"), Some(OpKind::Create));
     }
@@ -211,10 +214,36 @@ mod tests {
     fn action_group_preserves_row_order() {
         let a = Uuid::new_v4();
         let rows = vec![
-            OperationRow { id: Uuid::new_v4(), action_id: a, seq: 5, actor_user_id: a, entity_type: EntityType::Point, entity_id: Uuid::new_v4(), op_kind: OpKind::Update, before: Some(serde_json::json!({"x":1})), after: Some(serde_json::json!({"x":2})), expected_version: Some(3) },
-            OperationRow { id: Uuid::new_v4(), action_id: a, seq: 6, actor_user_id: a, entity_type: EntityType::Connection, entity_id: Uuid::new_v4(), op_kind: OpKind::Delete, before: Some(serde_json::json!({})), after: None, expected_version: None },
+            OperationRow {
+                id: Uuid::new_v4(),
+                action_id: a,
+                seq: 5,
+                actor_user_id: a,
+                entity_type: EntityType::Point,
+                entity_id: Uuid::new_v4(),
+                op_kind: OpKind::Update,
+                before: Some(serde_json::json!({"x":1})),
+                after: Some(serde_json::json!({"x":2})),
+                expected_version: Some(3),
+            },
+            OperationRow {
+                id: Uuid::new_v4(),
+                action_id: a,
+                seq: 6,
+                actor_user_id: a,
+                entity_type: EntityType::Connection,
+                entity_id: Uuid::new_v4(),
+                op_kind: OpKind::Delete,
+                before: Some(serde_json::json!({})),
+                after: None,
+                expected_version: None,
+            },
         ];
-        let g = ActionGroup { action_id: a, actor_user_id: a, rows };
+        let g = ActionGroup {
+            action_id: a,
+            actor_user_id: a,
+            rows,
+        };
         assert_eq!(g.rows[0].seq, 5);
         assert_eq!(g.rows[1].op_kind, OpKind::Delete);
     }

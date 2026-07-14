@@ -80,9 +80,8 @@ fn new_plan_op(
     before: Option<&TripPlan>,
     after: Option<&TripPlan>,
 ) -> NewOperation {
-    let to_val = |p: Option<&TripPlan>| {
-        p.map(|p| serde_json::to_value(p).expect("TripPlan serializes"))
-    };
+    let to_val =
+        |p: Option<&TripPlan>| p.map(|p| serde_json::to_value(p).expect("TripPlan serializes"));
     NewOperation {
         plan_id,
         action_id: ctx.action_id,

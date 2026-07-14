@@ -65,41 +65,35 @@ impl UndoTxRepository for PgUndoTxRepository {
         for op in &ops {
             if let Some(expected) = op.expected_version {
                 let current_version: Option<i32> = match op.entity_type {
-                    EntityType::Point => {
-                        sqlx::query_scalar(
-                            "SELECT resource_version FROM plan_points \
+                    EntityType::Point => sqlx::query_scalar(
+                        "SELECT resource_version FROM plan_points \
                              WHERE id = $1 AND plan_id = $2 AND deleted_at IS NULL \
                              FOR UPDATE",
-                        )
-                        .bind(op.entity_id)
-                        .bind(plan_id)
-                        .fetch_optional(&mut *tx)
-                        .await
-                        .map_err(crate::map_db_err)?
-                    }
-                    EntityType::Connection => {
-                        sqlx::query_scalar(
-                            "SELECT resource_version FROM plan_connections \
+                    )
+                    .bind(op.entity_id)
+                    .bind(plan_id)
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(crate::map_db_err)?,
+                    EntityType::Connection => sqlx::query_scalar(
+                        "SELECT resource_version FROM plan_connections \
                              WHERE id = $1 AND plan_id = $2 AND deleted_at IS NULL \
                              FOR UPDATE",
-                        )
-                        .bind(op.entity_id)
-                        .bind(plan_id)
-                        .fetch_optional(&mut *tx)
-                        .await
-                        .map_err(crate::map_db_err)?
-                    }
-                    EntityType::Plan => {
-                        sqlx::query_scalar(
-                            "SELECT resource_version FROM trip_plans \
+                    )
+                    .bind(op.entity_id)
+                    .bind(plan_id)
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(crate::map_db_err)?,
+                    EntityType::Plan => sqlx::query_scalar(
+                        "SELECT resource_version FROM trip_plans \
                              WHERE id = $1 AND deleted_at IS NULL \
                              FOR UPDATE",
-                        )
-                        .bind(op.entity_id)
-                        .fetch_optional(&mut *tx)
-                        .await
-                        .map_err(crate::map_db_err)?
-                    }
+                    )
+                    .bind(op.entity_id)
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(crate::map_db_err)?,
                 };
                 match current_version {
                     Some(v) if v == expected => {} // OK
@@ -499,9 +493,8 @@ impl UndoTxRepository for PgUndoTxRepository {
 
             if let Some(pr) = plan_row {
                 let plan = crate::plan_repo::map_row_to_trip_plan(&pr)?;
-                let plan_json = serde_json::to_value(&plan).map_err(|e| {
-                    DomainError::Internal(format!("failed to serialize plan: {e}"))
-                })?;
+                let plan_json = serde_json::to_value(&plan)
+                    .map_err(|e| DomainError::Internal(format!("failed to serialize plan: {e}")))?;
                 changes.push(EntityChange {
                     entity_type: EntityType::Plan,
                     entity_id: plan.id,
