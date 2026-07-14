@@ -581,7 +581,7 @@ pub trait UndoTxRepository: Send + Sync {
     /// Single DB transaction, all-or-nothing:
     /// 1. For each op with expected_version=Some(v): SELECT the entity row FOR UPDATE
     ///    (live only, deleted_at IS NULL) and if its resource_version != v (or it's
-    ///    absent), roll back and return DomainError::VersionConflict.
+    ///    absent), roll back and return DomainError::Conflict("stale_undo").
     /// 2. Apply each op in the given order (restore/remove + cascade + endpoint skip).
     /// 3. For each RESTORE op, UPDATE plan_operations SET expected_version = new version.
     /// 4. If recompute_cities: derive from live points, UPDATE trip_plans, push Plan Upsert.

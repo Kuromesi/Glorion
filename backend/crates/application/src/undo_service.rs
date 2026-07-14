@@ -260,7 +260,7 @@ mod tests {
     };
     use rust_decimal::Decimal;
     use std::str::FromStr;
-    use std::sync::Mutex;
+    use std::sync::{Arc, Mutex};
 
     // ── helpers ────────────────────────────────────────────────────────
 
@@ -429,38 +429,54 @@ mod tests {
     }
 
     /// Records what UndoService passes to commit_action.
-    struct MockUndoTx {
-        result: Result<Vec<EntityChange>, DomainError>,
-        captured_ops: Mutex<Vec<UndoTxOp>>,
-        captured_status: Mutex<Option<String>>,
-        captured_undo_seq: Mutex<Option<Option<i64>>>,
-        captured_recompute: Mutex<Option<bool>>,
+    #[derive(Debug, Clone)]
+    struct CapturedCommit {
+        ops: Vec<UndoTxOp>,
+        status: String,
+        undo_seq: Option<i64>,
+        recompute_cities: bool,
     }
 
-    impl MockUndoTx {
+    struct MockUndoTxHandle {
+        captured: Arc<Mutex<Option<CapturedCommit>>>,
+        result: Arc<Mutex<Result<Vec<EntityChange>, DomainError>>>,
+    }
+
+    impl Clone for MockUndoTxHandle {
+        fn clone(&self) -> Self {
+            Self {
+                captured: Arc::clone(&self.captured),
+                result: Arc::clone(&self.result),
+            }
+        }
+    }
+
+    impl MockUndoTxHandle {
         fn ok(changes: Vec<EntityChange>) -> Self {
             Self {
-                result: Ok(changes),
-                captured_ops: Mutex::new(vec![]),
-                captured_status: Mutex::new(None),
-                captured_undo_seq: Mutex::new(None),
-                captured_recompute: Mutex::new(None),
+                captured: Arc::new(Mutex::new(None)),
+                result: Arc::new(Mutex::new(Ok(changes))),
             }
         }
 
         fn err(e: DomainError) -> Self {
             Self {
-                result: Err(e),
-                captured_ops: Mutex::new(vec![]),
-                captured_status: Mutex::new(None),
-                captured_undo_seq: Mutex::new(None),
-                captured_recompute: Mutex::new(None),
+                captured: Arc::new(Mutex::new(None)),
+                result: Arc::new(Mutex::new(Err(e))),
             }
+        }
+
+        fn get_captured(&self) -> Option<CapturedCommit> {
+            self.captured.lock().unwrap().clone()
+        }
+
+        fn was_called(&self) -> bool {
+            self.captured.lock().unwrap().is_some()
         }
     }
 
     #[async_trait]
-    impl UndoTxRepository for MockUndoTx {
+    impl UndoTxRepository for MockUndoTxHandle {
         async fn commit_action(
             &self,
             _plan_id: Uuid,
@@ -470,12 +486,15 @@ mod tests {
             undo_seq: Option<i64>,
             recompute_cities: bool,
         ) -> Result<Vec<EntityChange>, DomainError> {
-            *self.captured_ops.lock().unwrap() = ops;
-            *self.captured_status.lock().unwrap() = Some(new_status.to_string());
-            *self.captured_undo_seq.lock().unwrap() = Some(undo_seq);
-            *self.captured_recompute.lock().unwrap() = Some(recompute_cities);
+            *self.captured.lock().unwrap() = Some(CapturedCommit {
+                ops,
+                status: new_status.to_string(),
+                undo_seq,
+                recompute_cities,
+            });
             // Clone the canned result.
-            match &self.result {
+            let guard = self.result.lock().unwrap();
+            match &*guard {
                 Ok(changes) => Ok(changes.clone()),
                 Err(e) => Err(match e {
                     DomainError::Conflict(msg) => DomainError::Conflict(msg.clone()),
@@ -620,25 +639,27 @@ mod tests {
 
     fn build_service(
         op_log: MockOpLog,
-        undo_tx: MockUndoTx,
+        undo_tx: MockUndoTxHandle,
         plan: TripPlan,
         members: Vec<PlanMember>,
-    ) -> UndoService {
-        UndoService::new(
+    ) -> (UndoService, MockUndoTxHandle) {
+        let handle = undo_tx.clone();
+        let svc = UndoService::new(
             Arc::new(op_log),
             Arc::new(undo_tx),
             Arc::new(MockPlanRepo {
                 plan: Mutex::new(plan),
             }),
             Arc::new(MockMemberRepo { members }),
-        )
+        );
+        (svc, handle)
     }
 
     // ── Tests ──────────────────────────────────────────────────────────
 
     /// Single-user undo of an update: asserts one op with apply=Restore,
-    /// expected_version=Some(v), new_status="undone", recompute_cities=false
-    /// (no point involved), and outcome.changes echoes commit_action's return.
+    /// expected_version=Some(v), new_status="undone", recompute_cities=true
+    /// (point involved), and outcome.changes echoes commit_action's return.
     #[tokio::test]
     async fn undo_single_user_update_action() {
         let owner = Uuid::new_v4();
@@ -681,15 +702,26 @@ mod tests {
             entity_id: point_id,
             kind: EntityChangeKind::Upsert(before_snap),
         }];
-        let undo_tx = MockUndoTx::ok(canned_changes.clone());
+        let undo_tx = MockUndoTxHandle::ok(canned_changes.clone());
 
-        let svc = build_service(op_log, undo_tx, plan, vec![]);
+        let (svc, tx_handle) = build_service(op_log, undo_tx, plan, vec![]);
         let outcome = svc.undo(plan_id, owner).await.unwrap();
 
         assert_eq!(outcome.changes.len(), 1);
         assert_eq!(outcome.changes[0].entity_id, point_id);
         assert!(!outcome.can_undo);
         assert!(outcome.can_redo);
+
+        // Verify what UndoService passed to commit_action.
+        let cap = tx_handle.get_captured().expect("commit_action was called");
+        assert_eq!(cap.status, "undone");
+        assert_eq!(cap.undo_seq, Some(1));
+        assert!(cap.recompute_cities, "undo of point update must recompute cities");
+        assert_eq!(cap.ops.len(), 1);
+        assert!(matches!(cap.ops[0].apply, UndoTxApply::Restore(_)));
+        assert_eq!(cap.ops[0].expected_version, Some(2));
+        assert_eq!(cap.ops[0].entity_type, EntityType::Point);
+        assert_eq!(cap.ops[0].entity_id, point_id);
     }
 
     /// Undo of create (point): op apply=Remove, expected=Some(create version),
@@ -724,17 +756,27 @@ mod tests {
         };
 
         let op_log = MockOpLog::new(Some(group), None, false, true, 1);
-        let undo_tx = MockUndoTx::ok(vec![EntityChange {
+        let undo_tx = MockUndoTxHandle::ok(vec![EntityChange {
             entity_type: EntityType::Point,
             entity_id: point_id,
             kind: EntityChangeKind::Remove,
         }]);
 
-        let svc = build_service(op_log, undo_tx, plan, vec![]);
+        let (svc, tx_handle) = build_service(op_log, undo_tx, plan, vec![]);
         let outcome = svc.undo(plan_id, owner).await.unwrap();
 
         assert_eq!(outcome.changes.len(), 1);
         assert!(matches!(outcome.changes[0].kind, EntityChangeKind::Remove));
+
+        // Verify captured ops.
+        let cap = tx_handle.get_captured().expect("commit_action was called");
+        assert_eq!(cap.status, "undone");
+        assert_eq!(cap.undo_seq, Some(1));
+        assert!(cap.recompute_cities, "undo of point create must recompute cities");
+        assert_eq!(cap.ops.len(), 1);
+        assert!(matches!(cap.ops[0].apply, UndoTxApply::Remove));
+        assert_eq!(cap.ops[0].expected_version, Some(1));
+        assert_eq!(cap.ops[0].entity_type, EntityType::Point);
     }
 
     /// Undo of delete group (point+connection): two ops in reverse seq, both
@@ -773,12 +815,14 @@ mod tests {
 
         // Connection delete has seq=1, point delete has seq=2.
         // Undo should apply in reverse: point first (seq=2), then connection (seq=1).
+        let conn_row_id = Uuid::new_v4();
+        let point_row_id = Uuid::new_v4();
         let group = ActionGroup {
             action_id,
             actor_user_id: owner,
             rows: vec![
                 OperationRow {
-                    id: Uuid::new_v4(),
+                    id: conn_row_id,
                     action_id,
                     seq: 1,
                     actor_user_id: owner,
@@ -787,10 +831,10 @@ mod tests {
                     op_kind: OpKind::Delete,
                     before: Some(conn_before.clone()),
                     after: None,
-                    expected_version: None,
+                    expected_version: Some(5),
                 },
                 OperationRow {
-                    id: Uuid::new_v4(),
+                    id: point_row_id,
                     action_id,
                     seq: 2,
                     actor_user_id: owner,
@@ -799,13 +843,13 @@ mod tests {
                     op_kind: OpKind::Delete,
                     before: Some(point_before.clone()),
                     after: None,
-                    expected_version: None,
+                    expected_version: Some(7),
                 },
             ],
         };
 
         let op_log = MockOpLog::new(Some(group), None, false, true, 1);
-        let undo_tx = MockUndoTx::ok(vec![
+        let undo_tx = MockUndoTxHandle::ok(vec![
             EntityChange {
                 entity_type: EntityType::Point,
                 entity_id: point_id,
@@ -818,7 +862,7 @@ mod tests {
             },
         ]);
 
-        let svc = build_service(op_log, undo_tx, plan, vec![]);
+        let (svc, tx_handle) = build_service(op_log, undo_tx, plan, vec![]);
         let outcome = svc.undo(plan_id, owner).await.unwrap();
 
         // Two changes echoed from commit_action.
@@ -826,6 +870,23 @@ mod tests {
         // Reverse order: point (seq=2) first, then connection (seq=1).
         assert_eq!(outcome.changes[0].entity_type, EntityType::Point);
         assert_eq!(outcome.changes[1].entity_type, EntityType::Connection);
+
+        // Verify captured ops are in REVERSE seq order, both Restore.
+        let cap = tx_handle.get_captured().expect("commit_action was called");
+        assert_eq!(cap.status, "undone");
+        assert_eq!(cap.undo_seq, Some(1));
+        assert!(cap.recompute_cities, "undo involving points must recompute cities");
+        assert_eq!(cap.ops.len(), 2);
+        // First op: point (seq=2, reversed to front).
+        assert!(matches!(cap.ops[0].apply, UndoTxApply::Restore(_)));
+        assert_eq!(cap.ops[0].entity_type, EntityType::Point);
+        assert_eq!(cap.ops[0].entity_id, point_id);
+        assert_eq!(cap.ops[0].expected_version, None, "undo of delete skips verify (entity absent)");
+        // Second op: connection (seq=1).
+        assert!(matches!(cap.ops[1].apply, UndoTxApply::Restore(_)));
+        assert_eq!(cap.ops[1].entity_type, EntityType::Connection);
+        assert_eq!(cap.ops[1].entity_id, conn_id);
+        assert_eq!(cap.ops[1].expected_version, None, "undo of delete skips verify (entity absent)");
     }
 
     /// Conflict: commit_action returns VersionConflict → undo propagates it.
@@ -862,14 +923,16 @@ mod tests {
         };
 
         let op_log = MockOpLog::new(Some(group), None, true, false, 1);
-        let undo_tx = MockUndoTx::err(DomainError::Conflict("stale_undo".into()));
+        let undo_tx = MockUndoTxHandle::err(DomainError::Conflict("stale_undo".into()));
 
-        let svc = build_service(op_log, undo_tx, plan, vec![]);
+        let (svc, tx_handle) = build_service(op_log, undo_tx, plan, vec![]);
         let result = svc.undo(plan_id, owner).await;
 
         assert!(result.is_err());
         let err = result.unwrap_err();
         assert!(matches!(err, DomainError::Conflict(msg) if msg == "stale_undo"));
+        // Verify commit_action WAS called (error propagated from inside).
+        assert!(tx_handle.was_called(), "commit_action should have been called");
     }
 
     /// Two-user isolation: undo_target None → no-op, commit_action NOT called.
@@ -883,14 +946,16 @@ mod tests {
         let member = make_member(plan_id, user_b);
 
         let op_log = MockOpLog::new(None, None, false, false, 1);
-        let undo_tx = MockUndoTx::ok(vec![]);
+        let undo_tx = MockUndoTxHandle::ok(vec![]);
 
-        let svc = build_service(op_log, undo_tx, plan, vec![member]);
+        let (svc, tx_handle) = build_service(op_log, undo_tx, plan, vec![member]);
         let outcome = svc.undo(plan_id, user_b).await.unwrap();
 
         assert!(outcome.changes.is_empty());
         assert!(!outcome.can_undo);
         assert!(!outcome.can_redo);
+        // Verify commit_action was NOT called when there's nothing to undo.
+        assert!(!tx_handle.was_called(), "commit_action should not be called for no-op undo");
     }
 
     /// Redo after undo: uses redo_target, forward order, new_status="applied",
@@ -930,13 +995,13 @@ mod tests {
         };
 
         let op_log = MockOpLog::new(None, Some(group), true, false, 1);
-        let undo_tx = MockUndoTx::ok(vec![EntityChange {
+        let undo_tx = MockUndoTxHandle::ok(vec![EntityChange {
             entity_type: EntityType::Point,
             entity_id: point_id,
             kind: EntityChangeKind::Upsert(after_snap),
         }]);
 
-        let svc = build_service(op_log, undo_tx, plan, vec![]);
+        let (svc, tx_handle) = build_service(op_log, undo_tx, plan, vec![]);
         let outcome = svc.redo(plan_id, owner).await.unwrap();
 
         assert_eq!(outcome.changes.len(), 1);
@@ -946,6 +1011,15 @@ mod tests {
         ));
         assert!(outcome.can_undo);
         assert!(!outcome.can_redo);
+
+        // Verify captured ops use redo path semantics.
+        let cap = tx_handle.get_captured().expect("commit_action was called");
+        assert_eq!(cap.status, "applied");
+        assert_eq!(cap.undo_seq, None, "redo must not set undo_seq");
+        assert!(cap.recompute_cities, "redo of point update must recompute cities");
+        assert_eq!(cap.ops.len(), 1);
+        assert!(matches!(cap.ops[0].apply, UndoTxApply::Restore(_)));
+        assert_eq!(cap.ops[0].expected_version, Some(3));
     }
 
     /// Redo-of-create: op apply=Restore(after), expected_version=None.
@@ -978,13 +1052,13 @@ mod tests {
         };
 
         let op_log = MockOpLog::new(None, Some(group), true, false, 1);
-        let undo_tx = MockUndoTx::ok(vec![EntityChange {
+        let undo_tx = MockUndoTxHandle::ok(vec![EntityChange {
             entity_type: EntityType::Point,
             entity_id: point_id,
             kind: EntityChangeKind::Upsert(after_snap),
         }]);
 
-        let svc = build_service(op_log, undo_tx, plan, vec![]);
+        let (svc, tx_handle) = build_service(op_log, undo_tx, plan, vec![]);
         let outcome = svc.redo(plan_id, owner).await.unwrap();
 
         assert_eq!(outcome.changes.len(), 1);
@@ -993,6 +1067,18 @@ mod tests {
             EntityChangeKind::Upsert(_)
         ));
         assert_eq!(outcome.changes[0].entity_id, point_id);
+
+        // Verify captured ops: redo of create → Restore with expected_version=None.
+        let cap = tx_handle.get_captured().expect("commit_action was called");
+        assert_eq!(cap.status, "applied");
+        assert_eq!(cap.undo_seq, None);
+        assert!(cap.recompute_cities);
+        assert_eq!(cap.ops.len(), 1);
+        assert!(matches!(cap.ops[0].apply, UndoTxApply::Restore(_)));
+        assert_eq!(
+            cap.ops[0].expected_version, None,
+            "redo of create should skip in-tx verify (entity absent)"
+        );
     }
 
     /// note_forward_edit must call mark_user_undone_obsolete and return fresh state.
@@ -1003,8 +1089,8 @@ mod tests {
         let plan_id = plan.id;
 
         let op_log = MockOpLog::new(None, None, true, false, 1);
-        let undo_tx = MockUndoTx::ok(vec![]);
-        let svc = build_service(op_log, undo_tx, plan, vec![]);
+        let undo_tx = MockUndoTxHandle::ok(vec![]);
+        let (svc, _tx_handle) = build_service(op_log, undo_tx, plan, vec![]);
 
         let (can_undo, can_redo) = svc.note_forward_edit(plan_id, owner).await.unwrap();
 

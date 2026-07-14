@@ -21,7 +21,7 @@ impl PgPlanRepository {
     }
 }
 
-fn visibility_to_str(v: PlanVisibility) -> &'static str {
+pub(crate) fn visibility_to_str(v: PlanVisibility) -> &'static str {
     match v {
         PlanVisibility::Private => "private",
         PlanVisibility::Friends => "friends",

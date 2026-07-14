@@ -36,7 +36,8 @@ impl UndoTxRepository for PgUndoTxRepository {
                     EntityType::Point => {
                         sqlx::query_scalar(
                             "SELECT resource_version FROM plan_points \
-                             WHERE id = $1 AND plan_id = $2 AND deleted_at IS NULL",
+                             WHERE id = $1 AND plan_id = $2 AND deleted_at IS NULL \
+                             FOR UPDATE",
                         )
                         .bind(op.entity_id)
                         .bind(plan_id)
@@ -47,7 +48,8 @@ impl UndoTxRepository for PgUndoTxRepository {
                     EntityType::Connection => {
                         sqlx::query_scalar(
                             "SELECT resource_version FROM plan_connections \
-                             WHERE id = $1 AND plan_id = $2 AND deleted_at IS NULL",
+                             WHERE id = $1 AND plan_id = $2 AND deleted_at IS NULL \
+                             FOR UPDATE",
                         )
                         .bind(op.entity_id)
                         .bind(plan_id)
@@ -58,7 +60,8 @@ impl UndoTxRepository for PgUndoTxRepository {
                     EntityType::Plan => {
                         sqlx::query_scalar(
                             "SELECT resource_version FROM trip_plans \
-                             WHERE id = $1 AND deleted_at IS NULL",
+                             WHERE id = $1 AND deleted_at IS NULL \
+                             FOR UPDATE",
                         )
                         .bind(op.entity_id)
                         .fetch_optional(&mut *tx)
@@ -237,11 +240,7 @@ impl UndoTxRepository for PgUndoTxRepository {
                                         "failed to deserialize plan snapshot: {e}"
                                     ))
                                 })?;
-                            let vis_str = match snap.visibility {
-                                domain::trip_plan::PlanVisibility::Private => "private",
-                                domain::trip_plan::PlanVisibility::Friends => "friends",
-                                domain::trip_plan::PlanVisibility::Public => "public",
-                            };
+                            let vis_str = crate::plan_repo::visibility_to_str(snap.visibility);
                             let row = sqlx::query(
                                 "UPDATE trip_plans SET \
                                     title = $1, cities = $2, start_date = $3, end_date = $4, \
