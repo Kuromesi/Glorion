@@ -46,6 +46,33 @@ describe('toPanelMessages', () => {
     expect(panel[0].answeredValue).toBeUndefined()
   })
 
+  it('rebuilds a free-text-only question (no options) from persisted tool_calls', () => {
+    const panel = toPanelMessages([
+      msg({
+        role: 'assistant',
+        content: '你想去天津的哪个区域？',
+        tool_calls: {
+          question: {
+            question: '你想去天津的哪个区域？',
+            options: [],
+            allow_free_text: true,
+          },
+        },
+      }),
+    ])
+
+    expect(panel).toHaveLength(1)
+    expect(panel[0]).toMatchObject({
+      role: 'ai',
+      text: '你想去天津的哪个区域？',
+      question: {
+        question: '你想去天津的哪个区域？',
+        options: [],
+        allowFreeText: true,
+      },
+    })
+  })
+
   it('marks a question answered from the following user message', () => {
     const panel = toPanelMessages([
       msg({

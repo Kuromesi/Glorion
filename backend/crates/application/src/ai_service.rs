@@ -760,7 +760,8 @@ impl AiService {
              - 使用 validate_plan 检查行程是否过满、空天、缺少停留时长或距离过长\n\
              - 使用 optimize_day 给出某天顺序优化建议，用户确认后再调用 move_point 保存\n\
              - 使用 calculate_route 计算某天路线；如果用户只是要候选建议，请先解释建议，用户确认后再落盘\n\
-             - 当缺少一个会显著影响行程的偏好时，使用 ask_user 一次只问一个问题，并提供 2-4 个短选项；问完后停止并等待用户回答，不要一次抛出多段问题\n\
+             - 当缺少一个会显著影响行程的偏好时，必须调用 ask_user 工具来提问，一次只问一个问题，并提供 2-4 个短选项；绝不要在正文里直接写出问题和选项然后停下（那样用户看不到任何可点击的选项，会卡住）——提问一律走 ask_user 工具\n\
+             - 问完后停止并等待用户回答，不要一次抛出多段问题\n\
              - 最多问一轮澄清就要开始规划；不要连续追问，也不要问一个答案已被用户上一句隐含或已经回答过的问题\n\
              - 如果用户放权（例如「都行」「你决定」「都帮我规划」「随便安排」「按你的建议来」），不要再用 ask_user 追问，直接用合理默认继续规划\n"
         );
@@ -1046,19 +1047,26 @@ where
                 }
                 StreamedAssistantContent::ToolCall { tool_call, .. } => {
                     tool_call_count += 1;
-                    if tool_call.function.name == "ask_user"
-                        && let Some(question) =
+                    if tool_call.function.name == "ask_user" {
+                        if let Some(question) =
                             question_from_tool_args(&tool_call.function.arguments)
-                    {
-                        let content = question.question.clone();
-                        let _ = tx.send(SseEvent::Question(question.clone())).await;
-                        return StreamOutcome {
-                            content,
-                            question: Some(question),
-                            plan_options,
-                            status: StreamStatus::Completed,
-                            tool_call_count,
-                        };
+                        {
+                            let content = question.question.clone();
+                            let _ = tx.send(SseEvent::Question(question.clone())).await;
+                            return StreamOutcome {
+                                content,
+                                question: Some(question),
+                                plan_options,
+                                status: StreamStatus::Completed,
+                                tool_call_count,
+                            };
+                        }
+                        // ask_user with no usable question text: log so the silent
+                        // stall is visible in telemetry instead of vanishing.
+                        tracing::warn!(
+                            args = %tool_call.function.arguments,
+                            "ask_user tool call missing question text; no question emitted"
+                        );
                     }
                     if tool_call.function.name == "preview_plan_options"
                         && let Some(options) =
@@ -1264,8 +1272,15 @@ fn question_from_tool_args(args: &serde_json::Value) -> Option<SseQuestion> {
         })
         .unwrap_or_default();
 
+    // Do NOT drop the question when options are empty/malformed: the app always
+    // renders a built-in free-text entry, so a question with no buttons still
+    // reaches the user as a free-text prompt. Dropping it here used to strand the
+    // user on the intro sentence with no way to answer.
     if options.is_empty() {
-        return None;
+        tracing::warn!(
+            args = %args,
+            "ask_user produced no usable options; emitting free-text-only question"
+        );
     }
 
     Some(SseQuestion {
@@ -1510,6 +1525,98 @@ mod tests {
         .expect("question payload");
 
         assert!(question.allow_free_text);
+    }
+
+    #[test]
+    fn question_from_tool_args_keeps_question_when_options_empty() {
+        // The app always renders a built-in free-text entry, so a question with
+        // no usable options must still reach the user (degraded free-text prompt)
+        // rather than being silently dropped and stalling the stream.
+        let question = question_from_tool_args(&json!({
+            "question": "你想去天津的哪个区域？",
+            "options": []
+        }))
+        .expect("question payload survives empty options");
+
+        assert_eq!(question.question, "你想去天津的哪个区域？");
+        assert!(question.options.is_empty());
+        assert!(question.allow_free_text);
+    }
+
+    #[test]
+    fn question_from_tool_args_keeps_question_when_options_missing() {
+        let question = question_from_tool_args(&json!({
+            "question": "你想去天津的哪个区域？"
+        }))
+        .expect("question payload survives missing options");
+
+        assert!(question.options.is_empty());
+        assert!(question.allow_free_text);
+    }
+
+    #[test]
+    fn question_from_tool_args_rejects_empty_question() {
+        assert!(question_from_tool_args(&json!({ "question": "   ", "options": [] })).is_none());
+        assert!(question_from_tool_args(&json!({ "options": [] })).is_none());
+    }
+
+    #[test]
+    fn question_from_tool_args_degrades_malformed_options() {
+        // Non-array, junk objects, and blank labels all filter down to zero
+        // usable options — the question must still survive as a free-text prompt.
+        for options in [
+            json!("invalid"),
+            json!([{}]),
+            json!([{ "label": "   " }]),
+            json!([42, null, { "value": "no-label" }]),
+        ] {
+            let question = question_from_tool_args(&json!({
+                "question": "你想去天津的哪个区域？",
+                "options": options,
+            }))
+            .unwrap_or_else(|| panic!("question should survive malformed options: {options}"));
+            assert_eq!(question.question, "你想去天津的哪个区域？");
+            assert!(question.options.is_empty());
+            assert!(question.allow_free_text);
+        }
+    }
+
+    #[test]
+    fn question_from_tool_args_keeps_only_usable_options() {
+        let question = question_from_tool_args(&json!({
+            "question": "你想去天津的哪个区域？",
+            "options": [{ "label": "  " }, { "label": "海河沿线" }]
+        }))
+        .expect("question payload");
+        assert_eq!(question.options.len(), 1);
+        assert_eq!(question.options[0].label, "海河沿线");
+        // value falls back to the label when the model omits it.
+        assert_eq!(question.options[0].value, "海河沿线");
+    }
+
+    #[test]
+    fn assistant_tool_calls_persists_free_text_only_question() {
+        // A degraded (empty-options) question must round-trip through the
+        // persisted `tool_calls` JSONB so it survives a page refresh.
+        let outcome = StreamOutcome {
+            content: "你想去天津的哪个区域？".to_string(),
+            question: Some(SseQuestion {
+                question: "你想去天津的哪个区域？".to_string(),
+                options: vec![],
+                allow_free_text: true,
+            }),
+            plan_options: None,
+            status: StreamStatus::Completed,
+            tool_call_count: 1,
+        };
+
+        let value = assistant_tool_calls(&outcome).expect("question payload persisted");
+        let question = value.get("question").expect("question key");
+        assert_eq!(question.get("question").unwrap(), "你想去天津的哪个区域？");
+        assert_eq!(
+            question.get("options").unwrap().as_array().unwrap().len(),
+            0
+        );
     }
 
     #[test]

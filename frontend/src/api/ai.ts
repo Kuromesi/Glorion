@@ -107,7 +107,10 @@ export function parseAiStreamEvent(event: string, rawData: string): AiStreamEven
             })
             .filter((option: AiQuestionOption) => option.label.trim().length > 0 && option.value.trim().length > 0)
         : []
-      if (!question.trim() || options.length === 0) return null
+      // Empty/malformed options are OK: the panel always shows a free-text entry,
+      // so keep the question as a free-text prompt rather than dropping it (which
+      // stranded the user on the intro sentence). Only drop when there is no question.
+      if (!question.trim()) return null
       return {
         type: 'question',
         question: {
