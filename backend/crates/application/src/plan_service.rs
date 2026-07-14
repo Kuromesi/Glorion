@@ -6,6 +6,7 @@ use validator::Validate;
 use domain::error::DomainError;
 use domain::pagination::{PaginatedResult, PaginationParams};
 use domain::plan_member::{MemberRole, MemberStatus};
+use domain::plan_operation::OpContext;
 use domain::trip_plan::{CreatePlanRequest, TripPlan, UpdatePlanRequest};
 
 use crate::ports::{MemberRepository, PlanRepository};
@@ -146,6 +147,7 @@ impl PlanService {
         plan_id: Uuid,
         user_id: Uuid,
         req: UpdatePlanRequest,
+        ctx: &OpContext,
     ) -> Result<TripPlan, DomainError> {
         req.validate()
             .map_err(|e| DomainError::Validation(e.to_string()))?;
@@ -156,12 +158,17 @@ impl PlanService {
             return Err(DomainError::VersionConflict);
         }
 
-        self.plan_repo.update(plan_id, &req).await
+        self.plan_repo.update(plan_id, &req, ctx).await
     }
 
-    pub async fn delete_plan(&self, plan_id: Uuid, user_id: Uuid) -> Result<(), DomainError> {
+    pub async fn delete_plan(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+        ctx: &OpContext,
+    ) -> Result<(), DomainError> {
         self.verify_access(user_id, plan_id, true).await?;
-        self.plan_repo.soft_delete(plan_id).await
+        self.plan_repo.soft_delete(plan_id, ctx).await
     }
 }
 
@@ -172,6 +179,7 @@ mod tests {
     use chrono::Utc;
     use domain::pagination::PaginationInfo;
     use domain::plan_member::{MemberRole, MemberStatus, PlanCollaborator, PlanMember};
+    use domain::plan_operation::{ActorKind, OpContext};
     use domain::trip_plan::PlanVisibility;
 
     fn sample_plan(owner_id: Uuid, plan_id: Uuid) -> TripPlan {
@@ -267,6 +275,7 @@ mod tests {
             &self,
             _id: Uuid,
             _req: &UpdatePlanRequest,
+            _ctx: &OpContext,
         ) -> Result<TripPlan, DomainError> {
             Ok(self
                 .updated
@@ -290,7 +299,7 @@ mod tests {
             Ok(())
         }
 
-        async fn soft_delete(&self, _id: Uuid) -> Result<(), DomainError> {
+        async fn soft_delete(&self, _id: Uuid, _ctx: &OpContext) -> Result<(), DomainError> {
             assert!(
                 self.allow_delete,
                 "soft_delete() should not have been reached"
@@ -303,6 +312,14 @@ mod tests {
             _owner_id: Uuid,
             _visibilities: &[PlanVisibility],
         ) -> Result<Vec<TripPlan>, DomainError> {
+            unimplemented!()
+        }
+
+        async fn restore_plan(
+            &self,
+            _plan_id: Uuid,
+            _snapshot: &serde_json::Value,
+        ) -> Result<TripPlan, DomainError> {
             unimplemented!()
         }
     }
@@ -494,7 +511,10 @@ mod tests {
         let svc = service(plan_repo, member_repo);
 
         // resource_version matches sample_plan's (1)
-        let result = svc.update_plan(plan_id, editor_id, update_req(1)).await;
+        let ctx = OpContext::new(editor_id, ActorKind::User);
+        let result = svc
+            .update_plan(plan_id, editor_id, update_req(1), &ctx)
+            .await;
         assert!(result.is_ok());
     }
 
@@ -509,7 +529,10 @@ mod tests {
         };
         let svc = service(plan_repo, MockMemberRepo::default());
 
-        let result = svc.update_plan(plan_id, owner_id, update_req(2)).await;
+        let ctx = OpContext::new(owner_id, ActorKind::User);
+        let result = svc
+            .update_plan(plan_id, owner_id, update_req(2), &ctx)
+            .await;
         assert!(matches!(result, Err(DomainError::VersionConflict)));
     }
 
@@ -534,7 +557,8 @@ mod tests {
         };
         let svc = service(plan_repo, member_repo);
 
-        let result = svc.delete_plan(plan_id, editor_id).await;
+        let ctx = OpContext::new(editor_id, ActorKind::User);
+        let result = svc.delete_plan(plan_id, editor_id, &ctx).await;
         assert!(matches!(result, Err(DomainError::Forbidden(_))));
     }
 
@@ -549,7 +573,8 @@ mod tests {
         };
         let svc = service(plan_repo, MockMemberRepo::default());
 
-        let result = svc.delete_plan(plan_id, owner_id).await;
+        let ctx = OpContext::new(owner_id, ActorKind::User);
+        let result = svc.delete_plan(plan_id, owner_id, &ctx).await;
         assert!(result.is_ok());
     }
 

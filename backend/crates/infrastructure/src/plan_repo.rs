@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use domain::error::DomainError;
 use domain::pagination::{PaginatedResult, PaginationInfo, PaginationParams};
+use domain::plan_operation::{EntityType, NewOperation, OpContext, OpKind};
 use domain::trip_plan::{CreatePlanRequest, PlanVisibility, TripPlan, UpdatePlanRequest};
 
 use application::ports::PlanRepository;
@@ -20,7 +21,7 @@ impl PgPlanRepository {
     }
 }
 
-fn visibility_to_str(v: PlanVisibility) -> &'static str {
+pub(crate) fn visibility_to_str(v: PlanVisibility) -> &'static str {
     match v {
         PlanVisibility::Private => "private",
         PlanVisibility::Friends => "friends",
@@ -70,6 +71,49 @@ pub(crate) fn map_row_to_trip_plan(row: &PgRow) -> Result<TripPlan, DomainError>
             .try_get::<Option<DateTime<Utc>>, _>("deleted_at")
             .map_err(crate::map_db_err)?,
     })
+}
+
+fn new_plan_op(
+    ctx: &OpContext,
+    plan_id: Uuid,
+    op_kind: OpKind,
+    before: Option<&TripPlan>,
+    after: Option<&TripPlan>,
+) -> NewOperation {
+    let to_val =
+        |p: Option<&TripPlan>| p.map(|p| serde_json::to_value(p).expect("TripPlan serializes"));
+    NewOperation {
+        plan_id,
+        action_id: ctx.action_id,
+        actor_user_id: ctx.actor_user_id,
+        actor_kind: ctx.actor_kind,
+        entity_type: EntityType::Plan,
+        entity_id: plan_id,
+        op_kind,
+        before: to_val(before),
+        after: to_val(after),
+        expected_version: after.map(|p| p.resource_version),
+    }
+}
+
+async fn fetch_plan_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    id: Uuid,
+) -> Result<Option<TripPlan>, DomainError> {
+    let row = sqlx::query(
+        "SELECT id, owner_id, title, cities, start_date, end_date, description, \
+                visibility::TEXT as visibility, cover_image_url, day_count, resource_version, published_at, \
+                created_at, updated_at, deleted_at \
+         FROM trip_plans WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(crate::map_db_err)?;
+    match row {
+        Some(r) => Ok(Some(map_row_to_trip_plan(&r)?)),
+        None => Ok(None),
+    }
 }
 
 #[async_trait]
@@ -155,7 +199,16 @@ impl PlanRepository for PgPlanRepository {
         })
     }
 
-    async fn update(&self, id: Uuid, req: &UpdatePlanRequest) -> Result<TripPlan, DomainError> {
+    async fn update(
+        &self,
+        id: Uuid,
+        req: &UpdatePlanRequest,
+        ctx: &OpContext,
+    ) -> Result<TripPlan, DomainError> {
+        let mut tx = self.pool.begin().await.map_err(crate::map_db_err)?;
+
+        let before = fetch_plan_in_tx(&mut tx, id).await?;
+
         // Build dynamic update query
         let mut sets: Vec<String> = vec!["updated_at = NOW()".to_string()];
         let mut param_idx = 2u32; // $1 is id
@@ -218,12 +271,21 @@ impl PlanRepository for PgPlanRepository {
         query = query.bind(req.resource_version);
 
         let row = query
-            .fetch_optional(&self.pool)
+            .fetch_optional(&mut *tx)
             .await
             .map_err(crate::map_db_err)?
             .ok_or(DomainError::VersionConflict)?;
 
-        map_row_to_trip_plan(&row)
+        let updated = map_row_to_trip_plan(&row)?;
+
+        crate::op_log::insert_operation(
+            &mut tx,
+            &new_plan_op(ctx, id, OpKind::Update, before.as_ref(), Some(&updated)),
+        )
+        .await?;
+
+        tx.commit().await.map_err(crate::map_db_err)?;
+        Ok(updated)
     }
 
     async fn list_public(
@@ -302,15 +364,28 @@ impl PlanRepository for PgPlanRepository {
         Ok(())
     }
 
-    async fn soft_delete(&self, id: Uuid) -> Result<(), DomainError> {
+    async fn soft_delete(&self, id: Uuid, ctx: &OpContext) -> Result<(), DomainError> {
+        let mut tx = self.pool.begin().await.map_err(crate::map_db_err)?;
+
+        let before = fetch_plan_in_tx(&mut tx, id).await?;
+
         sqlx::query(
             "UPDATE trip_plans SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL",
         )
         .bind(id)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
         .map_err(crate::map_db_err)?;
 
+        if let Some(bp) = &before {
+            crate::op_log::insert_operation(
+                &mut tx,
+                &new_plan_op(ctx, id, OpKind::Delete, Some(bp), None),
+            )
+            .await?;
+        }
+
+        tx.commit().await.map_err(crate::map_db_err)?;
         Ok(())
     }
 
@@ -337,5 +412,42 @@ impl PlanRepository for PgPlanRepository {
         .await
         .map_err(crate::map_db_err)?;
         rows.iter().map(map_row_to_trip_plan).collect()
+    }
+
+    async fn restore_plan(
+        &self,
+        plan_id: Uuid,
+        snapshot: &serde_json::Value,
+    ) -> Result<TripPlan, DomainError> {
+        let snap: TripPlan = serde_json::from_value(snapshot.clone()).map_err(|e| {
+            DomainError::Internal(format!("failed to deserialize plan snapshot: {e}"))
+        })?;
+
+        let row = sqlx::query(
+            "UPDATE trip_plans SET \
+                title = $1, cities = $2, start_date = $3, end_date = $4, \
+                description = $5, visibility = $6::plan_visibility, \
+                cover_image_url = $7, day_count = $8, \
+                deleted_at = NULL, resource_version = resource_version + 1, updated_at = NOW() \
+             WHERE id = $9 \
+             RETURNING id, owner_id, title, cities, start_date, end_date, description, \
+                       visibility::TEXT as visibility, cover_image_url, day_count, resource_version, published_at, \
+                       created_at, updated_at, deleted_at",
+        )
+        .bind(&snap.title)
+        .bind(&snap.cities)
+        .bind(snap.start_date)
+        .bind(snap.end_date)
+        .bind(&snap.description)
+        .bind(visibility_to_str(snap.visibility))
+        .bind(&snap.cover_image_url)
+        .bind(snap.day_count)
+        .bind(plan_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(crate::map_db_err)?
+        .ok_or_else(|| DomainError::NotFound("plan not found for restore".into()))?;
+
+        map_row_to_trip_plan(&row)
     }
 }

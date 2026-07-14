@@ -9,6 +9,7 @@ use application::{
     public_service::PublicService,
     route_service::RouteService,
     settings_service::SettingsService,
+    undo_service::UndoService,
 };
 use domain::user_settings::AvailableModel;
 use infrastructure::{
@@ -16,9 +17,10 @@ use infrastructure::{
     comment_repo::PgCommentRepository, connection_repo::PgConnectionRepository,
     custom_model_repo::PgCustomModelRepository, db, friend_repo::PgFriendRepository,
     member_repo::PgMemberRepository, open_meteo_provider::OpenMeteoProvider,
-    openweathermap_provider::OpenWeatherMapProvider, plan_repo::PgPlanRepository,
-    point_repo::PgPointRepository, rating_repo::PgRatingRepository, route_repo::PgRouteRepository,
-    settings_repo::PgSettingsRepository, user_repo::PgUserRepository,
+    openweathermap_provider::OpenWeatherMapProvider, operation_log_repo::PgOperationLogRepository,
+    plan_repo::PgPlanRepository, point_repo::PgPointRepository, rating_repo::PgRatingRepository,
+    route_repo::PgRouteRepository, settings_repo::PgSettingsRepository,
+    undo_tx_repo::PgUndoTxRepository, user_repo::PgUserRepository,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -238,6 +240,15 @@ async fn main() {
         plan_repo.clone(),
         member_repo.clone(),
     ));
+    // UndoService needs its own handles to the op-log and entity repos. The
+    // original Arcs above were moved into PointService / ConnectionService, so we
+    // construct fresh ones from the shared pool — same DB, independent ownership.
+    let undo_service = Arc::new(UndoService::new(
+        Arc::new(PgOperationLogRepository::new(pool.clone())),
+        Arc::new(PgUndoTxRepository::new(pool.clone())),
+        plan_repo.clone(),
+        member_repo.clone(),
+    ));
     let route_service = Arc::new(RouteService::new(
         route_repo,
         plan_repo.clone(),
@@ -401,6 +412,7 @@ async fn main() {
         weather_provider,
         custom_model_service,
         admin_service,
+        undo_service,
         frontend_url,
         config.rate_limit.clone(),
         config.uploads.clone(),

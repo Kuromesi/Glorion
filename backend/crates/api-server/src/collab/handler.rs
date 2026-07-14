@@ -32,6 +32,7 @@ use application::plan_service::PlanService;
 use application::point_service::PointService;
 use domain::error::DomainError;
 use domain::plan_connection::{CreateConnectionRequest, UpdateConnectionRequest};
+use domain::plan_operation::{ActorKind, OpContext};
 use domain::plan_point::{CreatePointRequest, UpdatePointRequest};
 use domain::trip_plan::UpdatePlanRequest;
 use serde::Serialize;
@@ -108,7 +109,12 @@ impl OpHandler {
             )
         })?;
 
-        match self.point_service.add_point(plan_id, user_id, req).await {
+        let ctx = OpContext::new(user_id, ActorKind::User);
+        match self
+            .point_service
+            .add_point(plan_id, user_id, req, &ctx)
+            .await
+        {
             Ok(point) => Ok(ack(
                 "point.add",
                 point.id,
@@ -142,9 +148,10 @@ impl OpHandler {
             )
         })?;
 
+        let ctx = OpContext::new(user_id, ActorKind::User);
         match self
             .point_service
-            .update_point(plan_id, point_id, user_id, req, Some(client_version))
+            .update_point(plan_id, point_id, user_id, req, Some(client_version), &ctx)
             .await
         {
             Ok(point) => Ok(ack(
@@ -178,9 +185,10 @@ impl OpHandler {
             .await
             .unwrap_or_default();
 
+        let ctx = OpContext::new(user_id, ActorKind::User);
         match self
             .point_service
-            .delete_point(plan_id, point_id, user_id)
+            .delete_point(plan_id, point_id, user_id, &ctx)
             .await
         {
             Ok(()) => Ok(ServerMessage::OpAck {
@@ -229,25 +237,48 @@ impl OpHandler {
             }
         };
 
+        let ctx = OpContext::new(user_id, ActorKind::User);
         match self
             .point_service
-            .reorder_points(plan_id, user_id, ordered_ids.clone())
+            .reorder_points(plan_id, user_id, ordered_ids.clone(), &ctx)
             .await
         {
             // The ack carries the final ordered id list so every client (peers
             // that never saw the optimistic reorder) can apply the new order.
-            Ok(()) => Ok(ServerMessage::OpAck {
-                client_op_id: String::new(),
-                op_type: "point.reorder".to_string(),
-                resource_id: Uuid::nil(),
-                result: serde_json::json!({
-                    "reordered": true,
-                    "ordered_point_ids": ordered_ids,
-                }),
-                resource_version: 0,
-                user_id,
-                user_display_name: String::new(),
-            }),
+            // Reorder bumps each moved point's resource_version in the DB; we
+            // fetch the current versions and include them in the ack so peers
+            // don't hold stale cached versions (which would cause spurious
+            // VersionConflict on their next edit of a reordered point). A
+            // list_points failure degrades gracefully to an empty version map
+            // rather than failing the ack — peers will reconcile on the next
+            // init if needed.
+            Ok(()) => {
+                let point_versions: serde_json::Value =
+                    match self.point_service.list_points(plan_id, user_id).await {
+                        Ok(points) => {
+                            let map: serde_json::Map<String, serde_json::Value> = points
+                                .iter()
+                                .filter(|p| ordered_ids.contains(&p.id))
+                                .map(|p| (p.id.to_string(), serde_json::json!(p.resource_version)))
+                                .collect();
+                            serde_json::Value::Object(map)
+                        }
+                        Err(_) => serde_json::json!({}),
+                    };
+                Ok(ServerMessage::OpAck {
+                    client_op_id: String::new(),
+                    op_type: "point.reorder".to_string(),
+                    resource_id: Uuid::nil(),
+                    result: serde_json::json!({
+                        "reordered": true,
+                        "ordered_point_ids": ordered_ids,
+                        "point_versions": point_versions,
+                    }),
+                    resource_version: 0,
+                    user_id,
+                    user_display_name: String::new(),
+                })
+            }
             Err(e) => Err(reject(
                 "point.reorder",
                 Uuid::nil(),
@@ -295,9 +326,10 @@ impl OpHandler {
             photos: None,
         };
 
+        let ctx = OpContext::new(user_id, ActorKind::User);
         match self
             .point_service
-            .update_point(plan_id, point_id, user_id, req, Some(client_version))
+            .update_point(plan_id, point_id, user_id, req, Some(client_version), &ctx)
             .await
         {
             Ok(point) => Ok(ack(
@@ -416,9 +448,10 @@ impl OpHandler {
             }
         }
 
+        let ctx = OpContext::new(user_id, ActorKind::User);
         match self
             .connection_service
-            .add_connection(plan_id, user_id, req)
+            .add_connection(plan_id, user_id, req, &ctx)
             .await
         {
             Ok(conn) => Ok(ack(
@@ -454,9 +487,17 @@ impl OpHandler {
             )
         })?;
 
+        let ctx = OpContext::new(user_id, ActorKind::User);
         match self
             .connection_service
-            .update_connection(plan_id, connection_id, user_id, req, Some(client_version))
+            .update_connection(
+                plan_id,
+                connection_id,
+                user_id,
+                req,
+                Some(client_version),
+                &ctx,
+            )
             .await
         {
             Ok(conn) => Ok(ack(
@@ -486,9 +527,10 @@ impl OpHandler {
         plan_id: Uuid,
         connection_id: Uuid,
     ) -> Result<ServerMessage, ServerMessage> {
+        let ctx = OpContext::new(user_id, ActorKind::User);
         match self
             .connection_service
-            .delete_connection(plan_id, connection_id, user_id)
+            .delete_connection(plan_id, connection_id, user_id, &ctx)
             .await
         {
             Ok(()) => Ok(ServerMessage::OpAck {
@@ -584,7 +626,12 @@ impl OpHandler {
             )
         })?;
 
-        match self.plan_service.update_plan(plan_id, user_id, req).await {
+        let ctx = OpContext::new(user_id, ActorKind::User);
+        match self
+            .plan_service
+            .update_plan(plan_id, user_id, req, &ctx)
+            .await
+        {
             Ok(plan) => Ok(ack(
                 "plan.update",
                 plan.id,
@@ -694,7 +741,12 @@ mod tests {
         ) -> Result<PaginatedResult<TripPlan>, DomainError> {
             unimplemented!()
         }
-        async fn update(&self, _id: Uuid, r: &UpdatePlanRequest) -> Result<TripPlan, DomainError> {
+        async fn update(
+            &self,
+            _id: Uuid,
+            r: &UpdatePlanRequest,
+            _ctx: &domain::plan_operation::OpContext,
+        ) -> Result<TripPlan, DomainError> {
             // Echo an updated plan the way the real repo would: apply changed
             // fields and bump the version so the ack carries the new value.
             let mut updated = self.plan.clone();
@@ -718,7 +770,11 @@ mod tests {
         ) -> Result<(), DomainError> {
             Ok(())
         }
-        async fn soft_delete(&self, _id: Uuid) -> Result<(), DomainError> {
+        async fn soft_delete(
+            &self,
+            _id: Uuid,
+            _ctx: &domain::plan_operation::OpContext,
+        ) -> Result<(), DomainError> {
             unimplemented!()
         }
         async fn list_by_owner_visibility(
@@ -726,6 +782,14 @@ mod tests {
             _owner_id: Uuid,
             _visibilities: &[PlanVisibility],
         ) -> Result<Vec<TripPlan>, DomainError> {
+            unimplemented!()
+        }
+
+        async fn restore_plan(
+            &self,
+            _plan_id: Uuid,
+            _snapshot: &serde_json::Value,
+        ) -> Result<TripPlan, DomainError> {
             unimplemented!()
         }
     }
@@ -742,6 +806,7 @@ mod tests {
             plan_id: Uuid,
             created_by: Uuid,
             req: &CreatePointRequest,
+            _ctx: &domain::plan_operation::OpContext,
         ) -> Result<PlanPoint, DomainError> {
             Ok(sample_point(
                 self.point_id,
@@ -756,6 +821,7 @@ mod tests {
             _p: Uuid,
             _c: Uuid,
             _r: &[CreatePointRequest],
+            _ctx: &domain::plan_operation::OpContext,
         ) -> Result<Vec<PlanPoint>, DomainError> {
             unimplemented!()
         }
@@ -768,6 +834,7 @@ mod tests {
             point_id: Uuid,
             req: &UpdatePointRequest,
             _client_version: Option<i32>,
+            _ctx: &domain::plan_operation::OpContext,
         ) -> Result<PlanPoint, DomainError> {
             Ok(sample_point(
                 point_id,
@@ -782,14 +849,42 @@ mod tests {
             _p: Uuid,
             _id: Uuid,
             _u: &[String],
+            _ctx: &domain::plan_operation::OpContext,
         ) -> Result<PlanPoint, DomainError> {
             unimplemented!()
         }
-        async fn delete(&self, _plan_id: Uuid, _point_id: Uuid) -> Result<(), DomainError> {
+        async fn delete(
+            &self,
+            _plan_id: Uuid,
+            _point_id: Uuid,
+            _ctx: &domain::plan_operation::OpContext,
+        ) -> Result<(), DomainError> {
             Ok(())
         }
-        async fn reorder(&self, _plan_id: Uuid, _ids: &[Uuid]) -> Result<(), DomainError> {
+        async fn reorder(
+            &self,
+            _plan_id: Uuid,
+            _ids: &[Uuid],
+            _ctx: &domain::plan_operation::OpContext,
+        ) -> Result<(), DomainError> {
             Ok(())
+        }
+
+        async fn restore_point(
+            &self,
+            _plan_id: Uuid,
+            _point_id: Uuid,
+            _snapshot: &serde_json::Value,
+        ) -> Result<PlanPoint, DomainError> {
+            unimplemented!()
+        }
+
+        async fn remove_point_for_undo(
+            &self,
+            _plan_id: Uuid,
+            _point_id: Uuid,
+        ) -> Result<(), DomainError> {
+            unimplemented!()
         }
     }
 
@@ -805,6 +900,7 @@ mod tests {
             plan_id: Uuid,
             created_by: Uuid,
             req: &CreateConnectionRequest,
+            _ctx: &domain::plan_operation::OpContext,
         ) -> Result<PlanConnection, DomainError> {
             Ok(sample_connection(
                 self.connection_id,
@@ -824,6 +920,7 @@ mod tests {
             id: Uuid,
             mode: &str,
             _client_version: Option<i32>,
+            _ctx: &domain::plan_operation::OpContext,
         ) -> Result<PlanConnection, DomainError> {
             Ok(sample_connection(
                 id,
@@ -834,8 +931,30 @@ mod tests {
                 mode,
             ))
         }
-        async fn delete(&self, _plan_id: Uuid, _id: Uuid) -> Result<(), DomainError> {
+        async fn delete(
+            &self,
+            _plan_id: Uuid,
+            _id: Uuid,
+            _ctx: &domain::plan_operation::OpContext,
+        ) -> Result<(), DomainError> {
             Ok(())
+        }
+
+        async fn restore_connection(
+            &self,
+            _plan_id: Uuid,
+            _id: Uuid,
+            _snapshot: &serde_json::Value,
+        ) -> Result<PlanConnection, DomainError> {
+            unimplemented!()
+        }
+
+        async fn remove_connection_for_undo(
+            &self,
+            _plan_id: Uuid,
+            _id: Uuid,
+        ) -> Result<(), DomainError> {
+            unimplemented!()
         }
     }
 
@@ -1257,6 +1376,17 @@ mod tests {
                 assert_eq!(
                     result["ordered_point_ids"],
                     serde_json::json!([point, second])
+                );
+                // point_versions must be present and carry the seeded point's
+                // resource_version (7) so peers don't hold stale cached versions
+                // after a reorder — which would cause spurious VersionConflict on
+                // their next edit of a reordered point.
+                let versions = &result["point_versions"];
+                assert!(versions.is_object(), "point_versions is an object");
+                assert_eq!(
+                    versions[point.to_string()],
+                    serde_json::json!(7),
+                    "seeded point carries its list_points version"
                 );
             }
             other => panic!("expected OpAck, got {other:?}"),

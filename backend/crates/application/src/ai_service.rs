@@ -583,6 +583,9 @@ impl AiService {
             .default_max_turns(LLM_TOOL_MAX_TURNS)
             .tool(AskUserTool);
         if let Some(plan_id) = conv.plan_id {
+            // One action_id per AI turn so all mutations in this turn share
+            // the same op-log grouping key.
+            let action_id = Uuid::new_v4();
             builder
                 .tool(SearchPlacesTool {
                     map_provider: self.map_provider.clone(),
@@ -616,26 +619,31 @@ impl AiService {
                     plan_service: self.plan_service.clone(),
                     user_id,
                     plan_id,
+                    action_id,
                 })
                 .tool(SavePointTool {
                     point_service: self.point_service.clone(),
                     user_id,
                     plan_id,
+                    action_id,
                 })
                 .tool(UpdatePointTool {
                     point_service: self.point_service.clone(),
                     user_id,
                     plan_id,
+                    action_id,
                 })
                 .tool(DeletePointTool {
                     point_service: self.point_service.clone(),
                     user_id,
                     plan_id,
+                    action_id,
                 })
                 .tool(MovePointTool {
                     point_service: self.point_service.clone(),
                     user_id,
                     plan_id,
+                    action_id,
                 })
                 .tool(CalculateRouteTool {
                     route_service: self.route_service.clone(),

@@ -313,7 +313,12 @@ mod tests {
         ) -> Result<PaginatedResult<TripPlan>, DomainError> {
             unimplemented!()
         }
-        async fn update(&self, _: Uuid, _: &UpdatePlanRequest) -> Result<TripPlan, DomainError> {
+        async fn update(
+            &self,
+            _: Uuid,
+            _: &UpdatePlanRequest,
+            _: &domain::plan_operation::OpContext,
+        ) -> Result<TripPlan, DomainError> {
             unimplemented!()
         }
         async fn list_public(
@@ -326,7 +331,11 @@ mod tests {
         async fn update_cities(&self, _: Uuid, _: &[String]) -> Result<(), DomainError> {
             unimplemented!()
         }
-        async fn soft_delete(&self, _: Uuid) -> Result<(), DomainError> {
+        async fn soft_delete(
+            &self,
+            _: Uuid,
+            _: &domain::plan_operation::OpContext,
+        ) -> Result<(), DomainError> {
             unimplemented!()
         }
         async fn list_by_owner_visibility(
@@ -340,6 +349,14 @@ mod tests {
                 .filter(|p| visibilities.contains(&p.visibility))
                 .cloned()
                 .collect())
+        }
+
+        async fn restore_plan(
+            &self,
+            _plan_id: Uuid,
+            _snapshot: &serde_json::Value,
+        ) -> Result<TripPlan, DomainError> {
+            unimplemented!()
         }
     }
 

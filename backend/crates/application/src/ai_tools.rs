@@ -13,6 +13,7 @@ use crate::point_service::PointService;
 use crate::ports::{MapProvider, WeatherProvider};
 use crate::route_service::RouteService;
 use domain::ai_conversation::{AiPlanOption, PendingAiPoint};
+use domain::plan_operation::{ActorKind, OpContext};
 use domain::plan_point::{CreatePointRequest, PlanPoint, UpdatePointRequest};
 use domain::plan_route::{CalculateRouteRequest, RouteMode};
 use domain::trip_plan::{PlanVisibility, UpdatePlanRequest};
@@ -549,6 +550,7 @@ pub struct UpdatePlanTool {
     pub plan_service: Arc<PlanService>,
     pub user_id: Uuid,
     pub plan_id: Uuid,
+    pub action_id: Uuid,
 }
 
 #[derive(Debug, Deserialize)]
@@ -605,7 +607,12 @@ impl Tool for UpdatePlanTool {
 
         let plan = self
             .plan_service
-            .update_plan(self.plan_id, self.user_id, req)
+            .update_plan(
+                self.plan_id,
+                self.user_id,
+                req,
+                &OpContext::with_action_id(self.action_id, self.user_id, ActorKind::Ai),
+            )
             .await
             .map_err(|e| AiToolError(e.to_string()))?;
 
@@ -619,6 +626,7 @@ pub struct SavePointTool {
     pub point_service: Arc<PointService>,
     pub user_id: Uuid,
     pub plan_id: Uuid,
+    pub action_id: Uuid,
 }
 
 #[derive(Debug, Deserialize)]
@@ -683,7 +691,12 @@ impl Tool for SavePointTool {
         };
         let point = self
             .point_service
-            .add_point(self.plan_id, self.user_id, req)
+            .add_point(
+                self.plan_id,
+                self.user_id,
+                req,
+                &OpContext::with_action_id(self.action_id, self.user_id, ActorKind::Ai),
+            )
             .await
             .map_err(|e| AiToolError(e.to_string()))?;
 
@@ -697,6 +710,7 @@ pub struct UpdatePointTool {
     pub point_service: Arc<PointService>,
     pub user_id: Uuid,
     pub plan_id: Uuid,
+    pub action_id: Uuid,
 }
 
 #[derive(Debug, Deserialize)]
@@ -769,7 +783,14 @@ impl Tool for UpdatePointTool {
         // skip the optimistic-lock predicate (None); the repo bumps the version.
         let point = self
             .point_service
-            .update_point(self.plan_id, point_id, self.user_id, req, None)
+            .update_point(
+                self.plan_id,
+                point_id,
+                self.user_id,
+                req,
+                None,
+                &OpContext::with_action_id(self.action_id, self.user_id, ActorKind::Ai),
+            )
             .await
             .map_err(|e| AiToolError(e.to_string()))?;
 
@@ -783,6 +804,7 @@ pub struct DeletePointTool {
     pub point_service: Arc<PointService>,
     pub user_id: Uuid,
     pub plan_id: Uuid,
+    pub action_id: Uuid,
 }
 
 #[derive(Debug, Deserialize)]
@@ -814,7 +836,12 @@ impl Tool for DeletePointTool {
     async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
         let point_id = parse_uuid(&args.point_id, "point_id")?;
         self.point_service
-            .delete_point(self.plan_id, point_id, self.user_id)
+            .delete_point(
+                self.plan_id,
+                point_id,
+                self.user_id,
+                &OpContext::with_action_id(self.action_id, self.user_id, ActorKind::Ai),
+            )
             .await
             .map_err(|e| AiToolError(e.to_string()))?;
 
@@ -829,6 +856,7 @@ pub struct MovePointTool {
     pub point_service: Arc<PointService>,
     pub user_id: Uuid,
     pub plan_id: Uuid,
+    pub action_id: Uuid,
 }
 
 #[derive(Debug, Deserialize)]
@@ -868,6 +896,7 @@ impl Tool for MovePointTool {
             ));
         }
 
+        let ctx = OpContext::with_action_id(self.action_id, self.user_id, ActorKind::Ai);
         let point_id = parse_uuid(&args.point_id, "point_id")?;
         let mut moved_point = None;
 
@@ -876,7 +905,7 @@ impl Tool for MovePointTool {
             req.day_index = Some(day_index);
             moved_point = Some(
                 self.point_service
-                    .update_point(self.plan_id, point_id, self.user_id, req, None)
+                    .update_point(self.plan_id, point_id, self.user_id, req, None, &ctx)
                     .await
                     .map_err(|e| AiToolError(e.to_string()))?,
             );
@@ -888,7 +917,7 @@ impl Tool for MovePointTool {
                 .map(|id| parse_uuid(id, "ordered_point_ids"))
                 .collect::<Result<Vec<_>, _>>()?;
             self.point_service
-                .reorder_points(self.plan_id, self.user_id, ordered_ids)
+                .reorder_points(self.plan_id, self.user_id, ordered_ids, &ctx)
                 .await
                 .map_err(|e| AiToolError(e.to_string()))?;
         }

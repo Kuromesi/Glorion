@@ -10,6 +10,7 @@ pub mod net_guard;
 pub mod pagination;
 pub mod plan_connection;
 pub mod plan_member;
+pub mod plan_operation;
 pub mod plan_point;
 pub mod plan_route;
 pub mod rating;

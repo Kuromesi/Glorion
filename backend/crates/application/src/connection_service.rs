@@ -6,6 +6,7 @@ use validator::Validate;
 use domain::error::DomainError;
 use domain::plan_connection::{CreateConnectionRequest, PlanConnection, UpdateConnectionRequest};
 use domain::plan_member::{MemberRole, MemberStatus};
+use domain::plan_operation::OpContext;
 
 use crate::ports::{ConnectionRepository, MemberRepository, PlanRepository};
 
@@ -62,13 +63,14 @@ impl ConnectionService {
         plan_id: Uuid,
         user_id: Uuid,
         req: CreateConnectionRequest,
+        ctx: &OpContext,
     ) -> Result<PlanConnection, DomainError> {
         req.validate()
             .map_err(|e| DomainError::Validation(e.to_string()))?;
 
         self.verify_access(user_id, plan_id).await?;
 
-        self.conn_repo.create(plan_id, user_id, &req).await
+        self.conn_repo.create(plan_id, user_id, &req, ctx).await
     }
 
     pub async fn list_connections(
@@ -90,6 +92,7 @@ impl ConnectionService {
         user_id: Uuid,
         req: UpdateConnectionRequest,
         client_version: Option<i32>,
+        ctx: &OpContext,
     ) -> Result<PlanConnection, DomainError> {
         req.validate()
             .map_err(|e| DomainError::Validation(e.to_string()))?;
@@ -97,7 +100,7 @@ impl ConnectionService {
         self.verify_access(user_id, plan_id).await?;
 
         self.conn_repo
-            .update_mode(plan_id, connection_id, &req.mode, client_version)
+            .update_mode(plan_id, connection_id, &req.mode, client_version, ctx)
             .await
     }
 
@@ -106,9 +109,10 @@ impl ConnectionService {
         plan_id: Uuid,
         connection_id: Uuid,
         user_id: Uuid,
+        ctx: &OpContext,
     ) -> Result<(), DomainError> {
         self.verify_access(user_id, plan_id).await?;
-        self.conn_repo.delete(plan_id, connection_id).await
+        self.conn_repo.delete(plan_id, connection_id, ctx).await
     }
 }
 
@@ -119,6 +123,7 @@ mod tests {
     use chrono::Utc;
     use domain::pagination::{PaginatedResult, PaginationParams};
     use domain::plan_member::{PlanCollaborator, PlanMember};
+    use domain::plan_operation::{ActorKind, OpContext};
     use domain::trip_plan::{CreatePlanRequest, PlanVisibility, TripPlan, UpdatePlanRequest};
 
     fn sample_plan(owner_id: Uuid, plan_id: Uuid) -> TripPlan {
@@ -220,6 +225,7 @@ mod tests {
             &self,
             _id: Uuid,
             _req: &UpdatePlanRequest,
+            _ctx: &OpContext,
         ) -> Result<TripPlan, DomainError> {
             unimplemented!()
         }
@@ -240,7 +246,7 @@ mod tests {
             Ok(())
         }
 
-        async fn soft_delete(&self, _id: Uuid) -> Result<(), DomainError> {
+        async fn soft_delete(&self, _id: Uuid, _ctx: &OpContext) -> Result<(), DomainError> {
             unimplemented!()
         }
 
@@ -249,6 +255,14 @@ mod tests {
             _owner_id: Uuid,
             _visibilities: &[PlanVisibility],
         ) -> Result<Vec<TripPlan>, DomainError> {
+            unimplemented!()
+        }
+
+        async fn restore_plan(
+            &self,
+            _plan_id: Uuid,
+            _snapshot: &serde_json::Value,
+        ) -> Result<TripPlan, DomainError> {
             unimplemented!()
         }
     }
@@ -264,6 +278,7 @@ mod tests {
             plan_id: Uuid,
             created_by: Uuid,
             _req: &CreateConnectionRequest,
+            _ctx: &OpContext,
         ) -> Result<PlanConnection, DomainError> {
             Ok(sample_connection(self.connection_id, plan_id, created_by))
         }
@@ -282,14 +297,37 @@ mod tests {
             id: Uuid,
             mode: &str,
             _client_version: Option<i32>,
+            _ctx: &OpContext,
         ) -> Result<PlanConnection, DomainError> {
             let mut conn = sample_connection(id, plan_id, Uuid::new_v4());
             conn.mode = mode.to_string();
             Ok(conn)
         }
 
-        async fn delete(&self, _plan_id: Uuid, _id: Uuid) -> Result<(), DomainError> {
+        async fn delete(
+            &self,
+            _plan_id: Uuid,
+            _id: Uuid,
+            _ctx: &OpContext,
+        ) -> Result<(), DomainError> {
             Ok(())
+        }
+
+        async fn restore_connection(
+            &self,
+            _plan_id: Uuid,
+            _id: Uuid,
+            _snapshot: &serde_json::Value,
+        ) -> Result<PlanConnection, DomainError> {
+            unimplemented!()
+        }
+
+        async fn remove_connection_for_undo(
+            &self,
+            _plan_id: Uuid,
+            _id: Uuid,
+        ) -> Result<(), DomainError> {
+            unimplemented!()
         }
     }
 
@@ -396,7 +434,10 @@ mod tests {
         let plan_id = Uuid::new_v4();
         let svc = make_service(owner_id, plan_id, Uuid::new_v4());
 
-        let result = svc.add_connection(plan_id, owner_id, create_req()).await;
+        let ctx = OpContext::new(owner_id, ActorKind::User);
+        let result = svc
+            .add_connection(plan_id, owner_id, create_req(), &ctx)
+            .await;
         assert!(result.is_ok());
     }
 
@@ -412,7 +453,10 @@ mod tests {
             editor(plan_id, editor_id),
         );
 
-        let result = svc.add_connection(plan_id, editor_id, create_req()).await;
+        let ctx = OpContext::new(editor_id, ActorKind::User);
+        let result = svc
+            .add_connection(plan_id, editor_id, create_req(), &ctx)
+            .await;
         assert!(result.is_ok());
     }
 
@@ -425,8 +469,9 @@ mod tests {
         let svc =
             make_service_with_membership(owner_id, plan_id, conn_id, editor(plan_id, editor_id));
 
+        let ctx = OpContext::new(editor_id, ActorKind::User);
         let result = svc
-            .update_connection(plan_id, conn_id, editor_id, update_req(), None)
+            .update_connection(plan_id, conn_id, editor_id, update_req(), None, &ctx)
             .await;
         assert!(result.is_ok());
     }
@@ -440,7 +485,10 @@ mod tests {
         let svc =
             make_service_with_membership(owner_id, plan_id, conn_id, editor(plan_id, editor_id));
 
-        let result = svc.delete_connection(plan_id, conn_id, editor_id).await;
+        let ctx = OpContext::new(editor_id, ActorKind::User);
+        let result = svc
+            .delete_connection(plan_id, conn_id, editor_id, &ctx)
+            .await;
         assert!(result.is_ok());
     }
 
@@ -452,7 +500,10 @@ mod tests {
         // No membership: a stranger is neither owner nor editor.
         let svc = make_service(owner_id, plan_id, Uuid::new_v4());
 
-        let result = svc.add_connection(plan_id, stranger_id, create_req()).await;
+        let ctx = OpContext::new(stranger_id, ActorKind::User);
+        let result = svc
+            .add_connection(plan_id, stranger_id, create_req(), &ctx)
+            .await;
         assert!(matches!(result, Err(DomainError::Forbidden(_))));
     }
 
@@ -474,7 +525,10 @@ mod tests {
             )),
         );
 
-        let result = svc.add_connection(plan_id, member_id, create_req()).await;
+        let ctx = OpContext::new(member_id, ActorKind::User);
+        let result = svc
+            .add_connection(plan_id, member_id, create_req(), &ctx)
+            .await;
         assert!(matches!(result, Err(DomainError::Forbidden(_))));
     }
 
@@ -486,7 +540,10 @@ mod tests {
         let conn_id = Uuid::new_v4();
         let svc = make_service(owner_id, plan_id, conn_id);
 
-        let result = svc.delete_connection(plan_id, conn_id, stranger_id).await;
+        let ctx = OpContext::new(stranger_id, ActorKind::User);
+        let result = svc
+            .delete_connection(plan_id, conn_id, stranger_id, &ctx)
+            .await;
         assert!(matches!(result, Err(DomainError::Forbidden(_))));
     }
 
@@ -504,7 +561,10 @@ mod tests {
             Arc::new(MockMemberRepo::default()),
         );
 
-        let result = svc.add_connection(plan_id, owner_id, create_req()).await;
+        let ctx = OpContext::new(owner_id, ActorKind::User);
+        let result = svc
+            .add_connection(plan_id, owner_id, create_req(), &ctx)
+            .await;
         assert!(matches!(result, Err(DomainError::NotFound(_))));
     }
 }

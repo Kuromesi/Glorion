@@ -312,6 +312,49 @@ describe('useCollab', () => {
     expect(result.current.points.find(p => p.id === 'point-1')?.sort_order).toBe(1)
   })
 
+  // Regression: reorder bumps each moved point's resource_version server-side.
+  // The ack now carries point_versions so peers update their cached versions;
+  // without this, a peer's next edit of a reordered point hits spurious
+  // VersionConflict because its cached version is stale.
+  it('should apply point_versions from a point.reorder ack', () => {
+    const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
+
+    act(() => {
+      onMessageCallback({
+        type: 'init',
+        plan: { id: 'plan-123' },
+        points: [
+          { id: 'point-1', sort_order: 0, resource_version: 1 },
+          { id: 'point-2', sort_order: 1, resource_version: 2 },
+        ],
+        connections: [],
+        users_online: [],
+      })
+    })
+
+    act(() => {
+      onMessageCallback({
+        type: 'op_ack',
+        op_type: 'point.reorder',
+        client_op_id: 'peer-op',
+        resource_id: '00000000-0000-0000-0000-000000000000',
+        result: {
+          reordered: true,
+          ordered_point_ids: ['point-2', 'point-1'],
+          point_versions: { 'point-1': 5, 'point-2': 6 },
+        },
+        resource_version: 0,
+      })
+    })
+
+    // sort_order updated as before.
+    expect(result.current.points.find(p => p.id === 'point-2')?.sort_order).toBe(0)
+    expect(result.current.points.find(p => p.id === 'point-1')?.sort_order).toBe(1)
+    // resource_version updated from point_versions.
+    expect(result.current.points.find(p => p.id === 'point-1')?.resource_version).toBe(5)
+    expect(result.current.points.find(p => p.id === 'point-2')?.resource_version).toBe(6)
+  })
+
   it('should toast a version_conflict reject (M1)', () => {
     const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
 
@@ -595,6 +638,34 @@ describe('useCollab', () => {
       result.current.setFocus(null)
     })
     expect(mockSend).toHaveBeenCalledWith({ type: 'presence', focus: null })
+  })
+
+  it('applies state_change upsert/remove and undo_state (undo/redo)', () => {
+    const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
+    act(() => {
+      onMessageCallback({ type: 'init', plan: { id: 'plan-123' },
+        points: [{ id: 'p1', name: 'A', resource_version: 1 }], connections: [], users_online: [] })
+    })
+    // undo_state drives flags
+    act(() => onMessageCallback({ type: 'undo_state', can_undo: true, can_redo: false }))
+    expect(result.current.canUndo).toBe(true)
+    expect(result.current.canRedo).toBe(false)
+    // state_change remove drops the point
+    act(() => onMessageCallback({ type: 'state_change',
+      changes: [{ entity_type: 'point', entity_id: 'p1', action: 'remove', entity: null }] }))
+    expect(result.current.points.find(p => p.id === 'p1')).toBeUndefined()
+    // state_change upsert re-adds it
+    act(() => onMessageCallback({ type: 'state_change',
+      changes: [{ entity_type: 'point', entity_id: 'p1', action: 'upsert',
+        entity: { id: 'p1', name: 'A', resource_version: 3 } }] }))
+    expect(result.current.points.find(p => p.id === 'p1')?.resource_version).toBe(3)
+  })
+
+  it('undo() and redo() send frames when connected', () => {
+    const { result } = renderHook(() => useCollab('plan-123', 'token-abc'))
+    act(() => { result.current.undo(); result.current.redo() })
+    expect(mockSend).toHaveBeenCalledWith({ type: 'undo' })
+    expect(mockSend).toHaveBeenCalledWith({ type: 'redo' })
   })
 
   // Regression (H1): while the socket is down, mutations must NOT apply an

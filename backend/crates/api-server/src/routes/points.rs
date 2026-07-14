@@ -6,6 +6,7 @@ use axum::{
     Json,
     extract::{Path, State},
 };
+use domain::plan_operation::{ActorKind, OpContext};
 use domain::plan_point::{
     BatchCreatePointsRequest, CreatePointRequest, ReorderPointsRequest, UpdatePointRequest,
 };
@@ -18,7 +19,8 @@ pub async fn add_point(
     Path(plan_id): Path<Uuid>,
     Json(req): Json<CreatePointRequest>,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
-    let point = svc.add_point(plan_id, user_id, req).await?;
+    let ctx = OpContext::new(user_id, ActorKind::User);
+    let point = svc.add_point(plan_id, user_id, req, &ctx).await?;
     Ok(ApiCreated(point))
 }
 
@@ -28,7 +30,8 @@ pub async fn add_points(
     Path(plan_id): Path<Uuid>,
     Json(req): Json<BatchCreatePointsRequest>,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
-    let result = svc.add_points(plan_id, user_id, req).await?;
+    let ctx = OpContext::new(user_id, ActorKind::User);
+    let result = svc.add_points(plan_id, user_id, req, &ctx).await?;
     Ok(ApiCreated(result))
 }
 
@@ -46,7 +49,8 @@ pub async fn delete_point(
     AuthUser(user_id): AuthUser,
     Path((plan_id, point_id)): Path<(Uuid, Uuid)>,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
-    svc.delete_point(plan_id, point_id, user_id).await?;
+    let ctx = OpContext::new(user_id, ActorKind::User);
+    svc.delete_point(plan_id, point_id, user_id, &ctx).await?;
     Ok(ApiResponse(serde_json::json!({"deleted": true})))
 }
 
@@ -58,8 +62,9 @@ pub async fn update_point(
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
     // REST is a single-writer path with no client-supplied version, so skip the
     // optimistic-lock predicate (None); the repo still bumps resource_version.
+    let ctx = OpContext::new(user_id, ActorKind::User);
     let point = svc
-        .update_point(plan_id, point_id, user_id, req, None)
+        .update_point(plan_id, point_id, user_id, req, None, &ctx)
         .await?;
     Ok(ApiResponse(point))
 }
@@ -70,7 +75,8 @@ pub async fn reorder_points(
     Path(plan_id): Path<Uuid>,
     Json(req): Json<ReorderPointsRequest>,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
-    svc.reorder_points(plan_id, user_id, req.ordered_point_ids)
+    let ctx = OpContext::new(user_id, ActorKind::User);
+    svc.reorder_points(plan_id, user_id, req.ordered_point_ids, &ctx)
         .await?;
     Ok(ApiResponse(serde_json::json!({"reordered": true})))
 }

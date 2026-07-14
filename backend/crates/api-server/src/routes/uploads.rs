@@ -7,6 +7,7 @@ use application::point_service::PointService;
 use axum::Extension;
 use axum::extract::{Multipart, Path, State};
 use domain::error::DomainError;
+use domain::plan_operation::{ActorKind, OpContext};
 use domain::user::STATUS_ACTIVE;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 use std::io::Cursor;
@@ -231,8 +232,9 @@ pub async fn upload_point_photos(
         urls.push(format!("/uploads/{fname}"));
     }
 
+    let ctx = OpContext::new(user_id, ActorKind::User);
     let point = svc
-        .add_point_photos(plan_id, point_id, user_id, urls)
+        .add_point_photos(plan_id, point_id, user_id, urls, &ctx)
         .await?;
     Ok(ApiResponse(point.photos))
 }

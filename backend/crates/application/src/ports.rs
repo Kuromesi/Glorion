@@ -8,6 +8,7 @@ use domain::{
     pagination::{PaginatedResult, PaginationParams},
     plan_connection::{CreateConnectionRequest, PlanConnection},
     plan_member::{MemberRole, MemberStatus, PlanCollaborator, PlanMember},
+    plan_operation::{ActionGroup, OpContext},
     plan_point::{CreatePointRequest, PlanPoint, UpdatePointRequest},
     plan_route::{PlanRoute, RouteCalculationResult, RouteMode},
     trip_plan::{CreatePlanRequest, TripPlan, UpdatePlanRequest},
@@ -128,7 +129,12 @@ pub trait PlanRepository: Send + Sync {
         owner_id: Uuid,
         params: &PaginationParams,
     ) -> Result<PaginatedResult<TripPlan>, DomainError>;
-    async fn update(&self, id: Uuid, req: &UpdatePlanRequest) -> Result<TripPlan, DomainError>;
+    async fn update(
+        &self,
+        id: Uuid,
+        req: &UpdatePlanRequest,
+        ctx: &OpContext,
+    ) -> Result<TripPlan, DomainError>;
     async fn list_public(
         &self,
         params: &PaginationParams,
@@ -137,12 +143,20 @@ pub trait PlanRepository: Send + Sync {
     /// Overwrite the plan's derived cities set. Called by PointService after any
     /// point mutation. Does not bump resource_version.
     async fn update_cities(&self, plan_id: Uuid, cities: &[String]) -> Result<(), DomainError>;
-    async fn soft_delete(&self, id: Uuid) -> Result<(), DomainError>;
+    async fn soft_delete(&self, id: Uuid, ctx: &OpContext) -> Result<(), DomainError>;
     async fn list_by_owner_visibility(
         &self,
         owner_id: Uuid,
         visibilities: &[domain::trip_plan::PlanVisibility],
     ) -> Result<Vec<domain::trip_plan::TripPlan>, DomainError>;
+    /// Restore a plan's business columns from an undo snapshot. Does NOT write
+    /// to `plan_operations`; the caller (UndoService) records the inverse op
+    /// itself. Bumps `resource_version`, clears `deleted_at`, returns the new row.
+    async fn restore_plan(
+        &self,
+        plan_id: Uuid,
+        snapshot: &serde_json::Value,
+    ) -> Result<TripPlan, DomainError>;
 }
 
 #[async_trait]
@@ -152,12 +166,14 @@ pub trait PointRepository: Send + Sync {
         plan_id: Uuid,
         created_by: Uuid,
         req: &CreatePointRequest,
+        ctx: &OpContext,
     ) -> Result<PlanPoint, DomainError>;
     async fn create_many(
         &self,
         plan_id: Uuid,
         created_by: Uuid,
         reqs: &[CreatePointRequest],
+        ctx: &OpContext,
     ) -> Result<Vec<PlanPoint>, DomainError>;
     async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanPoint>, DomainError>;
     /// Update a point. When `client_version` is `Some`, the write is guarded by
@@ -170,15 +186,40 @@ pub trait PointRepository: Send + Sync {
         point_id: Uuid,
         req: &UpdatePointRequest,
         client_version: Option<i32>,
+        ctx: &OpContext,
     ) -> Result<PlanPoint, DomainError>;
     async fn append_photos(
         &self,
         plan_id: Uuid,
         point_id: Uuid,
         urls: &[String],
+        ctx: &OpContext,
     ) -> Result<PlanPoint, DomainError>;
-    async fn delete(&self, plan_id: Uuid, point_id: Uuid) -> Result<(), DomainError>;
-    async fn reorder(&self, plan_id: Uuid, ordered_ids: &[Uuid]) -> Result<(), DomainError>;
+    async fn delete(
+        &self,
+        plan_id: Uuid,
+        point_id: Uuid,
+        ctx: &OpContext,
+    ) -> Result<(), DomainError>;
+    async fn reorder(
+        &self,
+        plan_id: Uuid,
+        ordered_ids: &[Uuid],
+        ctx: &OpContext,
+    ) -> Result<(), DomainError>;
+    /// Restore a point's business columns from an undo snapshot. Does NOT write
+    /// to `plan_operations`. Bumps `resource_version`, clears `deleted_at`,
+    /// returns the new row.
+    async fn restore_point(
+        &self,
+        plan_id: Uuid,
+        point_id: Uuid,
+        snapshot: &serde_json::Value,
+    ) -> Result<PlanPoint, DomainError>;
+    /// Soft-delete a point as part of an undo action (inverse of create). Does
+    /// NOT write to `plan_operations`. Bumps `resource_version`.
+    async fn remove_point_for_undo(&self, plan_id: Uuid, point_id: Uuid)
+    -> Result<(), DomainError>;
 }
 
 #[async_trait]
@@ -272,6 +313,7 @@ pub trait ConnectionRepository: Send + Sync {
         plan_id: Uuid,
         created_by: Uuid,
         req: &CreateConnectionRequest,
+        ctx: &OpContext,
     ) -> Result<PlanConnection, DomainError>;
     async fn list_by_plan(&self, plan_id: Uuid) -> Result<Vec<PlanConnection>, DomainError>;
     /// Update a connection's mode. When `client_version` is `Some`, the write is
@@ -284,8 +326,21 @@ pub trait ConnectionRepository: Send + Sync {
         id: Uuid,
         mode: &str,
         client_version: Option<i32>,
+        ctx: &OpContext,
     ) -> Result<PlanConnection, DomainError>;
-    async fn delete(&self, plan_id: Uuid, id: Uuid) -> Result<(), DomainError>;
+    async fn delete(&self, plan_id: Uuid, id: Uuid, ctx: &OpContext) -> Result<(), DomainError>;
+    /// Restore a connection's business columns from an undo snapshot. Does NOT
+    /// write to `plan_operations`. Bumps `resource_version`, clears `deleted_at`,
+    /// returns the new row.
+    async fn restore_connection(
+        &self,
+        plan_id: Uuid,
+        id: Uuid,
+        snapshot: &serde_json::Value,
+    ) -> Result<PlanConnection, DomainError>;
+    /// Soft-delete a connection as part of an undo action (inverse of create).
+    /// Does NOT write to `plan_operations`. Bumps `resource_version`.
+    async fn remove_connection_for_undo(&self, plan_id: Uuid, id: Uuid) -> Result<(), DomainError>;
 }
 
 #[async_trait]
@@ -486,4 +541,93 @@ pub struct AppLogEntry {
 pub trait AiUsageRepository: Send + Sync {
     /// Atomically bump today's counter and return the post-increment value.
     async fn increment_and_get(&self, user_id: Uuid, day: NaiveDate) -> Result<i32, DomainError>;
+}
+
+// ── Undo Transactional Apply ──
+
+use domain::plan_operation::EntityType;
+
+#[derive(Debug, Clone)]
+pub enum UndoTxApply {
+    Restore(serde_json::Value),
+    Remove,
+}
+
+#[derive(Debug, Clone)]
+pub struct UndoTxOp {
+    pub op_row_id: Uuid,
+    pub entity_type: EntityType,
+    pub entity_id: Uuid,
+    /// Some(v): in-tx verify current LIVE version == v, else VersionConflict.
+    /// None: skip verify (entity legitimately absent).
+    pub expected_version: Option<i32>,
+    pub apply: UndoTxApply,
+}
+
+#[async_trait]
+pub trait UndoTxRepository: Send + Sync {
+    /// Single DB transaction, all-or-nothing:
+    /// 1. For each op with expected_version=Some(v): SELECT the entity row FOR UPDATE
+    ///    (live only, deleted_at IS NULL) and if its resource_version != v (or it's
+    ///    absent), roll back and return DomainError::Conflict("stale_undo").
+    /// 2. Apply each op in the given order (restore/remove + cascade + endpoint skip).
+    /// 3. For each RESTORE op, UPDATE plan_operations SET expected_version = new version.
+    /// 4. If recompute_cities: derive from live points, UPDATE trip_plans, push Plan Upsert.
+    /// 5. UPDATE plan_operations SET status=new_status, undo_seq=$undo_seq WHERE action_id=$action_id.
+    /// 6. commit. Any error → rollback. Return collected EntityChanges.
+    async fn commit_action(
+        &self,
+        plan_id: Uuid,
+        action_id: Uuid,
+        ops: Vec<UndoTxOp>,
+        new_status: &str,
+        undo_seq: Option<i64>,
+        recompute_cities: bool,
+    ) -> Result<Vec<domain::plan_operation::EntityChange>, DomainError>;
+}
+
+// ── Operation Log (undo/redo read side) ──
+
+#[async_trait]
+pub trait OperationLogRepository: Send + Sync {
+    /// Top of the user's undo stack: the most recent `action_id` whose rows are
+    /// all `status='applied'`, excluding plan-delete actions. Returns the full
+    /// action group ordered by `seq` ascending, or `None` when nothing is
+    /// undoable.
+    async fn undo_target(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<ActionGroup>, DomainError>;
+    /// Top of the user's redo stack: the most recent `action_id` whose rows are
+    /// all `status='undone'`, ordered by `undo_seq` descending. Returns `None`
+    /// when nothing is redoable.
+    async fn redo_target(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<ActionGroup>, DomainError>;
+    /// Flip an entire action group to `status='undone'` and stamp every row with
+    /// the same `undo_seq` (allocated via `next_undo_seq`).
+    async fn mark_undone(&self, action_id: Uuid, undo_seq: i64) -> Result<(), DomainError>;
+    /// Flip an entire action group back to `status='applied'` and clear
+    /// `undo_seq`.
+    async fn mark_applied(&self, action_id: Uuid) -> Result<(), DomainError>;
+    /// After a new forward edit, invalidate the user's redo history by marking
+    /// every `status='undone'` row for this `(plan_id, actor_user_id)` as
+    /// `'obsolete'`.
+    async fn mark_user_undone_obsolete(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<(), DomainError>;
+    async fn can_undo(&self, plan_id: Uuid, user_id: Uuid) -> Result<bool, DomainError>;
+    async fn can_redo(&self, plan_id: Uuid, user_id: Uuid) -> Result<bool, DomainError>;
+    /// Monotonically increasing undo sequence number scoped to a plan. Uses
+    /// `SELECT COALESCE(MAX(undo_seq),0)+1 FROM plan_operations WHERE plan_id=$1`.
+    async fn next_undo_seq(&self, plan_id: Uuid) -> Result<i64, DomainError>;
+    /// Re-stamp an existing op-log row's `expected_version` after the undo
+    /// engine has restored the entity. Used by UndoService to re-prove the
+    /// version it recorded at record time matches the freshly-restored row.
+    async fn set_expected_version(&self, op_row_id: Uuid, version: i32) -> Result<(), DomainError>;
 }

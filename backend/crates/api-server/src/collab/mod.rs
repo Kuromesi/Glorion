@@ -22,6 +22,7 @@ use application::auth_service::AuthService;
 use application::connection_service::ConnectionService;
 use application::plan_service::PlanService;
 use application::point_service::PointService;
+use application::undo_service::UndoService;
 use axum::{
     extract::{
         ConnectInfo, Path, State, WebSocketUpgrade,
@@ -32,10 +33,11 @@ use axum::{
 };
 use domain::error::DomainError;
 use domain::plan_connection::PlanConnection;
+use domain::plan_operation::EntityChangeKind;
 use domain::plan_point::PlanPoint;
 use domain::trip_plan::TripPlan;
 use futures::{SinkExt, StreamExt};
-use message::{ClientMessage, ServerMessage};
+use message::{ClientMessage, EntityChangeDto, ServerMessage};
 use room::ConnectionTermination;
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
@@ -80,6 +82,7 @@ pub struct CollabState {
     pub plan_service: Arc<PlanService>,
     pub point_service: Arc<PointService>,
     pub connection_service: Arc<ConnectionService>,
+    pub undo_service: Arc<UndoService>,
     pub connection_limit: Arc<Semaphore>,
     pub handshake_limit: Arc<HandshakeRateLimiter>,
     pub per_ip_limit: Arc<PerIpAdmission>,
@@ -459,6 +462,34 @@ async fn handle_socket(
         return;
     }
 
+    // Seed the joining client with their personal undo/redo availability so the
+    // toolbar buttons render correctly on first paint. Best-effort: a failure here
+    // is logged but doesn't block the join (the user can still operate; the UI
+    // will reconcile on the next forward op's undo_state frame).
+    match state.undo_service.undo_state(plan_id, user_id).await {
+        Ok((can_undo, can_redo)) => {
+            let undo_state_msg = ServerMessage::UndoState { can_undo, can_redo };
+            if !room
+                .send_to_user_if_current(user_id, &connection_sender, &undo_state_msg)
+                .await
+            {
+                tracing::debug!(
+                    %plan_id,
+                    %user_id,
+                    "failed to send initial undo_state to joining client"
+                );
+            }
+        }
+        Err(err) => {
+            tracing::warn!(
+                %plan_id,
+                %user_id,
+                %err,
+                "failed to load initial undo_state for joining client"
+            );
+        }
+    }
+
     // Tell everyone else the roster changed.
     let joined_msg = ServerMessage::UserJoined {
         user_id,
@@ -598,6 +629,36 @@ async fn handle_socket(
                                             }
                                         }
                                     }
+
+                                    // Redo-invalidation: a successful forward edit
+                                    // forks the user's timeline, so their redo stack
+                                    // is obsolete. Best-effort — never fail the op
+                                    // over undo bookkeeping. On success, send this
+                                    // user fresh (can_undo, can_redo) so the toolbar
+                                    // reflects the new state immediately.
+                                    match ops_state
+                                        .undo_service
+                                        .note_forward_edit(plan_id, user_id)
+                                        .await
+                                    {
+                                        Ok((cu, cr)) => {
+                                            let undo_msg = ServerMessage::UndoState {
+                                                can_undo: cu,
+                                                can_redo: cr,
+                                            };
+                                            if let Ok(json) = serde_json::to_string(&undo_msg) {
+                                                let _ = tx_for_ops.try_send(json);
+                                            }
+                                        }
+                                        Err(err) => {
+                                            tracing::warn!(
+                                                %plan_id,
+                                                %user_id,
+                                                %err,
+                                                "note_forward_edit failed after successful op"
+                                            );
+                                        }
+                                    }
                                 }
                                 // Failure: echo the op id and send only to this client.
                                 Err(mut reject) => {
@@ -619,6 +680,91 @@ async fn handle_socket(
                                     if let Ok(json) = serde_json::to_string(&reject) {
                                         // Non-blocking: drop the reject if this
                                         // client's queue is full (too slow).
+                                        let _ = tx_for_ops.try_send(json);
+                                    }
+                                }
+                            }
+                        }
+                        // Undo/Redo: apply via the undo service, broadcast the
+                        // resulting entity mutations to the whole room (so every
+                        // peer's local model stays in sync), and send only the
+                        // originator their updated stack availability. Stale-undo
+                        // conflicts come back as OpReject to the originator only.
+                        ClientMessage::Undo | ClientMessage::Redo => {
+                            let is_undo = matches!(client_msg, ClientMessage::Undo);
+                            let op_label: &'static str = if is_undo { "undo" } else { "redo" };
+                            let outcome = if is_undo {
+                                ops_state.undo_service.undo(plan_id, user_id).await
+                            } else {
+                                ops_state.undo_service.redo(plan_id, user_id).await
+                            };
+                            match outcome {
+                                Ok(result) => {
+                                    let changes: Vec<EntityChangeDto> = result
+                                        .changes
+                                        .iter()
+                                        .map(|c| match &c.kind {
+                                            EntityChangeKind::Upsert(v) => EntityChangeDto {
+                                                entity_type: c.entity_type.as_str().to_string(),
+                                                entity_id: c.entity_id,
+                                                action: "upsert".into(),
+                                                entity: Some(v.clone()),
+                                            },
+                                            EntityChangeKind::Remove => EntityChangeDto {
+                                                entity_type: c.entity_type.as_str().to_string(),
+                                                entity_id: c.entity_id,
+                                                action: "remove".into(),
+                                                entity: None,
+                                            },
+                                        })
+                                        .collect();
+                                    if !changes.is_empty() {
+                                        let state_change = ServerMessage::StateChange { changes };
+                                        ops_room.broadcast(&state_change, None).await;
+                                    }
+                                    let undo_msg = ServerMessage::UndoState {
+                                        can_undo: result.can_undo,
+                                        can_redo: result.can_redo,
+                                    };
+                                    if let Ok(json) = serde_json::to_string(&undo_msg) {
+                                        let _ = tx_for_ops.try_send(json);
+                                    }
+                                }
+                                Err(DomainError::Conflict(reason)) => {
+                                    tracing::debug!(
+                                        %plan_id,
+                                        %user_id,
+                                        op_type = op_label,
+                                        reason = %reason,
+                                        "collab undo/redo conflict"
+                                    );
+                                    let reject = ServerMessage::OpReject {
+                                        client_op_id: String::new(),
+                                        op_type: op_label.to_string(),
+                                        resource_id: Uuid::nil(),
+                                        reason,
+                                        current: serde_json::Value::Null,
+                                    };
+                                    if let Ok(json) = serde_json::to_string(&reject) {
+                                        let _ = tx_for_ops.try_send(json);
+                                    }
+                                }
+                                Err(err) => {
+                                    tracing::warn!(
+                                        %plan_id,
+                                        %user_id,
+                                        op_type = op_label,
+                                        %err,
+                                        "collab undo/redo failed"
+                                    );
+                                    let reject = ServerMessage::OpReject {
+                                        client_op_id: String::new(),
+                                        op_type: op_label.to_string(),
+                                        resource_id: Uuid::nil(),
+                                        reason: "internal".to_string(),
+                                        current: serde_json::Value::Null,
+                                    };
+                                    if let Ok(json) = serde_json::to_string(&reject) {
                                         let _ = tx_for_ops.try_send(json);
                                     }
                                 }
@@ -660,6 +806,39 @@ async fn handle_socket(
                                     users_online: ops_room.get_online_users().await,
                                 };
                                 ops_room.broadcast(&init, None).await;
+
+                                // Re-send undo_state to the requesting user so
+                                // their toolbar buttons reflect current stack
+                                // availability after the refresh. Best-effort:
+                                // failure is logged but does not fail the refresh.
+                                match ops_state.undo_service.undo_state(plan_id, user_id).await {
+                                    Ok((can_undo, can_redo)) => {
+                                        let undo_state_msg =
+                                            ServerMessage::UndoState { can_undo, can_redo };
+                                        if !ops_room
+                                            .send_to_user_if_current(
+                                                user_id,
+                                                &ops_connection_sender,
+                                                &undo_state_msg,
+                                            )
+                                            .await
+                                        {
+                                            tracing::debug!(
+                                                %plan_id,
+                                                %user_id,
+                                                "failed to send undo_state after refresh"
+                                            );
+                                        }
+                                    }
+                                    Err(err) => {
+                                        tracing::warn!(
+                                            %plan_id,
+                                            %user_id,
+                                            %err,
+                                            "failed to load undo_state after refresh"
+                                        );
+                                    }
+                                }
                             }
                         }
                         // Ping is handled in a later task.

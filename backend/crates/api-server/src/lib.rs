@@ -22,6 +22,7 @@ use application::{
     public_service::PublicService,
     route_service::RouteService,
     settings_service::SettingsService,
+    undo_service::UndoService,
 };
 use axum::{
     Extension, Router,
@@ -94,6 +95,7 @@ pub fn create_router(
     weather_provider: Arc<dyn WeatherProvider>,
     custom_model_service: Arc<CustomModelService>,
     admin_service: Arc<AdminService>,
+    undo_service: Arc<UndoService>,
     frontend_url: String,
     rate_limit: config::RateLimitConfig,
     uploads: config::UploadsConfig,
@@ -403,6 +405,7 @@ pub fn create_router(
         plan_service: plan_service_for_collab,
         point_service: point_service_for_collab,
         connection_service: connection_service_for_collab,
+        undo_service,
         connection_limit: Arc::new(tokio::sync::Semaphore::new(collab::MAX_COLLAB_CONNECTIONS)),
         handshake_limit: Arc::new(collab::HandshakeRateLimiter::collab_default()),
         per_ip_limit: Arc::new(collab::PerIpAdmission::new()),
