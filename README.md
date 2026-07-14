@@ -181,6 +181,53 @@ The MCP binary intentionally does not load `backend/.env`. Supply only the
 required variables from a trusted local MCP host, use a dedicated least-
 privilege database role, and never commit credentials to an environment file.
 
+#### Streamable HTTP and SSE
+
+For network clients, run the same tool server with the modern Streamable HTTP
+transport. Its single MCP endpoint supports POST requests, GET SSE streams, and
+session deletion:
+
+```bash
+cd backend
+MCP_TRANSPORT=http \
+MCP_HTTP_BIND=127.0.0.1:8000 \
+MCP_HTTP_PATH=/mcp \
+MCP_HTTP_ALLOWED_HOSTS=localhost,127.0.0.1 \
+MCP_HTTP_ALLOWED_ORIGINS=http://localhost:5173 \
+MCP_SCOPES='maps:read,weather:read,plans:read' \
+cargo run -p mcp-server
+```
+
+HTTP mode only accepts five-minute `glorion-mcp` audience tokens. Exchange a
+normal authenticated web session for a least-privilege MCP token:
+
+```bash
+curl -X POST http://localhost:3000/api/v1/auth/mcp-token \
+  -H "Authorization: Bearer $GLORION_WEB_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"scopes":["maps:read","weather:read","plans:read"]}'
+```
+
+The granted token scopes are intersected with the server's `MCP_SCOPES` maximum.
+Every HTTP request must send this token as `Authorization: Bearer <token>`;
+ordinary `glorion-web` tokens are rejected. `MCP_ACCESS_TOKEN` is only used by
+stdio mode. To register the HTTP endpoint in Codex without putting the token in
+its config file:
+
+```bash
+export GLORION_MCP_TOKEN='<short-lived-access-token>'
+codex mcp add glorion-http \
+  --url http://127.0.0.1:8000/mcp \
+  --bearer-token-env-var GLORION_MCP_TOKEN
+```
+
+`GET /health` is an unauthenticated liveness check. Streamable HTTP includes
+SSE and replaces the deprecated legacy `/sse` plus `/message` transport; those
+legacy endpoints are intentionally not enabled. Bind public deployments behind
+TLS, configure exact hosts and origins, and use a least-privilege database role.
+Non-loopback binds fail at startup unless `MCP_HTTP_BEHIND_TLS_PROXY=true` is
+set explicitly.
+
 ## Architecture
 
 ```text

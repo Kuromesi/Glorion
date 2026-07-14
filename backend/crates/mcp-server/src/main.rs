@@ -1,11 +1,8 @@
-use std::{collections::BTreeSet, sync::Arc};
+use std::sync::Arc;
 
 use application::{
-    auth_service::AuthService,
-    plan_service::PlanService,
-    point_service::PointService,
-    route_service::RouteService,
-    tool_kernel::{catalog::ToolScope, runtime::ToolRuntime},
+    auth_service::AuthService, plan_service::PlanService, point_service::PointService,
+    route_service::RouteService, tool_kernel::runtime::ToolRuntime,
 };
 use infrastructure::{
     amap_provider::AMapProvider, connection_repo::PgConnectionRepository, db,
@@ -13,7 +10,11 @@ use infrastructure::{
     plan_repo::PgPlanRepository, point_repo::PgPointRepository, route_repo::PgRouteRepository,
     system_settings_repo::PgSystemSettingsRepository, user_repo::PgUserRepository,
 };
-use mcp_server::adapter::CatalogMcpServer;
+use mcp_server::{
+    adapter::CatalogMcpServer,
+    config::{McpConfig, TransportMode},
+    http_transport::serve_http,
+};
 use rmcp::ServiceExt;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -29,6 +30,10 @@ async fn main() {
 
     let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
     let jwt_secret = std::env::var("JWT_SECRET").expect("JWT_SECRET must be set");
+    assert!(
+        jwt_secret.len() >= 32,
+        "JWT_SECRET must be at least 32 characters (generate with `openssl rand -hex 32`)"
+    );
 
     let pool = db::create_pool(&database_url)
         .await
@@ -73,8 +78,6 @@ async fn main() {
         point_repo,
         map_provider.clone(),
     ));
-    let access_token = std::env::var("MCP_ACCESS_TOKEN")
-        .expect("MCP_ACCESS_TOKEN must be set for the stdio MCP server");
     let runtime = Arc::new(ToolRuntime::new(
         map_provider,
         weather_provider,
@@ -82,25 +85,29 @@ async fn main() {
         point_service,
         route_service,
     ));
-    let configured_scopes = std::env::var("MCP_SCOPES")
-        .unwrap_or_else(|_| "maps:read,weather:read,plans:read".to_string());
-    let scopes = configured_scopes
-        .split(',')
-        .map(|scope| {
-            ToolScope::parse(scope)
-                .unwrap_or_else(|| panic!("unsupported scope in MCP_SCOPES: {}", scope.trim()))
-        })
-        .collect::<BTreeSet<_>>();
-    let server = CatalogMcpServer::new(runtime, auth_service, access_token, scopes)
-        .await
-        .expect("Failed to initialize the MCP tool catalog");
-
-    tracing::info!("Starting MCP server on stdio");
-
-    let transport = rmcp::transport::io::stdio();
-    let service = server
-        .serve(transport)
-        .await
-        .expect("Failed to start MCP server");
-    service.waiting().await.expect("MCP server error");
+    let config = McpConfig::from_env().expect("invalid MCP transport configuration");
+    match config.transport {
+        TransportMode::Stdio => {
+            let access_token = std::env::var("MCP_ACCESS_TOKEN")
+                .expect("MCP_ACCESS_TOKEN must be set for the stdio MCP server");
+            let server =
+                CatalogMcpServer::new_stdio(runtime, auth_service, access_token, config.scopes)
+                    .await
+                    .expect("Failed to initialize the MCP tool catalog");
+            tracing::info!("Starting MCP server on stdio");
+            let service = server
+                .serve(rmcp::transport::io::stdio())
+                .await
+                .expect("Failed to start MCP server");
+            service.waiting().await.expect("MCP server error");
+        }
+        TransportMode::Http => {
+            let server = CatalogMcpServer::new_http(runtime, config.scopes)
+                .await
+                .expect("Failed to initialize the MCP tool catalog");
+            serve_http(server, auth_service, config.http)
+                .await
+                .expect("MCP Streamable HTTP server failed");
+        }
+    }
 }

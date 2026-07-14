@@ -6,6 +6,11 @@ use axum::{Json, extract::State};
 use domain::user::{LoginRequest, RegisterRequest, UserProfile};
 use std::sync::Arc;
 
+#[derive(serde::Deserialize)]
+pub struct McpTokenRequest {
+    pub scopes: Vec<String>,
+}
+
 pub async fn register(
     State(auth): State<Arc<AuthService>>,
     Json(req): Json<RegisterRequest>,
@@ -19,6 +24,15 @@ pub async fn login(
     Json(req): Json<LoginRequest>,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
     let tokens = auth.login(req).await?;
+    Ok(ApiResponse(tokens))
+}
+
+pub async fn issue_mcp_token(
+    State(auth): State<Arc<AuthService>>,
+    AuthUser(user_id): AuthUser,
+    Json(req): Json<McpTokenRequest>,
+) -> Result<impl axum::response::IntoResponse, ApiError> {
+    let tokens = auth.issue_mcp_token(user_id, req.scopes).await?;
     Ok(ApiResponse(tokens))
 }
 

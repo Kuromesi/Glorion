@@ -106,14 +106,28 @@ pub(crate) fn project_definition(
 #[derive(Clone)]
 pub struct CatalogMcpServer {
     runtime: Arc<ToolRuntime>,
-    auth_service: Arc<AuthService>,
-    access_token: Arc<str>,
+    identity_source: IdentitySource,
     scopes: Arc<BTreeSet<ToolScope>>,
     tools: Arc<BTreeMap<String, Tool>>,
 }
 
+#[derive(Clone)]
+enum IdentitySource {
+    Stdio {
+        auth_service: Arc<AuthService>,
+        access_token: Arc<str>,
+    },
+    HttpRequest,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct McpRequestIdentity {
+    pub user_id: Uuid,
+    pub scopes: BTreeSet<ToolScope>,
+}
+
 impl CatalogMcpServer {
-    pub async fn new(
+    pub async fn new_stdio(
         runtime: Arc<ToolRuntime>,
         auth_service: Arc<AuthService>,
         access_token: String,
@@ -123,8 +137,33 @@ impl CatalogMcpServer {
             .verify_active_token(&access_token)
             .await
             .map_err(|_| ToolRuntimeError::Forbidden("invalid MCP identity".into()))?;
+        Self::build(
+            runtime,
+            IdentitySource::Stdio {
+                auth_service,
+                access_token: access_token.into(),
+            },
+            scopes,
+            user_id,
+        )
+        .await
+    }
+
+    pub async fn new_http(
+        runtime: Arc<ToolRuntime>,
+        scopes: BTreeSet<ToolScope>,
+    ) -> Result<Self, ToolRuntimeError> {
+        Self::build(runtime, IdentitySource::HttpRequest, scopes, Uuid::nil()).await
+    }
+
+    async fn build(
+        runtime: Arc<ToolRuntime>,
+        identity_source: IdentitySource,
+        scopes: BTreeSet<ToolScope>,
+        definition_user_id: Uuid,
+    ) -> Result<Self, ToolRuntimeError> {
         let definition_context = ToolContext {
-            principal: Principal::User(user_id),
+            principal: Principal::User(definition_user_id),
             bound_plan_id: Some(Uuid::nil()),
             conversation_id: None,
             action_id: Uuid::new_v4(),
@@ -151,11 +190,35 @@ impl CatalogMcpServer {
 
         Ok(Self {
             runtime,
-            auth_service,
-            access_token: access_token.into(),
+            identity_source,
             scopes: Arc::new(scopes),
             tools: Arc::new(tools),
         })
+    }
+
+    async fn authenticate(
+        &self,
+        request_context: &RequestContext<RoleServer>,
+    ) -> Result<McpRequestIdentity, ()> {
+        match &self.identity_source {
+            IdentitySource::Stdio {
+                auth_service,
+                access_token,
+            } => auth_service
+                .verify_active_token(access_token)
+                .await
+                .map(|user_id| McpRequestIdentity {
+                    user_id,
+                    scopes: self.scopes.as_ref().clone(),
+                })
+                .map_err(|_| ()),
+            IdentitySource::HttpRequest => request_context
+                .extensions
+                .get::<axum::http::request::Parts>()
+                .and_then(|parts| parts.extensions.get::<McpRequestIdentity>())
+                .cloned()
+                .ok_or(()),
+        }
     }
 
     fn canonical_name<'a>(&self, mcp_name: &'a str) -> Option<&'a str> {
@@ -235,10 +298,23 @@ impl ServerHandler for CatalogMcpServer {
     async fn list_tools(
         &self,
         _request: Option<PaginatedRequestParams>,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
+        let identity = self
+            .authenticate(&context)
+            .await
+            .map_err(|_| ErrorData::invalid_request("MCP request is not authenticated", None))?;
         Ok(ListToolsResult::with_all_items(
-            self.tools.values().cloned().collect(),
+            self.tools
+                .values()
+                .filter(|tool| {
+                    tool.name
+                        .strip_prefix("glorion_")
+                        .and_then(ToolCatalog::find)
+                        .is_some_and(|spec| identity.scopes.contains(&spec.scope))
+                })
+                .cloned()
+                .collect(),
         ))
     }
 
@@ -258,22 +334,9 @@ impl ServerHandler for CatalogMcpServer {
                 Some(json!({"tool": requested_name})),
             ));
         };
-        let arguments = request.arguments.unwrap_or_default();
-        if let Err(error) = self.validate_arguments(canonical_name, &arguments) {
-            return Ok(CallToolResult::structured_error(error));
-        }
-        let (plan_id, canonical_arguments) = match Self::split_arguments(canonical_name, arguments)
-        {
-            Ok(split) => split,
-            Err(error) => return Ok(CallToolResult::structured_error(error)),
-        };
         let request_id = Uuid::new_v4();
-        let user_id = match self
-            .auth_service
-            .verify_active_token(&self.access_token)
-            .await
-        {
-            Ok(user_id) => user_id,
+        let identity = match self.authenticate(&request_context).await {
+            Ok(identity) => identity,
             Err(_) => {
                 return Ok(CallToolResult::structured_error(public_error_with_request(
                     "unauthorized",
@@ -283,16 +346,34 @@ impl ServerHandler for CatalogMcpServer {
                 )));
             }
         };
-        let interaction_payload = canonical_arguments.clone();
         let spec = ToolCatalog::find(canonical_name).expect("canonical tool was checked");
-        let mut permissions = ToolPermissions::scoped(self.scopes.iter().copied());
+        if !identity.scopes.contains(&spec.scope) {
+            return Ok(CallToolResult::structured_error(public_error_with_request(
+                "forbidden",
+                "The MCP token does not grant the required scope",
+                false,
+                request_id,
+            )));
+        }
+        let arguments = request.arguments.unwrap_or_default();
+        if let Err(error) = self.validate_arguments(canonical_name, &arguments) {
+            return Ok(CallToolResult::structured_error(error));
+        }
+        let (plan_id, canonical_arguments) = match Self::split_arguments(canonical_name, arguments)
+        {
+            Ok(split) => split,
+            Err(error) => return Ok(CallToolResult::structured_error(error)),
+        };
+        let user_id = identity.user_id;
+        let interaction_payload = canonical_arguments.clone();
+        let granted_scopes = identity
+            .scopes
+            .intersection(&self.scopes)
+            .copied()
+            .collect::<BTreeSet<_>>();
+        let mut permissions = ToolPermissions::scoped(granted_scopes);
         if matches!(spec.effects, ToolEffects::Write | ToolEffects::Destructive) {
-            let plan = plan_id
-                .map(|id| id.to_string())
-                .unwrap_or_else(|| "none".to_string());
-            let prompt = format!(
-                "Approve MCP tool `{canonical_name}` for plan `{plan}`? This operation changes stored data."
-            );
+            let prompt = approval_prompt(spec, plan_id, &canonical_arguments);
             let approved = request_context
                 .peer
                 .elicit::<MutationApproval>(prompt)
@@ -378,6 +459,23 @@ impl ServerHandler for CatalogMcpServer {
             }
         }
     }
+}
+
+fn approval_prompt(spec: &ToolSpec, plan_id: Option<Uuid>, arguments: &Value) -> String {
+    let plan = plan_id
+        .map(|id| id.to_string())
+        .unwrap_or_else(|| "none".to_string());
+    let mut summary = serde_json::to_string(arguments).unwrap_or_else(|_| "{}".into());
+    summary = summary.chars().take(500).collect();
+    let risk = if spec.effects == ToolEffects::Destructive {
+        "DESTRUCTIVE operation"
+    } else {
+        "data-changing operation"
+    };
+    format!(
+        "Approve MCP tool `{}` for plan `{plan}`? This is a {risk}. Arguments: {summary}",
+        spec.name
+    )
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
