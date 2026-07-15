@@ -3,15 +3,17 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use domain::error::DomainError;
+use domain::plan_member::{MemberRole, MemberStatus};
 use domain::plan_route::{CalculateRouteRequest, PlanRoute};
 
-use crate::ports::{MapProvider, PlanRepository, PointRepository, RouteRepository};
+use crate::ports::{MapProvider, MemberRepository, PlanRepository, PointRepository, RouteRepository};
 
 pub struct RouteService {
     route_repo: Arc<dyn RouteRepository>,
     plan_repo: Arc<dyn PlanRepository>,
     point_repo: Arc<dyn PointRepository>,
     map_provider: Arc<dyn MapProvider>,
+    member_repo: Arc<dyn MemberRepository>,
 }
 
 impl RouteService {
@@ -20,12 +22,14 @@ impl RouteService {
         plan_repo: Arc<dyn PlanRepository>,
         point_repo: Arc<dyn PointRepository>,
         map_provider: Arc<dyn MapProvider>,
+        member_repo: Arc<dyn MemberRepository>,
     ) -> Self {
         Self {
             route_repo,
             plan_repo,
             point_repo,
             map_provider,
+            member_repo,
         }
     }
 
@@ -43,6 +47,33 @@ impl RouteService {
             return Err(DomainError::Forbidden("not plan owner".into()));
         }
         Ok(())
+    }
+
+    /// Ensure the plan exists, is live, and `user_id` may edit it (owner or an
+    /// accepted editor). Mirrors `ConnectionService::verify_access`, since the
+    /// segment route is fetched while an editor edits a connection.
+    async fn verify_edit_access(&self, plan_id: Uuid, user_id: Uuid) -> Result<(), DomainError> {
+        let plan = self
+            .plan_repo
+            .find_by_id(plan_id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound("plan not found".into()))?;
+
+        if plan.deleted_at.is_some() {
+            return Err(DomainError::NotFound("plan not found".into()));
+        }
+
+        if plan.owner_id == user_id {
+            return Ok(());
+        }
+
+        let membership = self.member_repo.find_membership(plan_id, user_id).await?;
+        match membership {
+            Some(m) if m.status == MemberStatus::Accepted && m.role == MemberRole::Editor => Ok(()),
+            _ => Err(DomainError::Forbidden(
+                "you do not have access to this plan".into(),
+            )),
+        }
     }
 
     pub async fn calculate_route(
@@ -108,7 +139,7 @@ impl RouteService {
         to_point_id: Uuid,
         mode: domain::plan_route::RouteMode,
     ) -> Result<domain::plan_route::RouteCalculationResult, DomainError> {
-        self.verify_ownership(plan_id, user_id).await?;
+        self.verify_edit_access(plan_id, user_id).await?;
 
         let points = self.point_repo.list_by_plan(plan_id).await?;
         let from = points
@@ -140,6 +171,7 @@ mod tests {
     use chrono::Utc;
     use domain::map::{GeocodeResult, PlaceResult, PoiDetail, ReverseGeocodeResult};
     use domain::pagination::{PaginatedResult, PaginationParams};
+    use domain::plan_member::{PlanCollaborator, PlanMember};
     use domain::plan_operation::OpContext;
     use domain::plan_point::{CreatePointRequest, PlanPoint, UpdatePointRequest};
     use domain::plan_route::{RouteCalculationResult, RouteMode, RouteStep};
@@ -389,6 +421,93 @@ mod tests {
         }
     }
 
+    /// Membership fake mirroring `connection_service` tests: only
+    /// `find_membership` is exercised; every other method fails loudly.
+    #[derive(Default)]
+    struct MockMemberRepo {
+        membership: Option<PlanMember>,
+    }
+
+    #[async_trait]
+    impl MemberRepository for MockMemberRepo {
+        async fn invite(
+            &self,
+            _plan_id: Uuid,
+            _user_id: Uuid,
+            _role: MemberRole,
+            _invited_by: Uuid,
+        ) -> Result<PlanMember, DomainError> {
+            unimplemented!()
+        }
+
+        async fn find_by_id(&self, _id: Uuid) -> Result<Option<PlanMember>, DomainError> {
+            unimplemented!()
+        }
+
+        async fn list_by_plan(&self, _plan_id: Uuid) -> Result<Vec<PlanMember>, DomainError> {
+            unimplemented!()
+        }
+
+        async fn list_accepted_collaborators(
+            &self,
+            _plan_id: Uuid,
+        ) -> Result<Vec<PlanCollaborator>, DomainError> {
+            unimplemented!()
+        }
+
+        async fn update_status(&self, _id: Uuid, _status: MemberStatus) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+
+        async fn update_role_status(
+            &self,
+            _id: Uuid,
+            _role: Option<MemberRole>,
+            _status: Option<MemberStatus>,
+        ) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+
+        async fn delete(&self, _id: Uuid) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+
+        async fn find_membership(
+            &self,
+            _plan_id: Uuid,
+            _user_id: Uuid,
+        ) -> Result<Option<PlanMember>, DomainError> {
+            Ok(self.membership.clone())
+        }
+
+        async fn list_plans_for_user(
+            &self,
+            _user_id: Uuid,
+        ) -> Result<Vec<(TripPlan, MemberRole)>, DomainError> {
+            unimplemented!()
+        }
+    }
+
+    fn membership(
+        plan_id: Uuid,
+        user_id: Uuid,
+        role: MemberRole,
+        status: MemberStatus,
+    ) -> PlanMember {
+        PlanMember {
+            id: Uuid::new_v4(),
+            plan_id,
+            user_id,
+            role,
+            status,
+            invited_by: Uuid::new_v4(),
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+            user_display_name: None,
+            user_email: None,
+        }
+    }
+
     fn make_plan(owner_id: Uuid) -> TripPlan {
         TripPlan {
             id: Uuid::new_v4(),
@@ -462,6 +581,7 @@ mod tests {
             Arc::new(MockMapProvider {
                 received: received.clone(),
             }),
+            Arc::new(MockMemberRepo::default()),
         );
 
         let res = svc
@@ -496,6 +616,7 @@ mod tests {
             Arc::new(MockMapProvider {
                 received: Arc::new(Mutex::new(None)),
             }),
+            Arc::new(MockMemberRepo::default()),
         );
 
         let err = svc
@@ -503,5 +624,43 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(err, DomainError::Forbidden(_)));
+    }
+
+    #[tokio::test]
+    async fn calculate_segment_allows_accepted_editor() {
+        let owner = Uuid::new_v4();
+        let editor_id = Uuid::new_v4();
+        let plan = make_plan(owner);
+        let plan_id = plan.id;
+        let p1 = make_point(plan_id, owner, "A", None, 120.10, 30.20);
+        let p2 = make_point(plan_id, owner, "B", None, 120.30, 30.40);
+        let svc = RouteService::new(
+            Arc::new(MockRouteRepo),
+            Arc::new(MockPlanRepo {
+                plan,
+                cities_written: Mutex::new(vec![]),
+            }),
+            Arc::new(MockPointRepo {
+                points: vec![p1.clone(), p2.clone()],
+                last_action_id: Mutex::new(None),
+            }),
+            Arc::new(MockMapProvider {
+                received: Arc::new(Mutex::new(None)),
+            }),
+            Arc::new(MockMemberRepo {
+                membership: Some(membership(
+                    plan_id,
+                    editor_id,
+                    MemberRole::Editor,
+                    MemberStatus::Accepted,
+                )),
+            }),
+        );
+
+        let res = svc
+            .calculate_segment(plan_id, editor_id, p1.id, p2.id, RouteMode::Walking)
+            .await
+            .expect("accepted editor may calculate a segment route");
+        assert_eq!(res.duration_seconds, 900);
     }
 }

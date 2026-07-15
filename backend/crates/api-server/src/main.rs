@@ -254,6 +254,7 @@ async fn main() {
         plan_repo.clone(),
         point_repo.clone(),
         map_provider.clone(),
+        member_repo.clone(),
     ));
     let rating_repo = Arc::new(PgRatingRepository::new(pool.clone()));
     let comment_repo = Arc::new(PgCommentRepository::new(pool.clone()));
