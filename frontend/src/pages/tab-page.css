@@ -37,6 +37,13 @@
   padding: 46px 20px calc(108px + env(safe-area-inset-bottom));
 }
 
+@media (min-width: 900px) {
+  .tab-page__shell {
+    width: min(100%, 1040px);
+    padding: 64px clamp(40px, 6vw, 88px) 96px;
+  }
+}
+
 /* ---- header ---- */
 .tab-page__head {
   display: flex;

@@ -1,0 +1,196 @@
+.plan-editor {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.plan-editor__itinerary {
+  display: contents;
+}
+
+.plan-editor__ai {
+  min-height: 0;
+  flex: 1;
+}
+
+.plan-editor__mobile-nav {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .plan-editor {
+    height: 100dvh !important;
+    min-height: 100dvh;
+    padding-bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+
+  .plan-editor__toolbar {
+    top: 0 !important;
+    right: 10px !important;
+    left: 10px !important;
+    padding-top: max(10px, env(safe-area-inset-top)) !important;
+  }
+
+  .plan-editor__toolbar-surface {
+    display: grid !important;
+    min-height: 58px;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    gap: 8px !important;
+    padding: 6px !important;
+    border: 1px solid var(--border);
+    border-radius: 14px !important;
+  }
+
+  .plan-editor__toolbar-surface > button:first-child {
+    width: 40px !important;
+    height: 40px !important;
+  }
+
+  .plan-editor__identity {
+    padding: 0 !important;
+  }
+
+  .plan-editor__identity > div:first-child {
+    font-size: 12px !important;
+  }
+
+  .plan-editor__meta {
+    min-width: 0;
+    gap: 3px !important;
+    overflow: hidden;
+    font-size: 9px !important;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .plan-editor__actions {
+    gap: 4px !important;
+  }
+
+  .plan-editor__utility--history,
+  .plan-editor__utility--visibility {
+    display: none !important;
+  }
+
+  .plan-editor__utility--share {
+    width: 40px;
+    min-height: 40px !important;
+    padding: 0 !important;
+    border-radius: 10px !important;
+  }
+
+  .plan-editor__utility--share .plan-share-trigger__label,
+  .plan-editor__add-place > span {
+    display: none;
+  }
+
+  .plan-editor__add-place {
+    width: 40px;
+    min-height: 40px !important;
+    justify-content: center;
+    padding: 0 !important;
+    border-radius: 10px !important;
+  }
+
+  .plan-editor__map,
+  .plan-editor__itinerary,
+  .plan-editor__ai {
+    display: none !important;
+    width: 100%;
+    min-height: 0 !important;
+    flex: 1 1 auto !important;
+  }
+
+  .plan-editor--mode-map .plan-editor__map {
+    display: block !important;
+  }
+
+  .plan-editor--mode-itinerary .plan-editor__itinerary {
+    display: flex !important;
+    padding-top: calc(78px + env(safe-area-inset-top));
+    overflow: hidden;
+    background: var(--surface);
+  }
+
+  .plan-editor--mode-ai .plan-editor__ai {
+    display: flex !important;
+  }
+
+  .plan-editor--mode-ai .plan-editor__toolbar {
+    display: none;
+  }
+
+  .plan-editor__ai .ai-chat-shell {
+    height: 100%;
+    margin-top: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .plan-drawer--workspace {
+    width: 100%;
+    height: 100%;
+    max-height: none !important;
+    min-height: 0;
+    flex: 1 1 auto !important;
+    margin-top: 0 !important;
+    overflow: hidden !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .plan-drawer--workspace > div:first-child {
+    display: none;
+  }
+
+  .plan-editor .agent-fab--map {
+    display: none;
+  }
+
+  .plan-editor__mobile-nav {
+    position: fixed;
+    z-index: 45;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    min-height: calc(68px + env(safe-area-inset-bottom));
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    padding: 7px 12px max(7px, env(safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--surface) 97%, transparent);
+    border-top: 1px solid var(--border);
+    backdrop-filter: blur(16px);
+  }
+
+  .plan-editor__mobile-nav button {
+    display: flex;
+    min-width: 0;
+    min-height: 52px;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    color: var(--text-muted);
+    background: transparent;
+    border: 0;
+    border-radius: 10px;
+    font-family: var(--font-body);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .plan-editor__mobile-nav button span {
+    font-size: 17px;
+  }
+
+  .plan-editor__mobile-nav button.is-active {
+    color: var(--primary);
+    background: var(--primary-10);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plan-editor__mobile-nav button {
+    transition: none;
+  }
+}

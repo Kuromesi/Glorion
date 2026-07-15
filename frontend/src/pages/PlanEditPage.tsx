@@ -34,6 +34,7 @@ import { useCollab } from '../hooks/use-collab'
 import { useAuthStore } from '../stores/auth-store'
 import { spawnGlowPulse } from '../utils/ripple'
 import { plansQueryKey } from '../hooks/use-plans'
+import './PlanEditPage.css'
 
 export default function PlanEditPage() {
   const { id } = useParams<{ id: string }>()
@@ -55,9 +56,15 @@ export default function PlanEditPage() {
     const st = location.state as { generateTitle?: boolean; initialPrompt?: string } | null
     return st?.generateTitle ? st.initialPrompt : undefined
   })
+  const [mobileWorkspaceMode, setMobileWorkspaceMode] = useState<'itinerary' | 'map' | 'ai'>(() =>
+    (location.state as { openAI?: boolean } | null)?.openAI ? 'ai' : 'map',
+  )
   useEffect(() => {
     const st = location.state as { openAI?: boolean; initialPrompt?: string } | null
-    if (st?.openAI) setShowAI(true)
+    if (st?.openAI) {
+      setShowAI(true)
+      setMobileWorkspaceMode('ai')
+    }
     if (st && (st.openAI || st.initialPrompt)) {
       navigate(location.pathname, { replace: true, state: null })
     }
@@ -802,6 +809,7 @@ export default function PlanEditPage() {
 
   return (
     <div
+      className={`plan-editor plan-editor--mode-${mobileWorkspaceMode}${showAI ? ' plan-editor--ai-open' : ''}`}
       style={{
         height: '100vh',
         display: 'flex',
@@ -833,6 +841,7 @@ export default function PlanEditPage() {
       )}
       {/* Top bar — slides up out of view while previewing a plan, so the preview pill owns the top edge */}
       <div
+        className="plan-editor__toolbar"
         style={{
           position: 'absolute',
           top: 0,
@@ -847,6 +856,7 @@ export default function PlanEditPage() {
         }}
       >
         <div
+          className="plan-editor__toolbar-surface"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -880,7 +890,7 @@ export default function PlanEditPage() {
           >
             ←
           </button>
-          <div style={{ flex: 1, minWidth: 0, padding: '0 4px' }}>
+          <div className="plan-editor__identity" style={{ flex: 1, minWidth: 0, padding: '0 4px' }}>
             <div
               style={{
                 fontSize: 13,
@@ -893,7 +903,10 @@ export default function PlanEditPage() {
             >
               {plan.title}
             </div>
-            <div style={{ fontSize: 10, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
+            <div
+              className="plan-editor__meta"
+              style={{ fontSize: 10, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}
+            >
               <span
                 style={{
                   display: 'inline-block',
@@ -912,8 +925,12 @@ export default function PlanEditPage() {
               </span>
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}>
+          <div
+            className="plan-editor__actions"
+            style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}
+          >
             <button
+              className="plan-editor__utility plan-editor__utility--history"
               aria-label="撤回"
               disabled={!canUndo}
               onClick={() => undo()}
@@ -936,6 +953,7 @@ export default function PlanEditPage() {
               </svg>
             </button>
             <button
+              className="plan-editor__utility plan-editor__utility--history"
               aria-label="重做"
               disabled={!canRedo}
               onClick={() => redo()}
@@ -958,6 +976,7 @@ export default function PlanEditPage() {
               </svg>
             </button>
             <button
+              className="plan-editor__utility plan-editor__utility--visibility"
               aria-label={plan.visibility === 'public' ? '切换为私密' : '切换为公开'}
               onClick={() => {
                 if (!id || !plan) return
@@ -1002,7 +1021,7 @@ export default function PlanEditPage() {
             {/* Owner invites & manages; a non-owner member (only members can stay
                 on this collaborative page) gets a read-only "查看协作成员" entry. */}
             <button
-              className="plan-share-trigger"
+              className="plan-share-trigger plan-editor__utility plan-editor__utility--share"
               aria-label={canManageShare ? '邀请搭子' : '查看协作成员'}
               onClick={() => setShowShare(true)}
               style={{
@@ -1040,6 +1059,7 @@ export default function PlanEditPage() {
               </span>
             </button>
             <button
+              className="plan-editor__add-place"
               aria-label="添加地点"
               onClick={() => setShowSearch(true)}
               style={{
@@ -1067,6 +1087,7 @@ export default function PlanEditPage() {
       {/* Map */}
       <div
         ref={containerRef}
+        className="plan-editor__map"
         style={{
           // A preview should keep the map visible without turning the plan details
           // into a cramped strip. Cap the map on tall screens and leave the AI
@@ -1181,11 +1202,12 @@ export default function PlanEditPage() {
         {/* AI floating bubble */}
         {!showAI && !connectingFrom && (
           <button
-            aria-label="打开 AI 旅行助手"
+            aria-label="打开当前规划的 AI 搭档"
             className="agent-fab agent-fab--map"
             onClick={e => {
               spawnGlowPulse(e)
               setShowAI(true)
+              setMobileWorkspaceMode('ai')
             }}
           >
             <svg
@@ -1374,7 +1396,7 @@ export default function PlanEditPage() {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>开始编辑行程</div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.5 }}>
-                点击地图添加标点，点标点可分类或连线，右下角可打开 AI 助手。
+                点击地图添加标点，点标点可分类或连线；移动端可从底栏切换到 AI。
               </div>
             </div>
             <button
@@ -1399,29 +1421,35 @@ export default function PlanEditPage() {
       </div>
 
       {!showAI && plan && (
-        <PlanDrawer
-          points={points}
-          plan={plan}
-          usersOnline={otherUsers}
-          setFocus={setFocus}
-          onPatchPoint={handleDrawerPatchPoint}
-          onReorder={handleDrawerReorder}
-          onMovePointToDay={handleDrawerMovePointToDay}
-          onAddPhotos={handleDrawerAddPhotos}
-          onRemovePhoto={handleDrawerRemovePhoto}
-          onDeletePoint={handleDrawerDeletePoint}
-          onAddDay={handleDrawerAddDay}
-          onDeleteDay={requestDeleteDay}
-        />
+        <div className="plan-editor__itinerary">
+          <PlanDrawer
+            points={points}
+            plan={plan}
+            usersOnline={otherUsers}
+            setFocus={setFocus}
+            onPatchPoint={handleDrawerPatchPoint}
+            onReorder={handleDrawerReorder}
+            onMovePointToDay={handleDrawerMovePointToDay}
+            onAddPhotos={handleDrawerAddPhotos}
+            onRemovePhoto={handleDrawerRemovePhoto}
+            onDeletePoint={handleDrawerDeletePoint}
+            onAddDay={handleDrawerAddDay}
+            onDeleteDay={requestDeleteDay}
+            forceExpanded={mobileWorkspaceMode === 'itinerary'}
+          />
+        </div>
       )}
 
       {plan && (
-        <div style={{ display: showAI ? 'contents' : 'none' }}>
+        <div className="plan-editor__ai" style={{ display: showAI ? 'flex' : 'none' }} aria-hidden={!showAI}>
           <AIChatPanel
             plan={plan}
             points={points}
             initialPrompt={initialAiPrompt}
-            onClose={() => setShowAI(false)}
+            onClose={() => {
+              setShowAI(false)
+              setMobileWorkspaceMode('map')
+            }}
             onPendingPoints={handleAiPendingPoints}
             onPreviewPlanOption={handlePreviewPlanOption}
             onAdoptPlanOption={handleAdoptPlanOption}
@@ -1431,6 +1459,31 @@ export default function PlanEditPage() {
           />
         </div>
       )}
+
+      <nav className="plan-editor__mobile-nav" aria-label="编辑工作区">
+        {(
+          [
+            ['itinerary', '行程'],
+            ['map', '地图'],
+            ['ai', 'AI'],
+          ] as const
+        ).map(([mode, label]) => (
+          <button
+            key={mode}
+            type="button"
+            className={mobileWorkspaceMode === mode ? 'is-active' : ''}
+            aria-pressed={mobileWorkspaceMode === mode}
+            onClick={() => {
+              setMobileWorkspaceMode(mode)
+              setShowAI(mode === 'ai')
+              if (mode !== 'map') setShowGuide(false)
+            }}
+          >
+            <span aria-hidden="true">{mode === 'itinerary' ? '≡' : mode === 'map' ? '⌖' : '✦'}</span>
+            {label}
+          </button>
+        ))}
+      </nav>
 
       {showSearch && <SearchPanel onSelect={handleSearchSelect} onClose={() => setShowSearch(false)} />}
       {showShare && id && (

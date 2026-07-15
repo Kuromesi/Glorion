@@ -203,82 +203,6 @@
   color: var(--on-dark);
 }
 
-/* ---- 珊瑚 AI 入口 ---- */
-.plans-page__ai {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  width: 100%;
-  text-align: left;
-  cursor: pointer;
-  padding: 14px 16px;
-  border-radius: 14px;
-  margin-bottom: 24px;
-  background: color-mix(in srgb, var(--primary) 9%, var(--bg));
-  border: 1px solid color-mix(in srgb, var(--primary) 22%, transparent);
-  transition:
-    background 0.2s,
-    transform 0.15s;
-}
-.plans-page__ai-orb {
-  position: absolute;
-  right: -4px;
-  bottom: -27px;
-  z-index: 2;
-  width: 48px;
-  height: 48px;
-  display: grid;
-  place-items: center;
-  border: 4px solid var(--bg);
-  border-radius: 50%;
-  background: var(--btn-solid);
-  color: var(--on-dark);
-  font-size: 20px;
-  line-height: 1;
-  box-shadow: 0 8px 20px color-mix(in srgb, var(--text) 18%, transparent);
-}
-.plans-page__ai:hover {
-  background: color-mix(in srgb, var(--primary) 13%, var(--bg));
-}
-.plans-page__ai:active {
-  transform: scale(0.99);
-}
-.plans-page__ai-icon {
-  flex-shrink: 0;
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  display: grid;
-  place-items: center;
-  background: var(--primary);
-  color: #fff;
-}
-.plans-page__ai-icon svg {
-  width: 20px;
-  height: 20px;
-}
-.plans-page__ai-text {
-  flex: 1;
-  min-width: 0;
-}
-.plans-page__ai-text b {
-  display: block;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 15px;
-  color: var(--text);
-}
-.plans-page__ai-text span {
-  font-size: 12px;
-  color: var(--text-muted);
-}
-.plans-page__ai-go {
-  color: var(--primary);
-  font-size: 20px;
-  font-weight: 600;
-}
-
 /* ---- 区块标题行 ---- */
 .plans-page__secline {
   display: flex;
@@ -457,9 +381,6 @@
 @media (prefers-reduced-motion: reduce) {
   .journey-hero,
   .tcard,
-  .plans-page__ai {
-    transition: none;
-  }
   .journey-hero__dot::after {
     animation: none;
   }

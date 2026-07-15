@@ -8,7 +8,7 @@ export default function AgentFab() {
   return (
     <>
       <button
-        aria-label="问 Glorion 助手"
+        aria-label="打开 Glorion 规划搭档"
         className="agent-fab"
         onClick={e => {
           spawnGlowPulse(e)

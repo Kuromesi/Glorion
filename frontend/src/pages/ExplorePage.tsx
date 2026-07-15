@@ -4,7 +4,6 @@ import { publicApi } from '../api/public'
 import type { TripPlan } from '../types/api'
 import { getPlanDayCount } from '../utils/plan-utils'
 import { formatPlanCities } from '../utils/plan-cities'
-import TabBar from '../components/TabBar'
 import { useToast } from '../components/toast-context'
 import { PlanListSkeleton } from '../components/Skeleton'
 
@@ -230,7 +229,13 @@ export default function ExplorePage() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div style={{ display: 'flex', gap: 14 }}>
                       <span
-                        style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 3 }}
+                        style={{
+                          fontSize: 11,
+                          color: 'var(--text-muted)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 3,
+                        }}
                       >
                         <svg
                           width="12"
@@ -289,8 +294,6 @@ export default function ExplorePage() {
           })
         )}
       </div>
-
-      <TabBar />
     </div>
   )
 }

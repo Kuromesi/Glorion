@@ -1,0 +1,15 @@
+.tab-layout {
+  min-height: 100dvh;
+  background: var(--bg);
+}
+
+.tab-layout__content {
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  .tab-layout__content {
+    min-height: 100dvh;
+    padding-left: 232px;
+  }
+}

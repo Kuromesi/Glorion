@@ -5,9 +5,7 @@ import { usePlans, usePlansCache } from '../hooks/use-plans'
 import type { TripPlan } from '../types/api'
 import { useAuthStore } from '../stores/auth-store'
 import Modal from '../components/Modal'
-import AgentSheet from '../components/AgentSheet'
 import { useToast } from '../components/toast-context'
-import { useAgentLaunch } from '../hooks/use-agent-launch'
 import { useReveal } from '../hooks/use-reveal'
 import RevealText from '../components/RevealText'
 import { greeting } from '../utils/greeting'
@@ -43,7 +41,6 @@ export default function PlansPage() {
   const navigate = useNavigate()
   const { user } = useAuthStore()
   const { showToast } = useToast()
-  const agent = useAgentLaunch()
   const revealRef = useReveal<HTMLDivElement>({ immediate: true })
 
   useEffect(() => {
@@ -125,32 +122,7 @@ export default function PlansPage() {
           </div>
         ) : null}
 
-        <button
-          type="button"
-          className="plans-page__ai"
-          aria-label="让 Glorion 帮你规划 说一句想去哪，剩下的交给它"
-          data-reveal
-          style={{ '--i': 2 } as CSSProperties}
-          onClick={agent.openSheet}
-        >
-          <span className="plans-page__ai-icon" aria-hidden>
-            <svg viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z" />
-            </svg>
-          </span>
-          <span className="plans-page__ai-text">
-            <b>让 Glorion 帮你规划</b>
-            <span>说一句想去哪，剩下的交给它</span>
-          </span>
-          <span className="plans-page__ai-go" aria-hidden>
-            →
-          </span>
-          <span className="plans-page__ai-orb" aria-hidden>
-            ✦
-          </span>
-        </button>
-
-        <div className="plans-page__secline" data-reveal style={{ '--i': 3 } as CSSProperties}>
+        <div className="plans-page__secline" data-reveal style={{ '--i': 2 } as CSSProperties}>
           <h2>我的规划</h2>
           <span className="plans-page__count">{loading ? '—' : `${plans.length} 个`}</span>
           <button
@@ -169,7 +141,7 @@ export default function PlansPage() {
         {loading ? (
           <PlanListSkeleton count={3} />
         ) : listPlans.length === 0 ? (
-          <div className="plans-page__empty" data-reveal style={{ '--i': 4 } as CSSProperties}>
+          <div className="plans-page__empty" data-reveal style={{ '--i': 3 } as CSSProperties}>
             <svg viewBox="0 0 48 48" aria-hidden="true">
               <path d="m5 10 11-5 16 6 11-5v32l-11 5-16-6-11 5zM16 5v32M32 11v32" />
               <path d="M21 19c4-4 7 4 11 0" />
@@ -183,7 +155,7 @@ export default function PlansPage() {
         ) : (
           <section className="plans-page__list" aria-label="规划列表">
             {listPlans.map((plan, index) => (
-              <div key={plan.id} data-reveal style={{ '--i': 4 + index } as CSSProperties}>
+              <div key={plan.id} data-reveal style={{ '--i': 3 + index } as CSSProperties}>
                 <PlanJournalCard
                   plan={plan}
                   featured={false}
@@ -196,15 +168,6 @@ export default function PlansPage() {
             ))}
           </section>
         )}
-
-        {agent.open ? (
-          <AgentSheet
-            onSubmit={agent.submit}
-            onClose={() => agent.setOpen(false)}
-            submitting={agent.submitting}
-            error={agent.error}
-          />
-        ) : null}
 
         {showCreateModal ? (
           <Modal

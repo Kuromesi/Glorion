@@ -34,15 +34,15 @@ function renderLayout(pathname: string) {
 }
 
 describe('TabLayout agent entry', () => {
-  it('does not duplicate the dedicated plan-page agent entry', () => {
+  it('uses the single global agent entry on the plans page', () => {
     const view = renderLayout('/plans')
 
-    expect(view.queryByRole('button', { name: '全局 Glorion 助手' })).toBeNull()
+    expect(view.getAllByRole('button', { name: '全局 Glorion 助手' })).toHaveLength(1)
   })
 
-  it('keeps the global agent entry on the other tab routes', () => {
-    const view = renderLayout('/profile')
+  it('does not duplicate the agent entry for a trailing slash', () => {
+    const view = renderLayout('/plans/')
 
-    expect(view.getByRole('button', { name: '全局 Glorion 助手' })).toBeTruthy()
+    expect(view.getAllByRole('button', { name: '全局 Glorion 助手' })).toHaveLength(1)
   })
 })

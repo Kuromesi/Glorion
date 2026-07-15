@@ -119,6 +119,18 @@ body {
     color 0.3s;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 input,
 button,
 textarea,
@@ -577,6 +589,18 @@ a {
   background: var(--btn-solid);
   box-shadow: 0 10px 24px color-mix(in srgb, var(--text) 22%, transparent);
   transition: background 0.18s var(--ease-out);
+}
+
+body:has(.agent-dialog-layer) .agent-fab {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (min-width: 900px) {
+  .agent-fab:not(.agent-fab--map) {
+    right: 32px;
+    bottom: 32px;
+  }
 }
 
 /* Map variant: the same dark launcher, but pinned inside the map container rather

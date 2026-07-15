@@ -94,7 +94,7 @@ describe('PlansPage route journal', () => {
     const view = render(createElement(PlansPage))
 
     expect(view.getByText('2 段旅程已经收好，1 份草稿等你继续。')).toBeTruthy()
-    expect(view.getByRole('button', { name: '让 Glorion 帮你规划 说一句想去哪，剩下的交给它' })).toBeTruthy()
+    expect(view.queryByRole('button', { name: /让 Glorion 帮你规划/ })).toBeNull()
   })
 
   it('renders accessible plan controls and opens a plan', () => {

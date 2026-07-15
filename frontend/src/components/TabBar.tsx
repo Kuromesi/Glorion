@@ -1,13 +1,15 @@
 import { useNavigate, useLocation } from 'react-router-dom'
+import type { CSSProperties } from 'react'
 import { useFriendRequests } from '../hooks/use-friends'
+import './TabBar.css'
 
-const CalendarIcon = ({ active }: { active: boolean }) => (
+const CalendarIcon = ({ active: _active }: { active: boolean }) => (
   <svg
     width="20"
     height="20"
     viewBox="0 0 24 24"
     fill="none"
-    stroke={active ? 'var(--primary)' : 'var(--text-faint)'}
+    stroke="currentColor"
     strokeWidth="1.8"
     strokeLinecap="round"
     strokeLinejoin="round"
@@ -19,13 +21,13 @@ const CalendarIcon = ({ active }: { active: boolean }) => (
   </svg>
 )
 
-const UserIcon = ({ active }: { active: boolean }) => (
+const UserIcon = ({ active: _active }: { active: boolean }) => (
   <svg
     width="20"
     height="20"
     viewBox="0 0 24 24"
     fill="none"
-    stroke={active ? 'var(--primary)' : 'var(--text-faint)'}
+    stroke="currentColor"
     strokeWidth="1.8"
     strokeLinecap="round"
     strokeLinejoin="round"
@@ -35,13 +37,13 @@ const UserIcon = ({ active }: { active: boolean }) => (
   </svg>
 )
 
-const FriendsIcon = ({ active }: { active: boolean }) => (
+const FriendsIcon = ({ active: _active }: { active: boolean }) => (
   <svg
     width="20"
     height="20"
     viewBox="0 0 24 24"
     fill="none"
-    stroke={active ? 'var(--primary)' : 'var(--text-faint)'}
+    stroke="currentColor"
     strokeWidth="1.8"
     strokeLinecap="round"
     strokeLinejoin="round"
@@ -52,9 +54,25 @@ const FriendsIcon = ({ active }: { active: boolean }) => (
   </svg>
 )
 
+const CompassIcon = ({ active: _active }: { active: boolean }) => (
+  <svg
+    width="20"
+    height="20"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <circle cx="12" cy="12" r="9" />
+    <path d="m15.5 8.5-2.2 4.8-4.8 2.2 2.2-4.8z" />
+  </svg>
+)
+
 const tabs = [
   { path: '/plans', label: '规划', Icon: CalendarIcon },
-  // { path: '/explore', label: '发现', Icon: CompassIcon }, // TODO: re-enable once polished (re-add CompassIcon)
+  { path: '/explore', label: '发现', Icon: CompassIcon },
   { path: '/friends', label: '搭子', Icon: FriendsIcon },
   { path: '/settings', label: '我的', Icon: UserIcon },
 ]
@@ -73,45 +91,20 @@ export default function TabBar() {
   )
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        bottom: 12,
-        left: 16,
-        right: 16,
-        zIndex: 50,
-      }}
-    >
-      <div
-        style={{
-          height: 56,
-          background: 'var(--surface)',
-          borderRadius: 28,
-          display: 'flex',
-          alignItems: 'center',
-          padding: 6,
-          gap: 4,
-          position: 'relative',
-          boxShadow: '0 4px 20px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.04)',
-        }}
-      >
+    <nav className="tab-nav" aria-label="主导航">
+      <div className="tab-nav__brand" aria-label="Glorion 旅行编辑部">
+        <span aria-hidden="true">✦</span>
+        <div>
+          <strong>Glorion</strong>
+          <small>旅行编辑部</small>
+        </div>
+      </div>
+      <div className="tab-nav__rail">
         {/* Sliding pill that follows the active tab */}
         <div
           aria-hidden="true"
-          style={{
-            position: 'absolute',
-            top: 6,
-            left: 6,
-            width: `calc((100% - 12px) / ${tabs.length})`,
-            height: 'calc(100% - 12px)',
-            borderRadius: 22,
-            background: 'color-mix(in srgb, var(--primary) 12%, transparent)',
-            transform: `translateX(${activeIndex * 100}%)`,
-            // ease-out (not spring): the spring curve overshoots ~13% and, on a horizontal
-            // slide, the pill would shoot past the bar's edge before settling.
-            transition: 'transform 0.42s var(--ease-out)',
-            zIndex: 0,
-          }}
+          className="tab-nav__indicator"
+          style={{ '--active-index': activeIndex, '--tab-count': tabs.length } as CSSProperties}
         />
         {tabs.map(tab => {
           const isActive = location.pathname.startsWith(tab.path)
@@ -124,72 +117,21 @@ export default function TabBar() {
               aria-label={hasBadge ? `${tab.label}（${badgeCount} 个新请求）` : tab.label}
               aria-current={isActive ? 'page' : undefined}
               onClick={() => navigate(tab.path)}
-              style={{
-                flex: 1,
-                position: 'relative',
-                zIndex: 1,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 3,
-                cursor: 'pointer',
-                minHeight: 44,
-                padding: '6px 0',
-                borderRadius: 20,
-                border: 'none',
-                background: 'transparent',
-                fontFamily: 'var(--font-body)',
-              }}
+              className={`tab-nav__item${isActive ? ' is-active' : ''}`}
             >
-              <span
-                style={{
-                  position: 'relative',
-                  display: 'block',
-                  transition: 'transform 0.42s var(--ease-spring)',
-                  transform: isActive ? 'translateY(-1px) scale(1.05)' : 'none',
-                }}
-              >
+              <span className="tab-nav__icon">
                 <tab.Icon active={isActive} />
                 {hasBadge ? (
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      position: 'absolute',
-                      top: -5,
-                      left: '50%',
-                      marginLeft: 3,
-                      minWidth: 16,
-                      height: 16,
-                      padding: '0 4px',
-                      borderRadius: 999,
-                      background: 'var(--accent)',
-                      color: '#fff',
-                      fontSize: 10,
-                      fontWeight: 700,
-                      lineHeight: '16px',
-                      textAlign: 'center',
-                      border: '2px solid var(--surface)',
-                      boxShadow: '0 2px 6px color-mix(in srgb, var(--accent) 50%, transparent)',
-                    }}
-                  >
+                  <span aria-hidden="true" className="tab-nav__badge">
                     {badgeLabel}
                   </span>
                 ) : null}
               </span>
-              <span
-                style={{
-                  fontSize: 10,
-                  fontWeight: isActive ? 700 : 500,
-                  color: isActive ? 'var(--primary)' : 'var(--text-faint)',
-                  transition: 'color 0.3s',
-                }}
-              >
-                {tab.label}
-              </span>
+              <span className="tab-nav__label">{tab.label}</span>
             </button>
           )
         })}
       </div>
-    </div>
+    </nav>
   )
 }

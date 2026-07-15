@@ -31,9 +31,11 @@ describe('TabBar friends destination', () => {
   it('renders three equal destinations with friends active', () => {
     const view = render(createElement(TabBar))
 
-    expect(view.getAllByRole('button')).toHaveLength(3)
+    expect(view.getAllByRole('button')).toHaveLength(4)
     expect(view.getByRole('button', { name: '搭子' }).getAttribute('aria-current')).toBe('page')
-    expect(view.container.querySelector<HTMLElement>('[aria-hidden="true"]')?.style.width).toContain('0.333')
+    const indicator = view.container.querySelector<HTMLElement>('.tab-nav__indicator')
+    expect(indicator?.style.getPropertyValue('--active-index')).toBe('2')
+    expect(indicator?.style.getPropertyValue('--tab-count')).toBe('4')
   })
 
   it('navigates to the friends top-level route', () => {
