@@ -203,6 +203,7 @@ pub fn create_router(
 
     let route_routes = Router::new()
         .route("/calculate", post(routes::routes::calculate_route))
+        .route("/segment", post(routes::routes::calculate_segment))
         .route("/", get(routes::routes::get_routes))
         .with_state(route_service);
 
