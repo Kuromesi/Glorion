@@ -12,9 +12,9 @@ const VISIBLE_MS = 3200
 const LEAVE_MS = 300
 
 const KIND_STYLE: Record<ToastKind, { bg: string; icon: string }> = {
-  success: { bg: 'var(--primary)', icon: '✓' },
-  error: { bg: '#8F2A1D', icon: '✕' },
-  info: { bg: '#2B2D2E', icon: 'ℹ' },
+  success: { bg: 'var(--success)', icon: '✓' },
+  error: { bg: 'var(--error)', icon: '✕' },
+  info: { bg: 'var(--surface-dark)', icon: 'ℹ' },
 }
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -69,7 +69,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 color: '#fff',
                 fontSize: 13,
                 fontWeight: 600,
-                boxShadow: '0 8px 24px rgba(43,45,46,0.18)',
+                boxShadow: '0 8px 24px color-mix(in srgb, var(--text) 18%, transparent)',
               }}
             >
               <span style={{ fontWeight: 800, flexShrink: 0 }} aria-hidden="true">

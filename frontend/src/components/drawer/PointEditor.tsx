@@ -165,7 +165,7 @@ export default function PointEditor({ point, dayCount, onPatch, onAddPhotos, onR
           style={{
             fontSize: 12,
             fontWeight: 600,
-            color: 'var(--accent)',
+            color: 'var(--error)',
             background: 'none',
             border: 'none',
             cursor: 'pointer',

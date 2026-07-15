@@ -200,7 +200,16 @@ export default function MapPopover({
             </button>
           </div>
           {(detail?.address || point.address) && (
-            <div style={{ display: 'flex', gap: 5, marginTop: 8, fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.4 }}>
+            <div
+              style={{
+                display: 'flex',
+                gap: 5,
+                marginTop: 8,
+                fontSize: 11,
+                color: 'var(--text-muted)',
+                lineHeight: 1.4,
+              }}
+            >
               <span>📍</span>
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {detail?.address || point.address}
@@ -211,7 +220,14 @@ export default function MapPopover({
           {/* Type selector */}
           <div style={{ height: 1, background: 'var(--border)', margin: '10px 0 12px' }} />
           <div
-            style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-faint)', marginBottom: 6 }}
+            style={{
+              fontSize: 10,
+              fontWeight: 700,
+              letterSpacing: '0.06em',
+              textTransform: 'uppercase',
+              color: 'var(--text-faint)',
+              marginBottom: 6,
+            }}
           >
             类型
           </div>
@@ -222,7 +238,14 @@ export default function MapPopover({
 
           {/* Day selector */}
           <div
-            style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-faint)', margin: '12px 0 6px' }}
+            style={{
+              fontSize: 10,
+              fontWeight: 700,
+              letterSpacing: '0.06em',
+              textTransform: 'uppercase',
+              color: 'var(--text-faint)',
+              margin: '12px 0 6px',
+            }}
           >
             所属天
           </div>
@@ -294,9 +317,9 @@ export default function MapPopover({
                 flex: 1,
                 minHeight: 38,
                 borderRadius: 10,
-                border: '1.5px solid var(--accent-20)',
-                background: 'var(--accent-10)',
-                color: 'var(--accent)',
+                border: '1px solid color-mix(in srgb, var(--error) 24%, transparent)',
+                background: 'color-mix(in srgb, var(--error) 10%, transparent)',
+                color: 'var(--error)',
                 fontSize: 11.5,
                 fontWeight: 700,
                 cursor: 'pointer',
@@ -385,8 +408,8 @@ export default function MapPopover({
             borderRadius: 10,
             border: 'none',
             cursor: 'pointer',
-            background: 'var(--accent-10)',
-            color: 'var(--accent)',
+            background: 'color-mix(in srgb, var(--error) 10%, transparent)',
+            color: 'var(--error)',
             fontSize: 11,
             fontWeight: 600,
           }}

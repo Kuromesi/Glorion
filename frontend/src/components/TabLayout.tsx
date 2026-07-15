@@ -1,4 +1,4 @@
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
 import TabBar from './TabBar'
 import AgentFab from './AgentFab'
 
@@ -8,10 +8,13 @@ import AgentFab from './AgentFab'
 // AgentFab lives here too so the agent launcher is global (present on every tab) and
 // pinned to the corner, decoupled from the tab pill.
 export default function TabLayout() {
+  const { pathname } = useLocation()
+  const hasDedicatedAgentEntry = pathname === '/plans'
+
   return (
     <>
       <Outlet />
-      <AgentFab />
+      {!hasDedicatedAgentEntry && <AgentFab />}
       <TabBar />
     </>
   )

@@ -73,7 +73,7 @@ export default function Modal({
         position: 'fixed',
         inset: 0,
         zIndex: 2000,
-        background: 'rgba(43,45,46,0.38)',
+        background: 'color-mix(in srgb, var(--text) 42%, transparent)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -91,10 +91,10 @@ export default function Modal({
         style={{
           width: '100%',
           maxWidth: 380,
-          background: 'var(--surface)',
+          background: 'var(--surface-bright)',
           border: '1px solid var(--border)',
           borderRadius: 16,
-          boxShadow: '0 18px 48px rgba(43,45,46,0.18)',
+          boxShadow: '0 18px 48px color-mix(in srgb, var(--text) 18%, transparent)',
           padding: 20,
         }}
       >
@@ -131,8 +131,8 @@ export default function Modal({
                 padding: '0 16px',
                 borderRadius: 12,
                 border: 'none',
-                background: destructive ? 'var(--accent)' : 'var(--primary)',
-                color: '#fff',
+                background: destructive ? 'var(--error)' : 'var(--btn-solid)',
+                color: destructive ? '#fff' : 'var(--btn-solid-fg)',
                 fontWeight: 700,
                 cursor: confirmDisabled ? 'not-allowed' : 'pointer',
                 opacity: confirmDisabled ? 0.5 : 1,

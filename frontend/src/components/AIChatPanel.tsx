@@ -444,12 +444,12 @@ export default function AIChatPanel({
       <div className="ai-chat-shell__grabber" aria-hidden="true" />
       <header className="ai-chat-header">
         <span className="ai-chat-header__mark" aria-hidden="true">
-          <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8">
-            <path d="M4 4h12v10H9l-4 3V4Z" />
+          <svg width="15" height="15" viewBox="0 0 20 20" fill="currentColor">
+            <path d="M10 1.5 11.5 8.5 18.5 10l-7 1.5-1.5 7-1.5-7-7-1.5 7-1.5z" />
           </svg>
         </span>
         <div className="ai-chat-header__identity">
-          <strong>Glorion 规划搭档</strong>
+          <strong>Glorion 规划助手</strong>
           <span>{plan.title}</span>
         </div>
         {models.length > 0 ? (
@@ -504,7 +504,9 @@ export default function AIChatPanel({
               key={i}
               className={`ai-chat-message-row ai-chat-message-row--${msg.role === 'user' ? 'user' : 'assistant'}`}
             >
-              <div className={`ai-chat-message ai-chat-message--${msg.role === 'user' ? 'user' : 'assistant'}`}>
+              <div
+                className={`ai-chat-message ai-chat-message--${msg.role === 'user' ? 'user' : 'assistant'}${msg.streaming ? ' is-streaming' : ''}`}
+              >
                 {msg.role === 'user' ? (
                   msg.text
                 ) : (

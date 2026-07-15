@@ -10,7 +10,6 @@ import { useAiModels, useAiSettings, useSetDefaultModelCache } from '../hooks/us
 import ModelSelector from '../components/ModelSelector'
 import type { CustomModel } from '../types/settings'
 import { useThemeStore } from '../stores/theme-store'
-import { paletteList } from '../utils/themes'
 import './tab-page.css'
 import './SettingsPage.css'
 
@@ -44,7 +43,7 @@ export default function SettingsPage() {
   const { data: aiSettings } = useAiSettings()
   const selectedModel = aiSettings?.default_model ?? ''
   const setDefaultModelCache = useSetDefaultModelCache()
-  const { palette, mode, setPalette, toggleMode } = useThemeStore()
+  const { mode, toggleMode } = useThemeStore()
 
   useEffect(() => {
     customModelsApi
@@ -115,32 +114,6 @@ export default function SettingsPage() {
           <StatCard value={cityCount} label="城市" tone="var(--accent)" />
           <StatCard value={dayTotal} label="天旅程" tone="var(--info)" />
           <StatCard value={publicCount} label="已公开" tone="var(--primary-hover)" />
-        </div>
-
-        {/* Theme palette picker */}
-        <div className="tab-sec">
-          <h2>主题配色</h2>
-        </div>
-        <div className="tab-card settings-palette">
-          {paletteList.map(p => {
-            const active = p.id === palette
-            return (
-              <button
-                key={p.id}
-                onClick={() => setPalette(p.id)}
-                aria-label={`切换到${p.name}配色`}
-                aria-pressed={active}
-                className={`settings-palette__swatch${active ? ' is-active' : ''}`}
-              >
-                <span className="settings-palette__dots" aria-hidden="true">
-                  <span style={{ background: p.light.primary }} />
-                  <span style={{ background: p.light.accent }} />
-                  <span style={{ background: p.light.info }} />
-                </span>
-                <span className="settings-palette__name">{p.name}</span>
-              </button>
-            )
-          })}
         </div>
 
         {/* Appearance — dark mode toggle */}

@@ -90,6 +90,13 @@ describe('PlansPage route journal', () => {
     expect(view.getByRole('img', { name: '小林的头像' }).getAttribute('src')).toBe('/uploads/avatar-owner-1.png')
   })
 
+  it('summarizes the ordinary plans in an editorial lead sentence', () => {
+    const view = render(createElement(PlansPage))
+
+    expect(view.getByText('2 段旅程已经收好，1 份草稿等你继续。')).toBeTruthy()
+    expect(view.getByRole('button', { name: '让 Glorion 帮你规划 说一句想去哪，剩下的交给它' })).toBeTruthy()
+  })
+
   it('renders accessible plan controls and opens a plan', () => {
     const view = render(createElement(PlansPage))
 

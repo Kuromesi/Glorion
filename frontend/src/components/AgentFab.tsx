@@ -1,34 +1,9 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { plansApi } from '../api/plans'
 import { spawnGlowPulse } from '../utils/ripple'
+import { useAgentLaunch } from '../hooks/use-agent-launch'
 import AgentSheet from './AgentSheet'
 
 export default function AgentFab() {
-  const [open, setOpen] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const navigate = useNavigate()
-
-  const handleSubmit = async (text: string) => {
-    if (submitting) return
-    setSubmitting(true)
-    setError(null)
-    try {
-      // Create the plan immediately with a neutral placeholder and go straight to
-      // the editor — the AI title is generated in the background there and patched
-      // in (the model can take ~30s, too long to block the homepage on).
-      const { data } = await plansApi.create({ title: '新规划' })
-      setOpen(false)
-      navigate(`/plans/${data.data.id}/edit`, {
-        state: { openAI: true, initialPrompt: text, generateTitle: true },
-      })
-    } catch {
-      setError('创建失败，请重试')
-    } finally {
-      setSubmitting(false)
-    }
-  }
+  const { open, setOpen, openSheet, submit, submitting, error } = useAgentLaunch()
 
   return (
     <>
@@ -37,8 +12,7 @@ export default function AgentFab() {
         className="agent-fab"
         onClick={e => {
           spawnGlowPulse(e)
-          setError(null)
-          setOpen(true)
+          openSheet()
         }}
       >
         <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -47,7 +21,7 @@ export default function AgentFab() {
       </button>
       {open && (
         <AgentSheet
-          onSubmit={handleSubmit}
+          onSubmit={submit}
           onClose={() => setOpen(false)}
           submitting={submitting}
           error={error}

@@ -1,24 +1,38 @@
-@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700&family=Inter:wght@400;500;600;700&family=Outfit:wght@300;400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400;1,6..72,500&family=Inter:wght@400;500;600;700&display=swap');
 
 :root {
-  /* Color tokens: fallback values only (warmth · light). At runtime theme.ts injects
-     the active palette's tokens onto :root via setProperty — see utils/themes.ts. */
-  --primary: #1a5c4c;
-  --primary-hover: #2a7a66;
-  --accent: #e0654e;
-  --accent-hover: #ee8c77;
-  --info: #4f9dad;
-  --info-hover: #86c2cf;
-  --bg: #f1ece1;
-  --surface: #fffdf7;
-  --text: #2a2622;
-  --text-muted: #6d6659;
-  --text-faint: #c3bcac;
-  --border: #e6dfd1;
-  --shadow: rgba(74, 60, 40, 0.1);
-  --font-display: 'Noto Serif SC', 'Georgia', serif;
+  /* Color tokens: fallback values only (Claude · light). At runtime theme.ts injects
+     the active mode's tokens onto :root via setProperty — see utils/themes.ts. */
+  --primary: #d97757; /* clay — 品牌 / 激活 / 链接 / Live */
+  --primary-hover: #c6613f;
+  --accent: #5db8a6; /* teal — 次要强调 */
+  --accent-hover: #4aa392;
+  --info: #6a97c2;
+  --info-hover: #89b2d8;
+  --bg: #faf9f5; /* ivory canvas — 页面地板 */
+  --surface: #f3efe7; /* 卡片 / 面板 */
+  --surface-bright: #fffdf8; /* 输入 / 抬升 sheet */
+  --text: #141413; /* 墨 */
+  --text-muted: #6c6a64;
+  --text-faint: #b0aea5;
+  --border: rgba(20, 20, 19, 0.1); /* 发丝线 = 墨 @10% */
+  --btn-solid: #141413; /* 主按钮底 — 近黑 slate */
+  --btn-solid-fg: #faf9f5; /* 主按钮字 */
+  --surface-dark: #1a1917; /* 深色产品面 */
+  --surface-dark-elev: #242320;
+  --on-dark: #faf9f5;
+  --on-dark-soft: #a09d96;
+  --success: #5db872;
+  --error: #c64545;
+  --shadow: rgba(20, 20, 19, 0.1);
+
+  /* Type — serif (Noto Serif SC + Newsreader) for reading / headings / numerals,
+     humanist sans (Inter) for labels / buttons / nav, Newsreader italic for figures. */
+  --font-display: 'Noto Serif SC', 'Newsreader', 'Georgia', serif;
   --font-body: 'Inter', -apple-system, system-ui, sans-serif;
-  --font-tagline: 'Outfit', -apple-system, system-ui, sans-serif;
+  --font-tagline: 'Inter', -apple-system, system-ui, sans-serif;
+  --font-serif-num: 'Newsreader', 'Georgia', serif; /* 斜体数字强调 */
+
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
@@ -26,9 +40,11 @@
   --radius-pill: 999px;
   --radius-circle: 50%;
 
-  /* Motion — two shared curves: spring for entrances, out for transitions */
+  /* Motion — spring for playful pops, out for transitions, reveal for editorial
+     entrances (the Anthropic scroll-in curve). */
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-reveal: cubic-bezier(0.16, 1, 0.3, 1);
 
   /* Spacing scale */
   --space-1: 4px;
@@ -48,6 +64,9 @@
   --text-lg: 14px;
   --text-xl: 16px;
   --text-2xl: 20px;
+  --text-3xl: 24px;
+  --text-display-sm: 28px; /* 衬线小展示（问候 / 卡标题群） */
+  --text-display: 34px; /* 衬线大展示（登录 / 落地标题） */
 
   /* Elevation */
   --shadow-sm: 0 2px 8px var(--shadow);
@@ -66,7 +85,7 @@
   --text-10: color-mix(in srgb, var(--text) 10%, transparent);
 
   /* Frosted-glass surfaces */
-  --glass-bg: color-mix(in srgb, var(--surface) 82%, transparent);
+  --glass-bg: color-mix(in srgb, var(--surface-bright) 80%, transparent);
   --glass-border: color-mix(in srgb, var(--text) 8%, transparent);
 
   /* Glass edge + top sheen — the frosted-white rim reads great on light paper but
@@ -121,47 +140,55 @@ a {
 }
 
 /* Shared components */
+/* Primary CTA — near-black slate (the faithful Claude workhorse button); coral is
+   reserved for AI / Live / links, never the default button. */
 .btn-primary {
-  height: 54px;
-  background: var(--primary);
+  height: 52px;
+  background: var(--btn-solid);
   border: none;
-  border-radius: 14px;
-  color: #fff;
-  font-size: 16px;
+  border-radius: var(--radius-md);
+  color: var(--btn-solid-fg);
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
-  transition: opacity 0.2s;
+  transition:
+    background 0.2s var(--ease-out),
+    opacity 0.2s,
+    transform 0.15s;
 }
 .btn-primary:hover {
-  opacity: 0.9;
+  background: color-mix(in srgb, var(--btn-solid) 86%, var(--text-faint));
 }
 .btn-primary:active:not(:disabled) {
   transform: scale(0.98);
 }
 .btn-primary:disabled {
-  opacity: 0.5;
+  opacity: 0.4;
   cursor: not-allowed;
 }
 
 .input-field {
   width: 100%;
   height: 52px;
-  border: 1.5px solid var(--border);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: 0 16px;
   font-size: 16px;
   color: var(--text);
-  background: var(--surface);
+  background: var(--surface-bright);
   outline: none;
   transition:
     border-color 0.2s,
+    box-shadow 0.2s,
     background 0.3s;
 }
 .input-field::placeholder {
   color: var(--text-faint);
 }
+/* Focus — clay hairline + a soft 15% clay ring (the one small coral flourish on forms). */
 .input-field:focus {
   border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
 }
 
 .card {
@@ -171,6 +198,38 @@ a {
   transition:
     background 0.3s,
     border-color 0.3s;
+}
+
+/* ============================================================
+   Editorial reveal — the Anthropic scroll-in language.
+   Add `data-reveal` to a node and toggle `.in` on an ancestor
+   (see hooks/use-reveal.ts). Stagger with `--i` (blocks) or
+   `--wi` (words from splitWords()).
+   ============================================================ */
+[data-reveal] {
+  opacity: 0;
+  transform: translateY(16px);
+}
+.in [data-reveal] {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.7s var(--ease-reveal),
+    transform 0.7s var(--ease-reveal);
+  transition-delay: calc(var(--i, 0) * 0.07s);
+}
+.reveal-word {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(0.5em);
+}
+.in .reveal-word {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.6s var(--ease-reveal),
+    transform 0.6s var(--ease-reveal);
+  transition-delay: calc(var(--wi, 0) * 0.055s + 0.1s);
 }
 
 /* Frosted-glass surface (popovers, floating bars). Compose: class="glass". */
@@ -506,35 +565,21 @@ a {
   bottom: 88px;
   right: 24px;
   z-index: 55;
-  width: 56px;
-  height: 56px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
   border: none;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--surface);
-  background: radial-gradient(
-    120% 120% at 30% 25%,
-    color-mix(in srgb, var(--primary) 82%, #fff 18%),
-    var(--primary) 58%,
-    color-mix(in srgb, var(--primary) 72%, #000 28%)
-  );
-  box-shadow:
-    0 12px 26px -8px color-mix(in srgb, var(--primary) 50%, transparent),
-    0 0 16px 2px color-mix(in srgb, var(--primary) 18%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  /* Everything is glow-only: the icon and button geometry never move. The idle
-     breath rides on box-shadow (below); the interaction glow rides on `filter`
-     (a separate property) so hover-in AND hover-out transition smoothly instead
-     of snapping. */
-  animation: agentGlowBreathe 4.4s ease-in-out infinite;
-  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--primary) 0%, transparent));
-  transition: filter 0.55s var(--ease-out);
+  color: var(--on-dark);
+  background: var(--btn-solid);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--text) 22%, transparent);
+  transition: background 0.18s var(--ease-out);
 }
 
-/* Map variant: same glow launcher, but pinned inside the map container rather
+/* Map variant: the same dark launcher, but pinned inside the map container rather
    than the viewport, sized to 52px so it pairs 1:1 with the glass locate button
    stacked above it, and sitting below the map's own panels/overlays. */
 .agent-fab--map {
@@ -546,41 +591,10 @@ a {
   height: 52px;
 }
 
-/* Idle: a soft aura slowly breathes out and back — box-shadow only. */
-@keyframes agentGlowBreathe {
-  0%,
-  100% {
-    box-shadow:
-      0 12px 26px -8px color-mix(in srgb, var(--primary) 50%, transparent),
-      0 0 16px 2px color-mix(in srgb, var(--primary) 18%, transparent),
-      inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  }
-  50% {
-    box-shadow:
-      0 14px 28px -8px color-mix(in srgb, var(--primary) 60%, transparent),
-      0 0 30px 9px color-mix(in srgb, var(--primary) 28%, transparent),
-      inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  }
-}
-
-/* Hover (pointer devices): an extra aura fades in. Because it's a `filter`
-   transition (0.55s, from .agent-fab), mouse-leave fades it back out over the
-   same duration instead of snapping. */
-@media (hover: hover) {
-  .agent-fab:hover {
-    filter: drop-shadow(0 0 18px color-mix(in srgb, var(--primary) 45%, transparent));
-  }
-}
-
-/* Press: the aura tightens briefly, with a quicker transition for tactile snap.
-   Works on touch too — not gated behind hover. */
 .agent-fab:active {
-  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--primary) 55%, transparent));
-  transition: filter 0.14s var(--ease-out);
+  background: var(--surface-dark-elev);
 }
 
-/* Keyboard focus uses outline, not box-shadow: the glow animation owns
-   box-shadow, so a box-shadow ring would be overridden and never show. */
 .agent-fab:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
@@ -691,6 +705,12 @@ a {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+  }
+  /* Never let a reveal leave content invisible when motion is off. */
+  [data-reveal],
+  .reveal-word {
+    opacity: 1 !important;
+    transform: none !important;
   }
 }
 @media (max-width: 480px) {

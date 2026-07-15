@@ -192,13 +192,12 @@
 }
 
 .btn--primary {
-  background: var(--primary);
-  color: #fff;
-  box-shadow: 0 10px 22px -10px color-mix(in srgb, var(--primary) 60%, transparent);
+  background: var(--btn-solid);
+  color: var(--btn-solid-fg);
 }
 
 .btn--primary:hover {
-  background: var(--primary-hover);
+  background: color-mix(in srgb, var(--btn-solid) 86%, var(--text-faint));
 }
 
 .btn--ghost {

@@ -1,374 +1,452 @@
-/* 页面外壳（背景静态柔光 / 单列宽度 / 标题区 / 头像）走 tab-page.css。
-   本文件只保留「规划」页专属：计数+新建栏、journal 卡片、空态。 */
+/* 页面外壳（背景 / 单列宽度）走 tab-page.css。本文件是「规划」主页：
+   衬线问候 → 深色「进行中旅程」hero → 珊瑚 AI 入口 → 编辑卡列表。 */
 
+/* ---- 问候头 ---- */
 .plans-page__header {
-  margin-bottom: 24px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0 20px;
+}
+.plans-page__eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  margin-bottom: 9px;
+}
+.plans-page__hello {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-display-sm);
+  line-height: 1.2;
+  letter-spacing: -0.3px;
+  color: var(--text);
+}
+.plans-page__lead {
+  max-width: 32rem;
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-family: var(--font-display);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.plans-page__avatar {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--surface-dark);
+  color: var(--on-dark);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 18px;
+  overflow: hidden;
+}
+.plans-page__avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
-.plans-page__actions {
+/* ---- 深色「进行中旅程」hero（记忆点）---- */
+.journey-hero {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  cursor: pointer;
+  background: var(--surface-dark);
+  color: var(--on-dark);
+  border-radius: 20px;
+  padding: 20px;
+  margin-bottom: 20px;
+  overflow: hidden;
+  transition:
+    transform 0.28s var(--ease-out),
+    box-shadow 0.28s var(--ease-out);
+}
+.journey-hero:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 22px 44px -20px rgba(0, 0, 0, 0.6);
+}
+.journey-hero:active {
+  transform: scale(0.99);
+}
+.journey-hero__top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  margin-top: 22px;
-  padding-top: 17px;
-  border-top: 1px solid var(--border);
 }
-
-.plans-page__count {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  color: var(--text-muted);
-  font-size: 13px;
-}
-
-.plans-page__count strong {
-  color: var(--text);
-  font-family: var(--font-display);
-  font-size: 28px;
-  line-height: 1;
-}
-
-.plans-page__create {
+.journey-hero__phase {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 7px;
-  min-height: 44px;
-  padding: 0 18px;
-  border: 1px solid color-mix(in srgb, var(--primary) 72%, transparent);
-  border-radius: 14px;
-  color: #fff;
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--on-dark-soft);
+}
+.journey-hero__phase.is-live {
+  color: var(--primary);
+}
+.journey-hero__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
   background: var(--primary);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    0 8px 20px color-mix(in srgb, var(--primary) 24%, transparent);
+  position: relative;
+}
+.journey-hero__dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 60%, transparent);
+  animation: journey-ring 1.9s var(--ease-out) infinite;
+}
+@keyframes journey-ring {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 55%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 9px transparent;
+  }
+}
+.journey-hero__dates {
+  font-size: 12px;
+  color: var(--on-dark-soft);
+}
+.journey-hero__title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 22px;
+  letter-spacing: -0.2px;
+  margin-top: 13px;
+}
+.journey-hero__route {
   font-size: 13px;
-  font-weight: 700;
+  color: var(--on-dark-soft);
+  margin-top: 5px;
+}
+.journey-hero__map {
+  position: relative;
+  height: 118px;
+  margin: 15px 0 4px;
+  border-radius: 13px;
+  overflow: hidden;
+  background: var(--surface-dark-elev);
+  border: 1px solid color-mix(in srgb, var(--on-dark) 8%, transparent);
+}
+.journey-hero__glow {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  left: -18px;
+  top: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--primary) 26%, transparent), transparent 70%);
+}
+.journey-hero__map svg {
+  position: relative;
+  display: block;
+}
+.journey-hero__days {
+  display: flex;
+  gap: 7px;
+  margin-top: 14px;
+}
+.journey-hero__chip {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 9px 4px;
+  border-radius: 9px;
+  background: var(--surface-dark-elev);
+  transition: background 0.2s;
+}
+.journey-hero__chip.is-on {
+  background: color-mix(in srgb, var(--primary) 24%, var(--surface-dark-elev));
+}
+.journey-hero__chip-k {
+  font-size: 9px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--on-dark-soft);
+}
+.journey-hero__chip-n {
+  font-family: var(--font-serif-num);
+  font-style: italic;
+  font-size: 16px;
+  color: var(--on-dark);
+}
+.journey-hero__chip.is-on .journey-hero__chip-n {
+  color: var(--primary);
+}
+.journey-hero__cta {
+  display: inline-block;
+  margin-top: 16px;
+  padding-top: 15px;
+  border-top: 1px solid color-mix(in srgb, var(--on-dark) 10%, transparent);
+  width: 100%;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--on-dark);
+}
+
+/* ---- 珊瑚 AI 入口 ---- */
+.plans-page__ai {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  padding: 14px 16px;
+  border-radius: 14px;
+  margin-bottom: 24px;
+  background: color-mix(in srgb, var(--primary) 9%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--primary) 22%, transparent);
+  transition:
+    background 0.2s,
+    transform 0.15s;
+}
+.plans-page__ai-orb {
+  position: absolute;
+  right: -4px;
+  bottom: -27px;
+  z-index: 2;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border: 4px solid var(--bg);
+  border-radius: 50%;
+  background: var(--btn-solid);
+  color: var(--on-dark);
+  font-size: 20px;
+  line-height: 1;
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--text) 18%, transparent);
+}
+.plans-page__ai:hover {
+  background: color-mix(in srgb, var(--primary) 13%, var(--bg));
+}
+.plans-page__ai:active {
+  transform: scale(0.99);
+}
+.plans-page__ai-icon {
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: var(--primary);
+  color: #fff;
+}
+.plans-page__ai-icon svg {
+  width: 20px;
+  height: 20px;
+}
+.plans-page__ai-text {
+  flex: 1;
+  min-width: 0;
+}
+.plans-page__ai-text b {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--text);
+}
+.plans-page__ai-text span {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.plans-page__ai-go {
+  color: var(--primary);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+/* ---- 区块标题行 ---- */
+.plans-page__secline {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.plans-page__secline h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 16px;
+  color: var(--text);
+}
+.plans-page__count {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+.plans-page__new {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
   transition:
-    transform 0.26s var(--ease-spring),
-    box-shadow 0.26s var(--ease-out),
-    background 0.2s;
+    background 0.2s,
+    border-color 0.2s;
 }
-
-.plans-page__create:hover {
-  background: var(--primary-hover);
-  transform: translateY(-2px);
+.plans-page__new:hover {
+  background: var(--text-05);
+  border-color: var(--text-faint);
 }
-
-.plans-page__create:active {
-  transform: scale(0.96);
-}
-
-.plans-page__create svg {
-  width: 15px;
-  height: 15px;
+.plans-page__new svg {
+  width: 14px;
+  height: 14px;
   fill: none;
   stroke: currentColor;
   stroke-width: 2.2;
   stroke-linecap: round;
 }
 
+/* ---- 编辑卡列表 ---- */
 .plans-page__list {
   display: grid;
-  gap: 18px;
+  gap: 13px;
 }
-
-.plan-journal-card {
-  --journal-tone: var(--primary);
+.tcard {
   position: relative;
-  overflow: hidden;
-  border: 1px solid var(--glass-edge);
-  border-radius: 22px;
-  background: color-mix(in srgb, var(--surface) 68%, transparent);
-  box-shadow:
-    inset 0 1px 0 var(--glass-sheen),
-    0 12px 30px var(--shadow);
-  backdrop-filter: blur(20px) saturate(1.2);
-  -webkit-backdrop-filter: blur(20px) saturate(1.2);
-  animation: journal-card-in 0.55s var(--ease-out) backwards;
-  animation-delay: calc(var(--card-index) * 70ms);
+  cursor: pointer;
+  padding: 16px 17px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
   transition:
-    transform 0.34s var(--ease-out),
-    box-shadow 0.34s var(--ease-out),
-    border-color 0.25s;
+    transform 0.3s var(--ease-out),
+    box-shadow 0.3s var(--ease-out),
+    border-color 0.2s;
 }
-
-.plan-journal-card:hover,
-.plan-journal-card:focus-within {
-  transform: translateY(-5px);
-  border-color: color-mix(in srgb, var(--journal-tone) 40%, var(--glass-edge));
-  box-shadow:
-    inset 0 1px 0 var(--glass-sheen),
-    0 22px 46px color-mix(in srgb, var(--shadow) 96%, transparent);
-}
-
-.plan-journal-card:nth-child(3n + 2) {
-  --journal-tone: var(--info);
-}
-
-.plan-journal-card:nth-child(3n) {
-  --journal-tone: var(--accent);
-}
-
-.route-artwork {
-  position: relative;
-  height: 144px;
-  overflow: hidden;
-  background-color: color-mix(in srgb, var(--primary) 13%, var(--bg));
-  background-image:
-    linear-gradient(32deg, transparent 24%, rgba(255, 255, 255, 0.76) 25% 26.2%, transparent 27%),
-    linear-gradient(117deg, transparent 37%, rgba(255, 255, 255, 0.82) 38% 39.2%, transparent 40%),
-    linear-gradient(167deg, transparent 54%, rgba(255, 255, 255, 0.68) 55% 56.2%, transparent 57%),
-    linear-gradient(84deg, transparent 65%, color-mix(in srgb, var(--info) 25%, transparent) 66% 75%, transparent 76%);
-}
-
-.plan-journal-card--featured .route-artwork {
-  height: 190px;
-}
-
-.route-artwork--info {
-  --journal-tone: var(--info);
-  background-color: color-mix(in srgb, var(--info) 15%, var(--bg));
-}
-
-.route-artwork--accent {
-  --journal-tone: var(--accent);
-  background-color: color-mix(in srgb, var(--accent) 10%, var(--bg));
-}
-
-.plan-journal-card:nth-child(3n + 1) .route-artwork {
-  --journal-tone: var(--primary);
-  background-color: color-mix(in srgb, var(--primary) 13%, var(--bg));
-}
-
-.plan-journal-card:nth-child(3n + 2) .route-artwork {
-  --journal-tone: var(--info);
-  background-color: color-mix(in srgb, var(--info) 15%, var(--bg));
-}
-
-.plan-journal-card:nth-child(3n) .route-artwork {
-  --journal-tone: var(--accent);
-  background-color: color-mix(in srgb, var(--accent) 10%, var(--bg));
-}
-
-.route-artwork::before {
-  content: '';
-  position: absolute;
-  z-index: 3;
-  inset: 0 auto 0 0;
-  width: 8px;
-  background: var(--journal-tone);
-}
-
-.route-artwork__roads {
+/* Full-card open target sits under the delete button; keeps the whole card
+   clickable while preserving an accessible per-card open control. */
+.tcard__open {
   position: absolute;
   inset: 0;
-  opacity: 0.28;
-  background-image:
-    repeating-linear-gradient(12deg, transparent 0 44px, color-mix(in srgb, var(--primary) 35%, transparent) 45px 46px),
-    repeating-linear-gradient(
-      99deg,
-      transparent 0 65px,
-      color-mix(in srgb, var(--text-faint) 56%, transparent) 66px 67px
-    );
-}
-
-.route-artwork__route {
-  position: absolute;
-  z-index: 2;
-  inset: 0;
+  z-index: 1;
   width: 100%;
-  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
 }
-
-.route-artwork__path {
-  fill: none;
-  stroke: var(--journal-tone);
-  stroke-width: 3.2;
-  stroke-linecap: round;
+.tcard:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 30px -16px var(--shadow);
+  border-color: color-mix(in srgb, var(--text) 16%, transparent);
 }
-
-.route-artwork__path--ghost {
-  opacity: 0.28;
-  stroke-dasharray: 6 6;
+.tcard:active {
+  transform: scale(0.99);
 }
-
-.route-artwork__path--draw {
-  stroke-dasharray: 720;
-  stroke-dashoffset: 720;
-  animation: journal-route-draw 1s var(--ease-out) forwards;
-  animation-delay: calc(var(--card-index) * 70ms + 180ms);
-}
-
-.route-artwork__pin {
-  --pin-delay: 0ms;
-  position: absolute;
-  z-index: 4;
-  display: grid;
-  place-items: center;
-  width: 31px;
-  height: 31px;
-  border: 3px solid var(--surface);
-  border-radius: 50%;
-  color: #fff;
-  background: var(--journal-tone);
-  box-shadow: 0 6px 16px color-mix(in srgb, var(--journal-tone) 26%, transparent);
-  font-size: 11px;
-  font-weight: 800;
-  opacity: 0;
-  transform: scale(0.35);
-  animation: journal-pin-in 0.5s var(--ease-spring) forwards;
-  animation-delay: calc(var(--card-index) * 70ms + var(--pin-delay) + 220ms);
-}
-
-.route-artwork__pin--2 {
-  --pin-delay: 90ms;
-}
-
-.route-artwork__pin--3 {
-  --pin-delay: 180ms;
-}
-
-.plan-journal-card:hover .route-artwork__path--draw,
-.plan-journal-card:focus-within .route-artwork__path--draw {
-  stroke-dashoffset: 0;
-}
-
-.plan-journal-card:hover .route-artwork__pin,
-.plan-journal-card:focus-within .route-artwork__pin {
-  opacity: 1;
-  transform: scale(1);
-}
-
-.plan-journal-card__content {
-  position: relative;
-  z-index: 6;
-  padding: 19px 20px 18px;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.2), color-mix(in srgb, var(--surface) 4%, transparent));
-  pointer-events: none;
-}
-
-.plan-journal-card__heading {
+.tcard__top {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 14px;
+  gap: 12px;
 }
-
-.plan-journal-card h2 {
-  margin: 0 0 7px;
-  color: var(--text);
+.tcard__title {
   font-family: var(--font-display);
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1.2;
+  font-weight: 600;
+  font-size: 17.5px;
+  letter-spacing: -0.2px;
+  line-height: 1.25;
+  color: var(--text);
 }
-
-.plan-journal-card p {
-  margin: 0;
+.tcard__route {
+  font-size: 12.5px;
   color: var(--text-muted);
-  font-size: 12px;
+  margin-top: 4px;
 }
-
-.plan-journal-card__delete {
+.tcard__actions {
   position: relative;
-  z-index: 6;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.tcard__delete {
   display: grid;
   place-items: center;
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
+  width: 30px;
+  height: 30px;
   padding: 0;
-  border: 1px solid var(--border);
+  border: none;
   border-radius: 50%;
-  color: var(--text-muted);
-  background: color-mix(in srgb, var(--surface) 62%, transparent);
-  backdrop-filter: blur(12px);
+  background: transparent;
+  color: var(--text-faint);
   cursor: pointer;
-  pointer-events: auto;
   transition:
     color 0.2s,
-    border-color 0.2s,
     background 0.2s;
 }
-
-.plan-journal-card__delete:hover {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 38%, var(--border));
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+.tcard__delete:hover {
+  color: var(--error);
+  background: color-mix(in srgb, var(--error) 10%, transparent);
 }
-
-.plan-journal-card__delete svg {
-  width: 18px;
-  height: 18px;
+.tcard__delete svg {
+  width: 17px;
+  height: 17px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.55;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-
-.plan-journal-card__footer {
+.tcard__meta {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px dashed var(--border);
-}
-
-.plan-journal-card__days {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--text-muted);
+  gap: 10px;
+  margin-top: 13px;
   font-size: 12px;
+  color: var(--text-faint);
+}
+.tcard__meta em {
+  font-size: 15px;
+  color: var(--text-muted);
 }
 
-.plan-journal-card__days svg {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.plan-journal-card__open {
-  position: absolute;
-  z-index: 5;
-  inset: 0;
-  width: 100%;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
+/* ---- 空态 ---- */
 .plans-page__empty {
   display: grid;
   justify-items: center;
   gap: 14px;
-  margin-top: 56px;
-  padding: 44px 24px;
-  border: 1px solid var(--glass-edge);
-  border-radius: 22px;
-  background: color-mix(in srgb, var(--surface) 62%, transparent);
-  box-shadow: inset 0 1px 0 var(--glass-sheen);
-  backdrop-filter: blur(20px);
+  margin-top: 12px;
+  padding: 40px 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
   color: var(--text-muted);
   text-align: center;
 }
-
 .plans-page__empty svg {
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   fill: none;
   stroke: var(--primary);
   stroke-width: 1.35;
@@ -376,71 +454,13 @@
   stroke-linejoin: round;
 }
 
-.plans-page .modal-pop {
-  border-color: var(--glass-edge) !important;
-  background: color-mix(in srgb, var(--surface) 76%, transparent) !important;
-  box-shadow:
-    inset 0 1px 0 var(--glass-sheen),
-    0 24px 64px rgba(43, 45, 46, 0.2) !important;
-  backdrop-filter: blur(28px) saturate(1.18);
-  -webkit-backdrop-filter: blur(28px) saturate(1.18);
-}
-
-@keyframes journal-card-in {
-  from {
-    opacity: 0;
-    transform: translateY(18px);
-  }
-}
-
-@keyframes journal-route-draw {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-@keyframes journal-pin-in {
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@media (max-width: 640px) {
-  .route-artwork,
-  .plan-journal-card--featured .route-artwork {
-    height: 138px;
-  }
-
-  .plan-journal-card h2 {
-    font-size: 19px;
-  }
-
-  .plan-journal-card__content {
-    padding: 17px 18px 16px;
-  }
-
-  .plan-journal-card__footer {
-    padding-right: 58px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .plan-journal-card {
-    animation: none;
+  .journey-hero,
+  .tcard,
+  .plans-page__ai {
     transition: none;
   }
-
-  .route-artwork__path--draw {
-    stroke-dashoffset: 0;
+  .journey-hero__dot::after {
     animation: none;
-    transition: none;
-  }
-
-  .route-artwork__pin {
-    opacity: 1;
-    transform: scale(1);
-    animation: none;
-    transition: none;
   }
 }

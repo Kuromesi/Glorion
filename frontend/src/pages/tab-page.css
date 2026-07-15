@@ -73,13 +73,11 @@
   width: 46px;
   height: 46px;
   border-radius: 50%;
-  color: #fff;
-  background: var(--primary);
-  box-shadow:
-    0 8px 20px color-mix(in srgb, var(--primary) 26%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  color: var(--on-dark);
+  background: var(--surface-dark);
+  font-family: var(--font-display);
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 600;
   overflow: hidden;
 }
 

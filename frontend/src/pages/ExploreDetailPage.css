@@ -12,8 +12,8 @@
 /* ---- hero banner ---- */
 .ed-hero {
   position: relative;
-  height: 232px;
-  background: linear-gradient(155deg, var(--primary), #12463a);
+  height: 252px;
+  background: var(--surface-dark);
   overflow: hidden;
 }
 
@@ -22,7 +22,7 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  opacity: 0.9;
+  opacity: 0.96;
 }
 
 .ed-hero__top {
@@ -41,12 +41,12 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid color-mix(in srgb, var(--on-dark) 16%, transparent);
+  background: color-mix(in srgb, var(--on-dark) 9%, transparent);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   cursor: pointer;
-  color: #fff;
+  color: var(--on-dark);
   transition: transform 0.2s var(--ease-out);
 }
 
@@ -70,7 +70,7 @@
   right: 18px;
   bottom: 18px;
   z-index: 3;
-  color: #fff;
+  color: var(--on-dark);
 }
 
 .ed-owner-pill {
@@ -79,13 +79,13 @@
   gap: 8px;
   padding: 5px 12px 5px 5px;
   border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.15);
+  background: var(--surface-dark-elev);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid color-mix(in srgb, var(--on-dark) 12%, transparent);
   font-size: 12.5px;
   font-weight: 500;
-  color: #fff;
+  color: var(--on-dark);
   text-decoration: none;
 }
 
@@ -109,10 +109,10 @@
 
 .ed-hero__caption h1 {
   font-family: var(--font-display);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 25px;
   margin-top: 12px;
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+  letter-spacing: -0.3px;
 }
 
 .ed-hero__meta {
@@ -179,19 +179,22 @@
   border-radius: var(--radius-pill);
   font-size: 13px;
   font-weight: 500;
-  border: 1.5px solid var(--border);
-  background: var(--surface);
+  border: 1px solid var(--border);
+  background: transparent;
   color: var(--text-muted);
   cursor: pointer;
   white-space: nowrap;
   font-family: var(--font-body);
-  transition: background 0.18s, color 0.18s, border-color 0.18s;
+  transition:
+    background 0.18s,
+    color 0.18s,
+    border-color 0.18s;
 }
 
 .ed-day-tab.active {
-  background: var(--primary);
-  color: #fff;
-  border-color: var(--primary);
+  background: var(--surface-dark);
+  color: var(--on-dark);
+  border-color: var(--surface-dark);
 }
 
 /* ---- timeline ---- */
@@ -239,8 +242,8 @@
 }
 
 .ed-tl-node.hotel {
-  border-color: #c99a3f;
-  background: color-mix(in srgb, #c99a3f 14%, transparent);
+  border-color: var(--primary);
+  background: var(--primary-10);
 }
 
 .ed-tl-node.transit {
@@ -253,7 +256,7 @@
   top: 30px;
   bottom: -6px;
   width: 2px;
-  border-left: 2px dashed var(--border);
+  border-left: 2px dashed color-mix(in srgb, var(--primary) 28%, var(--border));
 }
 
 .ed-tl-item:last-child .ed-tl-line {
@@ -270,6 +273,7 @@
 }
 
 .ed-tl-card h5 {
+  font-family: var(--font-display);
   font-size: 14.5px;
   font-weight: 600;
   margin: 0;
@@ -501,8 +505,8 @@
   padding: 0 24px;
   border-radius: 12px;
   border: none;
-  background: var(--primary);
-  color: #fff;
+  background: var(--btn-solid);
+  color: var(--btn-solid-fg);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
