@@ -12,6 +12,7 @@ import {
   type PointTypeKey,
 } from '../utils/constants'
 import Dropdown from './Dropdown'
+import RouteDetail from './RouteDetail'
 import BubbleTypeSelector from './BubbleTypeSelector'
 import { usePoiDetail } from '../hooks/use-poi-detail'
 import { useBubbleClamp } from '../hooks/use-bubble-clamp'
@@ -33,6 +34,7 @@ export type PopoverContent =
 
 interface Props {
   content: PopoverContent
+  planId: string
   x: number
   y: number
   dayCount: number
@@ -65,6 +67,7 @@ const closeBtn: CSSProperties = {
 
 export default function MapPopover({
   content,
+  planId,
   x,
   y,
   dayCount,
@@ -385,14 +388,38 @@ export default function MapPopover({
           </button>
         </div>
 
+        <div style={{ display: 'flex', gap: 5, marginBottom: 8 }}>
+          {MODE_OPTIONS.map(opt => {
+            const active = connection.mode === opt.key
+            return (
+              <button
+                key={opt.key}
+                aria-label={opt.label}
+                aria-pressed={active}
+                onClick={() => {
+                  if (!active) onSetConnectionMode(connId, opt.key)
+                }}
+                style={{
+                  flex: 1,
+                  padding: '7px 2px',
+                  borderRadius: 9,
+                  border: 'none',
+                  cursor: 'pointer',
+                  background: active ? 'var(--primary)' : 'var(--surface)',
+                  color: active ? '#fff' : 'var(--text-muted)',
+                  fontSize: 11,
+                  fontWeight: 600,
+                }}
+              >
+                <span style={{ fontSize: 15, display: 'block' }}>{opt.icon}</span>
+                {opt.label}
+              </button>
+            )
+          })}
+        </div>
+
         <div style={{ marginBottom: 10 }}>
-          <Dropdown
-            value={connection.mode}
-            options={MODE_OPTIONS}
-            onChange={val => {
-              if (val) onSetConnectionMode(connId, val)
-            }}
-          />
+          <RouteDetail planId={planId} fromId={connection.fromId} toId={connection.toId} mode={connection.mode} />
         </div>
 
         <button

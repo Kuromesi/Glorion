@@ -1128,6 +1128,7 @@ export default function PlanEditPage() {
         {popover && (
           <MapPopover
             content={popover}
+            planId={id!}
             x={popover.x}
             y={popover.y}
             dayCount={plan.day_count ?? 1}
