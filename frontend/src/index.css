@@ -40,6 +40,10 @@
   --radius-pill: 999px;
   --radius-circle: 50%;
 
+  /* Height of the mobile plan-editor bottom nav (行程/地图). Shared so the AI
+     sheet and editor padding stay in sync with a single source of truth. */
+  --editor-nav-h: 56px;
+
   /* Motion — spring for playful pops, out for transitions, reveal for editorial
      entrances (the Anthropic scroll-in curve). */
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -585,8 +589,8 @@ a {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--on-dark);
-  background: var(--btn-solid);
+  color: #fff;
+  background: #141413;
   box-shadow: 0 10px 24px color-mix(in srgb, var(--text) 22%, transparent);
   transition: background 0.18s var(--ease-out);
 }
@@ -608,8 +612,8 @@ body:has(.agent-dialog-layer) .agent-fab {
    stacked above it, and sitting below the map's own panels/overlays. */
 .agent-fab--map {
   position: absolute;
-  bottom: 80px;
-  right: 14px;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  right: 20px;
   z-index: 8;
   width: 52px;
   height: 52px;
@@ -666,8 +670,8 @@ body:has(.agent-dialog-layer) .agent-fab {
    the same "geometry never moves" philosophy as .agent-fab. */
 .locate-fab {
   position: absolute;
-  right: 14px; /* same width & right edge as .agent-fab--map → centres line up */
-  bottom: 146px; /* stacks above .agent-fab--map (80 + 52) with a 14px gap */
+  right: 20px;
+  bottom: calc(152px + env(safe-area-inset-bottom)); /* stacks above .agent-fab--map with 16px gap */
   z-index: 8;
   width: 52px;
   height: 52px;

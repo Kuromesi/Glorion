@@ -1,5 +1,19 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
+
+/** Reactive media query hook. Returns true when viewport matches the query. */
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia(query).matches : false
+  )
+  useEffect(() => {
+    const mql = window.matchMedia(query)
+    const onChange = (e: MediaQueryListEvent) => setMatches(e.matches)
+    mql.addEventListener('change', onChange)
+    return () => mql.removeEventListener('change', onChange)
+  }, [query])
+  return matches
+}
 import { useQueryClient } from '@tanstack/react-query'
 import { aiApi } from '../api/ai'
 import { pointsApi, type PlanPoint, type CreatePointRequest, type UpdatePointRequest } from '../api/points'
@@ -25,6 +39,7 @@ import { isDuplicateSavedPoint } from '../utils/point-dedup'
 import SearchPanel from '../components/SearchPanel'
 import SharePanel from '../components/SharePanel'
 import AIChatPanel from '../components/AIChatPanel'
+import MobileAISheet from '../components/MobileAISheet'
 import PlanDrawer from '../components/PlanDrawer'
 import LocateButton from '../components/LocateButton'
 import { ConfirmModals } from '../components/plan-edit/ConfirmModals'
@@ -42,6 +57,7 @@ export default function PlanEditPage() {
   const queryClient = useQueryClient()
   const location = useLocation()
   const { user, token } = useAuthStore()
+  const isMobile = useMediaQuery('(max-width: 767px)')
   const { showToast } = useToast()
   // One-shot handoff from the homepage agent entry: open the AI panel and remember
   // the first prompt to auto-send. Captured once; state is cleared so a refresh or
@@ -56,14 +72,13 @@ export default function PlanEditPage() {
     const st = location.state as { generateTitle?: boolean; initialPrompt?: string } | null
     return st?.generateTitle ? st.initialPrompt : undefined
   })
-  const [mobileWorkspaceMode, setMobileWorkspaceMode] = useState<'itinerary' | 'map' | 'ai'>(() =>
-    (location.state as { openAI?: boolean } | null)?.openAI ? 'ai' : 'map',
+  const [mobileWorkspaceMode, setMobileWorkspaceMode] = useState<'itinerary' | 'map'>(() =>
+    (location.state as { openAI?: boolean } | null)?.openAI ? 'map' : 'map',
   )
   useEffect(() => {
     const st = location.state as { openAI?: boolean; initialPrompt?: string } | null
     if (st?.openAI) {
       setShowAI(true)
-      setMobileWorkspaceMode('ai')
     }
     if (st && (st.openAI || st.initialPrompt)) {
       navigate(location.pathname, { replace: true, state: null })
@@ -827,7 +842,7 @@ export default function PlanEditPage() {
             top: 0,
             left: 0,
             right: 0,
-            background: '#ff6b6b',
+            background: 'var(--error)',
             color: '#fff',
             padding: '8px',
             textAlign: 'center',
@@ -919,7 +934,7 @@ export default function PlanEditPage() {
               />
               {saving ? '保存中…' : '已保存'} · {points.length} 标点 ·
               <span
-                style={{ color: plan.visibility === 'public' ? 'var(--accent)' : 'var(--primary)', fontWeight: 600 }}
+                style={{ color: plan.visibility === 'public' ? 'var(--info)' : 'var(--primary)', fontWeight: 600 }}
               >
                 {plan.visibility === 'public' ? '公开' : '私密'}
               </span>
@@ -990,7 +1005,7 @@ export default function PlanEditPage() {
                 borderRadius: '50%',
                 background:
                   plan.visibility === 'public'
-                    ? 'color-mix(in srgb, var(--accent) 10%, transparent)'
+                    ? 'color-mix(in srgb, var(--info) 10%, transparent)'
                     : 'rgba(136,136,136,0.1)',
                 display: 'flex',
                 alignItems: 'center',
@@ -1000,7 +1015,7 @@ export default function PlanEditPage() {
               }}
             >
               {plan.visibility === 'public' ? (
-                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="var(--accent)" strokeWidth="1.6">
+                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="var(--info)" strokeWidth="1.6">
                   <circle cx="10" cy="10" r="8" />
                   <path d="M2 10h16M10 2c2.5 2.5 3.5 5 3.5 8s-1 5.5-3.5 8c-2.5-2.5-3.5-5-3.5-8s1-5.5 3.5-8z" />
                 </svg>
@@ -1089,10 +1104,11 @@ export default function PlanEditPage() {
         ref={containerRef}
         className="plan-editor__map"
         style={{
-          // A preview should keep the map visible without turning the plan details
-          // into a cramped strip. Cap the map on tall screens and leave the AI
-          // drawer as the primary surface for comparing and adopting the plan.
-          flex: showAI ? (previewPlanOption ? '0 0 min(44%, 400px)' : '0 0 40%') : '1',
+          // Desktop: when AI panel is open, shrink map to share space.
+          // Mobile: AI is a sheet overlay, map stays full height.
+          flex: showAI && !isMobile
+            ? (previewPlanOption ? '0 0 min(44%, 400px)' : '0 0 40%')
+            : '1',
           minHeight: 200,
           transition: 'flex 0.3s ease',
           position: 'relative',
@@ -1207,20 +1223,15 @@ export default function PlanEditPage() {
             onClick={e => {
               spawnGlowPulse(e)
               setShowAI(true)
-              setMobileWorkspaceMode('ai')
             }}
           >
             <svg
-              width="25"
-              height="25"
+              width="24"
+              height="24"
               viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+              fill="#fff"
             >
-              <path d="M12 3v3m0 12v3m9-9h-3M6 12H3m13.5-6.5-2 2m-5 5-2 2m0-9 2 2m5 5 2 2" />
+              <path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z" />
             </svg>
           </button>
         )}
@@ -1420,7 +1431,7 @@ export default function PlanEditPage() {
         )}
       </div>
 
-      {!showAI && plan && (
+      {plan && (
         <div className="plan-editor__itinerary">
           <PlanDrawer
             points={points}
@@ -1440,15 +1451,15 @@ export default function PlanEditPage() {
         </div>
       )}
 
-      {plan && (
-        <div className="plan-editor__ai" style={{ display: showAI ? 'flex' : 'none' }} aria-hidden={!showAI}>
+      {/* AI panel: desktop side panel OR mobile bottom sheet — never both */}
+      {plan && !isMobile && (
+        <div className="plan-editor__ai plan-editor__ai--desktop" style={{ display: showAI ? 'flex' : 'none' }} aria-hidden={!showAI}>
           <AIChatPanel
             plan={plan}
             points={points}
             initialPrompt={initialAiPrompt}
             onClose={() => {
               setShowAI(false)
-              setMobileWorkspaceMode('map')
             }}
             onPendingPoints={handleAiPendingPoints}
             onPreviewPlanOption={handlePreviewPlanOption}
@@ -1460,14 +1471,31 @@ export default function PlanEditPage() {
         </div>
       )}
 
+      {plan && isMobile && (
+        <MobileAISheet isOpen={showAI} onClose={() => setShowAI(false)}>
+          <AIChatPanel
+            plan={plan}
+            points={points}
+            initialPrompt={initialAiPrompt}
+            onClose={() => setShowAI(false)}
+            onPendingPoints={handleAiPendingPoints}
+            onPreviewPlanOption={handlePreviewPlanOption}
+            onAdoptPlanOption={handleAdoptPlanOption}
+            activePreviewPlanOptionId={previewPlanOption?.id ?? null}
+            adoptedPlanOptionId={adoptedPlanOptionId}
+            onRefreshPoints={reconnect}
+          />
+        </MobileAISheet>
+      )}
+
+
       <nav className="plan-editor__mobile-nav" aria-label="编辑工作区">
         {(
           [
-            ['itinerary', '行程'],
-            ['map', '地图'],
-            ['ai', 'AI'],
+            ['itinerary', '行程', '≡'],
+            ['map', '地图', '⌖'],
           ] as const
-        ).map(([mode, label]) => (
+        ).map(([mode, label, icon]) => (
           <button
             key={mode}
             type="button"
@@ -1475,11 +1503,10 @@ export default function PlanEditPage() {
             aria-pressed={mobileWorkspaceMode === mode}
             onClick={() => {
               setMobileWorkspaceMode(mode)
-              setShowAI(mode === 'ai')
               if (mode !== 'map') setShowGuide(false)
             }}
           >
-            <span aria-hidden="true">{mode === 'itinerary' ? '≡' : mode === 'map' ? '⌖' : '✦'}</span>
+            <span aria-hidden="true">{icon}</span>
             {label}
           </button>
         ))}

@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest'
 const styles = readFileSync(new URL('./AIChatPanel.css', import.meta.url), 'utf8')
 
 describe('AIChatPanel Claude visual contract', () => {
-  it('uses coral for the assistant identity and a dark product surface for user messages', () => {
-    expect(styles).toMatch(/\.ai-chat-header__mark\s*{[^}]*background:\s*var\(--primary\)/s)
+  it('uses a fixed dark background for the header mark (always visible regardless of theme)', () => {
+    expect(styles).toMatch(/\.ai-chat-header__mark\s*{[^}]*background:\s*#141413/s)
     expect(styles).toMatch(/\.ai-chat-message--user\s*{[^}]*color:\s*var\(--on-dark\)/s)
     expect(styles).toMatch(/\.ai-chat-message--user\s*{[^}]*background:\s*var\(--surface-dark\)/s)
   })

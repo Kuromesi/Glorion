@@ -11,7 +11,7 @@ function isoDateValue(value: string): number | null {
 }
 
 function localDateValue(value: Date): number {
-  return Date.UTC(value.getFullYear(), value.getMonth(), value.getDate())
+  return new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime()
 }
 
 export interface JourneyPhase {

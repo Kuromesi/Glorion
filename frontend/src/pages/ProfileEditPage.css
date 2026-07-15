@@ -23,12 +23,11 @@
   height: 38px;
   display: grid;
   place-items: center;
-  border: 1px solid var(--glass-edge);
+  border: 1px solid var(--border);
   border-radius: 50%;
-  background: var(--tab-glass);
+  background: var(--surface);
   color: var(--text);
   cursor: pointer;
-  backdrop-filter: blur(16px);
   transition: transform 0.18s var(--ease-out);
 }
 
@@ -149,7 +148,7 @@
   width: 100%;
   border: 1px solid var(--border);
   border-radius: 13px;
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  background: var(--surface);
   color: var(--text);
   padding: 13px 14px;
   outline: none;

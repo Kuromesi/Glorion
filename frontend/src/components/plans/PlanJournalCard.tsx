@@ -16,8 +16,6 @@ function formatDateRange(startDate: string | null, endDate: string | null): stri
 
 interface Props {
   plan: TripPlan
-  featured: boolean
-  index: number
   isOwner: boolean
   onOpen: () => void
   onDelete: () => void

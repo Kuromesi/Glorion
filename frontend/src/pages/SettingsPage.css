@@ -265,6 +265,6 @@
 /* ---- logout ---- */
 .settings-logout {
   justify-content: center;
-  color: var(--accent);
+  color: var(--error);
   font-weight: 600;
 }

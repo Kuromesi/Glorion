@@ -32,10 +32,10 @@ export default function ModelChip({ models, currentModel, defaultModel, onChange
   const isOverridden = currentModel !== defaultModel
 
   const dotColor = (model: AvailableModel) => {
-    if (model.is_custom) return 'var(--accent)'
+    if (model.is_custom) return 'var(--info)'
     if (model.provider === 'Anthropic') return 'var(--primary)'
     if (model.provider === 'OpenAI') return 'var(--info)'
-    return 'var(--accent)'
+    return 'var(--info)'
   }
 
   return (

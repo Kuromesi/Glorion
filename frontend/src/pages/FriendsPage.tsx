@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
+import RevealText from '../components/RevealText'
+import { useReveal } from '../hooks/use-reveal'
 import { friendsApi, type FeedEvent, type FriendRequest, type Friendship } from '../api/friends'
 import { membersApi } from '../api/members'
 import AddFriendSheet from '../components/friends/AddFriendSheet'
@@ -46,6 +48,7 @@ function FriendsLoading() {
 }
 
 export default function FriendsPage() {
+  const revealRef = useReveal<HTMLDivElement>({ immediate: true })
   const navigate = useNavigate()
   const { showToast } = useToast()
   const { data: friends = [], isLoading: friendsLoading, isError: friendsError, refetch: refetchFriends } = useFriends()
@@ -195,31 +198,38 @@ export default function FriendsPage() {
 
   return (
     <main className="tab-page friends-page">
-      <div className="tab-page__shell">
+      <div className="tab-page__shell" ref={revealRef}>
         <header className="tab-page__head">
-          <div>
+          <div data-reveal style={{ '--i': 0 } as CSSProperties}>
             <p className="tab-page__kicker">和你一起出发的人</p>
             <h1 className="tab-page__title">
-              我的<b>搭子</b>
+              <RevealText text="我的" />
+              <b>
+                <RevealText text="搭子" start={2} />
+              </b>
             </h1>
           </div>
         </header>
 
-        <AddFriendSheet
-          friendCode={friendCode}
-          friendCodeError={friendCodeError}
-          onSend={sendRequest}
-          onCopy={copyLink}
-          onRetryCode={() => void refetchFriendCode()}
-          onRotateCode={rotateFriendCode}
-          rotatingCode={rotatingFriendCode}
-          onScanFriendCode={setPendingFriendCode}
-        />
+        <div data-reveal style={{ '--i': 1 } as CSSProperties}>
+          <AddFriendSheet
+            friendCode={friendCode}
+            friendCodeError={friendCodeError}
+            onSend={sendRequest}
+            onCopy={copyLink}
+            onRetryCode={() => void refetchFriendCode()}
+            onRotateCode={rotateFriendCode}
+            rotatingCode={rotatingFriendCode}
+            onScanFriendCode={setPendingFriendCode}
+          />
+        </div>
 
-        <FriendRequestPanel requests={requests} busyIds={busyRequestIds} onRespond={respond} />
-        {requestsError ? <button onClick={() => void refetchRequests()}>好友请求加载失败，点击重试</button> : null}
+        <div data-reveal style={{ '--i': 2 } as CSSProperties}>
+          <FriendRequestPanel requests={requests} busyIds={busyRequestIds} onRespond={respond} />
+          {requestsError ? <button onClick={() => void refetchRequests()}>好友请求加载失败，点击重试</button> : null}
+        </div>
 
-        <section aria-labelledby="friend-feed-heading">
+        <section aria-labelledby="friend-feed-heading" data-reveal style={{ '--i': 3 } as CSSProperties}>
           <div className="tab-sec">
             <h2 id="friend-feed-heading">搭子动态</h2>
             <small>此刻</small>
@@ -231,7 +241,7 @@ export default function FriendsPage() {
           )}
         </section>
 
-        <section aria-labelledby="all-friends-heading">
+        <section aria-labelledby="all-friends-heading" data-reveal style={{ '--i': 4 } as CSSProperties}>
           <div className="tab-sec">
             <h2 id="all-friends-heading">全部搭子</h2>
             <small>{friends.length} 位</small>
@@ -262,7 +272,7 @@ export default function FriendsPage() {
         </section>
 
         {suggestions.length > 0 ? (
-          <section aria-labelledby="suggestions-heading">
+          <section aria-labelledby="suggestions-heading" data-reveal style={{ '--i': 5 } as CSSProperties}>
             <div className="tab-sec">
               <h2 id="suggestions-heading">可能认识</h2>
               <small>共同旅程</small>

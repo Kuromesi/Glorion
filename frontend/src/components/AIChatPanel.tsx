@@ -441,11 +441,10 @@ export default function AIChatPanel({
 
   return (
     <section className="ai-chat-shell" aria-label="AI 旅行规划助手">
-      <div className="ai-chat-shell__grabber" aria-hidden="true" />
       <header className="ai-chat-header">
         <span className="ai-chat-header__mark" aria-hidden="true">
-          <svg width="15" height="15" viewBox="0 0 20 20" fill="currentColor">
-            <path d="M10 1.5 11.5 8.5 18.5 10l-7 1.5-1.5 7-1.5-7-7-1.5 7-1.5z" />
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff">
+            <path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z" />
           </svg>
         </span>
         <div className="ai-chat-header__identity">
@@ -669,7 +668,7 @@ export default function AIChatPanel({
               }
             }}
             placeholder="继续调整，或说说你想怎样旅行…"
-            rows={2}
+            rows={1}
           />
           <div className="ai-chat-composer__tools">
             <span>Enter 发送 · Shift + Enter 换行</span>

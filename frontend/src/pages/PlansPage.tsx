@@ -158,8 +158,6 @@ export default function PlansPage() {
               <div key={plan.id} data-reveal style={{ '--i': 3 + index } as CSSProperties}>
                 <PlanJournalCard
                   plan={plan}
-                  featured={false}
-                  index={index}
                   isOwner={plan.owner_id === user?.id}
                   onOpen={() => navigate(`/plans/${plan.id}/edit`)}
                   onDelete={() => handleDelete(plan.id)}

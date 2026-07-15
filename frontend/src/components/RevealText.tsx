@@ -15,7 +15,7 @@ interface RevealTextProps {
  */
 export default function RevealText({ text, start = 0, className }: RevealTextProps) {
   return (
-    <span className={className}>
+    <span className={className} aria-label={text}>
       {splitWords(text, start).map(({ ch, wi }, i) => (
         <span
           key={i}

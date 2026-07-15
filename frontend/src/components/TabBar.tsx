@@ -72,7 +72,7 @@ const CompassIcon = ({ active: _active }: { active: boolean }) => (
 
 const tabs = [
   { path: '/plans', label: '规划', Icon: CalendarIcon },
-  { path: '/explore', label: '发现', Icon: CompassIcon },
+  // { path: '/explore', label: '发现', Icon: CompassIcon }, // temporarily hidden
   { path: '/friends', label: '搭子', Icon: FriendsIcon },
   { path: '/settings', label: '我的', Icon: UserIcon },
 ]

@@ -12,6 +12,22 @@
   flex: 1;
 }
 
+/* Desktop AI panel: only visible on desktop */
+.plan-editor__ai--desktop {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .plan-editor__ai--desktop {
+    display: flex;
+  }
+}
+
+/* Mobile AI FAB */
+.plan-editor__ai-fab {
+  display: none;
+}
+
 .plan-editor__mobile-nav {
   display: none;
 }
@@ -20,7 +36,7 @@
   .plan-editor {
     height: 100dvh !important;
     min-height: 100dvh;
-    padding-bottom: calc(68px + env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--editor-nav-h) + env(safe-area-inset-bottom));
   }
 
   .plan-editor__toolbar {
@@ -67,7 +83,11 @@
     gap: 4px !important;
   }
 
-  .plan-editor__utility--history,
+  .plan-editor__utility--history {
+    width: 36px !important;
+    height: 36px !important;
+  }
+
   .plan-editor__utility--visibility {
     display: none !important;
   }
@@ -93,8 +113,7 @@
   }
 
   .plan-editor__map,
-  .plan-editor__itinerary,
-  .plan-editor__ai {
+  .plan-editor__itinerary {
     display: none !important;
     width: 100%;
     min-height: 0 !important;
@@ -103,28 +122,20 @@
 
   .plan-editor--mode-map .plan-editor__map {
     display: block !important;
+    flex: 1 1 auto !important;
   }
 
   .plan-editor--mode-itinerary .plan-editor__itinerary {
     display: flex !important;
+    flex: 1 1 auto !important;
     padding-top: calc(78px + env(safe-area-inset-top));
     overflow: hidden;
     background: var(--surface);
   }
 
-  .plan-editor--mode-ai .plan-editor__ai {
-    display: flex !important;
-  }
-
-  .plan-editor--mode-ai .plan-editor__toolbar {
-    display: none;
-  }
-
-  .plan-editor__ai .ai-chat-shell {
-    height: 100%;
-    margin-top: 0;
-    border-radius: 0;
-    box-shadow: none;
+  /* Hide desktop AI panel on mobile (use MobileAISheet instead) */
+  .plan-editor__ai--desktop {
+    display: none !important;
   }
 
   .plan-drawer--workspace {
@@ -144,7 +155,7 @@
   }
 
   .plan-editor .agent-fab--map {
-    display: none;
+    display: flex;
   }
 
   .plan-editor__mobile-nav {
@@ -154,10 +165,10 @@
     bottom: 0;
     left: 0;
     display: grid;
-    min-height: calc(68px + env(safe-area-inset-bottom));
-    grid-template-columns: repeat(3, 1fr);
+    min-height: calc(var(--editor-nav-h) + env(safe-area-inset-bottom));
+    grid-template-columns: repeat(2, 1fr);
     gap: 4px;
-    padding: 7px 12px max(7px, env(safe-area-inset-bottom));
+    padding: 5px 12px max(5px, env(safe-area-inset-bottom));
     background: color-mix(in srgb, var(--surface) 97%, transparent);
     border-top: 1px solid var(--border);
     backdrop-filter: blur(16px);
@@ -166,7 +177,7 @@
   .plan-editor__mobile-nav button {
     display: flex;
     min-width: 0;
-    min-height: 52px;
+    min-height: 44px;
     align-items: center;
     justify-content: center;
     gap: 7px;

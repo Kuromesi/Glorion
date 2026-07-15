@@ -323,12 +323,10 @@
   margin-top: 26px;
   padding: 16px;
   text-align: center;
-  background: var(--tab-glass);
-  border: 1px solid var(--tab-glass-border);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 20px;
   box-shadow: var(--tab-glass-shadow);
-  backdrop-filter: blur(20px) saturate(1.2);
-  -webkit-backdrop-filter: blur(20px) saturate(1.2);
 }
 
 .ed-rate-stars {

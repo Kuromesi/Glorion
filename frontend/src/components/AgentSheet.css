@@ -1,49 +1,6 @@
-.agent-dialog-layer {
-  position: fixed;
-  z-index: 1000;
-  inset: 0;
-  display: grid;
-  align-items: end;
-  padding-top: max(12px, env(safe-area-inset-top));
-  background: color-mix(in srgb, var(--surface-dark) 42%, transparent);
-  backdrop-filter: blur(4px);
-  animation: scrimIn 0.2s ease;
-}
-
-.agent-dialog {
-  display: flex;
-  width: min(100%, 620px);
-  max-height: calc(100dvh - max(12px, env(safe-area-inset-top)));
-  min-height: 0;
-  flex-direction: column;
-  margin: 0 auto;
-  overflow: hidden;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-bottom: 0;
-  border-radius: 20px 20px 0 0;
-  box-shadow: 0 -18px 54px var(--shadow);
-  animation: sheetUp 0.3s var(--ease-out);
-}
-
-.agent-dialog__grip {
-  width: 36px;
-  height: 4px;
-  flex: 0 0 auto;
-  margin: 9px auto 2px;
-  background: var(--border);
-  border-radius: 999px;
-}
-
-.agent-dialog__header {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 18px 16px;
-  border-bottom: 1px solid var(--border);
-}
+/* Launcher CONTENT for the home AI sheet. The dialog shell (scrim, sheet, grip,
+   header/footer slots, open animation) is owned by AppSheet.css — these rules only
+   style what AgentSheet drops into those slots. */
 
 .agent-dialog__mark {
   display: grid;
@@ -51,8 +8,8 @@
   height: 40px;
   flex: 0 0 auto;
   place-items: center;
-  color: var(--on-dark);
-  background: var(--btn-solid);
+  color: #fff;
+  background: #141413;
   border-radius: 10px;
 }
 
@@ -98,14 +55,6 @@
   stroke-linecap: round;
 }
 
-.agent-dialog__body {
-  min-height: 0;
-  flex: 1 1 auto;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 18px;
-}
-
 .agent-dialog__section-label {
   margin: 0 0 10px;
   color: var(--text-faint);
@@ -143,13 +92,6 @@
 .agent-dialog__suggestion > svg,
 .agent-dialog__suggestion > span:last-child {
   color: var(--primary);
-}
-
-.agent-dialog__footer {
-  flex: 0 0 auto;
-  padding: 12px 18px max(14px, env(safe-area-inset-bottom));
-  background: var(--surface);
-  border-top: 1px solid var(--border);
 }
 
 .agent-dialog__composer {
@@ -220,74 +162,15 @@
   color: var(--error);
 }
 
-@media (min-width: 768px) {
-  .agent-dialog-layer {
-    place-items: center;
-    padding: 32px;
-  }
-
-  .agent-dialog {
-    max-height: min(720px, calc(100dvh - 64px));
-    border-bottom: 1px solid var(--border);
-    border-radius: 16px;
-    box-shadow: 0 28px 80px color-mix(in srgb, var(--surface-dark) 35%, transparent);
-    animation: agentDialogIn 0.22s var(--ease-out);
-  }
-
-  .agent-dialog__grip {
-    display: none;
-  }
-
-  .agent-dialog__header {
-    padding: 20px 22px;
-  }
-
-  .agent-dialog__body {
-    padding: 20px 22px;
-  }
-
-  .agent-dialog__footer {
-    padding: 16px 22px 18px;
-  }
-}
-
+/* Short viewports: drop the description and tighten the suggestion rows. */
 @media (max-height: 620px) {
-  .agent-dialog__header {
-    padding-top: 10px;
-    padding-bottom: 10px;
-  }
-
   .agent-dialog__identity p {
     display: none;
-  }
-
-  .agent-dialog__body {
-    padding-top: 10px;
-    padding-bottom: 10px;
   }
 
   .agent-dialog__suggestion {
     min-height: 42px;
     padding-top: 7px;
     padding-bottom: 7px;
-  }
-}
-
-@keyframes agentDialogIn {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .agent-dialog-layer,
-  .agent-dialog,
-  .agent-dialog__spinner {
-    animation: none;
   }
 }

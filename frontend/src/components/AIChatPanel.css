@@ -13,15 +13,6 @@
   box-shadow: var(--shadow-lg);
 }
 
-.ai-chat-shell__grabber {
-  width: 36px;
-  height: 4px;
-  flex: 0 0 auto;
-  margin: 9px auto 4px;
-  border-radius: 999px;
-  background: var(--border);
-}
-
 .ai-chat-header {
   min-height: 58px;
   display: flex;
@@ -33,13 +24,13 @@
 }
 
 .ai-chat-header__mark {
-  width: 31px;
-  height: 31px;
+  width: 34px;
+  height: 34px;
   display: grid;
   place-items: center;
   flex: 0 0 auto;
   color: #fff;
-  background: var(--primary);
+  background: #141413;
   border-radius: 10px;
 }
 
@@ -888,13 +879,13 @@
 
 .ai-chat-composer-wrap {
   flex: 0 0 auto;
-  padding: 8px 12px 10px;
+  padding: 5px 10px 6px;
   background: var(--surface-bright);
   border-top: 1px solid var(--border);
 }
 .ai-chat-composer {
-  min-height: 78px;
-  padding: 10px 10px 7px;
+  min-height: 34px;
+  padding: 5px 8px 4px;
   background: var(--surface-bright);
   border: 1px solid var(--border);
   border-radius: 13px;
@@ -902,7 +893,7 @@
 }
 .ai-chat-composer textarea {
   width: 100%;
-  min-height: 34px;
+  min-height: 22px;
   display: block;
   resize: none;
   padding: 0;
@@ -912,6 +903,7 @@
   outline: 0;
   font-size: 11px;
   line-height: 1.5;
+  field-sizing: content;
 }
 .ai-chat-composer textarea::placeholder {
   color: var(--text-faint);
@@ -957,7 +949,7 @@
   border-radius: 2px;
 }
 .ai-chat-composer__note {
-  margin: 5px 0 0;
+  margin: 2px 0 0;
   color: var(--text-faint);
   font-size: 7.5px;
   text-align: center;
