@@ -435,7 +435,7 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
         const label = new M.Marker({
           position: [midLng, midLat],
           content,
-          offset: new M.Pixel(0, 0),
+          offset: new M.Pixel(0, -16),
           anchor: 'center',
           zIndex: 10,
           draggable: false,
