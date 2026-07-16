@@ -1,82 +1,122 @@
 import { useState, type CSSProperties } from 'react'
 import { useSegmentRoute } from '../hooks/use-segment-route'
 import { formatDuration } from '../utils/geo-utils'
+import { parseTransitRides, transferCount, type TransitRide } from '../utils/transit-legs'
 import type { RouteMode } from '../utils/constants'
+import './RouteDetail.css'
 
 interface Props {
   planId: string
   fromId: string
   toId: string
   mode: RouteMode
+  /** Endpoint names for the route diagram; fall back to 出发/到达 when absent. */
+  fromName?: string
+  toName?: string
 }
 
-const rideCount = (steps: { instruction: string }[]) =>
-  steps.filter(s => s.instruction.startsWith('乘坐')).length
+// Bus is the warm road mode (brand clay); subway is the cool rail mode.
+const LINE_COLOR: Record<TransitRide['kind'], string> = {
+  bus: 'var(--primary)',
+  subway: '#4f6ef2',
+}
 
-export default function RouteDetail({ planId, fromId, toId, mode }: Props) {
+export default function RouteDetail({ planId, fromId, toId, mode, fromName, toName }: Props) {
   const { data, loading, error, retry } = useSegmentRoute(planId, fromId, toId, mode)
   const [expanded, setExpanded] = useState(false)
 
   if (loading) {
-    return <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '6px 2px' }}>计算路线中…</div>
+    return <div className="rd-loading">计算路线中…</div>
   }
   if (error || !data) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 2px' }}>
-        <span style={{ fontSize: 12, color: 'var(--error)' }}>路线获取失败</span>
-        <button onClick={retry} style={retryBtn}>重试</button>
+      <div className="rd-error">
+        <span>路线获取失败</span>
+        <button className="rd-retry" onClick={retry}>
+          重试
+        </button>
       </div>
     )
   }
 
-  const transfers = Math.max(0, rideCount(data.steps) - 1)
   const isTransit = mode === 'transit'
+  const rides = isTransit ? parseTransitRides(data.steps) : []
+  const transfers = transferCount(rides)
+  const hasRides = rides.length > 0
 
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, margin: '6px 2px 2px' }}>
-        <span style={{ fontSize: 20, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-          {formatDuration(data.duration_seconds)}
-        </span>
-        {isTransit && data.steps.length > 0 && (
-          <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--text-muted)' }}>
-            🚌 {transfers} 次换乘
-          </span>
+      <div className="rd-summary">
+        <span className="rd-dur">{formatDuration(data.duration_seconds)}</span>
+        {isTransit && hasRides && (
+          <span className="rd-transfers">{transfers === 0 ? '直达' : `换乘 ${transfers} 次`}</span>
         )}
       </div>
 
-      {isTransit && data.steps.length > 0 && (
-        <div>
-          <button onClick={() => setExpanded(e => !e)} style={expander}>
-            查看乘坐方式 {expanded ? '▴' : '▾'}
+      {isTransit && hasRides && (
+        <>
+          <button className="rd-toggle" onClick={() => setExpanded(e => !e)}>
+            {expanded ? '收起乘坐方式 ▴' : '查看乘坐方式 ▾'}
           </button>
           {expanded && (
-            <div style={{ marginTop: 8, borderTop: '1px solid var(--border)', paddingTop: 8 }}>
-              {data.steps.map((s, i) => (
-                <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 7, fontSize: 11 }}>
-                  <span style={{ color: 'var(--text)' }}>{s.instruction}</span>
-                  {s.duration_seconds > 0 && (
-                    <span style={{ marginLeft: 'auto', color: 'var(--text-muted)', fontSize: 10 }}>
-                      {formatDuration(s.duration_seconds)}
-                    </span>
-                  )}
-                </div>
+            <div className="rd-route">
+              {renderTerminal('start', fromName ? `出发 · ${fromName}` : '出发')}
+              {rides.map((ride, i) => (
+                <RideRow key={i} ride={ride} showTransferAfter={i < rides.length - 1} />
               ))}
+              {renderTerminal('end', toName ? `到达 · ${toName}` : '到达')}
             </div>
           )}
-        </div>
+        </>
       )}
     </div>
   )
 }
 
-const retryBtn: CSSProperties = {
-  fontSize: 11, fontWeight: 600, color: 'var(--primary)',
-  background: 'var(--primary-10)', border: 'none', borderRadius: 8,
-  padding: '4px 10px', cursor: 'pointer',
+function renderTerminal(which: 'start' | 'end', label: string) {
+  // Terminal rail segments read as neutral (no walking detail), so both use a dashed connector.
+  return (
+    <div className={`rd-row ${which === 'start' ? 'rd-row--start rd-row--dashed' : ''}`}>
+      <div className="rd-railcol">
+        <div className="rd-term" />
+      </div>
+      <div className="rd-body">
+        <span className="rd-endlbl">{label}</span>
+      </div>
+    </div>
+  )
 }
-const expander: CSSProperties = {
-  width: '100%', marginTop: 10, padding: 8, borderRadius: 9, border: 'none',
-  cursor: 'pointer', background: 'var(--primary-10)', color: 'var(--primary)',
-  fontSize: 11, fontWeight: 600,
+
+function RideRow({ ride, showTransferAfter }: { ride: TransitRide; showTransferAfter: boolean }) {
+  const color = LINE_COLOR[ride.kind]
+  return (
+    <>
+      <div className="rd-row" style={{ '--rd-conn': color } as CSSProperties}>
+        <div className="rd-railcol">
+          <div className="rd-bullet" style={{ background: color }}>
+            {ride.badge}
+          </div>
+        </div>
+        <div className="rd-body">
+          <div className="rd-line1">
+            <span className="rd-lname">{ride.name}</span>
+            {ride.durationSeconds > 0 && (
+              <span className="rd-time">{formatDuration(ride.durationSeconds)}</span>
+            )}
+          </div>
+          {ride.direction && <div className="rd-dir">{ride.direction}</div>}
+        </div>
+      </div>
+      {showTransferAfter && (
+        <div className="rd-row rd-row--dashed">
+          <div className="rd-railcol">
+            <div className="rd-xnode" />
+          </div>
+          <div className="rd-body">
+            <span className="rd-xlbl">换乘</span>
+          </div>
+        </div>
+      )}
+    </>
+  )
 }

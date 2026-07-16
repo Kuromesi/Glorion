@@ -419,7 +419,14 @@ export default function MapPopover({
         </div>
 
         <div style={{ marginBottom: 10 }}>
-          <RouteDetail planId={planId} fromId={connection.fromId} toId={connection.toId} mode={connection.mode} />
+          <RouteDetail
+            planId={planId}
+            fromId={connection.fromId}
+            toId={connection.toId}
+            mode={connection.mode}
+            fromName={fromPoint.name}
+            toName={toPoint.name}
+          />
         </div>
 
         <button
