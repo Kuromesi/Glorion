@@ -357,6 +357,7 @@ mod tests {
     }
 
     struct MockMapProvider {
+        #[allow(clippy::type_complexity)]
         received: Arc<Mutex<Option<((f64, f64), (f64, f64), RouteMode)>>>,
     }
 
