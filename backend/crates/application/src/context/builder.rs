@@ -39,14 +39,22 @@ impl RawContextMessage {
         }
     }
 
+    fn validate_role(&self) -> Result<(), DomainError> {
+        match self.role.as_str() {
+            "user" | "assistant" | "system" => Ok(()),
+            role => Err(DomainError::Validation(format!(
+                "unsupported raw context role: {role}"
+            ))),
+        }
+    }
+
     fn to_message(&self) -> Result<Message, DomainError> {
+        self.validate_role()?;
         match self.role.as_str() {
             "user" => Ok(Message::user(&self.content)),
             "assistant" => Ok(Message::assistant(&self.content)),
             "system" => Ok(Message::system(&self.content)),
-            role => Err(DomainError::Validation(format!(
-                "unsupported raw context role: {role}"
-            ))),
+            _ => unreachable!("role was validated above"),
         }
     }
 }
@@ -92,13 +100,26 @@ pub struct BuiltContext {
 }
 
 pub struct ContextCounter<T, M> {
-    text: T,
+    _text: T,
     message: M,
 }
 
 impl<T, M> ContextCounter<T, M> {
     pub fn new(text: T, message: M) -> Self {
-        Self { text, message }
+        Self {
+            _text: text,
+            message,
+        }
+    }
+}
+
+impl<T, M> ContextCounter<T, M>
+where
+    T: Fn(&str) -> u64,
+    M: Fn(&str, &str) -> u64,
+{
+    fn count_message(&self, role: &str, content: &str) -> u64 {
+        (self.message)(role, content)
     }
 }
 
@@ -161,6 +182,7 @@ where
     T: Fn(&str) -> u64,
     M: Fn(&str, &str) -> u64,
 {
+    validate_raw_roles(&parts)?;
     let budget = EffectiveBudget::from(budget);
     let mut selected = Selection {
         raw_segments: vec![false; parts.raw_segments.len()],
@@ -270,6 +292,17 @@ where
     })
 }
 
+fn validate_raw_roles(parts: &ContextParts) -> Result<(), DomainError> {
+    for message in parts
+        .raw_segments
+        .iter()
+        .flat_map(|segment| &segment.messages)
+    {
+        message.validate_role()?;
+    }
+    Ok(())
+}
+
 fn retain_if_fits<T, M, F>(
     parts: &ContextParts,
     budget: EffectiveBudget,
@@ -316,26 +349,30 @@ where
     T: Fn(&str) -> u64,
     M: Fn(&str, &str) -> u64,
 {
-    let mut total = (counter.message)("user", &parts.current_user)
-        .saturating_add(parts.tool_protocol_tokens)
-        .saturating_add((counter.text)(&assembled_preamble(parts, selected)));
+    let mut total = counter
+        .count_message("user", &parts.current_user)
+        .saturating_add(parts.tool_protocol_tokens);
+    let preamble = assembled_preamble(parts, selected);
+    if !preamble.is_empty() {
+        total = total.saturating_add(counter.count_message("system", &preamble));
+    }
 
     if selected.tool_history
         && let Some(tool_history) = parts.tool_history.as_deref()
     {
-        total = total.saturating_add((counter.message)("system", tool_history));
+        total = total.saturating_add(counter.count_message("system", tool_history));
     }
     if selected.rolling_summary
         && let Some(summary) = parts.rolling_summary.as_deref()
     {
-        total = total.saturating_add((counter.message)("system", summary));
+        total = total.saturating_add(counter.count_message("system", summary));
     }
     for (segment, is_selected) in parts.raw_segments.iter().zip(&selected.raw_segments) {
         if !is_selected {
             continue;
         }
         for message in &segment.messages {
-            total = total.saturating_add((counter.message)(&message.role, &message.content));
+            total = total.saturating_add(counter.count_message(&message.role, &message.content));
         }
     }
     total
@@ -414,10 +451,18 @@ mod tests {
         words(content)
     }
 
+    fn framed_message_words(_role: &str, content: &str) -> u64 {
+        words(content).saturating_add(2)
+    }
+
     type TestCounter = ContextCounter<fn(&str) -> u64, fn(&str, &str) -> u64>;
 
     fn counter() -> TestCounter {
         ContextCounter::new(words, message_words)
+    }
+
+    fn framed_counter() -> TestCounter {
+        ContextCounter::new(words, framed_message_words)
     }
 
     fn budget(input_limit: u64) -> ContextBudget {
@@ -459,6 +504,63 @@ mod tests {
             DomainError::Validation(message) => assert!(message.contains("消息过长")),
             other => panic!("unexpected error: {other:?}"),
         }
+    }
+
+    #[test]
+    fn mandatory_system_preamble_framing_obeys_the_exact_boundary() {
+        let exact = build_context(parts(), budget(6), &framed_counter()).unwrap();
+        assert_eq!(exact.estimated_input_tokens, 6);
+
+        let error = build_context(parts(), budget(5), &framed_counter()).unwrap_err();
+        assert!(matches!(
+            error,
+            DomainError::Validation(message) if message.contains("消息过长")
+        ));
+    }
+
+    #[test]
+    fn empty_preamble_does_not_add_system_message_framing() {
+        let mut parts = parts();
+        parts.persona_guidance.clear();
+
+        let built = build_context(parts, budget(3), &framed_counter()).unwrap();
+
+        assert!(built.preamble.is_empty());
+        assert_eq!(built.estimated_input_tokens, 3);
+    }
+
+    #[test]
+    fn optional_preamble_packing_counts_the_assembled_system_message() {
+        let mut with_snapshot = parts();
+        with_snapshot.plan_snapshot = Some("snapshot".into());
+
+        let exact = build_context(with_snapshot.clone(), budget(7), &framed_counter()).unwrap();
+        assert!(exact.preamble.contains("snapshot"));
+        assert_eq!(exact.estimated_input_tokens, 7);
+
+        let short = build_context(with_snapshot, budget(6), &framed_counter()).unwrap();
+        assert_eq!(short.preamble, "persona");
+        assert_eq!(short.estimated_input_tokens, 6);
+    }
+
+    #[test]
+    fn invalid_raw_role_errors_even_when_the_segment_would_be_evicted() {
+        let mut parts = parts();
+        parts.raw_segments = vec![RawContextSegment::new(
+            RawContextPriority::Older,
+            vec![RawContextMessage {
+                role: "tool".into(),
+                content: "invalid".into(),
+            }],
+        )];
+
+        let error = build_context(parts, budget(2), &counter()).unwrap_err();
+
+        assert!(matches!(
+            error,
+            DomainError::Validation(message)
+                if message == "unsupported raw context role: tool"
+        ));
     }
 
     #[test]
