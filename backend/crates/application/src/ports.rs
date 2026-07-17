@@ -16,6 +16,7 @@ use domain::{
     user::User,
     user_settings::UserSettings,
     weather::WeatherData,
+    web_search::WebSearchResult,
 };
 use uuid::Uuid;
 
@@ -249,6 +250,15 @@ pub trait MapProvider: Send + Sync {
         waypoints: &[(f64, f64)],
         mode: RouteMode,
     ) -> Result<RouteCalculationResult, DomainError>;
+}
+
+#[async_trait]
+pub trait WebSearchProvider: Send + Sync {
+    async fn search(
+        &self,
+        query: &str,
+        max_results: u32,
+    ) -> Result<Vec<WebSearchResult>, DomainError>;
 }
 
 #[async_trait]

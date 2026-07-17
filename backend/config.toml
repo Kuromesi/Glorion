@@ -20,6 +20,12 @@ global_burst = 60    # env: RATE_LIMIT_GLOBAL_BURST
 # who configure their own custom-model key are exempt.
 daily_limit = 50     # env: AI_DAILY_LIMIT
 
+[search]
+# Web search provider for the AI agent's web_search tool.
+# Options: "bailian" (Alibaba Cloud 百炼, default), "tavily"
+# API keys stay in env: TAVILY_API_KEY or BAILIAN_API_KEY
+provider = "bailian"  # env: SEARCH_PROVIDER
+
 [uploads]
 max_files = 9              # env: UPLOAD_MAX_FILES      — per request
 max_file_bytes = 5242880   # env: UPLOAD_MAX_FILE_BYTES — 5 MiB per file

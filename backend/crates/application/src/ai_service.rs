@@ -29,6 +29,7 @@ use crate::plan_service::PlanService;
 use crate::point_service::PointService;
 use crate::ports::{
     AiUsageRepository, ConversationRepository, MapProvider, MessageRepository, WeatherProvider,
+    WebSearchProvider,
 };
 use crate::route_service::RouteService;
 use crate::settings_service::SettingsService;
@@ -149,6 +150,7 @@ impl AiService {
         route_service: Arc<RouteService>,
         map_provider: Arc<dyn MapProvider>,
         weather_provider: Arc<dyn WeatherProvider>,
+        search_provider: Arc<dyn WebSearchProvider>,
         settings_service: Arc<SettingsService>,
         plan_service: Arc<PlanService>,
         custom_model_service: Arc<CustomModelService>,
@@ -163,6 +165,7 @@ impl AiService {
         let tool_runtime = Arc::new(ToolRuntime::new(
             map_provider.clone(),
             weather_provider.clone(),
+            search_provider,
             plan_service.clone(),
             point_service.clone(),
             route_service.clone(),
@@ -691,6 +694,11 @@ impl AiService {
             permissions: ToolPermissions::internal(),
         };
         let tools = self.tool_runtime.tools(tool_context, pending_points);
+        tracing::info!(
+            tool_count = tools.len(),
+            tools = ?tools.iter().map(|t| t.name()).collect::<Vec<_>>(),
+            "Registering tools with agent"
+        );
         builder
             .preamble(preamble)
             .max_tokens(max_tokens)
@@ -1926,8 +1934,11 @@ mod tests {
         #[test]
         fn empty_profile_yields_empty_string() {
             let p = domain::user_memory::TravelProfile {
-                user_id: uuid::Uuid::nil(), budget_level: None, travel_pace: None,
-                extra: serde_json::json!({}), updated_at: chrono::Utc::now(),
+                user_id: uuid::Uuid::nil(),
+                budget_level: None,
+                travel_pace: None,
+                extra: serde_json::json!({}),
+                updated_at: chrono::Utc::now(),
             };
             assert_eq!(format_user_profile(&p), "");
         }

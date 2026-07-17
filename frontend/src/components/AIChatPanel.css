@@ -601,25 +601,34 @@
   font-weight: 600;
 }
 .ai-plan-card__actions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 9px;
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
 }
 .ai-plan-card__action {
-  min-height: 36px;
-  padding: 6px 8px;
+  flex: 1;
+  min-height: 44px;
+  padding: 10px 14px;
   color: var(--text);
+  background: transparent;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  transition: all 0.15s ease;
+}
+.ai-plan-card__action:active {
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-size: 9px;
-  font-weight: 600;
 }
 .ai-plan-card__action--primary {
   color: #fff;
   background: var(--primary);
   border-color: var(--primary);
+  font-weight: 600;
+}
+.ai-plan-card__action--primary:active {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
 }
 .ai-plan-card__action:disabled {
   color: var(--text-muted);

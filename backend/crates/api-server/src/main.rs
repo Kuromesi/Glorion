@@ -15,13 +15,14 @@ use application::{
 use domain::user_settings::AvailableModel;
 use infrastructure::{
     ai_usage_repo::PgAiUsageRepository, amap_provider::AMapProvider,
-    comment_repo::PgCommentRepository, connection_repo::PgConnectionRepository,
-    custom_model_repo::PgCustomModelRepository, db, friend_repo::PgFriendRepository,
-    member_repo::PgMemberRepository, memory_repo::PgMemoryRepository,
-    memory_search::KeywordMemorySearch, open_meteo_provider::OpenMeteoProvider,
-    openweathermap_provider::OpenWeatherMapProvider, operation_log_repo::PgOperationLogRepository,
-    plan_repo::PgPlanRepository, point_repo::PgPointRepository, rating_repo::PgRatingRepository,
-    route_repo::PgRouteRepository, settings_repo::PgSettingsRepository,
+    bailian_provider::BailianSearchProvider, comment_repo::PgCommentRepository,
+    connection_repo::PgConnectionRepository, custom_model_repo::PgCustomModelRepository, db,
+    friend_repo::PgFriendRepository, member_repo::PgMemberRepository,
+    memory_repo::PgMemoryRepository, memory_search::KeywordMemorySearch,
+    open_meteo_provider::OpenMeteoProvider, openweathermap_provider::OpenWeatherMapProvider,
+    operation_log_repo::PgOperationLogRepository, plan_repo::PgPlanRepository,
+    point_repo::PgPointRepository, rating_repo::PgRatingRepository, route_repo::PgRouteRepository,
+    settings_repo::PgSettingsRepository, tavily_provider::TavilyProvider,
     travel_profile_repo::PgTravelProfileRepository, undo_tx_repo::PgUndoTxRepository,
     user_repo::PgUserRepository,
 };
@@ -224,6 +225,16 @@ async fn main() {
             _ => Arc::new(OpenMeteoProvider::new()),
         };
 
+    let search_provider: Arc<dyn application::ports::WebSearchProvider> =
+        match config.search.provider.as_str() {
+            "bailian" => Arc::new(BailianSearchProvider::new(
+                std::env::var("BAILIAN_API_KEY").unwrap_or_default(),
+            )),
+            _ => Arc::new(TavilyProvider::new(
+                std::env::var("TAVILY_API_KEY").unwrap_or_default(),
+            )),
+        };
+
     let auth_service = Arc::new(AuthService::new(
         user_repo.clone(),
         system_settings_repo.clone(),
@@ -393,6 +404,7 @@ async fn main() {
         route_service.clone(),
         map_provider.clone(),
         weather_provider.clone(),
+        search_provider,
         settings_service.clone(),
         plan_service.clone(),
         custom_model_service.clone(),

@@ -14,10 +14,11 @@ use crate::{
         GetPlaceDetailsTool, GetPlanTool, GetWeatherTool, ListPointsTool, MovePointTool,
         OptimizeDayTool, PendingAiPoints, PreviewPlanOptionsTool, ReverseGeocodeTool,
         SavePointTool, SearchPlacesTool, UpdatePlanTool, UpdatePointTool, ValidatePlanTool,
+        WebSearchTool,
     },
     plan_service::PlanService,
     point_service::PointService,
-    ports::{MapProvider, WeatherProvider},
+    ports::{MapProvider, WeatherProvider, WebSearchProvider},
     route_service::RouteService,
 };
 
@@ -47,6 +48,7 @@ pub enum ToolRuntimeError {
 pub struct ToolRuntime {
     map_provider: Arc<dyn MapProvider>,
     weather_provider: Arc<dyn WeatherProvider>,
+    search_provider: Arc<dyn WebSearchProvider>,
     plan_service: Arc<PlanService>,
     point_service: Arc<PointService>,
     route_service: Arc<RouteService>,
@@ -58,6 +60,7 @@ impl ToolRuntime {
     pub fn new(
         map_provider: Arc<dyn MapProvider>,
         weather_provider: Arc<dyn WeatherProvider>,
+        search_provider: Arc<dyn WebSearchProvider>,
         plan_service: Arc<PlanService>,
         point_service: Arc<PointService>,
         route_service: Arc<RouteService>,
@@ -67,6 +70,7 @@ impl ToolRuntime {
         Self {
             map_provider,
             weather_provider,
+            search_provider,
             plan_service,
             point_service,
             route_service,
@@ -98,6 +102,9 @@ impl ToolRuntime {
             }),
             Box::new(GetWeatherTool {
                 weather_provider: self.weather_provider.clone(),
+            }),
+            Box::new(WebSearchTool {
+                search_provider: self.search_provider.clone(),
             }),
         ];
 

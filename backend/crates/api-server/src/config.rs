@@ -43,6 +43,22 @@ impl Default for AiConfig {
     }
 }
 
+/// Web search provider configuration.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct SearchConfig {
+    /// Provider backend: "tavily" or "bailian".
+    pub provider: String,
+}
+
+impl Default for SearchConfig {
+    fn default() -> Self {
+        Self {
+            provider: "bailian".into(),
+        }
+    }
+}
+
 /// Photo upload limits.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
@@ -130,6 +146,8 @@ pub struct AppConfig {
     #[serde(default)]
     pub ai: AiConfig,
     #[serde(default)]
+    pub search: SearchConfig,
+    #[serde(default)]
     pub uploads: UploadsConfig,
     #[serde(default)]
     pub auth: AuthConfig,
@@ -167,6 +185,9 @@ impl AppConfig {
             .filter(|n| *n > 0)
         {
             self.ai.daily_limit = v;
+        }
+        if let Some(v) = get("SEARCH_PROVIDER") {
+            self.search.provider = v;
         }
         if let Some(v) = get("UPLOAD_MAX_FILES").and_then(|s| s.parse().ok()) {
             self.uploads.max_files = v;
@@ -211,6 +232,9 @@ global_burst = 100
 [ai]
 daily_limit = 25
 
+[search]
+provider = "bailian"
+
 [uploads]
 max_files = 3
 max_file_bytes = 1024
@@ -237,6 +261,7 @@ api_format = "openai"
         assert_eq!(c.rate_limit.auth_per_sec, 2);
         assert_eq!(c.rate_limit.global_burst, 100);
         assert_eq!(c.ai.daily_limit, 25);
+        assert_eq!(c.search.provider, "bailian");
         assert_eq!(c.uploads.max_files, 3);
         assert_eq!(c.uploads.max_body_bytes, 2048);
         assert_eq!(c.auth.access_token_ttl_secs, 600);
@@ -254,6 +279,7 @@ api_format = "openai"
         assert_eq!(c.uploads.max_file_bytes, 5 * 1024 * 1024);
         assert_eq!(c.auth.access_token_ttl_secs, 900);
         assert_eq!(c.ai.daily_limit, 50);
+        assert_eq!(c.search.provider, "bailian");
         assert_eq!(c.models.api_format, "openai");
         assert!(c.models.list.is_empty());
     }

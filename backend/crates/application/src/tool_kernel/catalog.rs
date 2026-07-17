@@ -18,6 +18,7 @@ pub enum ToolScope {
     InteractionWrite,
     MapsRead,
     WeatherRead,
+    WebSearchRead,
     PlansRead,
     PlansWrite,
     PlansDelete,
@@ -29,6 +30,7 @@ impl ToolScope {
             Self::InteractionWrite => "interaction:write",
             Self::MapsRead => "maps:read",
             Self::WeatherRead => "weather:read",
+            Self::WebSearchRead => "web_search:read",
             Self::PlansRead => "plans:read",
             Self::PlansWrite => "plans:write",
             Self::PlansDelete => "plans:delete",
@@ -40,6 +42,7 @@ impl ToolScope {
             "interaction:write" => Some(Self::InteractionWrite),
             "maps:read" => Some(Self::MapsRead),
             "weather:read" => Some(Self::WeatherRead),
+            "web_search:read" => Some(Self::WebSearchRead),
             "plans:read" => Some(Self::PlansRead),
             "plans:write" => Some(Self::PlansWrite),
             "plans:delete" => Some(Self::PlansDelete),
@@ -128,7 +131,7 @@ pub struct CatalogContext {
 pub struct ToolCatalog;
 
 impl ToolCatalog {
-    const TOOLS: [ToolSpec; 21] = [
+    const TOOLS: [ToolSpec; 22] = [
         ToolSpec::general(
             "ask_user",
             ToolEffects::Preview,
@@ -276,6 +279,13 @@ impl ToolCatalog {
             false,
             true,
         ),
+        ToolSpec::general(
+            "search_web",
+            ToolEffects::Read,
+            ToolScope::WebSearchRead,
+            false,
+            true,
+        ),
     ];
 
     pub fn all() -> &'static [ToolSpec] {
@@ -301,7 +311,7 @@ mod tests {
     use super::{CatalogContext, ToolCatalog, ToolEffects, ToolScope};
 
     #[test]
-    fn catalog_contains_exactly_21_canonical_names() {
+    fn catalog_contains_exactly_22_canonical_names() {
         let names = ToolCatalog::all()
             .iter()
             .map(|spec| spec.name)
@@ -331,6 +341,7 @@ mod tests {
                 "update_point",
                 "update_profile",
                 "validate_plan",
+                "search_web",
             ])
         );
     }
@@ -362,6 +373,7 @@ mod tests {
                 "get_weather",
                 "reverse_geocode",
                 "search_places",
+                "search_web",
             ])
         );
     }
@@ -389,7 +401,7 @@ mod tests {
                 is_user: true,
             })
             .len(),
-            21
+            22
         );
     }
 

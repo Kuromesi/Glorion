@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::plan_service::PlanService;
 use crate::point_service::PointService;
-use crate::ports::{MapProvider, WeatherProvider};
+use crate::ports::{MapProvider, WeatherProvider, WebSearchProvider};
 use crate::route_service::RouteService;
 use crate::tool_kernel::{
     context::ToolContext,
@@ -1395,6 +1395,68 @@ impl Tool for GetWeatherTool {
             .map_err(|e| AiToolError(e.to_string()))?;
 
         serde_json::to_string(&weather).map_err(|e| AiToolError(e.to_string()))
+    }
+}
+
+// ── WebSearchTool ─────────────────────────────────────────────────────
+
+pub struct WebSearchTool {
+    pub search_provider: Arc<dyn WebSearchProvider>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct WebSearchArgs {
+    pub query: String,
+    pub max_results: Option<u32>,
+}
+
+impl Tool for WebSearchTool {
+    // NOTE: must NOT be "web_search" — that name collides with the OpenAI
+    // Responses API built-in server-side web search tool. When the LLM gateway
+    // sees a function tool named "web_search" it runs its own built-in search
+    // (emitting a `web_search_call` output item that rig drops as Unknown),
+    // so our Bailian/Tavily provider never executes. Any non-colliding name works.
+    const NAME: &'static str = "search_web";
+
+    type Error = AiToolError;
+    type Args = WebSearchArgs;
+    type Output = String;
+
+    async fn definition(&self, _prompt: String) -> ToolDefinition {
+        ToolDefinition {
+            name: Self::NAME.to_string(),
+            description: "Search the web for current information. Use this to find restaurant reviews, hotel prices, transportation schedules, travel guides, opening hours, ticket prices, or any other real-time information not available through map search. Returns search results with titles, URLs, and content snippets.".to_string(),
+            parameters: serde_json::json!({
+                "type": "object",
+                "required": ["query"],
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "The search query. Be specific and include location names when relevant."
+                    },
+                    "max_results": {
+                        "type": "integer",
+                        "description": "Maximum number of results to return (default: 5, max: 20)."
+                    }
+                }
+            }),
+        }
+    }
+
+    async fn call(&self, args: Self::Args) -> Result<Self::Output, Self::Error> {
+        if args.query.trim().is_empty() {
+            return Err(AiToolError("query cannot be empty".to_string()));
+        }
+
+        let max_results = args.max_results.unwrap_or(5).min(20);
+
+        let results = self
+            .search_provider
+            .search(&args.query, max_results)
+            .await
+            .map_err(|e| AiToolError(e.to_string()))?;
+
+        serde_json::to_string(&results).map_err(|e| AiToolError(e.to_string()))
     }
 }
 

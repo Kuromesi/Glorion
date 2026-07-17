@@ -20,3 +20,4 @@ pub mod user;
 pub mod user_memory;
 pub mod user_settings;
 pub mod weather;
+pub mod web_search;

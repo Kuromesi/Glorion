@@ -21,8 +21,8 @@ pub fn is_duplicate(new_content: &str, new_tags: &[String], existing: &[Memory])
     let nc = new_content.trim();
     existing.iter().any(|m| {
         let sub = m.content.contains(nc) || nc.contains(m.content.trim());
-        let tag_overlap = !new_tags.is_empty()
-            && new_tags.iter().any(|t| m.tags.iter().any(|e| e == t));
+        let tag_overlap =
+            !new_tags.is_empty() && new_tags.iter().any(|t| m.tags.iter().any(|e| e == t));
         sub || tag_overlap
     })
 }
@@ -150,11 +150,15 @@ mod tests {
 
     fn mem(content: &str, tags: &[&str]) -> Memory {
         Memory {
-            id: uuid::Uuid::nil(), user_id: uuid::Uuid::nil(),
-            category: "preference".into(), content: content.into(),
+            id: uuid::Uuid::nil(),
+            user_id: uuid::Uuid::nil(),
+            category: "preference".into(),
+            content: content.into(),
             tags: tags.iter().map(|s| s.to_string()).collect(),
-            source: "ai_extracted".into(), confidence: 0.8,
-            created_at: chrono::Utc::now(), updated_at: chrono::Utc::now(),
+            source: "ai_extracted".into(),
+            confidence: 0.8,
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
         }
     }
 

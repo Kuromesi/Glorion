@@ -57,8 +57,8 @@ impl McpConfig {
             _ => return Err(ConfigError::UnknownTransport(transport_value)),
         };
 
-        let configured_scopes =
-            lookup("MCP_SCOPES").unwrap_or_else(|| "maps:read,weather:read,plans:read".into());
+        let configured_scopes = lookup("MCP_SCOPES")
+            .unwrap_or_else(|| "maps:read,weather:read,web_search:read,plans:read".into());
         let mut scopes = BTreeSet::new();
         for raw_scope in configured_scopes.split(',') {
             let scope = raw_scope.trim();
@@ -183,6 +183,7 @@ mod tests {
             [
                 ToolScope::MapsRead,
                 ToolScope::WeatherRead,
+                ToolScope::WebSearchRead,
                 ToolScope::PlansRead
             ]
         );
