@@ -138,8 +138,18 @@ export default function SettingsPage() {
           </span>
         </button>
 
+        <Link
+          to="/settings/memory"
+          className="tab-card settings-row settings-row--link"
+          data-reveal
+          style={{ '--i': 4 } as CSSProperties}
+        >
+          <span className="settings-row__label">AI 记忆</span>
+          <span className="settings-row__chevron">→</span>
+        </Link>
+
         {models.length > 0 && (
-          <div className="settings-model" data-reveal style={{ '--i': 4 } as CSSProperties}>
+          <div className="settings-model" data-reveal style={{ '--i': 5 } as CSSProperties}>
             <ModelSelector
               models={[
                 ...models,
@@ -166,7 +176,7 @@ export default function SettingsPage() {
             to="/admin"
             className="tab-card settings-row settings-row--link"
             data-reveal
-            style={{ '--i': 5 } as CSSProperties}
+            style={{ '--i': 6 } as CSSProperties}
           >
             <span className="settings-row__label">管理后台</span>
             <span className="settings-row__chevron">→</span>
@@ -181,7 +191,7 @@ export default function SettingsPage() {
           }}
           className="tab-card settings-row settings-row--button settings-logout"
           data-reveal
-          style={{ '--i': 6 } as CSSProperties}
+          style={{ '--i': 7 } as CSSProperties}
         >
           退出登录
         </button>

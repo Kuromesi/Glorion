@@ -9,6 +9,7 @@ import ExploreDetailPage from './pages/ExploreDetailPage'
 import ExplorePage from './pages/ExplorePage'
 import ProfilePage from './pages/ProfilePage'
 import ProfileEditPage from './pages/ProfileEditPage'
+import MemorySettingsPage from './pages/MemorySettingsPage'
 import SettingsPage from './pages/SettingsPage'
 import FriendsPage from './pages/FriendsPage'
 import ProtectedRoute from './components/ProtectedRoute'
@@ -56,6 +57,14 @@ const router = createBrowserRouter(
         element={
           <ProtectedRoute>
             <ProfileEditPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/settings/memory"
+        element={
+          <ProtectedRoute>
+            <MemorySettingsPage />
           </ProtectedRoute>
         }
       />
