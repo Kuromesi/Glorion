@@ -24,7 +24,9 @@ use rig_core::streaming::{StreamedAssistantContent, StreamingChat};
 
 use crate::ai_tools::PendingAiPoints;
 use crate::context::summary::{
-    ConversationSummaryV1, parse_summary_response, serialize_summary_input, validate_summary_rollup,
+    ConversationSummaryV1, ParsedConversationSummary, compact_semantic_chat_history,
+    parse_conversation_summary, parse_summary_response, serialize_summary_input,
+    should_refresh_summary, target_covered_message_count, validate_summary_rollup,
 };
 use crate::custom_model_service::CustomModelService;
 use crate::memory_service::MemoryService;
@@ -127,8 +129,7 @@ pub struct AiService {
 
 const LLM_TOOL_MAX_TURNS: usize = 20;
 const RECENT_HISTORY_MESSAGE_LIMIT: usize = 10;
-const SUMMARY_MAX_CHARS: usize = 4_000;
-const SUMMARY_LINE_MAX_CHARS: usize = 240;
+const SUMMARY_REFRESH_MIN_NEW_MESSAGES: usize = 4;
 /// Abort the stream if no item arrives within this window. Covers a hung LLM
 /// provider or a stuck tool call, since neither produces stream items.
 const STREAM_IDLE_TIMEOUT_SECS: u64 = 60;
@@ -555,12 +556,9 @@ impl AiService {
             };
             let pending_points: PendingAiPoints = Arc::new(Mutex::new(Vec::new()));
             let effects = crate::context::effects::new_trace_sink();
-            let history_summary = conv
-                .summary
-                .clone()
-                .or_else(|| build_history_summary(&db_messages));
+            let parsed_summary = parse_conversation_summary(conv.summary.as_deref());
             let chat_history =
-                compact_chat_history(&db_messages, history_summary.as_deref(), snapshot.as_ref());
+                compact_chat_history(&db_messages, &parsed_summary, snapshot.as_ref());
 
             let cfg = svc.provider_for(&model, user_id).await;
 
@@ -657,17 +655,6 @@ impl AiService {
                 return;
             }
 
-            // Rebuild the summary from messages already in memory (avoids an
-            // extra full-table read per turn). Non-fatal on failure.
-            let summary = history_summary_after_turn(&db_messages, &req.content, &content);
-            if let Err(e) = svc
-                .conversation_repo
-                .update_summary(conversation_id, summary.as_deref())
-                .await
-            {
-                tracing::error!(%conversation_id, error = %e, "update_summary failed");
-            }
-
             let elapsed_ms = started.elapsed().as_millis() as u64;
             let tools = outcome.tool_call_count;
 
@@ -683,7 +670,45 @@ impl AiService {
                 }
                 StreamStatus::Completed => {
                     flush_pending_points(&tx, &pending_points).await;
-                    let _ = tx.send(SseEvent::Done(content)).await;
+                    let refresh_result = send_done_then(&tx, content, || async {
+                        let messages = svc
+                            .message_repo
+                            .list_by_conversation(conversation_id)
+                            .await?;
+                        let Some(job) = prepare_summary_refresh(&parsed_summary, &messages) else {
+                            return Ok(());
+                        };
+                        let summarizer = &svc;
+                        let conversation_repo = svc.conversation_repo.clone();
+
+                        run_summary_refresh(
+                            job,
+                            move |previous, eligible, target| async move {
+                                summarizer
+                                    .summarize_conversation(
+                                        user_id,
+                                        previous.as_ref(),
+                                        &eligible,
+                                        target,
+                                    )
+                                    .await
+                            },
+                            move |payload| async move {
+                                conversation_repo
+                                    .update_summary(conversation_id, Some(&payload))
+                                    .await
+                            },
+                        )
+                        .await
+                    })
+                    .await;
+                    if let Err(e) = refresh_result {
+                        tracing::warn!(
+                            %conversation_id,
+                            error = %e,
+                            "conversation summary refresh failed"
+                        );
+                    }
                     tracing::info!(%conversation_id, tools, elapsed_ms, "ai turn done");
                 }
             }
@@ -1057,21 +1082,14 @@ async fn flush_pending_points(tx: &tokio::sync::mpsc::Sender<SseEvent>, pending:
 
 fn compact_chat_history(
     messages: &[AiMessage],
-    summary: Option<&str>,
+    parsed_summary: &ParsedConversationSummary,
     snapshot: Option<&crate::context::snapshot::PlanSnapshot>,
 ) -> Vec<Message> {
     use crate::context::effects::{
         format_tool_history, parse_traces_from_message, reconcile_traces,
     };
 
-    let recent_start = messages.len().saturating_sub(RECENT_HISTORY_MESSAGE_LIMIT);
     let mut history = Vec::new();
-
-    if let Some(summary) = summary.map(str::trim).filter(|summary| !summary.is_empty()) {
-        history.push(Message::system(format!(
-            "以下是当前旅行计划 AI 对话的历史摘要。请把它作为上下文参考，但以后续用户消息为准：\n{summary}"
-        )));
-    }
 
     let traces: Vec<_> = messages
         .iter()
@@ -1084,84 +1102,76 @@ fn compact_chat_history(
         history.push(Message::system(tool_history));
     }
 
-    history.extend(
-        messages[recent_start..]
-            .iter()
-            .filter_map(message_to_chat_message),
-    );
+    history.extend(compact_semantic_chat_history(
+        messages,
+        parsed_summary,
+        RECENT_HISTORY_MESSAGE_LIMIT,
+    ));
     history
 }
 
-fn message_to_chat_message(message: &AiMessage) -> Option<Message> {
-    match message.role.as_str() {
-        "user" => Some(Message::user(&message.content)),
-        "assistant" => Some(Message::assistant(&message.content)),
-        "system" => Some(Message::system(&message.content)),
-        _ => None,
-    }
+#[derive(Debug)]
+struct SummaryRefreshJob {
+    previous: Option<ConversationSummaryV1>,
+    eligible: Vec<AiMessage>,
+    target: usize,
 }
 
-fn build_history_summary(messages: &[AiMessage]) -> Option<String> {
-    let items: Vec<(&str, &str)> = messages
-        .iter()
-        .map(|m| (m.role.as_str(), m.content.as_str()))
-        .collect();
-    summarize_history(&items)
-}
-
-/// Build the summary for the messages already loaded in memory plus the turn
-/// just recorded, so we avoid re-reading the whole conversation from the DB.
-fn history_summary_after_turn(
-    prior: &[AiMessage],
-    user_content: &str,
-    assistant_content: &str,
-) -> Option<String> {
-    let mut items: Vec<(&str, &str)> = prior
-        .iter()
-        .map(|m| (m.role.as_str(), m.content.as_str()))
-        .collect();
-    items.push(("user", user_content));
-    items.push(("assistant", assistant_content));
-    summarize_history(&items)
-}
-
-fn summarize_history(items: &[(&str, &str)]) -> Option<String> {
-    if items.len() <= RECENT_HISTORY_MESSAGE_LIMIT {
+fn prepare_summary_refresh(
+    parsed: &ParsedConversationSummary,
+    messages: &[AiMessage],
+) -> Option<SummaryRefreshJob> {
+    if !should_refresh_summary(
+        parsed,
+        messages.len(),
+        RECENT_HISTORY_MESSAGE_LIMIT,
+        SUMMARY_REFRESH_MIN_NEW_MESSAGES,
+    ) {
         return None;
     }
 
-    let older_count = items.len() - RECENT_HISTORY_MESSAGE_LIMIT;
-    let mut summary = format!("较早的 {older_count} 条消息摘要：");
-    for (role, content) in &items[..older_count] {
-        let role = match *role {
-            "user" => "用户",
-            "assistant" => "助手",
-            "system" => "系统",
-            _ => continue,
-        };
-        let line = truncate_chars(content.trim(), SUMMARY_LINE_MAX_CHARS);
-        if line.is_empty() {
-            continue;
+    let target = target_covered_message_count(messages.len(), RECENT_HISTORY_MESSAGE_LIMIT);
+    let (previous, start) = match parsed {
+        ParsedConversationSummary::V1(summary) => {
+            (Some(summary.clone()), summary.covered_message_count)
         }
-        let candidate = format!("\n- {role}: {line}");
-        if summary.chars().count() + candidate.chars().count() > SUMMARY_MAX_CHARS {
-            summary.push_str("\n- ……更早内容已省略");
-            break;
-        }
-        summary.push_str(&candidate);
-    }
-
-    Some(summary)
+        ParsedConversationSummary::None | ParsedConversationSummary::Legacy(_) => (None, 0),
+    };
+    Some(SummaryRefreshJob {
+        previous,
+        eligible: messages[start..target].to_vec(),
+        target,
+    })
 }
 
-fn truncate_chars(value: &str, max_chars: usize) -> String {
-    let mut iter = value.chars();
-    let truncated: String = iter.by_ref().take(max_chars).collect();
-    if iter.next().is_some() {
-        format!("{truncated}…")
-    } else {
-        truncated
-    }
+async fn run_summary_refresh<S, SummaryFuture, P, PersistFuture>(
+    job: SummaryRefreshJob,
+    summarize: S,
+    persist: P,
+) -> Result<(), DomainError>
+where
+    S: FnOnce(Option<ConversationSummaryV1>, Vec<AiMessage>, usize) -> SummaryFuture,
+    SummaryFuture: std::future::Future<Output = Result<ConversationSummaryV1, DomainError>>,
+    P: FnOnce(String) -> PersistFuture,
+    PersistFuture: std::future::Future<Output = Result<(), DomainError>>,
+{
+    let candidate = summarize(job.previous, job.eligible, job.target).await?;
+    let payload = serde_json::to_string(&candidate)
+        .map_err(|_| DomainError::Internal("failed to serialize conversation summary".into()))?;
+    persist(payload).await
+}
+
+async fn send_done_then<F, Fut, T>(
+    tx: &tokio::sync::mpsc::Sender<SseEvent>,
+    content: String,
+    after_done: F,
+) -> T
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = T>,
+{
+    let _ = tx.send(SseEvent::Done(content)).await;
+    after_done().await
 }
 
 /// How the stream terminated. `Failed` carries a user-facing (already sanitized)
@@ -1500,10 +1510,14 @@ fn question_from_tool_args(args: &serde_json::Value) -> Option<SseQuestion> {
 mod tests {
     use super::{
         LLM_TOOL_MAX_TURNS, RECENT_HISTORY_MESSAGE_LIMIT, SseQuestion, SseQuestionOption,
-        StreamOutcome, StreamStatus, assistant_tool_calls, build_history_summary,
-        compact_chat_history, format_user_profile, history_summary_after_turn,
-        plan_options_from_tool_args, planner_guidance, question_from_tool_args,
-        sanitize_plan_title, tool_status_label,
+        StreamOutcome, StreamStatus, assistant_tool_calls, compact_chat_history,
+        format_user_profile, plan_options_from_tool_args, planner_guidance,
+        prepare_summary_refresh, question_from_tool_args, run_summary_refresh, sanitize_plan_title,
+        send_done_then, tool_status_label,
+    };
+    use crate::context::summary::{
+        ConversationSummaryV1, ParsedConversationSummary, SummaryItem, SummaryItemStatus,
+        parse_conversation_summary,
     };
     use chrono::Utc;
     use domain::ai_conversation::AiMessage;
@@ -1530,22 +1544,42 @@ mod tests {
         }
     }
 
+    fn test_summary(covered_message_count: usize) -> ConversationSummaryV1 {
+        ConversationSummaryV1 {
+            schema_version: 1,
+            covered_message_count,
+            original_goal: vec![SummaryItem {
+                text: "规划杭州周末".into(),
+                source_message: 0,
+                status: SummaryItemStatus::Active,
+            }],
+            locked_decisions: vec![],
+            rejected_options: vec![],
+            trip_constraints: vec![],
+            preferences: vec![],
+            open_questions: vec![],
+            recent_episodes: vec![],
+        }
+    }
+
     #[test]
-    fn compact_chat_history_uses_summary_and_recent_messages() {
+    fn compact_chat_history_uses_v1_coverage_without_a_fixed_tail_gap() {
         let messages: Vec<AiMessage> = (0..14)
             .map(|idx| {
                 let role = if idx % 2 == 0 { "user" } else { "assistant" };
                 test_message(role, &format!("message {idx}"))
             })
             .collect();
+        let parsed = ParsedConversationSummary::V1(test_summary(2));
 
-        let history = compact_chat_history(&messages, Some("old decisions"), None);
+        let history = compact_chat_history(&messages, &parsed, None);
 
-        assert_eq!(history.len(), RECENT_HISTORY_MESSAGE_LIMIT + 1);
+        assert_eq!(history.len(), 13);
         assert!(
-            matches!(history.first(), Some(Message::System { content }) if content.contains("old decisions"))
+            matches!(history.first(), Some(Message::System { content }) if content.contains("规划杭州周末"))
         );
-        assert!(matches!(history.get(1), Some(Message::User { .. })));
+        assert_eq!(history[1], Message::user("message 2"));
+        assert_eq!(history[12], Message::assistant("message 13"));
     }
 
     #[test]
@@ -1590,7 +1624,8 @@ mod tests {
             }],
         };
 
-        let history = compact_chat_history(&[message], None, Some(&snapshot));
+        let parsed = ParsedConversationSummary::V1(test_summary(0));
+        let history = compact_chat_history(&[message], &parsed, Some(&snapshot));
 
         assert!(matches!(
             history.first(),
@@ -1599,6 +1634,11 @@ mod tests {
                     && content.contains("西湖")
                     && !content.contains(&stale_id.to_string())
         ));
+        assert!(matches!(
+            history.get(1),
+            Some(Message::System { content }) if content.contains("<conversation_summary")
+        ));
+        assert_eq!(history[2], Message::assistant("已保存西湖"));
     }
 
     #[test]
@@ -1645,9 +1685,10 @@ mod tests {
             }],
         };
 
-        let history = compact_chat_history(&messages, None, Some(&snapshot));
+        let history =
+            compact_chat_history(&messages, &ParsedConversationSummary::None, Some(&snapshot));
 
-        assert_eq!(history.len(), RECENT_HISTORY_MESSAGE_LIMIT + 1);
+        assert_eq!(history.len(), messages.len() + 1);
         assert!(matches!(
             history.first(),
             Some(Message::System { content })
@@ -1665,24 +1706,93 @@ mod tests {
             )]
         }));
 
-        let history = compact_chat_history(&[user_message], None, None);
+        let history = compact_chat_history(&[user_message], &ParsedConversationSummary::None, None);
 
         assert_eq!(history.len(), 1);
         assert!(matches!(history.first(), Some(Message::User { .. })));
     }
 
-    #[test]
-    fn build_history_summary_only_summarizes_older_messages() {
-        let messages: Vec<AiMessage> = (0..12)
+    #[tokio::test]
+    async fn completed_refresh_persists_valid_v1_json() {
+        let messages: Vec<_> = (0..14)
+            .map(|idx| {
+                test_message(
+                    if idx % 2 == 0 { "user" } else { "assistant" },
+                    &format!("message {idx}"),
+                )
+            })
+            .collect();
+        let job = prepare_summary_refresh(&ParsedConversationSummary::None, &messages)
+            .expect("four messages are eligible past the raw tail");
+        let persisted = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let persisted_for_update = persisted.clone();
+
+        run_summary_refresh(
+            job,
+            |previous, eligible, target| async move {
+                assert!(previous.is_none());
+                assert_eq!(eligible.len(), 4);
+                assert_eq!(eligible[0].content, "message 0");
+                Ok(test_summary(target))
+            },
+            move |payload| async move {
+                *persisted_for_update.lock().unwrap() = Some(payload);
+                Ok(())
+            },
+        )
+        .await
+        .unwrap();
+
+        let payload = persisted.lock().unwrap().clone().expect("update requested");
+        assert_eq!(
+            parse_conversation_summary(Some(&payload)),
+            ParsedConversationSummary::V1(test_summary(4))
+        );
+    }
+
+    #[tokio::test]
+    async fn summarizer_error_preserves_prior_summary_without_update() {
+        let messages: Vec<_> = (0..16)
             .map(|idx| test_message("user", &format!("message {idx}")))
             .collect();
+        let prior = test_summary(2);
+        let job = prepare_summary_refresh(&ParsedConversationSummary::V1(prior.clone()), &messages)
+            .expect("four newly eligible messages");
+        let update_called = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let update_called_for_persist = update_called.clone();
 
-        let summary = build_history_summary(&messages).expect("summary");
+        let result = run_summary_refresh(
+            job,
+            |previous, eligible, target| async move {
+                assert_eq!(previous, Some(prior));
+                assert_eq!(target, 6);
+                assert_eq!(eligible.first().unwrap().content, "message 2");
+                assert_eq!(eligible.last().unwrap().content, "message 5");
+                Err(domain::error::DomainError::Internal(
+                    "provider failed".into(),
+                ))
+            },
+            move |_| async move {
+                update_called_for_persist.store(true, std::sync::atomic::Ordering::SeqCst);
+                Ok(())
+            },
+        )
+        .await;
 
-        assert!(summary.contains("较早的 2 条消息摘要"));
-        assert!(summary.contains("message 0"));
-        assert!(summary.contains("message 1"));
-        assert!(!summary.contains("message 11"));
+        assert!(result.is_err());
+        assert!(!update_called.load(std::sync::atomic::Ordering::SeqCst));
+    }
+
+    #[tokio::test]
+    async fn done_is_dispatched_before_summary_hook_starts() {
+        let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+
+        send_done_then(&tx, "完成".into(), || async {
+            assert!(
+                matches!(rx.try_recv(), Ok(super::SseEvent::Done(content)) if content == "完成")
+            );
+        })
+        .await;
     }
 
     #[test]
@@ -2248,30 +2358,6 @@ mod tests {
             tool_call_count: 0,
         };
         assert!(assistant_tool_calls(&outcome, &[]).is_none());
-    }
-
-    #[test]
-    fn history_summary_after_turn_includes_new_turn_without_requery() {
-        // 9 prior messages + this turn's 2 = 11 > RECENT_HISTORY_MESSAGE_LIMIT (10),
-        // so exactly the oldest one is summarized.
-        let prior: Vec<AiMessage> = (0..9)
-            .map(|idx| test_message("user", &format!("message {idx}")))
-            .collect();
-
-        let summary = history_summary_after_turn(&prior, "最新问题", "最新回答")
-            .expect("summary once the turn tips over the recent-window limit");
-
-        assert!(summary.contains("较早的 1 条消息摘要"));
-        assert!(summary.contains("message 0"));
-        assert!(!summary.contains("最新问题"));
-    }
-
-    #[test]
-    fn history_summary_after_turn_none_when_short() {
-        let prior: Vec<AiMessage> = (0..4)
-            .map(|idx| test_message("user", &format!("message {idx}")))
-            .collect();
-        assert!(history_summary_after_turn(&prior, "q", "a").is_none());
     }
 
     #[test]
