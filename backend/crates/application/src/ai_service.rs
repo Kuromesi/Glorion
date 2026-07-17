@@ -414,6 +414,37 @@ impl AiService {
         validate_summary_rollup(prev, candidate, target)
     }
 
+    async fn persist_summary_if_fresh(
+        conversation_repo: &dyn ConversationRepository,
+        conversation_id: Uuid,
+        candidate: ConversationSummaryV1,
+    ) -> Result<(), DomainError> {
+        let conversation = conversation_repo
+            .find_by_id(conversation_id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound("conversation not found".into()))?;
+
+        if let ParsedConversationSummary::V1(stored) =
+            parse_conversation_summary(conversation.summary.as_deref())
+            && stored.covered_message_count > candidate.covered_message_count
+        {
+            tracing::debug!(
+                %conversation_id,
+                stored_coverage = stored.covered_message_count,
+                candidate_coverage = candidate.covered_message_count,
+                "skipping stale conversation summary update"
+            );
+            return Ok(());
+        }
+
+        let payload = serde_json::to_string(&candidate).map_err(|_| {
+            DomainError::Internal("failed to serialize conversation summary".into())
+        })?;
+        conversation_repo
+            .update_summary(conversation_id, Some(&payload))
+            .await
+    }
+
     async fn extract_memories_from_turn(&self, user_id: Uuid, user_msg: &str) {
         use crate::memory_service::is_statement_worthy;
 
@@ -693,10 +724,13 @@ impl AiService {
                                     )
                                     .await
                             },
-                            move |payload| async move {
-                                conversation_repo
-                                    .update_summary(conversation_id, Some(&payload))
-                                    .await
+                            move |candidate| async move {
+                                AiService::persist_summary_if_fresh(
+                                    conversation_repo.as_ref(),
+                                    conversation_id,
+                                    candidate,
+                                )
+                                .await
                             },
                         )
                         .await
@@ -1152,13 +1186,11 @@ async fn run_summary_refresh<S, SummaryFuture, P, PersistFuture>(
 where
     S: FnOnce(Option<ConversationSummaryV1>, Vec<AiMessage>, usize) -> SummaryFuture,
     SummaryFuture: std::future::Future<Output = Result<ConversationSummaryV1, DomainError>>,
-    P: FnOnce(String) -> PersistFuture,
+    P: FnOnce(ConversationSummaryV1) -> PersistFuture,
     PersistFuture: std::future::Future<Output = Result<(), DomainError>>,
 {
     let candidate = summarize(job.previous, job.eligible, job.target).await?;
-    let payload = serde_json::to_string(&candidate)
-        .map_err(|_| DomainError::Internal("failed to serialize conversation summary".into()))?;
-    persist(payload).await
+    persist(candidate).await
 }
 
 async fn send_done_then<F, Fut, T>(
@@ -1509,8 +1541,8 @@ fn question_from_tool_args(args: &serde_json::Value) -> Option<SseQuestion> {
 #[cfg(test)]
 mod tests {
     use super::{
-        LLM_TOOL_MAX_TURNS, RECENT_HISTORY_MESSAGE_LIMIT, SseQuestion, SseQuestionOption,
-        StreamOutcome, StreamStatus, assistant_tool_calls, compact_chat_history,
+        AiService, LLM_TOOL_MAX_TURNS, RECENT_HISTORY_MESSAGE_LIMIT, SseQuestion,
+        SseQuestionOption, StreamOutcome, StreamStatus, assistant_tool_calls, compact_chat_history,
         format_user_profile, plan_options_from_tool_args, planner_guidance,
         prepare_summary_refresh, question_from_tool_args, run_summary_refresh, sanitize_plan_title,
         send_done_then, tool_status_label,
@@ -1519,11 +1551,141 @@ mod tests {
         ConversationSummaryV1, ParsedConversationSummary, SummaryItem, SummaryItemStatus,
         parse_conversation_summary,
     };
+    use crate::ports::ConversationRepository;
+    use async_trait::async_trait;
     use chrono::Utc;
-    use domain::ai_conversation::AiMessage;
+    use domain::ai_conversation::{AiConversation, AiMessage};
+    use domain::error::DomainError;
     use rig_core::completion::Message;
     use serde_json::json;
+    use std::sync::Mutex;
     use uuid::Uuid;
+
+    enum FakeConversationRead {
+        Summary(Option<String>),
+        Missing,
+        Failure,
+    }
+
+    struct FakeConversationRepository {
+        read: FakeConversationRead,
+        find_count: std::sync::atomic::AtomicUsize,
+        update_count: std::sync::atomic::AtomicUsize,
+        updates: Mutex<Vec<(Uuid, Option<String>)>>,
+        fail_update: bool,
+    }
+
+    impl FakeConversationRepository {
+        fn with_summary(summary: Option<String>) -> Self {
+            Self {
+                read: FakeConversationRead::Summary(summary),
+                find_count: std::sync::atomic::AtomicUsize::new(0),
+                update_count: std::sync::atomic::AtomicUsize::new(0),
+                updates: Mutex::new(Vec::new()),
+                fail_update: false,
+            }
+        }
+
+        fn with_read(read: FakeConversationRead) -> Self {
+            Self {
+                read,
+                find_count: std::sync::atomic::AtomicUsize::new(0),
+                update_count: std::sync::atomic::AtomicUsize::new(0),
+                updates: Mutex::new(Vec::new()),
+                fail_update: false,
+            }
+        }
+
+        fn with_update_failure() -> Self {
+            Self {
+                fail_update: true,
+                ..Self::with_summary(None)
+            }
+        }
+
+        fn find_count(&self) -> usize {
+            self.find_count.load(std::sync::atomic::Ordering::SeqCst)
+        }
+
+        fn updates(&self) -> Vec<(Uuid, Option<String>)> {
+            self.updates.lock().unwrap().clone()
+        }
+
+        fn update_count(&self) -> usize {
+            self.update_count.load(std::sync::atomic::Ordering::SeqCst)
+        }
+    }
+
+    #[async_trait]
+    impl ConversationRepository for FakeConversationRepository {
+        async fn create(
+            &self,
+            _user_id: Uuid,
+            _plan_id: Option<Uuid>,
+            _conv_type: &str,
+            _model: &str,
+        ) -> Result<AiConversation, DomainError> {
+            unreachable!("not used by summary persistence tests")
+        }
+
+        async fn find_by_id(&self, id: Uuid) -> Result<Option<AiConversation>, DomainError> {
+            self.find_count
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            match &self.read {
+                FakeConversationRead::Summary(summary) => Ok(Some(AiConversation {
+                    id,
+                    user_id: Uuid::nil(),
+                    plan_id: None,
+                    conv_type: "planning".into(),
+                    title: None,
+                    status: "active".into(),
+                    model: "test-model".into(),
+                    summary: summary.clone(),
+                    message_count: 0,
+                    created_at: Utc::now(),
+                    updated_at: Utc::now(),
+                })),
+                FakeConversationRead::Missing => Ok(None),
+                FakeConversationRead::Failure => {
+                    Err(DomainError::Internal("conversation read failed".into()))
+                }
+            }
+        }
+
+        async fn list_by_user(
+            &self,
+            _user_id: Uuid,
+            _limit: i64,
+        ) -> Result<Vec<AiConversation>, DomainError> {
+            unreachable!("not used by summary persistence tests")
+        }
+
+        async fn find_by_plan(
+            &self,
+            _user_id: Uuid,
+            _plan_id: Uuid,
+            _conv_type: &str,
+        ) -> Result<Option<AiConversation>, DomainError> {
+            unreachable!("not used by summary persistence tests")
+        }
+
+        async fn delete(&self, _id: Uuid) -> Result<(), DomainError> {
+            unreachable!("not used by summary persistence tests")
+        }
+
+        async fn update_summary(&self, id: Uuid, summary: Option<&str>) -> Result<(), DomainError> {
+            self.update_count
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.updates
+                .lock()
+                .unwrap()
+                .push((id, summary.map(str::to_owned)));
+            if self.fail_update {
+                return Err(DomainError::Internal("conversation update failed".into()));
+            }
+            Ok(())
+        }
+    }
 
     #[test]
     fn tool_turn_budget_supports_multi_day_planning() {
@@ -1560,6 +1722,97 @@ mod tests {
             open_questions: vec![],
             recent_episodes: vec![],
         }
+    }
+
+    #[tokio::test]
+    async fn summary_persistence_skips_stale_candidate_without_update() {
+        let conversation_id = Uuid::new_v4();
+        let stored = serde_json::to_string(&test_summary(12)).unwrap();
+        let repo = FakeConversationRepository::with_summary(Some(stored));
+
+        AiService::persist_summary_if_fresh(&repo, conversation_id, test_summary(10))
+            .await
+            .unwrap();
+
+        assert_eq!(repo.find_count(), 1);
+        assert_eq!(repo.update_count(), 0);
+        assert!(repo.updates().is_empty());
+    }
+
+    #[tokio::test]
+    async fn summary_persistence_allows_equal_coverage() {
+        let conversation_id = Uuid::new_v4();
+        let stored = serde_json::to_string(&test_summary(10)).unwrap();
+        let repo = FakeConversationRepository::with_summary(Some(stored));
+
+        AiService::persist_summary_if_fresh(&repo, conversation_id, test_summary(10))
+            .await
+            .unwrap();
+
+        assert_eq!(repo.find_count(), 1);
+        let updates = repo.updates();
+        assert_eq!(repo.update_count(), 1);
+        assert_eq!(updates.len(), 1);
+        assert_eq!(updates[0].0, conversation_id);
+        assert_eq!(
+            parse_conversation_summary(updates[0].1.as_deref()),
+            ParsedConversationSummary::V1(test_summary(10))
+        );
+    }
+
+    #[tokio::test]
+    async fn summary_persistence_allows_none_and_legacy_stored_values() {
+        for stored in [None, Some("旧版摘要".to_string())] {
+            let conversation_id = Uuid::new_v4();
+            let repo = FakeConversationRepository::with_summary(stored);
+
+            AiService::persist_summary_if_fresh(&repo, conversation_id, test_summary(10))
+                .await
+                .unwrap();
+
+            assert_eq!(repo.find_count(), 1);
+            assert_eq!(repo.update_count(), 1);
+            assert_eq!(repo.updates().len(), 1);
+        }
+    }
+
+    #[tokio::test]
+    async fn summary_persistence_surfaces_read_failure_without_update() {
+        let repo = FakeConversationRepository::with_read(FakeConversationRead::Failure);
+
+        let result =
+            AiService::persist_summary_if_fresh(&repo, Uuid::new_v4(), test_summary(10)).await;
+
+        assert!(matches!(result, Err(DomainError::Internal(_))));
+        assert_eq!(repo.find_count(), 1);
+        assert_eq!(repo.update_count(), 0);
+        assert!(repo.updates().is_empty());
+    }
+
+    #[tokio::test]
+    async fn summary_persistence_surfaces_missing_conversation_without_update() {
+        let repo = FakeConversationRepository::with_read(FakeConversationRead::Missing);
+
+        let result =
+            AiService::persist_summary_if_fresh(&repo, Uuid::new_v4(), test_summary(10)).await;
+
+        assert!(matches!(result, Err(DomainError::NotFound(_))));
+        assert_eq!(repo.find_count(), 1);
+        assert_eq!(repo.update_count(), 0);
+        assert!(repo.updates().is_empty());
+    }
+
+    #[tokio::test]
+    async fn summary_persistence_surfaces_update_failure() {
+        let repo = FakeConversationRepository::with_update_failure();
+
+        let result =
+            AiService::persist_summary_if_fresh(&repo, Uuid::new_v4(), test_summary(10)).await;
+
+        assert!(matches!(result, Err(DomainError::Internal(_))));
+        assert_eq!(repo.find_count(), 1);
+        assert_eq!(repo.update_count(), 1);
+        assert_eq!(repo.updates().len(), 1);
     }
 
     #[test]
@@ -1713,7 +1966,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn completed_refresh_persists_valid_v1_json() {
+    async fn completed_refresh_passes_validated_v1_to_persistence() {
         let messages: Vec<_> = (0..14)
             .map(|idx| {
                 test_message(
@@ -1743,11 +1996,8 @@ mod tests {
         .await
         .unwrap();
 
-        let payload = persisted.lock().unwrap().clone().expect("update requested");
-        assert_eq!(
-            parse_conversation_summary(Some(&payload)),
-            ParsedConversationSummary::V1(test_summary(4))
-        );
+        let candidate = persisted.lock().unwrap().clone().expect("update requested");
+        assert_eq!(candidate, test_summary(4));
     }
 
     #[tokio::test]
