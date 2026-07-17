@@ -1,8 +1,36 @@
+use crate::ai_service::LlmProviderConfig;
+
 const TOKEN_FRAMING_MARGIN: u64 = 2;
 const ASCII_CHARS_PER_TOKEN: u64 = 4;
 const OTHER_UNICODE_BYTES_PER_TOKEN: u64 = 3;
 const MESSAGE_FRAMING_OVERHEAD: u64 = 4;
 const ROLE_BYTES_PER_TOKEN: u64 = 4;
+const CONTEXT_SAFETY_MARGIN: u64 = 256;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ContextBudget {
+    pub window: u64,
+    pub output_reserve: u64,
+    pub safety_margin: u64,
+    pub input_limit: u64,
+}
+
+impl ContextBudget {
+    pub fn from_provider(provider: &LlmProviderConfig, output_max: u64) -> Self {
+        let window = provider.context_window;
+        let safety_margin = CONTEXT_SAFETY_MARGIN.min(window);
+        let output_capacity = window.saturating_sub(safety_margin);
+        let output_reserve = output_max.min(output_capacity);
+        let input_limit = output_capacity.saturating_sub(output_reserve);
+
+        Self {
+            window,
+            output_reserve,
+            safety_margin,
+            input_limit,
+        }
+    }
+}
 
 pub fn estimate_tokens(text: &str) -> u32 {
     let mut ascii_text = 0_u64;
@@ -84,7 +112,44 @@ fn is_cjk(scalar: char) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{TOKEN_FRAMING_MARGIN, estimate_from_counts, estimate_message, estimate_tokens};
+    use super::{
+        ContextBudget, TOKEN_FRAMING_MARGIN, estimate_from_counts, estimate_message,
+        estimate_tokens,
+    };
+    use crate::ai_service::{LlmApiFormat, LlmProviderConfig};
+
+    fn provider(context_window: u64) -> LlmProviderConfig {
+        LlmProviderConfig {
+            format: LlmApiFormat::OpenAI,
+            api_key: "test".into(),
+            base_url: None,
+            max_tokens: 1_024,
+            context_window,
+        }
+    }
+
+    #[test]
+    fn context_budget_saturates_tiny_windows_and_keeps_capacity_inspectable() {
+        let normal = ContextBudget::from_provider(&provider(8_192), 2_048);
+        assert_eq!(normal.window, 8_192);
+        assert_eq!(normal.output_reserve, 2_048);
+        assert!(normal.safety_margin > 0);
+        assert_eq!(
+            normal.input_limit + normal.output_reserve + normal.safety_margin,
+            normal.window
+        );
+
+        let tiny = ContextBudget::from_provider(&provider(1), u64::MAX);
+        assert_eq!(
+            tiny.input_limit + tiny.output_reserve + tiny.safety_margin,
+            tiny.window
+        );
+
+        let zero = ContextBudget::from_provider(&provider(0), u64::MAX);
+        assert_eq!(zero.input_limit, 0);
+        assert_eq!(zero.output_reserve, 0);
+        assert_eq!(zero.safety_margin, 0);
+    }
 
     #[test]
     fn estimates_ascii_prose_in_a_sane_nonzero_range() {
