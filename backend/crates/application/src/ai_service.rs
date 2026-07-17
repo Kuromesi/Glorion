@@ -469,7 +469,16 @@ impl AiService {
                     return;
                 }
             };
-            let preamble = match svc.build_preamble(&conv).await {
+            let snapshot = match svc.load_plan_snapshot(&conv).await {
+                Ok(snapshot) => snapshot,
+                Err(e) => {
+                    let _ = tx
+                        .send(SseEvent::Error(user_facing_error("build preamble", e)))
+                        .await;
+                    return;
+                }
+            };
+            let preamble = match svc.build_preamble(&conv, snapshot.as_ref()).await {
                 Ok(p) => p,
                 Err(e) => {
                     let _ = tx
@@ -479,11 +488,13 @@ impl AiService {
                 }
             };
             let pending_points: PendingAiPoints = Arc::new(Mutex::new(Vec::new()));
+            let effects = crate::context::effects::new_trace_sink();
             let history_summary = conv
                 .summary
                 .clone()
                 .or_else(|| build_history_summary(&db_messages));
-            let chat_history = compact_chat_history(&db_messages, history_summary.as_deref());
+            let chat_history =
+                compact_chat_history(&db_messages, history_summary.as_deref(), snapshot.as_ref());
 
             let cfg = svc.provider_for(&model, user_id).await;
 
@@ -513,6 +524,7 @@ impl AiService {
                             &preamble,
                             user_id,
                             pending_points.clone(),
+                            effects.clone(),
                             cfg.max_tokens,
                         );
                         let stream = agent.stream_chat(&req.content, chat_history).await;
@@ -533,6 +545,7 @@ impl AiService {
                             &preamble,
                             user_id,
                             pending_points.clone(),
+                            effects.clone(),
                             cfg.max_tokens,
                         );
                         let stream = agent.stream_chat(&req.content, chat_history).await;
@@ -547,8 +560,12 @@ impl AiService {
                 },
             };
 
+            let tool_effects = effects
+                .lock()
+                .map(|guard| guard.clone())
+                .unwrap_or_default();
             let content = outcome.content.clone();
-            let assistant_tool_calls = assistant_tool_calls(&outcome);
+            let assistant_tool_calls = assistant_tool_calls(&outcome, &tool_effects);
             let disconnected = matches!(outcome.status, StreamStatus::Disconnected);
 
             // ── Persistence ──
@@ -672,6 +689,7 @@ impl AiService {
 
     // ── agent builders ────────────────────────────────────────────────
 
+    #[allow(clippy::too_many_arguments)]
     fn build_agent<M>(
         &self,
         builder: AgentBuilder<M>,
@@ -679,6 +697,7 @@ impl AiService {
         preamble: &str,
         user_id: Uuid,
         pending_points: PendingAiPoints,
+        effects: crate::context::effects::ToolTraceSink,
         max_tokens: u64,
     ) -> Agent<M>
     where
@@ -693,7 +712,9 @@ impl AiService {
             audience: ToolAudience::InternalAgent,
             permissions: ToolPermissions::internal(),
         };
-        let tools = self.tool_runtime.tools(tool_context, pending_points);
+        let tools = self
+            .tool_runtime
+            .tools(tool_context, pending_points, effects);
         tracing::info!(
             tool_count = tools.len(),
             tools = ?tools.iter().map(|t| t.name()).collect::<Vec<_>>(),
@@ -709,7 +730,34 @@ impl AiService {
 
     // ── preamble ──────────────────────────────────────────────────────
 
-    async fn build_preamble(&self, conv: &AiConversation) -> Result<String, DomainError> {
+    async fn load_plan_snapshot(
+        &self,
+        conv: &AiConversation,
+    ) -> Result<Option<crate::context::snapshot::PlanSnapshot>, DomainError> {
+        let Some(plan_id) = conv.plan_id else {
+            return Ok(None);
+        };
+        let plan = match self.plan_service.get_plan(plan_id, conv.user_id).await {
+            Ok(plan) => plan,
+            Err(DomainError::NotFound(_)) | Err(DomainError::Forbidden(_)) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        let points = match self.point_service.list_points(plan_id, conv.user_id).await {
+            Ok(points) => points,
+            Err(DomainError::NotFound(_)) | Err(DomainError::Forbidden(_)) => Vec::new(),
+            Err(error) => return Err(error),
+        };
+
+        Ok(Some(crate::context::snapshot::project_plan_snapshot(
+            &plan, &points,
+        )))
+    }
+
+    async fn build_preamble(
+        &self,
+        conv: &AiConversation,
+        snapshot: Option<&crate::context::snapshot::PlanSnapshot>,
+    ) -> Result<String, DomainError> {
         let mut preamble = String::from(PLANNER_PERSONA);
 
         // 记忆总开关：默认开启；关闭则不注入画像/记忆提示。
@@ -729,28 +777,8 @@ impl AiService {
             }
         }
 
-        if let Some(plan_id) = conv.plan_id {
-            // Tolerate a missing/forbidden plan (proceed without plan context),
-            // but surface real infrastructure errors instead of silently
-            // dropping context.
-            let plan = match self.plan_service.get_plan(plan_id, conv.user_id).await {
-                Ok(plan) => Some(plan),
-                Err(DomainError::NotFound(_)) | Err(DomainError::Forbidden(_)) => None,
-                Err(e) => return Err(e),
-            };
-
-            if let Some(plan) = plan {
-                use crate::context::snapshot::{format_plan_snapshot, project_plan_snapshot};
-
-                let points = match self.point_service.list_points(plan_id, conv.user_id).await {
-                    Ok(points) => points,
-                    Err(DomainError::NotFound(_)) | Err(DomainError::Forbidden(_)) => Vec::new(),
-                    Err(e) => return Err(e),
-                };
-                preamble.push_str(&format_plan_snapshot(&project_plan_snapshot(
-                    &plan, &points,
-                )));
-            }
+        if let Some(snapshot) = snapshot {
+            preamble.push_str(&crate::context::snapshot::format_plan_snapshot(snapshot));
         }
 
         // Gate guidance on plan presence exactly like build_agent gates tools:
@@ -961,7 +989,15 @@ async fn flush_pending_points(tx: &tokio::sync::mpsc::Sender<SseEvent>, pending:
     }
 }
 
-fn compact_chat_history(messages: &[AiMessage], summary: Option<&str>) -> Vec<Message> {
+fn compact_chat_history(
+    messages: &[AiMessage],
+    summary: Option<&str>,
+    snapshot: Option<&crate::context::snapshot::PlanSnapshot>,
+) -> Vec<Message> {
+    use crate::context::effects::{
+        format_tool_history, parse_traces_from_message, reconcile_traces,
+    };
+
     let recent_start = messages.len().saturating_sub(RECENT_HISTORY_MESSAGE_LIMIT);
     let mut history = Vec::new();
 
@@ -969,6 +1005,16 @@ fn compact_chat_history(messages: &[AiMessage], summary: Option<&str>) -> Vec<Me
         history.push(Message::system(format!(
             "以下是当前旅行计划 AI 对话的历史摘要。请把它作为上下文参考，但以后续用户消息为准：\n{summary}"
         )));
+    }
+
+    let traces: Vec<_> = messages[recent_start..]
+        .iter()
+        .flat_map(parse_traces_from_message)
+        .collect();
+    let reconciled = reconcile_traces(snapshot, &traces);
+    let tool_history = format_tool_history(&reconciled, 12);
+    if !tool_history.is_empty() {
+        history.push(Message::system(tool_history));
     }
 
     history.extend(
@@ -1073,7 +1119,10 @@ struct StreamOutcome {
 /// Builds the assistant message's `tool_calls` JSONB from a stream outcome so the
 /// frontend can reconstruct question / plan-option buttons on reload. Returns
 /// `None` when there is nothing structured to persist.
-fn assistant_tool_calls(outcome: &StreamOutcome) -> Option<serde_json::Value> {
+fn assistant_tool_calls(
+    outcome: &StreamOutcome,
+    tool_effects: &[crate::context::effects::ToolTrace],
+) -> Option<serde_json::Value> {
     let mut meta = serde_json::Map::new();
     if let Some(question) = &outcome.question
         && let Ok(value) = serde_json::to_value(question)
@@ -1084,6 +1133,11 @@ fn assistant_tool_calls(outcome: &StreamOutcome) -> Option<serde_json::Value> {
         && let Ok(value) = serde_json::to_value(plan_options)
     {
         meta.insert("plan_options".to_string(), value);
+    }
+    if !tool_effects.is_empty()
+        && let Ok(value) = serde_json::to_value(tool_effects)
+    {
+        meta.insert("tool_effects".to_string(), value);
     }
     if meta.is_empty() {
         None
@@ -1418,13 +1472,66 @@ mod tests {
             })
             .collect();
 
-        let history = compact_chat_history(&messages, Some("old decisions"));
+        let history = compact_chat_history(&messages, Some("old decisions"), None);
 
         assert_eq!(history.len(), RECENT_HISTORY_MESSAGE_LIMIT + 1);
         assert!(
             matches!(history.first(), Some(Message::System { content }) if content.contains("old decisions"))
         );
         assert!(matches!(history.get(1), Some(Message::User { .. })));
+    }
+
+    #[test]
+    fn compact_history_prepends_reconciled_tool_history() {
+        use crate::context::effects::{ToolTrace, TraceStatus};
+        use crate::context::snapshot::{PlanSnapshot, SnapshotPoint};
+
+        let live = Uuid::from_u128(1);
+        let trace = ToolTrace {
+            tool: "save_point".to_string(),
+            status: TraceStatus::Ok,
+            line: "保存地点「西湖」 → day1 #1, rev 3".to_string(),
+            point_id: Some(live),
+            poi_id: Some("B0POI1".to_string()),
+            plan_rev: Some(3),
+        };
+        let stale_id = Uuid::from_u128(2);
+        let mut message = test_message("assistant", "已保存西湖");
+        message.tool_calls = Some(json!({
+            "tool_effects": [
+                trace,
+                ToolTrace::point_deleted(stale_id),
+            ]
+        }));
+        let snapshot = PlanSnapshot {
+            revision: 3,
+            plan_id: Uuid::nil(),
+            title: "杭州".to_string(),
+            cities: vec!["杭州".to_string()],
+            day_count: 1,
+            start_date: None,
+            end_date: None,
+            description: None,
+            points: vec![SnapshotPoint {
+                id: live,
+                day: 1,
+                order: 1,
+                poi: Some("B0POI1".to_string()),
+                name: "西湖".to_string(),
+                city: Some("杭州".to_string()),
+                addr: None,
+            }],
+        };
+
+        let history = compact_chat_history(&[message], None, Some(&snapshot));
+
+        assert!(matches!(
+            history.first(),
+            Some(Message::System { content })
+                if content.contains("<tool_history")
+                    && content.contains("西湖")
+                    && !content.contains(&stale_id.to_string())
+        ));
     }
 
     #[test]
@@ -1718,13 +1825,56 @@ mod tests {
             tool_call_count: 1,
         };
 
-        let value = assistant_tool_calls(&outcome).expect("question payload persisted");
+        let value = assistant_tool_calls(&outcome, &[]).expect("question payload persisted");
         let question = value.get("question").expect("question key");
         assert_eq!(question.get("question").unwrap(), "你想去天津的哪个区域？");
         assert_eq!(
             question.get("options").unwrap().as_array().unwrap().len(),
             0
         );
+    }
+
+    #[test]
+    fn assistant_tool_calls_includes_tool_effects_when_present() {
+        let outcome = StreamOutcome {
+            content: "请选择".to_string(),
+            question: Some(SseQuestion {
+                question: "请选择".to_string(),
+                options: vec![],
+                allow_free_text: true,
+            }),
+            plan_options: None,
+            status: StreamStatus::Completed,
+            tool_call_count: 1,
+        };
+        let traces = vec![crate::context::effects::ToolTrace::point_deleted(
+            Uuid::from_u128(3),
+        )];
+
+        let value = assistant_tool_calls(&outcome, &traces).expect("tool effects persisted");
+
+        assert!(value.get("tool_effects").is_some());
+        assert!(value.get("question").is_some());
+    }
+
+    #[test]
+    fn assistant_tool_calls_omits_tool_effects_when_empty() {
+        let outcome = StreamOutcome {
+            content: "请选择".to_string(),
+            question: Some(SseQuestion {
+                question: "请选择".to_string(),
+                options: vec![],
+                allow_free_text: true,
+            }),
+            plan_options: None,
+            status: StreamStatus::Completed,
+            tool_call_count: 1,
+        };
+
+        let value = assistant_tool_calls(&outcome, &[]).expect("question payload persisted");
+
+        assert!(value.get("tool_effects").is_none());
+        assert!(value.get("question").is_some());
     }
 
     #[test]
@@ -1911,7 +2061,7 @@ mod tests {
             tool_call_count: 1,
         };
 
-        let value = assistant_tool_calls(&outcome).expect("question payload persisted");
+        let value = assistant_tool_calls(&outcome, &[]).expect("question payload persisted");
         let question = value.get("question").expect("question key");
         assert_eq!(question.get("question").unwrap(), "您计划去几天？");
         assert_eq!(
@@ -1944,7 +2094,7 @@ mod tests {
             tool_call_count: 1,
         };
 
-        let value = assistant_tool_calls(&outcome).expect("plan options persisted");
+        let value = assistant_tool_calls(&outcome, &[]).expect("plan options persisted");
         assert!(value.get("question").is_none());
         let options = value.get("plan_options").unwrap().as_array().unwrap();
         assert_eq!(options.len(), 1);
@@ -1960,7 +2110,7 @@ mod tests {
             status: StreamStatus::Completed,
             tool_call_count: 0,
         };
-        assert!(assistant_tool_calls(&outcome).is_none());
+        assert!(assistant_tool_calls(&outcome, &[]).is_none());
     }
 
     #[test]

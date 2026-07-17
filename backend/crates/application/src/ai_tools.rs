@@ -294,6 +294,7 @@ fn distance_meters(a: &PlanPoint, b: &PlanPoint) -> f64 {
 pub struct SearchPlacesTool {
     pub kernel: Arc<ToolKernel>,
     pub context: ToolContext,
+    pub effects: crate::context::effects::ToolTraceSink,
 }
 
 impl Tool for SearchPlacesTool {
@@ -331,6 +332,10 @@ impl Tool for SearchPlacesTool {
             .await
             .map_err(AiToolError::from)?;
 
+        crate::context::effects::record(
+            &self.effects,
+            crate::context::effects::ToolTrace::places_searched(&args.keyword, &results),
+        );
         serde_json::to_string(&results).map_err(|e| AiToolError(e.to_string()))
     }
 }
@@ -555,6 +560,7 @@ pub struct UpdatePlanTool {
     pub user_id: Uuid,
     pub plan_id: Uuid,
     pub action_id: Uuid,
+    pub effects: crate::context::effects::ToolTraceSink,
 }
 
 #[derive(Debug, Deserialize)]
@@ -620,6 +626,10 @@ impl Tool for UpdatePlanTool {
             .await
             .map_err(|e| AiToolError(e.to_string()))?;
 
+        crate::context::effects::record(
+            &self.effects,
+            crate::context::effects::ToolTrace::plan_updated(&plan),
+        );
         serde_json::to_string(&plan).map_err(|e| AiToolError(e.to_string()))
     }
 }
@@ -631,6 +641,7 @@ pub struct SavePointTool {
     pub user_id: Uuid,
     pub plan_id: Uuid,
     pub action_id: Uuid,
+    pub effects: crate::context::effects::ToolTraceSink,
 }
 
 #[derive(Debug, Deserialize)]
@@ -704,6 +715,10 @@ impl Tool for SavePointTool {
             .await
             .map_err(|e| AiToolError(e.to_string()))?;
 
+        crate::context::effects::record(
+            &self.effects,
+            crate::context::effects::ToolTrace::point_saved(&point),
+        );
         serde_json::to_string(&point).map_err(|e| AiToolError(e.to_string()))
     }
 }
@@ -715,6 +730,7 @@ pub struct UpdatePointTool {
     pub user_id: Uuid,
     pub plan_id: Uuid,
     pub action_id: Uuid,
+    pub effects: crate::context::effects::ToolTraceSink,
 }
 
 #[derive(Debug, Deserialize)]
@@ -798,6 +814,10 @@ impl Tool for UpdatePointTool {
             .await
             .map_err(|e| AiToolError(e.to_string()))?;
 
+        crate::context::effects::record(
+            &self.effects,
+            crate::context::effects::ToolTrace::point_updated(&point),
+        );
         serde_json::to_string(&point).map_err(|e| AiToolError(e.to_string()))
     }
 }
@@ -809,6 +829,7 @@ pub struct DeletePointTool {
     pub user_id: Uuid,
     pub plan_id: Uuid,
     pub action_id: Uuid,
+    pub effects: crate::context::effects::ToolTraceSink,
 }
 
 #[derive(Debug, Deserialize)]
@@ -849,6 +870,10 @@ impl Tool for DeletePointTool {
             .await
             .map_err(|e| AiToolError(e.to_string()))?;
 
+        crate::context::effects::record(
+            &self.effects,
+            crate::context::effects::ToolTrace::point_deleted(point_id),
+        );
         serde_json::to_string(&serde_json::json!({"deleted": true, "point_id": point_id}))
             .map_err(|e| AiToolError(e.to_string()))
     }
@@ -861,6 +886,7 @@ pub struct MovePointTool {
     pub user_id: Uuid,
     pub plan_id: Uuid,
     pub action_id: Uuid,
+    pub effects: crate::context::effects::ToolTraceSink,
 }
 
 #[derive(Debug, Deserialize)]
@@ -932,6 +958,12 @@ impl Tool for MovePointTool {
             .await
             .map_err(|e| AiToolError(e.to_string()))?;
 
+        if let Some(point) = moved_point.as_ref() {
+            crate::context::effects::record(
+                &self.effects,
+                crate::context::effects::ToolTrace::point_moved(point),
+            );
+        }
         serde_json::to_string(&serde_json::json!({
             "moved_point": moved_point,
             "points": points,
@@ -946,6 +978,7 @@ pub struct CalculateRouteTool {
     pub route_service: Arc<RouteService>,
     pub user_id: Uuid,
     pub plan_id: Uuid,
+    pub effects: crate::context::effects::ToolTraceSink,
 }
 
 #[derive(Debug, Deserialize)]
@@ -993,6 +1026,13 @@ impl Tool for CalculateRouteTool {
             .await
             .map_err(|e| AiToolError(e.to_string()))?;
 
+        crate::context::effects::record(
+            &self.effects,
+            crate::context::effects::ToolTrace::route_calculated(
+                route.day_index,
+                route.mode.as_str(),
+            ),
+        );
         serde_json::to_string(&route).map_err(|e| AiToolError(e.to_string()))
     }
 }
@@ -1463,7 +1503,97 @@ impl Tool for WebSearchTool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use async_trait::async_trait;
+    use domain::{
+        error::DomainError,
+        map::{GeocodeResult, PlaceResult, PoiDetail, ReverseGeocodeResult},
+        plan_route::{RouteCalculationResult, RouteMode},
+    };
     use std::sync::{Arc, Mutex};
+
+    struct SearchPlacesMapProvider;
+
+    #[async_trait]
+    impl MapProvider for SearchPlacesMapProvider {
+        async fn search_places(
+            &self,
+            _keyword: &str,
+            _city: &str,
+        ) -> Result<Vec<PlaceResult>, DomainError> {
+            Ok(vec![PlaceResult {
+                name: "西湖".into(),
+                address: "杭州市西湖区".into(),
+                poi_id: "B0POI1".into(),
+                longitude: 120.14,
+                latitude: 30.25,
+                city: "杭州".into(),
+                type_name: "风景名胜".into(),
+            }])
+        }
+
+        async fn poi_detail(&self, _poi_id: &str) -> Result<PoiDetail, DomainError> {
+            unreachable!("not used by this test")
+        }
+
+        async fn geocode(&self, _address: &str) -> Result<Vec<GeocodeResult>, DomainError> {
+            unreachable!("not used by this test")
+        }
+
+        async fn reverse_geocode(
+            &self,
+            _longitude: f64,
+            _latitude: f64,
+        ) -> Result<ReverseGeocodeResult, DomainError> {
+            unreachable!("not used by this test")
+        }
+
+        async fn calculate_route(
+            &self,
+            _origin: (f64, f64),
+            _destination: (f64, f64),
+            _waypoints: &[(f64, f64)],
+            _mode: RouteMode,
+        ) -> Result<RouteCalculationResult, DomainError> {
+            unreachable!("not used by this test")
+        }
+    }
+
+    fn tool_context() -> ToolContext {
+        use crate::tool_kernel::context::{Principal, ToolAudience, ToolPermissions};
+
+        ToolContext {
+            principal: Principal::User(Uuid::new_v4()),
+            bound_plan_id: None,
+            conversation_id: None,
+            action_id: Uuid::new_v4(),
+            audience: ToolAudience::InternalAgent,
+            permissions: ToolPermissions::internal(),
+        }
+    }
+
+    #[tokio::test]
+    async fn search_places_records_exactly_one_trace_after_typed_success() {
+        let effects = crate::context::effects::new_trace_sink();
+        let tool = SearchPlacesTool {
+            kernel: Arc::new(ToolKernel::new(Arc::new(SearchPlacesMapProvider))),
+            context: tool_context(),
+            effects: effects.clone(),
+        };
+
+        let output = tool
+            .call(SearchPlacesArgs {
+                keyword: "西湖".into(),
+                city: "杭州".into(),
+            })
+            .await
+            .expect("search succeeds");
+
+        assert!(output.contains("B0POI1"));
+        let traces = effects.lock().expect("trace sink");
+        assert_eq!(traces.len(), 1);
+        assert_eq!(traces[0].tool, "search_places");
+        assert!(traces[0].line.contains("西湖") && traces[0].line.contains("B0POI1"));
+    }
 
     #[tokio::test]
     async fn add_point_collects_pending_point_without_persisting() {

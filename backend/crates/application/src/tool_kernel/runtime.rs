@@ -83,6 +83,7 @@ impl ToolRuntime {
         &self,
         context: ToolContext,
         pending_points: PendingAiPoints,
+        effects: crate::context::effects::ToolTraceSink,
     ) -> Vec<Box<dyn ToolDyn>> {
         let is_user = matches!(context.principal, Principal::User(_));
         let mut tools: Vec<Box<dyn ToolDyn>> = vec![
@@ -90,6 +91,7 @@ impl ToolRuntime {
             Box::new(SearchPlacesTool {
                 kernel: self.map_kernel.clone(),
                 context,
+                effects: effects.clone(),
             }),
             Box::new(GetPlaceDetailsTool {
                 map_provider: self.map_provider.clone(),
@@ -151,35 +153,41 @@ impl ToolRuntime {
                 user_id,
                 plan_id,
                 action_id: context.action_id,
+                effects: effects.clone(),
             }),
             Box::new(SavePointTool {
                 point_service: self.point_service.clone(),
                 user_id,
                 plan_id,
                 action_id: context.action_id,
+                effects: effects.clone(),
             }),
             Box::new(UpdatePointTool {
                 point_service: self.point_service.clone(),
                 user_id,
                 plan_id,
                 action_id: context.action_id,
+                effects: effects.clone(),
             }),
             Box::new(DeletePointTool {
                 point_service: self.point_service.clone(),
                 user_id,
                 plan_id,
                 action_id: context.action_id,
+                effects: effects.clone(),
             }),
             Box::new(MovePointTool {
                 point_service: self.point_service.clone(),
                 user_id,
                 plan_id,
                 action_id: context.action_id,
+                effects: effects.clone(),
             }),
             Box::new(CalculateRouteTool {
                 route_service: self.route_service.clone(),
                 user_id,
                 plan_id,
+                effects: effects.clone(),
             }),
             Box::new(ValidatePlanTool {
                 plan_service: self.plan_service.clone(),
@@ -202,7 +210,11 @@ impl ToolRuntime {
         &self,
         context: ToolContext,
     ) -> Result<Vec<ToolDefinition>, ToolRuntimeError> {
-        let toolset = ToolSet::from_tools_boxed(self.tools(context, empty_pending_points()));
+        let toolset = ToolSet::from_tools_boxed(self.tools(
+            context,
+            empty_pending_points(),
+            empty_trace_sink(),
+        ));
         Ok(toolset.get_tool_definitions().await?)
     }
 
@@ -224,7 +236,11 @@ impl ToolRuntime {
         }
         authorize(spec, &context)?;
 
-        let toolset = ToolSet::from_tools_boxed(self.tools(context, empty_pending_points()));
+        let toolset = ToolSet::from_tools_boxed(self.tools(
+            context,
+            empty_pending_points(),
+            empty_trace_sink(),
+        ));
         Ok(toolset.call(name, arguments.to_string()).await?)
     }
 }
@@ -246,6 +262,10 @@ fn authorize(
 
 pub fn empty_pending_points() -> PendingAiPoints {
     Arc::new(Mutex::new(Vec::new()))
+}
+
+pub fn empty_trace_sink() -> crate::context::effects::ToolTraceSink {
+    crate::context::effects::new_trace_sink()
 }
 
 fn assert_catalog_parity(tools: &[Box<dyn ToolDyn>], has_plan: bool, is_user: bool) {
