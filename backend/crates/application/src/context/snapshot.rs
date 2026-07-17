@@ -45,7 +45,12 @@ pub fn project_plan_snapshot(plan: &TripPlan, points: &[PlanPoint]) -> PlanSnaps
             addr: p.address.clone().filter(|s| !s.is_empty()),
         })
         .collect();
-    snap_points.sort_by(|a, b| a.day.cmp(&b.day).then(a.order.cmp(&b.order)));
+    snap_points.sort_by(|a, b| {
+        a.day
+            .cmp(&b.day)
+            .then(a.order.cmp(&b.order))
+            .then(a.id.cmp(&b.id))
+    });
     PlanSnapshot {
         revision: plan.resource_version,
         plan_id: plan.id,
@@ -192,6 +197,24 @@ mod tests {
         assert!(out.contains("poi=\"B0POI1\""));
         // internal id present for referencing
         assert!(out.contains(&format!("id=\"{}\"", snap.points[0].id)));
+    }
+
+    #[test]
+    fn equal_day_and_order_are_stably_tied_by_point_id() {
+        let lower_id = Uuid::from_u128(1);
+        let higher_id = Uuid::from_u128(2);
+        let mut lower = point(1, 1, "lower", None, None);
+        lower.id = lower_id;
+        let mut higher = point(1, 1, "higher", None, None);
+        higher.id = higher_id;
+
+        let forward = project_plan_snapshot(&plan(), &[lower.clone(), higher.clone()]);
+        let reverse = project_plan_snapshot(&plan(), &[higher, lower]);
+        let forward_ids: Vec<_> = forward.points.iter().map(|point| point.id).collect();
+        let reverse_ids: Vec<_> = reverse.points.iter().map(|point| point.id).collect();
+
+        assert_eq!(forward_ids, vec![lower_id, higher_id]);
+        assert_eq!(reverse_ids, forward_ids);
     }
 
     #[test]
