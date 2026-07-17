@@ -808,7 +808,10 @@ fn planner_guidance(has_plan: bool) -> &'static str {
     if !has_plan {
         return "当前对话没有绑定具体行程，你只能用中文回答旅行相关问题、给出建议，无法搜索地点或保存内容。\n\
                 如果用户想把想法落成可编辑的行程，请建议他们先创建或打开一个规划，再在其中让你规划。\n\
-                若缺少一个会显著影响回答的关键偏好、且没有合理默认值，可最多用 ask_user 澄清一次；提问必须通过 ask_user 工具。\n";
+                若缺少一个会显著影响回答的关键偏好、且没有合理默认值，可最多用 ask_user 澄清一次；提问必须通过 ask_user 工具。\n\n\
+                ## 用户记忆\n\
+                - 稳定的结构化属性（预算、节奏、饮食、兴趣、默认同行人、行动便利需求）用 update_profile；仅在字段为空、用户偏好与当前档案明显不一致、或用户明确要求修改或覆盖时写入。\n\
+                - 情境性、一次性或自由文本事实用 save_memory；需要历史信息时用 recall_memory。\n";
     }
 
     "## 规划流程\n\
@@ -832,6 +835,9 @@ fn planner_guidance(has_plan: bool) -> &'static str {
      ## 信息可靠性\n\
      - 只把工具实际返回的内容称为「已核实」。工具不提供营业时间、门票等信息，不得编造或声称已确认，请提示用户出行前自行核对官方渠道。\n\
      - 候选阶段只能按坐标邻近性估计顺序，不要把直线距离说成实际交通时间。\n\n\
+     ## 用户记忆\n\
+     - 稳定的结构化属性（预算、节奏、饮食、兴趣、默认同行人、行动便利需求）用 update_profile；仅在字段为空、用户偏好与当前档案明显不一致、或用户明确要求修改或覆盖时写入。\n\
+     - 情境性、一次性或自由文本事实用 save_memory；需要历史信息时用 recall_memory。\n\n\
      ## 澄清\n\
      - 只有当一个尚未回答、又会显著改变方案的偏好缺失、且没有安全默认值时，才最多调用一次 ask_user；提问必须通过 ask_user 工具，调用后停止并等待。\n\
      - 用户放权（如「都行」「你决定」「随便安排」「按你的建议来」）时，直接采用合理默认并开始规划，不要再追问。\n"
@@ -1855,6 +1861,19 @@ mod tests {
         // it should still allow a clarifying question and point the user to a plan.
         assert!(g.contains("ask_user"));
         assert!(g.contains("规划") || g.contains("行程"));
+    }
+
+    #[test]
+    fn planner_guidance_routes_stable_and_episodic_memory() {
+        for has_plan in [false, true] {
+            let guidance = planner_guidance(has_plan);
+            assert!(guidance.contains("update_profile"));
+            assert!(guidance.contains("save_memory"));
+            assert!(guidance.contains("recall_memory"));
+            assert!(guidance.contains("字段为空"));
+            assert!(guidance.contains("明显不一致"));
+            assert!(guidance.contains("明确要求"));
+        }
     }
 
     #[test]

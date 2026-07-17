@@ -128,7 +128,7 @@ pub struct CatalogContext {
 pub struct ToolCatalog;
 
 impl ToolCatalog {
-    const TOOLS: [ToolSpec; 20] = [
+    const TOOLS: [ToolSpec; 21] = [
         ToolSpec::general(
             "ask_user",
             ToolEffects::Preview,
@@ -138,6 +138,13 @@ impl ToolCatalog {
         ),
         ToolSpec::user_scoped(
             "save_memory",
+            ToolEffects::Write,
+            ToolScope::InteractionWrite,
+            false,
+            false,
+        ),
+        ToolSpec::user_scoped(
+            "update_profile",
             ToolEffects::Write,
             ToolScope::InteractionWrite,
             false,
@@ -294,7 +301,7 @@ mod tests {
     use super::{CatalogContext, ToolCatalog, ToolEffects, ToolScope};
 
     #[test]
-    fn catalog_contains_exactly_20_canonical_names() {
+    fn catalog_contains_exactly_21_canonical_names() {
         let names = ToolCatalog::all()
             .iter()
             .map(|spec| spec.name)
@@ -322,6 +329,7 @@ mod tests {
                 "search_places",
                 "update_plan",
                 "update_point",
+                "update_profile",
                 "validate_plan",
             ])
         );
@@ -370,6 +378,7 @@ mod tests {
 
         assert!(names.contains("save_memory"));
         assert!(names.contains("recall_memory"));
+        assert!(names.contains("update_profile"));
     }
 
     #[test]
@@ -380,7 +389,7 @@ mod tests {
                 is_user: true,
             })
             .len(),
-            20
+            21
         );
     }
 

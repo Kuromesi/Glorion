@@ -110,6 +110,10 @@ impl ToolRuntime {
                 memory_service: self.memory_service.clone(),
                 user_id,
             }));
+            tools.push(Box::new(crate::ai_tools_memory::UpdateProfileTool {
+                memory_service: self.memory_service.clone(),
+                user_id,
+            }));
         }
 
         let Some(plan_id) = context.bound_plan_id else {
