@@ -105,7 +105,6 @@ pub struct AiService {
     message_repo: Arc<dyn MessageRepository>,
     point_service: Arc<PointService>,
     tool_runtime: Arc<ToolRuntime>,
-    #[allow(dead_code)]
     memory_service: Arc<MemoryService>,
     settings_service: Arc<SettingsService>,
     plan_service: Arc<PlanService>,
@@ -631,6 +630,23 @@ impl AiService {
     async fn build_preamble(&self, conv: &AiConversation) -> Result<String, DomainError> {
         let mut preamble = String::from(PLANNER_PERSONA);
 
+        // 记忆总开关：默认开启；关闭则不注入画像/记忆提示。
+        let memory_on = self
+            .settings_service
+            .get_settings(conv.user_id)
+            .await
+            .map(|s| s.ai_memory_enabled)
+            .unwrap_or(true);
+
+        if memory_on {
+            if let Ok(Some(profile)) = self.memory_service.get_profile(conv.user_id).await {
+                preamble.push_str(&format_user_profile(&profile));
+            }
+            if let Ok(count) = self.memory_service.count(conv.user_id).await {
+                preamble.push_str(&memory_index_hint(count));
+            }
+        }
+
         if let Some(plan_id) = conv.plan_id {
             // Tolerate a missing/forbidden plan (proceed without plan context),
             // but surface real infrastructure errors instead of silently
@@ -660,6 +676,48 @@ impl AiService {
 }
 
 // ── preamble building blocks ──────────────────────────────────────────
+
+fn format_user_profile(p: &domain::user_memory::TravelProfile) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    if let Some(b) = &p.budget_level {
+        lines.push(format!("预算: {b}"));
+    }
+    if let Some(t) = &p.travel_pace {
+        lines.push(format!("节奏: {t}"));
+    }
+    if let Some(obj) = p.extra.as_object() {
+        for (k, v) in obj {
+            let val = match v {
+                serde_json::Value::Array(a) => a
+                    .iter()
+                    .filter_map(|x| x.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                serde_json::Value::String(s) => s.clone(),
+                other => other.to_string(),
+            };
+            if !val.is_empty() {
+                lines.push(format!("{k}: {val}"));
+            }
+        }
+    }
+    if lines.is_empty() {
+        return String::new();
+    }
+    format!(
+        "<user_profile note=\"用户长期偏好，供参考；与本次明确指令冲突时以指令为准\">\n{}\n</user_profile>\n\n",
+        lines.join("\n")
+    )
+}
+
+fn memory_index_hint(count: i64) -> String {
+    if count <= 0 {
+        return String::new();
+    }
+    format!(
+        "你对该用户存有 {count} 条历史记忆，需要时用 recall_memory(query, categories?) 查询。\n\n"
+    )
+}
 
 /// Static planning guidance appended to every preamble. Kept as a pure
 /// function so its invariants are unit-testable without spinning up services.
@@ -1275,7 +1333,7 @@ mod tests {
     use super::{
         LLM_TOOL_MAX_TURNS, RECENT_HISTORY_MESSAGE_LIMIT, SseQuestion, SseQuestionOption,
         StreamOutcome, StreamStatus, assistant_tool_calls, build_history_summary,
-        compact_chat_history, format_plan_context, history_summary_after_turn,
+        compact_chat_history, format_plan_context, format_user_profile, history_summary_after_turn,
         plan_options_from_tool_args, planner_guidance, question_from_tool_args,
         sanitize_plan_title, tool_status_label,
     };
@@ -1752,6 +1810,34 @@ mod tests {
             ctx.contains("参考"),
             "plan_data must be marked reference-only"
         );
+    }
+
+    mod format_user_profile {
+        use super::*;
+
+        #[test]
+        fn profile_block_only_lists_present_fields() {
+            let p = domain::user_memory::TravelProfile {
+                user_id: uuid::Uuid::nil(),
+                budget_level: Some("comfort".into()),
+                travel_pace: None,
+                extra: serde_json::json!({"dietary": ["vegetarian"]}),
+                updated_at: chrono::Utc::now(),
+            };
+            let s = format_user_profile(&p);
+            assert!(s.contains("<user_profile"));
+            assert!(s.contains("comfort") || s.contains("舒适"));
+            assert!(!s.contains("travel_pace")); // 空字段不出现
+        }
+
+        #[test]
+        fn empty_profile_yields_empty_string() {
+            let p = domain::user_memory::TravelProfile {
+                user_id: uuid::Uuid::nil(), budget_level: None, travel_pace: None,
+                extra: serde_json::json!({}), updated_at: chrono::Utc::now(),
+            };
+            assert_eq!(format_user_profile(&p), "");
+        }
     }
 
     #[test]
