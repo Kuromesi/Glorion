@@ -63,7 +63,7 @@ export default function PointRow({ point, editing, onToggle, focusUser = null, s
     placeItems: 'center',
     fontSize: 15,
     border: '2px solid var(--surface)',
-    boxShadow: `0 3px 8px -2px ${color}55, 0 0 0 2px var(--surface) inset`,
+    boxShadow: '0 0 0 2px var(--surface) inset',
     background: `${color}1f`,
     color,
   }

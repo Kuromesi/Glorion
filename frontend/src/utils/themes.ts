@@ -92,7 +92,7 @@ export const palettes: Record<PaletteId, Palette> = {
       surfaceDarkElev: '#242320', // 深色面内抬升块
       onDark: '#faf9f5',
       onDarkSoft: '#a09d96',
-      success: '#5db872',
+      success: '#2e7d46', // 深至 ~5:1，保证 toast 白字达 WCAG AA
       error: '#c64545',
       shadow: 'rgba(20, 20, 19, 0.1)',
     },
@@ -116,15 +116,12 @@ export const palettes: Record<PaletteId, Palette> = {
       surfaceDarkElev: '#332f29',
       onDark: '#faf9f5',
       onDarkSoft: '#a09d96',
-      success: '#6fc87f',
+      success: '#2e7d46', // toast 底始终配白字，暗态同样需要够深
       error: '#e07070',
       shadow: 'rgba(0, 0, 0, 0.5)',
     },
   },
 }
-
-/** Stable order for any picker (single entry now). */
-export const paletteList: Palette[] = [palettes.claude]
 
 export const DEFAULT_PALETTE: PaletteId = 'claude'
 

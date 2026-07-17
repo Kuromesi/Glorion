@@ -54,25 +54,10 @@ const FriendsIcon = ({ active: _active }: { active: boolean }) => (
   </svg>
 )
 
-const CompassIcon = ({ active: _active }: { active: boolean }) => (
-  <svg
-    width="20"
-    height="20"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <circle cx="12" cy="12" r="9" />
-    <path d="m15.5 8.5-2.2 4.8-4.8 2.2 2.2-4.8z" />
-  </svg>
-)
-
+// NOTE: /explore ships as a deep-link-only route (see App.tsx) — no tab entry yet.
+// Its CompassIcon was removed as dead code; re-add both together when 发现 returns.
 const tabs = [
   { path: '/plans', label: '规划', Icon: CalendarIcon },
-  // { path: '/explore', label: '发现', Icon: CompassIcon }, // temporarily hidden
   { path: '/friends', label: '搭子', Icon: FriendsIcon },
   { path: '/settings', label: '我的', Icon: UserIcon },
 ]
@@ -85,10 +70,10 @@ export default function TabBar() {
   const { data: friendRequests } = useFriendRequests()
   const requestCount = friendRequests?.length ?? 0
 
-  const activeIndex = Math.max(
-    0,
-    tabs.findIndex(tab => location.pathname.startsWith(tab.path)),
-  )
+  // -1 on routes with no tab (e.g. deep-linked /explore): keep the pill parked at 0
+  // for the transform, but hide it so it doesn't falsely sit under 规划.
+  const matchedIndex = tabs.findIndex(tab => location.pathname.startsWith(tab.path))
+  const activeIndex = Math.max(0, matchedIndex)
 
   return (
     <nav className="tab-nav" aria-label="主导航">
@@ -104,7 +89,13 @@ export default function TabBar() {
         <div
           aria-hidden="true"
           className="tab-nav__indicator"
-          style={{ '--active-index': activeIndex, '--tab-count': tabs.length } as CSSProperties}
+          style={
+            {
+              '--active-index': activeIndex,
+              '--tab-count': tabs.length,
+              opacity: matchedIndex < 0 ? 0 : 1,
+            } as CSSProperties
+          }
         />
         {tabs.map(tab => {
           const isActive = location.pathname.startsWith(tab.path)

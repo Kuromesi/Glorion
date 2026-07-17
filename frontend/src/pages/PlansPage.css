@@ -125,6 +125,7 @@
   color: var(--on-dark-soft);
 }
 .journey-hero__title {
+  display: block;
   font-family: var(--font-display);
   font-weight: 600;
   font-size: 22px;
@@ -132,6 +133,7 @@
   margin-top: 13px;
 }
 .journey-hero__route {
+  display: block;
   font-size: 13px;
   color: var(--on-dark-soft);
   margin-top: 5px;

@@ -16,28 +16,39 @@ export function useBubbleClamp(x: number, y: number, preferAbove = true) {
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const container = el.offsetParent as HTMLElement | null
-    const cw = container?.clientWidth ?? window.innerWidth
-    const ch = container?.clientHeight ?? window.innerHeight
-    const w = el.offsetWidth
-    const h = el.offsetHeight
-    const margin = 8
 
-    const { left, caret } = clampBubbleX(x, cw, w)
+    // Re-measure whenever the pin moves OR the bubble's own size changes (expanding the
+    // ride list, async route/POI content arriving) — otherwise a bubble that grew after
+    // the initial pass would overflow the bottom instead of flipping/pinning upward.
+    const measure = () => {
+      const container = el.offsetParent as HTMLElement | null
+      const cw = container?.clientWidth ?? window.innerWidth
+      const ch = container?.clientHeight ?? window.innerHeight
+      const w = el.offsetWidth
+      const h = el.offsetHeight
+      const margin = 8
 
-    // Pick the side with room for the full bubble height; fall back to the preferred side.
-    const fitsAbove = y - GAP_ABOVE - h >= margin
-    const fitsBelow = y + GAP_BELOW + h <= ch - margin
-    let above = preferAbove
-    if (preferAbove && !fitsAbove && fitsBelow) above = false
-    else if (!preferAbove && !fitsBelow && fitsAbove) above = true
+      const { left, caret } = clampBubbleX(x, cw, w)
 
-    // Vertical clamp: even when the chosen side technically overflows (pin near an edge
-    // with a tall bubble), keep the shell inside the container so nothing is cut off.
-    const rawTop = above ? y - GAP_ABOVE - h : y + GAP_BELOW
-    const top = Math.min(Math.max(rawTop, margin), Math.max(margin, ch - h - margin))
+      // Pick the side with room for the full bubble height; fall back to the preferred side.
+      const fitsAbove = y - GAP_ABOVE - h >= margin
+      const fitsBelow = y + GAP_BELOW + h <= ch - margin
+      let above = preferAbove
+      if (preferAbove && !fitsAbove && fitsBelow) above = false
+      else if (!preferAbove && !fitsBelow && fitsAbove) above = true
 
-    setPos({ left, caret, top, above })
+      // Vertical clamp: even when the chosen side technically overflows (pin near an edge
+      // with a tall bubble), keep the shell inside the container so nothing is cut off.
+      const rawTop = above ? y - GAP_ABOVE - h : y + GAP_BELOW
+      const top = Math.min(Math.max(rawTop, margin), Math.max(margin, ch - h - margin))
+
+      setPos({ left, caret, top, above })
+    }
+
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
   }, [x, y, preferAbove])
 
   const shellLeft = pos ? pos.left : x

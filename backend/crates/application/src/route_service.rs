@@ -141,6 +141,12 @@ impl RouteService {
     ) -> Result<domain::plan_route::RouteCalculationResult, DomainError> {
         self.verify_edit_access(plan_id, user_id).await?;
 
+        if from_point_id == to_point_id {
+            return Err(DomainError::Validation(
+                "from and to points must differ".into(),
+            ));
+        }
+
         let points = self.point_repo.list_by_plan(plan_id).await?;
         let from = points
             .iter()

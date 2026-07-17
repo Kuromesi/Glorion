@@ -21,7 +21,7 @@ export default function RevealText({ text, start = 0, className }: RevealTextPro
           key={i}
           className="reveal-word"
           style={{ '--wi': wi } as CSSProperties}
-          aria-hidden={ch === ' '}
+          aria-hidden="true"
         >
           {ch === ' ' ? ' ' : ch}
         </span>

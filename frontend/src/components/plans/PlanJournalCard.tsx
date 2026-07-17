@@ -59,11 +59,13 @@ export default function PlanJournalCard({ plan, isOwner, onOpen, onDelete }: Pro
       </div>
       <div className="tcard__meta">
         {days ? (
-          <span>
-            <em style={{ fontFamily: 'var(--font-serif-num)', fontStyle: 'italic' } as CSSProperties}>{days}</em> 天
-          </span>
+          <>
+            <span>
+              <em style={{ fontFamily: 'var(--font-serif-num)', fontStyle: 'italic' } as CSSProperties}>{days}</em> 天
+            </span>
+            <span aria-hidden>·</span>
+          </>
         ) : null}
-        <span aria-hidden>·</span>
         <span>{formatDateRange(plan.start_date, plan.end_date)}</span>
       </div>
       <button type="button" className="tcard__open" aria-label={`打开${plan.title}`} onClick={onOpen} />

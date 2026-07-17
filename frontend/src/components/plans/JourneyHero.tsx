@@ -36,8 +36,10 @@ export default function JourneyHero({ plan, phase, onOpen }: Props) {
         <span className="journey-hero__dates">{mdRange(plan.start_date, plan.end_date)}</span>
       </div>
 
-      <h2 className="journey-hero__title">{plan.title}</h2>
-      {citiesLabel ? <p className="journey-hero__route">{citiesLabel}</p> : null}
+      {/* span, not h2/p: the parent <button> only permits phrasing content, and its
+          aria-label already names the card, so heading semantics add nothing here. */}
+      <span className="journey-hero__title">{plan.title}</span>
+      {citiesLabel ? <span className="journey-hero__route">{citiesLabel}</span> : null}
 
       <div className="journey-hero__map" aria-hidden>
         <span className="journey-hero__glow" />

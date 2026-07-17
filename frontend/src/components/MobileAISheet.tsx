@@ -16,7 +16,7 @@ export default function MobileAISheet({ isOpen, onClose, children }: MobileAIShe
       open={isOpen}
       onClose={onClose}
       draggable
-      bottomOffset="calc(var(--editor-nav-h) + env(safe-area-inset-bottom))"
+      bottomOffset="calc(var(--editor-nav-h) + 12px + env(safe-area-inset-bottom))"
     >
       {children}
     </AppSheet>

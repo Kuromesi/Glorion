@@ -656,9 +656,9 @@
   box-shadow: var(--shadow-sm);
 }
 .friends-feed-action--ghost {
-  color: var(--text-muted);
-  background: color-mix(in srgb, #fff 40%, transparent);
-  border: 1px solid var(--friends-glass-border);
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary) 24%, transparent);
 }
 .friends-feed-empty {
   margin: 2px 0 8px;

@@ -42,6 +42,10 @@
 /* ----- the route rail ----- */
 .rd-route {
   margin-top: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+  /* keep wheel/touch scroll inside the bubble instead of panning/zooming the map */
+  overscroll-behavior: contain;
 }
 .rd-row {
   display: flex;
@@ -49,7 +53,7 @@
 }
 .rd-railcol {
   position: relative;
-  width: 24px;
+  width: 42px; /* wide enough to fully contain the line badge (min 24px + 14px padding) */
   flex-shrink: 0;
   display: flex;
   justify-content: center;

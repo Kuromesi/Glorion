@@ -649,10 +649,13 @@ impl AMapProvider {
         &self,
         route: AMapRoute,
     ) -> Result<RouteCalculationResult, DomainError> {
+        // Empty `transits` is an expected outcome (no public-transit route between the
+        // two points, e.g. cross-city or too close), not a server fault — surface it as
+        // a client-facing NotFound (404) rather than a logged 500 Internal.
         let transit = route
             .transits
             .and_then(|t| t.into_iter().next())
-            .ok_or_else(|| DomainError::Internal("no transit in route".into()))?;
+            .ok_or_else(|| DomainError::NotFound("未找到公共交通路线".into()))?;
 
         let distance_meters = transit.distance.as_ref().map(json_to_f64).unwrap_or(0.0) as i32;
         let duration_seconds = transit.duration.as_ref().map(json_to_f64).unwrap_or(0.0) as i32;
