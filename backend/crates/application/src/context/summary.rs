@@ -123,6 +123,7 @@ fn validate_pinned_section(
     section: &str,
     previous: &[SummaryItem],
     candidate: &[SummaryItem],
+    target: usize,
 ) -> Result<(), DomainError> {
     for previous_item in previous
         .iter()
@@ -135,6 +136,7 @@ fn validate_pinned_section(
             item.text == previous_item.text
                 && item.status == SummaryItemStatus::Superseded
                 && item.source_message > previous_item.source_message
+                && item.source_message < target
         });
 
         if !retained_active && !superseded_later {
@@ -196,7 +198,7 @@ pub fn validate_summary_rollup(
                 candidate.open_questions.as_slice(),
             ),
         ] {
-            validate_pinned_section(section, previous_items, candidate_items)?;
+            validate_pinned_section(section, previous_items, candidate_items, target)?;
         }
     }
 
@@ -678,6 +680,43 @@ mod tests {
         let mut candidate = previous.clone();
         candidate.trip_constraints[0].status = SummaryItemStatus::Superseded;
         candidate.trip_constraints[0].source_message += 1;
+
+        assert_eq!(
+            validate_summary_rollup(
+                Some(&previous),
+                candidate.clone(),
+                previous.covered_message_count,
+            )
+            .unwrap(),
+            candidate
+        );
+    }
+
+    #[test]
+    fn summary_rollup_rejects_supersede_source_outside_coverage() {
+        let previous = summary();
+
+        for source_message in [12, 13, usize::MAX] {
+            let mut candidate = previous.clone();
+            candidate.trip_constraints[0].status = SummaryItemStatus::Superseded;
+            candidate.trip_constraints[0].source_message = source_message;
+
+            let reason = expect_validation_error(validate_summary_rollup(
+                Some(&previous),
+                candidate,
+                previous.covered_message_count,
+            ));
+
+            assert!(reason.contains("trip_constraints"));
+        }
+    }
+
+    #[test]
+    fn summary_rollup_accepts_supersede_at_last_covered_ordinal() {
+        let previous = summary();
+        let mut candidate = previous.clone();
+        candidate.open_questions[0].status = SummaryItemStatus::Superseded;
+        candidate.open_questions[0].source_message = previous.covered_message_count - 1;
 
         assert_eq!(
             validate_summary_rollup(
