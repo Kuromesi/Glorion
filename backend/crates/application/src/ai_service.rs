@@ -10,6 +10,7 @@ use domain::ai_conversation::{
     SendMessageRequest,
 };
 use domain::error::DomainError;
+use domain::user_memory::{MemoryCategory, SaveMemoryRequest};
 
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -130,6 +131,10 @@ const STREAM_IDLE_TIMEOUT_SECS: u64 = 60;
 
 const PLAN_TITLE_PREAMBLE: &str = "你是旅行规划助手。根据用户的请求生成一个简洁、具体的中文规划标题，8–16 个汉字，\
      能体现目的地或主题。只输出标题本身，不要标点、引号、书名号或多余文字。";
+
+const MEMORY_EXTRACT_PREAMBLE: &str = "你从用户消息中提取值得长期记住的旅行偏好或客观事实。\
+只输出 JSON 数组，每项 {\"category\":\"preference|fact|experience\",\"content\":\"一句话中文\",\"tags\":[\"关键词\"]}。\
+没有值得记的就输出 []。不要输出多余文字。";
 
 /// Persona + language contract prepended to every planning preamble.
 const PLANNER_PERSONA: &str =
@@ -339,6 +344,63 @@ impl AiService {
             .ok_or_else(|| DomainError::Internal("生成标题失败，请重试".to_string()))
     }
 
+    async fn extract_memories_from_turn(&self, user_id: Uuid, user_msg: &str) {
+        use crate::memory_service::is_statement_worthy;
+
+        if !is_statement_worthy(user_msg) {
+            return;
+        }
+
+        let model = self.fast_model_id.clone();
+        let cfg = self.provider_for(&model, user_id).await;
+        let raw = match cfg.format {
+            LlmApiFormat::Anthropic => {
+                let Ok(client) = build_anthropic_client(&cfg) else {
+                    return;
+                };
+                let agent = client
+                    .agent(&model)
+                    .preamble(MEMORY_EXTRACT_PREAMBLE)
+                    .max_tokens(512)
+                    .build();
+                match agent.prompt(user_msg).await {
+                    Ok(response) => response,
+                    Err(_) => return,
+                }
+            }
+            LlmApiFormat::OpenAI => {
+                let Ok(client) = build_openai_client(&cfg) else {
+                    return;
+                };
+                let agent = client
+                    .agent(&model)
+                    .preamble(MEMORY_EXTRACT_PREAMBLE)
+                    .max_tokens(512)
+                    .build();
+                match agent.prompt(user_msg).await {
+                    Ok(response) => response,
+                    Err(_) => return,
+                }
+            }
+        };
+
+        let json_slice = match (raw.find('['), raw.rfind(']')) {
+            (Some(start), Some(end)) if end > start => &raw[start..=end],
+            _ => return,
+        };
+        let candidates = match serde_json::from_str::<Vec<SaveMemoryRequest>>(json_slice) {
+            Ok(candidates) => candidates,
+            Err(_) => return,
+        };
+
+        for req in candidates.iter().take(5) {
+            if MemoryCategory::from_str(&req.category).is_none() {
+                continue;
+            }
+            let _ = self.memory_service.save_if_new(user_id, req, 0.8).await;
+        }
+    }
+
     pub async fn send_message_stream(
         &self,
         conversation_id: Uuid,
@@ -537,6 +599,18 @@ impl AiService {
                     flush_pending_points(&tx, &pending_points).await;
                     let _ = tx.send(SseEvent::Done(content)).await;
                     tracing::info!(%conversation_id, tools, elapsed_ms, "ai turn done");
+                }
+            }
+
+            if matches!(outcome.status, StreamStatus::Completed) {
+                let memory_on = svc
+                    .settings_service
+                    .get_settings(user_id)
+                    .await
+                    .map(|s| s.ai_memory_enabled)
+                    .unwrap_or(true);
+                if memory_on {
+                    svc.extract_memories_from_turn(user_id, &req.content).await;
                 }
             }
         });
