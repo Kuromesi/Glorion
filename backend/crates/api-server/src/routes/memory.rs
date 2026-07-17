@@ -3,11 +3,13 @@ use std::sync::Arc;
 use application::memory_service::MemoryService;
 use axum::Json;
 use axum::extract::{Path, Query, State};
+use domain::error::DomainError;
 use domain::user_memory::{
     MemoryCategory, SaveMemoryRequest, UpdateMemoryRequest, UpsertProfileRequest,
 };
 use serde::Deserialize;
 use uuid::Uuid;
+use validator::Validate;
 
 use crate::error::ApiError;
 use crate::extractors::AuthUser;
@@ -50,6 +52,8 @@ pub async fn create_memory(
     AuthUser(user_id): AuthUser,
     Json(req): Json<SaveMemoryRequest>,
 ) -> Result<ApiCreated<serde_json::Value>, ApiError> {
+    req.validate()
+        .map_err(|e| DomainError::Validation(e.to_string()))?;
     let memory = service.save_memory(user_id, &req, "manual", 1.0).await?;
     Ok(ApiCreated(serde_json::json!(memory)))
 }
@@ -60,6 +64,8 @@ pub async fn update_memory(
     Path(id): Path<Uuid>,
     Json(req): Json<UpdateMemoryRequest>,
 ) -> Result<ApiResponse<serde_json::Value>, ApiError> {
+    req.validate()
+        .map_err(|e| DomainError::Validation(e.to_string()))?;
     let memory = service.update_memory(id, user_id, &req).await?;
     Ok(ApiResponse(serde_json::json!(memory)))
 }

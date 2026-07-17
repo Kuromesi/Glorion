@@ -253,6 +253,7 @@ export default function MemorySettingsPage() {
       ) as Record<MemoryCategory, Memory[]>,
     [memories],
   )
+  const populatedMemoryGroups = memoryGroups.filter(group => groupedMemories[group.category].length > 0)
 
   const memoryOn = settings?.ai_memory_enabled ?? true
   const paceLabel = optionLabel(paceOptions, draft.travelPace)
@@ -269,7 +270,6 @@ export default function MemorySettingsPage() {
     try {
       await memoryApi.updateProfile(patch)
       await queryClient.invalidateQueries({ queryKey: travelProfileKey })
-      showToast('旅行画像已更新', 'success')
     } catch {
       showToast('画像保存失败，请稍后重试', 'error')
     } finally {
@@ -510,7 +510,7 @@ export default function MemorySettingsPage() {
           {!memoriesLoading && memories.length === 0 ? (
             <p className="memory-empty">还没有记忆，手动添加一条吧。</p>
           ) : null}
-          {memoryGroups.map(group => (
+          {populatedMemoryGroups.map(group => (
             <section key={group.category} aria-labelledby={`memory-group-${group.category}`}>
               <h3 className="mgroup-label" id={`memory-group-${group.category}`}>
                 {group.label} · {groupedMemories[group.category].length}
