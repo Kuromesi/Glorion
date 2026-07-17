@@ -6,6 +6,7 @@ pub mod connection_service;
 pub mod custom_model_service;
 pub mod friend_service;
 pub mod member_service;
+pub mod memory_service;
 pub mod net_resolve;
 pub mod plan_service;
 pub mod point_service;
