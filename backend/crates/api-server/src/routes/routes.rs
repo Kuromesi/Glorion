@@ -27,7 +27,13 @@ pub async fn calculate_segment(
     Json(req): Json<CalculateSegmentRequest>,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
     let result = svc
-        .calculate_segment(plan_id, user_id, req.from_point_id, req.to_point_id, req.mode)
+        .calculate_segment(
+            plan_id,
+            user_id,
+            req.from_point_id,
+            req.to_point_id,
+            req.mode,
+        )
         .await?;
     Ok(ApiResponse(result))
 }

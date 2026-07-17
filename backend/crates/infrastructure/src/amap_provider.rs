@@ -796,7 +796,10 @@ mod tests {
             .expect("parse_transit_response should succeed");
 
         assert!(
-            result.steps.iter().any(|s| s.instruction.starts_with("乘坐")),
+            result
+                .steps
+                .iter()
+                .any(|s| s.instruction.starts_with("乘坐")),
             "expected a bus step whose instruction starts with 乘坐, got {:?}",
             result.steps
         );

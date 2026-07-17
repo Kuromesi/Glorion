@@ -6,7 +6,9 @@ use domain::error::DomainError;
 use domain::plan_member::{MemberRole, MemberStatus};
 use domain::plan_route::{CalculateRouteRequest, PlanRoute};
 
-use crate::ports::{MapProvider, MemberRepository, PlanRepository, PointRepository, RouteRepository};
+use crate::ports::{
+    MapProvider, MemberRepository, PlanRepository, PointRepository, RouteRepository,
+};
 
 pub struct RouteService {
     route_repo: Arc<dyn RouteRepository>,
@@ -157,7 +159,10 @@ impl RouteService {
             .find(|p| p.id == to_point_id)
             .ok_or_else(|| DomainError::Validation("to point not found in plan".into()))?;
 
-        let origin = (decimal_to_f64(&from.longitude), decimal_to_f64(&from.latitude));
+        let origin = (
+            decimal_to_f64(&from.longitude),
+            decimal_to_f64(&from.latitude),
+        );
         let destination = (decimal_to_f64(&to.longitude), decimal_to_f64(&to.latitude));
 
         self.map_provider
@@ -357,11 +362,7 @@ mod tests {
 
     #[async_trait]
     impl MapProvider for MockMapProvider {
-        async fn search_places(
-            &self,
-            _k: &str,
-            _c: &str,
-        ) -> Result<Vec<PlaceResult>, DomainError> {
+        async fn search_places(&self, _k: &str, _c: &str) -> Result<Vec<PlaceResult>, DomainError> {
             unimplemented!()
         }
         async fn poi_detail(&self, _id: &str) -> Result<PoiDetail, DomainError> {
