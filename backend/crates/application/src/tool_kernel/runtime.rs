@@ -50,7 +50,6 @@ pub struct ToolRuntime {
     plan_service: Arc<PlanService>,
     point_service: Arc<PointService>,
     route_service: Arc<RouteService>,
-    #[allow(dead_code)]
     memory_service: Arc<crate::memory_service::MemoryService>,
     map_kernel: Arc<MapToolKernel>,
 }
@@ -81,6 +80,7 @@ impl ToolRuntime {
         context: ToolContext,
         pending_points: PendingAiPoints,
     ) -> Vec<Box<dyn ToolDyn>> {
+        let is_user = matches!(context.principal, Principal::User(_));
         let mut tools: Vec<Box<dyn ToolDyn>> = vec![
             Box::new(AskUserTool),
             Box::new(SearchPlacesTool {
@@ -101,12 +101,23 @@ impl ToolRuntime {
             }),
         ];
 
+        if let Principal::User(user_id) = context.principal {
+            tools.push(Box::new(crate::ai_tools_memory::SaveMemoryTool {
+                memory_service: self.memory_service.clone(),
+                user_id,
+            }) as Box<dyn ToolDyn>);
+            tools.push(Box::new(crate::ai_tools_memory::RecallMemoryTool {
+                memory_service: self.memory_service.clone(),
+                user_id,
+            }));
+        }
+
         let Some(plan_id) = context.bound_plan_id else {
-            assert_catalog_parity(&tools, false);
+            assert_catalog_parity(&tools, false, is_user);
             return tools;
         };
         let Principal::User(user_id) = context.principal else {
-            assert_catalog_parity(&tools, false);
+            assert_catalog_parity(&tools, false, is_user);
             return tools;
         };
 
@@ -172,7 +183,7 @@ impl ToolRuntime {
             }),
         ]);
 
-        assert_catalog_parity(&tools, true);
+        assert_catalog_parity(&tools, true, is_user);
         tools
     }
 
@@ -192,6 +203,7 @@ impl ToolRuntime {
     ) -> Result<String, ToolRuntimeError> {
         let catalog_context = CatalogContext {
             has_plan: context.bound_plan_id.is_some(),
+            is_user: matches!(context.principal, Principal::User(_)),
         };
         let Some(spec) = ToolCatalog::find(name) else {
             return Err(ToolRuntimeError::NotAvailable(name.to_string()));
@@ -225,12 +237,12 @@ pub fn empty_pending_points() -> PendingAiPoints {
     Arc::new(Mutex::new(Vec::new()))
 }
 
-fn assert_catalog_parity(tools: &[Box<dyn ToolDyn>], has_plan: bool) {
+fn assert_catalog_parity(tools: &[Box<dyn ToolDyn>], has_plan: bool, is_user: bool) {
     let actual = tools
         .iter()
         .map(|tool| tool.name())
         .collect::<BTreeSet<_>>();
-    let expected = ToolCatalog::available(&CatalogContext { has_plan })
+    let expected = ToolCatalog::available(&CatalogContext { has_plan, is_user })
         .into_iter()
         .map(|spec| spec.name.to_string())
         .collect::<BTreeSet<_>>();
