@@ -14,10 +14,11 @@ use crate::{
         GetPlaceDetailsTool, GetPlanTool, GetWeatherTool, ListPointsTool, MovePointTool,
         OptimizeDayTool, PendingAiPoints, PreviewPlanOptionsTool, ReverseGeocodeTool,
         SavePointTool, SearchPlacesTool, UpdatePlanTool, UpdatePointTool, ValidatePlanTool,
+        WebSearchTool,
     },
     plan_service::PlanService,
     point_service::PointService,
-    ports::{MapProvider, WeatherProvider},
+    ports::{MapProvider, WeatherProvider, WebSearchProvider},
     route_service::RouteService,
 };
 
@@ -47,9 +48,11 @@ pub enum ToolRuntimeError {
 pub struct ToolRuntime {
     map_provider: Arc<dyn MapProvider>,
     weather_provider: Arc<dyn WeatherProvider>,
+    search_provider: Arc<dyn WebSearchProvider>,
     plan_service: Arc<PlanService>,
     point_service: Arc<PointService>,
     route_service: Arc<RouteService>,
+    memory_service: Arc<crate::memory_service::MemoryService>,
     map_kernel: Arc<MapToolKernel>,
 }
 
@@ -57,17 +60,21 @@ impl ToolRuntime {
     pub fn new(
         map_provider: Arc<dyn MapProvider>,
         weather_provider: Arc<dyn WeatherProvider>,
+        search_provider: Arc<dyn WebSearchProvider>,
         plan_service: Arc<PlanService>,
         point_service: Arc<PointService>,
         route_service: Arc<RouteService>,
+        memory_service: Arc<crate::memory_service::MemoryService>,
     ) -> Self {
         let map_kernel = Arc::new(MapToolKernel::new(map_provider.clone()));
         Self {
             map_provider,
             weather_provider,
+            search_provider,
             plan_service,
             point_service,
             route_service,
+            memory_service,
             map_kernel,
         }
     }
@@ -77,6 +84,7 @@ impl ToolRuntime {
         context: ToolContext,
         pending_points: PendingAiPoints,
     ) -> Vec<Box<dyn ToolDyn>> {
+        let is_user = matches!(context.principal, Principal::User(_));
         let mut tools: Vec<Box<dyn ToolDyn>> = vec![
             Box::new(AskUserTool),
             Box::new(SearchPlacesTool {
@@ -95,14 +103,32 @@ impl ToolRuntime {
             Box::new(GetWeatherTool {
                 weather_provider: self.weather_provider.clone(),
             }),
+            Box::new(WebSearchTool {
+                search_provider: self.search_provider.clone(),
+            }),
         ];
 
+        if let Principal::User(user_id) = context.principal {
+            tools.push(Box::new(crate::ai_tools_memory::SaveMemoryTool {
+                memory_service: self.memory_service.clone(),
+                user_id,
+            }) as Box<dyn ToolDyn>);
+            tools.push(Box::new(crate::ai_tools_memory::RecallMemoryTool {
+                memory_service: self.memory_service.clone(),
+                user_id,
+            }));
+            tools.push(Box::new(crate::ai_tools_memory::UpdateProfileTool {
+                memory_service: self.memory_service.clone(),
+                user_id,
+            }));
+        }
+
         let Some(plan_id) = context.bound_plan_id else {
-            assert_catalog_parity(&tools, false);
+            assert_catalog_parity(&tools, false, is_user);
             return tools;
         };
         let Principal::User(user_id) = context.principal else {
-            assert_catalog_parity(&tools, false);
+            assert_catalog_parity(&tools, false, is_user);
             return tools;
         };
 
@@ -168,7 +194,7 @@ impl ToolRuntime {
             }),
         ]);
 
-        assert_catalog_parity(&tools, true);
+        assert_catalog_parity(&tools, true, is_user);
         tools
     }
 
@@ -188,6 +214,7 @@ impl ToolRuntime {
     ) -> Result<String, ToolRuntimeError> {
         let catalog_context = CatalogContext {
             has_plan: context.bound_plan_id.is_some(),
+            is_user: matches!(context.principal, Principal::User(_)),
         };
         let Some(spec) = ToolCatalog::find(name) else {
             return Err(ToolRuntimeError::NotAvailable(name.to_string()));
@@ -221,12 +248,12 @@ pub fn empty_pending_points() -> PendingAiPoints {
     Arc::new(Mutex::new(Vec::new()))
 }
 
-fn assert_catalog_parity(tools: &[Box<dyn ToolDyn>], has_plan: bool) {
+fn assert_catalog_parity(tools: &[Box<dyn ToolDyn>], has_plan: bool, is_user: bool) {
     let actual = tools
         .iter()
         .map(|tool| tool.name())
         .collect::<BTreeSet<_>>();
-    let expected = ToolCatalog::available(&CatalogContext { has_plan })
+    let expected = ToolCatalog::available(&CatalogContext { has_plan, is_user })
         .into_iter()
         .map(|spec| spec.name.to_string())
         .collect::<BTreeSet<_>>();

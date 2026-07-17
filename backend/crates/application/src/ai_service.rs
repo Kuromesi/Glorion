@@ -10,6 +10,7 @@ use domain::ai_conversation::{
     SendMessageRequest,
 };
 use domain::error::DomainError;
+use domain::user_memory::{MemoryCategory, SaveMemoryRequest};
 
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -23,10 +24,12 @@ use rig_core::streaming::{StreamedAssistantContent, StreamingChat};
 
 use crate::ai_tools::PendingAiPoints;
 use crate::custom_model_service::CustomModelService;
+use crate::memory_service::MemoryService;
 use crate::plan_service::PlanService;
 use crate::point_service::PointService;
 use crate::ports::{
     AiUsageRepository, ConversationRepository, MapProvider, MessageRepository, WeatherProvider,
+    WebSearchProvider,
 };
 use crate::route_service::RouteService;
 use crate::settings_service::SettingsService;
@@ -104,6 +107,7 @@ pub struct AiService {
     message_repo: Arc<dyn MessageRepository>,
     point_service: Arc<PointService>,
     tool_runtime: Arc<ToolRuntime>,
+    memory_service: Arc<MemoryService>,
     settings_service: Arc<SettingsService>,
     plan_service: Arc<PlanService>,
     custom_model_service: Arc<CustomModelService>,
@@ -129,6 +133,10 @@ const STREAM_IDLE_TIMEOUT_SECS: u64 = 60;
 const PLAN_TITLE_PREAMBLE: &str = "你是旅行规划助手。根据用户的请求生成一个简洁、具体的中文规划标题，8–16 个汉字，\
      能体现目的地或主题。只输出标题本身，不要标点、引号、书名号或多余文字。";
 
+const MEMORY_EXTRACT_PREAMBLE: &str = "你从用户消息中提取值得长期记住的旅行偏好或客观事实。\
+只输出 JSON 数组，每项 {\"category\":\"preference|fact|experience\",\"content\":\"一句话中文\",\"tags\":[\"关键词\"]}。\
+没有值得记的就输出 []。不要输出多余文字。";
+
 /// Persona + language contract prepended to every planning preamble.
 const PLANNER_PERSONA: &str =
     "你是一个旅行规划助手，帮助用户搜索地点、规划并优化行程。请用中文、简洁作答。\n\n";
@@ -142,6 +150,7 @@ impl AiService {
         route_service: Arc<RouteService>,
         map_provider: Arc<dyn MapProvider>,
         weather_provider: Arc<dyn WeatherProvider>,
+        search_provider: Arc<dyn WebSearchProvider>,
         settings_service: Arc<SettingsService>,
         plan_service: Arc<PlanService>,
         custom_model_service: Arc<CustomModelService>,
@@ -151,19 +160,23 @@ impl AiService {
         fast_model_id: String,
         providers: HashMap<String, LlmProviderConfig>,
         default_provider: LlmProviderConfig,
+        memory_service: Arc<MemoryService>,
     ) -> Self {
         let tool_runtime = Arc::new(ToolRuntime::new(
             map_provider.clone(),
             weather_provider.clone(),
+            search_provider,
             plan_service.clone(),
             point_service.clone(),
             route_service.clone(),
+            memory_service.clone(),
         ));
         Self {
             conversation_repo,
             message_repo,
             point_service,
             tool_runtime,
+            memory_service,
             settings_service,
             plan_service,
             custom_model_service,
@@ -332,6 +345,63 @@ impl AiService {
 
         sanitize_plan_title(&raw)
             .ok_or_else(|| DomainError::Internal("生成标题失败，请重试".to_string()))
+    }
+
+    async fn extract_memories_from_turn(&self, user_id: Uuid, user_msg: &str) {
+        use crate::memory_service::is_statement_worthy;
+
+        if !is_statement_worthy(user_msg) {
+            return;
+        }
+
+        let model = self.fast_model_id.clone();
+        let cfg = self.provider_for(&model, user_id).await;
+        let raw = match cfg.format {
+            LlmApiFormat::Anthropic => {
+                let Ok(client) = build_anthropic_client(&cfg) else {
+                    return;
+                };
+                let agent = client
+                    .agent(&model)
+                    .preamble(MEMORY_EXTRACT_PREAMBLE)
+                    .max_tokens(512)
+                    .build();
+                match agent.prompt(user_msg).await {
+                    Ok(response) => response,
+                    Err(_) => return,
+                }
+            }
+            LlmApiFormat::OpenAI => {
+                let Ok(client) = build_openai_client(&cfg) else {
+                    return;
+                };
+                let agent = client
+                    .agent(&model)
+                    .preamble(MEMORY_EXTRACT_PREAMBLE)
+                    .max_tokens(512)
+                    .build();
+                match agent.prompt(user_msg).await {
+                    Ok(response) => response,
+                    Err(_) => return,
+                }
+            }
+        };
+
+        let json_slice = match (raw.find('['), raw.rfind(']')) {
+            (Some(start), Some(end)) if end > start => &raw[start..=end],
+            _ => return,
+        };
+        let candidates = match serde_json::from_str::<Vec<SaveMemoryRequest>>(json_slice) {
+            Ok(candidates) => candidates,
+            Err(_) => return,
+        };
+
+        for req in candidates.iter().take(5) {
+            if MemoryCategory::from_str(&req.category).is_none() {
+                continue;
+            }
+            let _ = self.memory_service.save_if_new(user_id, req, 0.8).await;
+        }
     }
 
     pub async fn send_message_stream(
@@ -534,6 +604,18 @@ impl AiService {
                     tracing::info!(%conversation_id, tools, elapsed_ms, "ai turn done");
                 }
             }
+
+            if matches!(outcome.status, StreamStatus::Completed) {
+                let memory_on = svc
+                    .settings_service
+                    .get_settings(user_id)
+                    .await
+                    .map(|s| s.ai_memory_enabled)
+                    .unwrap_or(true);
+                if memory_on {
+                    svc.extract_memories_from_turn(user_id, &req.content).await;
+                }
+            }
         });
 
         ReceiverStream::new(rx)
@@ -612,6 +694,11 @@ impl AiService {
             permissions: ToolPermissions::internal(),
         };
         let tools = self.tool_runtime.tools(tool_context, pending_points);
+        tracing::info!(
+            tool_count = tools.len(),
+            tools = ?tools.iter().map(|t| t.name()).collect::<Vec<_>>(),
+            "Registering tools with agent"
+        );
         builder
             .preamble(preamble)
             .max_tokens(max_tokens)
@@ -624,6 +711,23 @@ impl AiService {
 
     async fn build_preamble(&self, conv: &AiConversation) -> Result<String, DomainError> {
         let mut preamble = String::from(PLANNER_PERSONA);
+
+        // 记忆总开关：默认开启；关闭则不注入画像/记忆提示。
+        let memory_on = self
+            .settings_service
+            .get_settings(conv.user_id)
+            .await
+            .map(|s| s.ai_memory_enabled)
+            .unwrap_or(true);
+
+        if memory_on {
+            if let Ok(Some(profile)) = self.memory_service.get_profile(conv.user_id).await {
+                preamble.push_str(&format_user_profile(&profile));
+            }
+            if let Ok(count) = self.memory_service.count(conv.user_id).await {
+                preamble.push_str(&memory_index_hint(count));
+            }
+        }
 
         if let Some(plan_id) = conv.plan_id {
             // Tolerate a missing/forbidden plan (proceed without plan context),
@@ -655,6 +759,48 @@ impl AiService {
 
 // ── preamble building blocks ──────────────────────────────────────────
 
+fn format_user_profile(p: &domain::user_memory::TravelProfile) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    if let Some(b) = &p.budget_level {
+        lines.push(format!("预算: {b}"));
+    }
+    if let Some(t) = &p.travel_pace {
+        lines.push(format!("节奏: {t}"));
+    }
+    if let Some(obj) = p.extra.as_object() {
+        for (k, v) in obj {
+            let val = match v {
+                serde_json::Value::Array(a) => a
+                    .iter()
+                    .filter_map(|x| x.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                serde_json::Value::String(s) => s.clone(),
+                other => other.to_string(),
+            };
+            if !val.is_empty() {
+                lines.push(format!("{k}: {val}"));
+            }
+        }
+    }
+    if lines.is_empty() {
+        return String::new();
+    }
+    format!(
+        "<user_profile note=\"用户长期偏好，供参考；与本次明确指令冲突时以指令为准\">\n{}\n</user_profile>\n\n",
+        lines.join("\n")
+    )
+}
+
+fn memory_index_hint(count: i64) -> String {
+    if count <= 0 {
+        return String::new();
+    }
+    format!(
+        "你对该用户存有 {count} 条历史记忆，需要时用 recall_memory(query, categories?) 查询。\n\n"
+    )
+}
+
 /// Static planning guidance appended to every preamble. Kept as a pure
 /// function so its invariants are unit-testable without spinning up services.
 ///
@@ -670,7 +816,10 @@ fn planner_guidance(has_plan: bool) -> &'static str {
     if !has_plan {
         return "当前对话没有绑定具体行程，你只能用中文回答旅行相关问题、给出建议，无法搜索地点或保存内容。\n\
                 如果用户想把想法落成可编辑的行程，请建议他们先创建或打开一个规划，再在其中让你规划。\n\
-                若缺少一个会显著影响回答的关键偏好、且没有合理默认值，可最多用 ask_user 澄清一次；提问必须通过 ask_user 工具。\n";
+                若缺少一个会显著影响回答的关键偏好、且没有合理默认值，可最多用 ask_user 澄清一次；提问必须通过 ask_user 工具。\n\n\
+                ## 用户记忆\n\
+                - 稳定的结构化属性（预算、节奏、饮食、兴趣、默认同行人、行动便利需求）用 update_profile；仅在字段为空、用户偏好与当前档案明显不一致、或用户明确要求修改或覆盖时写入。\n\
+                - 情境性、一次性或自由文本事实用 save_memory；需要历史信息时用 recall_memory。\n";
     }
 
     "## 规划流程\n\
@@ -694,6 +843,9 @@ fn planner_guidance(has_plan: bool) -> &'static str {
      ## 信息可靠性\n\
      - 只把工具实际返回的内容称为「已核实」。工具不提供营业时间、门票等信息，不得编造或声称已确认，请提示用户出行前自行核对官方渠道。\n\
      - 候选阶段只能按坐标邻近性估计顺序，不要把直线距离说成实际交通时间。\n\n\
+     ## 用户记忆\n\
+     - 稳定的结构化属性（预算、节奏、饮食、兴趣、默认同行人、行动便利需求）用 update_profile；仅在字段为空、用户偏好与当前档案明显不一致、或用户明确要求修改或覆盖时写入。\n\
+     - 情境性、一次性或自由文本事实用 save_memory；需要历史信息时用 recall_memory。\n\n\
      ## 澄清\n\
      - 只有当一个尚未回答、又会显著改变方案的偏好缺失、且没有安全默认值时，才最多调用一次 ask_user；提问必须通过 ask_user 工具，调用后停止并等待。\n\
      - 用户放权（如「都行」「你决定」「随便安排」「按你的建议来」）时，直接采用合理默认并开始规划，不要再追问。\n"
@@ -1269,7 +1421,7 @@ mod tests {
     use super::{
         LLM_TOOL_MAX_TURNS, RECENT_HISTORY_MESSAGE_LIMIT, SseQuestion, SseQuestionOption,
         StreamOutcome, StreamStatus, assistant_tool_calls, build_history_summary,
-        compact_chat_history, format_plan_context, history_summary_after_turn,
+        compact_chat_history, format_plan_context, format_user_profile, history_summary_after_turn,
         plan_options_from_tool_args, planner_guidance, question_from_tool_args,
         sanitize_plan_title, tool_status_label,
     };
@@ -1720,6 +1872,19 @@ mod tests {
     }
 
     #[test]
+    fn planner_guidance_routes_stable_and_episodic_memory() {
+        for has_plan in [false, true] {
+            let guidance = planner_guidance(has_plan);
+            assert!(guidance.contains("update_profile"));
+            assert!(guidance.contains("save_memory"));
+            assert!(guidance.contains("recall_memory"));
+            assert!(guidance.contains("字段为空"));
+            assert!(guidance.contains("明显不一致"));
+            assert!(guidance.contains("明确要求"));
+        }
+    }
+
+    #[test]
     fn format_plan_context_is_compact_and_day_grouped() {
         let plan = sample_plan_ctx();
         let points = vec![
@@ -1746,6 +1911,37 @@ mod tests {
             ctx.contains("参考"),
             "plan_data must be marked reference-only"
         );
+    }
+
+    mod format_user_profile {
+        use super::*;
+
+        #[test]
+        fn profile_block_only_lists_present_fields() {
+            let p = domain::user_memory::TravelProfile {
+                user_id: uuid::Uuid::nil(),
+                budget_level: Some("comfort".into()),
+                travel_pace: None,
+                extra: serde_json::json!({"dietary": ["vegetarian"]}),
+                updated_at: chrono::Utc::now(),
+            };
+            let s = format_user_profile(&p);
+            assert!(s.contains("<user_profile"));
+            assert!(s.contains("comfort") || s.contains("舒适"));
+            assert!(!s.contains("travel_pace")); // 空字段不出现
+        }
+
+        #[test]
+        fn empty_profile_yields_empty_string() {
+            let p = domain::user_memory::TravelProfile {
+                user_id: uuid::Uuid::nil(),
+                budget_level: None,
+                travel_pace: None,
+                extra: serde_json::json!({}),
+                updated_at: chrono::Utc::now(),
+            };
+            assert_eq!(format_user_profile(&p), "");
+        }
     }
 
     #[test]

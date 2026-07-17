@@ -1,14 +1,17 @@
 use std::sync::Arc;
 
 use application::{
-    auth_service::AuthService, plan_service::PlanService, point_service::PointService,
-    route_service::RouteService, tool_kernel::runtime::ToolRuntime,
+    auth_service::AuthService, memory_service::MemoryService, plan_service::PlanService,
+    point_service::PointService, route_service::RouteService, tool_kernel::runtime::ToolRuntime,
 };
 use infrastructure::{
-    amap_provider::AMapProvider, connection_repo::PgConnectionRepository, db,
-    member_repo::PgMemberRepository, open_meteo_provider::OpenMeteoProvider,
-    plan_repo::PgPlanRepository, point_repo::PgPointRepository, route_repo::PgRouteRepository,
-    system_settings_repo::PgSystemSettingsRepository, user_repo::PgUserRepository,
+    amap_provider::AMapProvider, bailian_provider::BailianSearchProvider,
+    connection_repo::PgConnectionRepository, db, member_repo::PgMemberRepository,
+    memory_repo::PgMemoryRepository, memory_search::KeywordMemorySearch,
+    open_meteo_provider::OpenMeteoProvider, plan_repo::PgPlanRepository,
+    point_repo::PgPointRepository, route_repo::PgRouteRepository,
+    system_settings_repo::PgSystemSettingsRepository, tavily_provider::TavilyProvider,
+    travel_profile_repo::PgTravelProfileRepository, user_repo::PgUserRepository,
 };
 use mcp_server::{
     adapter::CatalogMcpServer,
@@ -50,6 +53,18 @@ async fn main() {
         Arc::new(AMapProvider::new(amap_key));
     let weather_provider: Arc<dyn application::ports::WeatherProvider> =
         Arc::new(OpenMeteoProvider::new());
+    let search_provider: Arc<dyn application::ports::WebSearchProvider> =
+        match std::env::var("SEARCH_PROVIDER")
+            .unwrap_or_else(|_| "tavily".into())
+            .as_str()
+        {
+            "bailian" => Arc::new(BailianSearchProvider::new(
+                std::env::var("BAILIAN_API_KEY").unwrap_or_default(),
+            )),
+            _ => Arc::new(TavilyProvider::new(
+                std::env::var("TAVILY_API_KEY").unwrap_or_default(),
+            )),
+        };
 
     // The MCP server only verifies tokens (TTL is unused here); keep it in sync
     // with the API server's default via the same env override.
@@ -79,12 +94,22 @@ async fn main() {
         map_provider.clone(),
         member_repo,
     ));
+    let travel_profile_repo = Arc::new(PgTravelProfileRepository::new(pool.clone()));
+    let memory_repo = Arc::new(PgMemoryRepository::new(pool.clone()));
+    let memory_search = Arc::new(KeywordMemorySearch::new(pool.clone()));
+    let memory_service = Arc::new(MemoryService::new(
+        travel_profile_repo,
+        memory_repo,
+        memory_search,
+    ));
     let runtime = Arc::new(ToolRuntime::new(
         map_provider,
         weather_provider,
+        search_provider,
         plan_service,
         point_service,
         route_service,
+        memory_service,
     ));
     let config = McpConfig::from_env().expect("invalid MCP transport configuration");
     match config.transport {

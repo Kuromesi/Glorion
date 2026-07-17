@@ -62,6 +62,7 @@ const fn scope_bit(scope: ToolScope) -> u8 {
         ToolScope::PlansRead => 1 << 3,
         ToolScope::PlansWrite => 1 << 4,
         ToolScope::PlansDelete => 1 << 5,
+        ToolScope::WebSearchRead => 1 << 6,
     }
 }
 

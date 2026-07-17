@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use chrono::NaiveDate;
+use domain::user_memory::{Memory, MemoryCategory, TravelProfile, UpsertProfileRequest};
 use domain::{
     ai_conversation::{AiConversation, AiMessage},
     error::DomainError,
@@ -15,6 +16,7 @@ use domain::{
     user::User,
     user_settings::UserSettings,
     weather::WeatherData,
+    web_search::WebSearchResult,
 };
 use uuid::Uuid;
 
@@ -251,6 +253,15 @@ pub trait MapProvider: Send + Sync {
 }
 
 #[async_trait]
+pub trait WebSearchProvider: Send + Sync {
+    async fn search(
+        &self,
+        query: &str,
+        max_results: u32,
+    ) -> Result<Vec<WebSearchResult>, DomainError>;
+}
+
+#[async_trait]
 pub trait RouteRepository: Send + Sync {
     async fn save(
         &self,
@@ -374,8 +385,12 @@ pub trait CommentRepository: Send + Sync {
 #[async_trait]
 pub trait SettingsRepository: Send + Sync {
     async fn get(&self, user_id: Uuid) -> Result<Option<UserSettings>, DomainError>;
-    async fn upsert(&self, user_id: Uuid, default_model: &str)
-    -> Result<UserSettings, DomainError>;
+    async fn upsert(
+        &self,
+        user_id: Uuid,
+        default_model: &str,
+        ai_memory_enabled: bool,
+    ) -> Result<UserSettings, DomainError>;
 }
 
 #[async_trait]
@@ -401,6 +416,56 @@ pub trait ConversationRepository: Send + Sync {
     ) -> Result<Option<AiConversation>, DomainError>;
     async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
     async fn update_summary(&self, id: Uuid, summary: Option<&str>) -> Result<(), DomainError>;
+}
+
+#[async_trait]
+pub trait TravelProfileRepository: Send + Sync {
+    async fn get(&self, user_id: Uuid) -> Result<Option<TravelProfile>, DomainError>;
+    async fn upsert(
+        &self,
+        user_id: Uuid,
+        patch: &UpsertProfileRequest,
+    ) -> Result<TravelProfile, DomainError>;
+}
+
+#[async_trait]
+pub trait MemoryRepository: Send + Sync {
+    async fn save(
+        &self,
+        user_id: Uuid,
+        category: &str,
+        content: &str,
+        tags: &[String],
+        source: &str,
+        confidence: f32,
+    ) -> Result<Memory, DomainError>;
+    async fn list_by_user(
+        &self,
+        user_id: Uuid,
+        category: Option<MemoryCategory>,
+    ) -> Result<Vec<Memory>, DomainError>;
+    async fn count_by_user(&self, user_id: Uuid) -> Result<i64, DomainError>;
+    async fn update(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+        content: &str,
+        tags: &[String],
+    ) -> Result<Memory, DomainError>;
+    async fn delete(&self, id: Uuid, user_id: Uuid) -> Result<(), DomainError>;
+}
+
+/// 记忆检索抽象。MVP 用 KeywordMemorySearch；未来加 VectorMemorySearch 实现同 trait 即可，
+/// recall_memory 工具与 build_preamble 均无需改动。
+#[async_trait]
+pub trait MemorySearch: Send + Sync {
+    async fn search(
+        &self,
+        user_id: Uuid,
+        query: &str,
+        categories: Option<Vec<MemoryCategory>>,
+        limit: i64,
+    ) -> Result<Vec<Memory>, DomainError>;
 }
 
 #[async_trait]

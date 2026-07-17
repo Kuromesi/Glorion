@@ -23,6 +23,9 @@ fn map_row(row: &PgRow) -> Result<UserSettings, DomainError> {
     Ok(UserSettings {
         user_id: row.try_get("user_id").map_err(crate::map_db_err)?,
         default_model: row.try_get("default_model").map_err(crate::map_db_err)?,
+        ai_memory_enabled: row
+            .try_get("ai_memory_enabled")
+            .map_err(crate::map_db_err)?,
         updated_at: row
             .try_get::<DateTime<Utc>, _>("updated_at")
             .map_err(crate::map_db_err)?,
@@ -48,15 +51,18 @@ impl SettingsRepository for PgSettingsRepository {
         &self,
         user_id: Uuid,
         default_model: &str,
+        ai_memory_enabled: bool,
     ) -> Result<UserSettings, DomainError> {
         let row = sqlx::query(
-            "INSERT INTO user_settings (user_id, default_model, updated_at)
-             VALUES ($1, $2, NOW())
-             ON CONFLICT (user_id) DO UPDATE SET default_model = $2, updated_at = NOW()
+            "INSERT INTO user_settings (user_id, default_model, ai_memory_enabled, updated_at) \
+             VALUES ($1, $2, $3, NOW()) \
+             ON CONFLICT (user_id) DO UPDATE SET \
+               default_model = $2, ai_memory_enabled = $3, updated_at = NOW() \
              RETURNING *",
         )
         .bind(user_id)
         .bind(default_model)
+        .bind(ai_memory_enabled)
         .fetch_one(&self.pool)
         .await
         .map_err(crate::map_db_err)?;

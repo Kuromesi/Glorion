@@ -1,6 +1,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolAvailability {
     General,
+    UserScoped,
     PlanBound,
 }
 
@@ -17,6 +18,7 @@ pub enum ToolScope {
     InteractionWrite,
     MapsRead,
     WeatherRead,
+    WebSearchRead,
     PlansRead,
     PlansWrite,
     PlansDelete,
@@ -28,6 +30,7 @@ impl ToolScope {
             Self::InteractionWrite => "interaction:write",
             Self::MapsRead => "maps:read",
             Self::WeatherRead => "weather:read",
+            Self::WebSearchRead => "web_search:read",
             Self::PlansRead => "plans:read",
             Self::PlansWrite => "plans:write",
             Self::PlansDelete => "plans:delete",
@@ -39,6 +42,7 @@ impl ToolScope {
             "interaction:write" => Some(Self::InteractionWrite),
             "maps:read" => Some(Self::MapsRead),
             "weather:read" => Some(Self::WeatherRead),
+            "web_search:read" => Some(Self::WebSearchRead),
             "plans:read" => Some(Self::PlansRead),
             "plans:write" => Some(Self::PlansWrite),
             "plans:delete" => Some(Self::PlansDelete),
@@ -92,25 +96,68 @@ impl ToolSpec {
         }
     }
 
+    const fn user_scoped(
+        name: &'static str,
+        effects: ToolEffects,
+        scope: ToolScope,
+        interactive: bool,
+        external_cost: bool,
+    ) -> Self {
+        Self {
+            name,
+            availability: ToolAvailability::UserScoped,
+            effects,
+            scope,
+            interactive,
+            external_cost,
+        }
+    }
+
     pub fn is_available(self, context: &CatalogContext) -> bool {
-        self.availability == ToolAvailability::General || context.has_plan
+        match self.availability {
+            ToolAvailability::General => true,
+            ToolAvailability::UserScoped => context.is_user,
+            ToolAvailability::PlanBound => context.has_plan,
+        }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CatalogContext {
     pub has_plan: bool,
+    pub is_user: bool,
 }
 
 pub struct ToolCatalog;
 
 impl ToolCatalog {
-    const TOOLS: [ToolSpec; 18] = [
+    const TOOLS: [ToolSpec; 22] = [
         ToolSpec::general(
             "ask_user",
             ToolEffects::Preview,
             ToolScope::InteractionWrite,
             true,
+            false,
+        ),
+        ToolSpec::user_scoped(
+            "save_memory",
+            ToolEffects::Write,
+            ToolScope::InteractionWrite,
+            false,
+            false,
+        ),
+        ToolSpec::user_scoped(
+            "update_profile",
+            ToolEffects::Write,
+            ToolScope::InteractionWrite,
+            false,
+            false,
+        ),
+        ToolSpec::user_scoped(
+            "recall_memory",
+            ToolEffects::Read,
+            ToolScope::InteractionWrite,
+            false,
             false,
         ),
         ToolSpec::plan(
@@ -232,6 +279,13 @@ impl ToolCatalog {
             false,
             true,
         ),
+        ToolSpec::general(
+            "search_web",
+            ToolEffects::Read,
+            ToolScope::WebSearchRead,
+            false,
+            true,
+        ),
     ];
 
     pub fn all() -> &'static [ToolSpec] {
@@ -257,7 +311,7 @@ mod tests {
     use super::{CatalogContext, ToolCatalog, ToolEffects, ToolScope};
 
     #[test]
-    fn catalog_contains_exactly_18_canonical_names() {
+    fn catalog_contains_exactly_22_canonical_names() {
         let names = ToolCatalog::all()
             .iter()
             .map(|spec| spec.name)
@@ -279,11 +333,15 @@ mod tests {
                 "optimize_day",
                 "preview_plan_options",
                 "reverse_geocode",
+                "recall_memory",
+                "save_memory",
                 "save_point",
                 "search_places",
                 "update_plan",
                 "update_point",
+                "update_profile",
                 "validate_plan",
+                "search_web",
             ])
         );
     }
@@ -298,10 +356,13 @@ mod tests {
 
     #[test]
     fn catalog_without_plan_contains_only_general_agent_tools() {
-        let names = ToolCatalog::available(&CatalogContext { has_plan: false })
-            .iter()
-            .map(|spec| spec.name)
-            .collect::<BTreeSet<_>>();
+        let names = ToolCatalog::available(&CatalogContext {
+            has_plan: false,
+            is_user: false,
+        })
+        .iter()
+        .map(|spec| spec.name)
+        .collect::<BTreeSet<_>>();
 
         assert_eq!(
             names,
@@ -312,15 +373,35 @@ mod tests {
                 "get_weather",
                 "reverse_geocode",
                 "search_places",
+                "search_web",
             ])
         );
     }
 
     #[test]
+    fn catalog_for_user_without_plan_contains_memory_tools() {
+        let names = ToolCatalog::available(&CatalogContext {
+            has_plan: false,
+            is_user: true,
+        })
+        .iter()
+        .map(|spec| spec.name)
+        .collect::<BTreeSet<_>>();
+
+        assert!(names.contains("save_memory"));
+        assert!(names.contains("recall_memory"));
+        assert!(names.contains("update_profile"));
+    }
+
+    #[test]
     fn catalog_with_plan_contains_all_agent_tools() {
         assert_eq!(
-            ToolCatalog::available(&CatalogContext { has_plan: true }).len(),
-            18
+            ToolCatalog::available(&CatalogContext {
+                has_plan: true,
+                is_user: true,
+            })
+            .len(),
+            22
         );
     }
 

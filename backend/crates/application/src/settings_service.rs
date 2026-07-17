@@ -77,6 +77,7 @@ impl SettingsService {
             None => Ok(UserSettings {
                 user_id,
                 default_model: self.platform_default_model.clone(),
+                ai_memory_enabled: true,
                 updated_at: chrono::Utc::now(),
             }),
         }
@@ -97,6 +98,15 @@ impl SettingsService {
             )));
         }
 
-        self.settings_repo.upsert(user_id, &req.default_model).await
+        let existing_value = self
+            .settings_repo
+            .get(user_id)
+            .await?
+            .map(|s| s.ai_memory_enabled)
+            .unwrap_or(true);
+        let memory_enabled = req.ai_memory_enabled.unwrap_or(existing_value);
+        self.settings_repo
+            .upsert(user_id, &req.default_model, memory_enabled)
+            .await
     }
 }

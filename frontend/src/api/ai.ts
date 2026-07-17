@@ -168,7 +168,7 @@ export const aiApi = {
 
   getSettings: () => client.get<ApiResponse<UserSettings>>('/users/me/settings'),
 
-  updateSettings: (data: { default_model: string }) =>
+  updateSettings: (data: { default_model: string; ai_memory_enabled?: boolean }) =>
     client.patch<ApiResponse<UserSettings>>('/users/me/settings', data),
 
   createConversation: (data: { conv_type: string; plan_id?: string; model: string }) =>

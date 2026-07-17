@@ -11,6 +11,7 @@ export interface AvailableModel {
 export interface UserSettings {
   user_id: string
   default_model: string
+  ai_memory_enabled: boolean
   updated_at: string
 }
 

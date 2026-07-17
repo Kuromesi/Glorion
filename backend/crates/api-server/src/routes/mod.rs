@@ -6,6 +6,7 @@ pub mod custom_models;
 pub mod friends;
 pub mod map;
 pub mod members;
+pub mod memory;
 pub mod plans;
 pub mod points;
 pub mod public;
