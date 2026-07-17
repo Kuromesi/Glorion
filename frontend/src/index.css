@@ -22,7 +22,7 @@
   --surface-dark-elev: #242320;
   --on-dark: #faf9f5;
   --on-dark-soft: #a09d96;
-  --success: #5db872;
+  --success: #2e7d46;
   --error: #c64545;
   --shadow: rgba(20, 20, 19, 0.1);
 
@@ -591,11 +591,22 @@ a {
   justify-content: center;
   color: #fff;
   background: #141413;
-  box-shadow: 0 10px 24px color-mix(in srgb, var(--text) 22%, transparent);
-  transition: background 0.18s var(--ease-out);
+  box-shadow: 0 10px 24px var(--shadow);
+  transition:
+    background 0.18s var(--ease-out),
+    transform 0.22s var(--ease-out),
+    box-shadow 0.22s var(--ease-out);
 }
 
-body:has(.agent-dialog-layer) .agent-fab {
+.agent-fab:hover {
+  transform: scale(1.08);
+  box-shadow:
+    0 10px 24px var(--shadow),
+    0 0 0 3px color-mix(in srgb, var(--primary) 28%, transparent);
+}
+
+/* Hide the launch FAB while any AppSheet is open (scrim present). */
+body:has(.app-sheet__scrim) .agent-fab {
   opacity: 0;
   pointer-events: none;
 }
