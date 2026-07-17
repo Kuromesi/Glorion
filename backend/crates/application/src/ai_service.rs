@@ -562,7 +562,7 @@ impl AiService {
 
             let tool_effects = effects
                 .lock()
-                .map(|guard| guard.clone())
+                .map(|mut guard| std::mem::take(&mut *guard))
                 .unwrap_or_default();
             let content = outcome.content.clone();
             let assistant_tool_calls = assistant_tool_calls(&outcome, &tool_effects);
@@ -1007,8 +1007,9 @@ fn compact_chat_history(
         )));
     }
 
-    let traces: Vec<_> = messages[recent_start..]
+    let traces: Vec<_> = messages
         .iter()
+        .filter(|message| message.role == "assistant")
         .flat_map(parse_traces_from_message)
         .collect();
     let reconciled = reconcile_traces(snapshot, &traces);
@@ -1532,6 +1533,76 @@ mod tests {
                     && content.contains("西湖")
                     && !content.contains(&stale_id.to_string())
         ));
+    }
+
+    #[test]
+    fn compact_history_replays_trace_older_than_recent_raw_tail() {
+        use crate::context::effects::ToolTrace;
+        use crate::context::snapshot::{PlanSnapshot, SnapshotPoint};
+
+        let live = Uuid::from_u128(11);
+        let mut older = test_message("assistant", "早期工具结果");
+        older.tool_calls = Some(json!({
+            "tool_effects": [ToolTrace {
+                tool: "save_point".to_string(),
+                status: crate::context::effects::TraceStatus::Ok,
+                line: "保存地点「西湖」 → day1 #1, rev 3".to_string(),
+                point_id: Some(live),
+                poi_id: Some("B0POI1".to_string()),
+                plan_rev: Some(3),
+            }]
+        }));
+        let mut messages = vec![older];
+        messages.extend((0..RECENT_HISTORY_MESSAGE_LIMIT).map(|index| {
+            test_message(
+                if index % 2 == 0 { "user" } else { "assistant" },
+                &format!("recent-{index}"),
+            )
+        }));
+        let snapshot = PlanSnapshot {
+            revision: 3,
+            plan_id: Uuid::nil(),
+            title: "杭州".to_string(),
+            cities: vec!["杭州".to_string()],
+            day_count: 1,
+            start_date: None,
+            end_date: None,
+            description: None,
+            points: vec![SnapshotPoint {
+                id: live,
+                day: 1,
+                order: 1,
+                poi: Some("B0POI1".to_string()),
+                name: "西湖".to_string(),
+                city: Some("杭州".to_string()),
+                addr: None,
+            }],
+        };
+
+        let history = compact_chat_history(&messages, None, Some(&snapshot));
+
+        assert_eq!(history.len(), RECENT_HISTORY_MESSAGE_LIMIT + 1);
+        assert!(matches!(
+            history.first(),
+            Some(Message::System { content })
+                if content.contains("<tool_history") && content.contains("西湖")
+        ));
+    }
+
+    #[test]
+    fn compact_history_only_replays_traces_from_assistant_messages() {
+        let mut user_message = test_message("user", "普通用户消息");
+        user_message.tool_calls = Some(json!({
+            "tool_effects": [crate::context::effects::ToolTrace::places_searched(
+                "不应回放",
+                &[],
+            )]
+        }));
+
+        let history = compact_chat_history(&[user_message], None, None);
+
+        assert_eq!(history.len(), 1);
+        assert!(matches!(history.first(), Some(Message::User { .. })));
     }
 
     #[test]

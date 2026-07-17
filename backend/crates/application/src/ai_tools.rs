@@ -896,6 +896,18 @@ pub struct MovePointArgs {
     pub ordered_point_ids: Option<Vec<String>>,
 }
 
+fn trace_for_move(
+    point_id: Uuid,
+    moved_point: Option<&PlanPoint>,
+    points: &[PlanPoint],
+) -> Option<crate::context::effects::ToolTrace> {
+    points
+        .iter()
+        .find(|point| point.id == point_id)
+        .or_else(|| moved_point.filter(|point| point.id == point_id))
+        .map(crate::context::effects::ToolTrace::point_moved)
+}
+
 impl Tool for MovePointTool {
     const NAME: &'static str = "move_point";
 
@@ -958,11 +970,8 @@ impl Tool for MovePointTool {
             .await
             .map_err(|e| AiToolError(e.to_string()))?;
 
-        if let Some(point) = moved_point.as_ref() {
-            crate::context::effects::record(
-                &self.effects,
-                crate::context::effects::ToolTrace::point_moved(point),
-            );
+        if let Some(trace) = trace_for_move(point_id, moved_point.as_ref(), &points) {
+            crate::context::effects::record(&self.effects, trace);
         }
         serde_json::to_string(&serde_json::json!({
             "moved_point": moved_point,
@@ -1593,6 +1602,61 @@ mod tests {
         assert_eq!(traces.len(), 1);
         assert_eq!(traces[0].tool, "search_places");
         assert!(traces[0].line.contains("西湖") && traces[0].line.contains("B0POI1"));
+    }
+
+    fn move_test_point(id: Uuid, day: i32, order: i32, revision: i32) -> PlanPoint {
+        PlanPoint {
+            id,
+            plan_id: Uuid::nil(),
+            day_index: day,
+            sort_order: order,
+            name: "西湖".into(),
+            address: None,
+            amap_poi_id: Some("B0POI1".into()),
+            city: Some("杭州".into()),
+            point_type: None,
+            longitude: Decimal::ZERO,
+            latitude: Decimal::ZERO,
+            stay_minutes: None,
+            tags: vec![],
+            photos: vec![],
+            note: None,
+            resource_version: revision,
+            created_by: Uuid::nil(),
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+            deleted_at: None,
+        }
+    }
+
+    #[test]
+    fn move_trace_uses_reordered_target_when_day_move_is_absent() {
+        let target_id = Uuid::from_u128(21);
+        let final_target = move_test_point(target_id, 1, 3, 8);
+        let other = move_test_point(Uuid::from_u128(22), 1, 1, 4);
+
+        let trace = trace_for_move(target_id, None, &[other, final_target])
+            .expect("reorder-only success records target");
+
+        assert_eq!(trace.point_id, Some(target_id));
+        assert_eq!(trace.plan_rev, Some(8));
+        assert!(trace.line.contains("day1 #3"));
+    }
+
+    #[test]
+    fn move_trace_prefers_one_final_reordered_point_for_combined_move() {
+        let target_id = Uuid::from_u128(23);
+        let day_move_result = move_test_point(target_id, 2, 1, 7);
+        let final_target = move_test_point(target_id, 2, 4, 9);
+
+        let traces: Vec<_> = trace_for_move(target_id, Some(&day_move_result), &[final_target])
+            .into_iter()
+            .collect();
+
+        assert_eq!(traces.len(), 1);
+        assert_eq!(traces[0].plan_rev, Some(9));
+        assert!(traces[0].line.contains("day2 #4"));
+        assert!(!traces[0].line.contains("day2 #1"));
     }
 
     #[tokio::test]
