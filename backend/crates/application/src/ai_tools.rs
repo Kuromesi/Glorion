@@ -908,6 +908,22 @@ fn trace_for_move(
         .map(crate::context::effects::ToolTrace::point_moved)
 }
 
+fn validate_reorder_target(
+    point_id: Uuid,
+    day_index: Option<i32>,
+    ordered_point_ids: Option<&[Uuid]>,
+) -> Result<(), AiToolError> {
+    if day_index.is_none()
+        && let Some(ordered_point_ids) = ordered_point_ids
+        && !ordered_point_ids.contains(&point_id)
+    {
+        return Err(AiToolError(
+            "point_id must be included in ordered_point_ids for a reorder-only move".to_string(),
+        ));
+    }
+    Ok(())
+}
+
 impl Tool for MovePointTool {
     const NAME: &'static str = "move_point";
 
@@ -938,8 +954,19 @@ impl Tool for MovePointTool {
             ));
         }
 
-        let ctx = OpContext::with_action_id(self.action_id, self.user_id, ActorKind::Ai);
         let point_id = parse_uuid(&args.point_id, "point_id")?;
+        let ordered_ids = args
+            .ordered_point_ids
+            .as_ref()
+            .map(|ids| {
+                ids.iter()
+                    .map(|id| parse_uuid(id, "ordered_point_ids"))
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .transpose()?;
+        validate_reorder_target(point_id, args.day_index, ordered_ids.as_deref())?;
+
+        let ctx = OpContext::with_action_id(self.action_id, self.user_id, ActorKind::Ai);
         let mut moved_point = None;
 
         if let Some(day_index) = args.day_index {
@@ -953,11 +980,7 @@ impl Tool for MovePointTool {
             );
         }
 
-        if let Some(ids) = args.ordered_point_ids {
-            let ordered_ids = ids
-                .iter()
-                .map(|id| parse_uuid(id, "ordered_point_ids"))
-                .collect::<Result<Vec<_>, _>>()?;
+        if let Some(ordered_ids) = ordered_ids {
             self.point_service
                 .reorder_points(self.plan_id, self.user_id, ordered_ids, &ctx)
                 .await
@@ -1657,6 +1680,27 @@ mod tests {
         assert_eq!(traces[0].plan_rev, Some(9));
         assert!(traces[0].line.contains("day2 #4"));
         assert!(!traces[0].line.contains("day2 #1"));
+    }
+
+    #[test]
+    fn reorder_only_requires_target_in_ordered_point_ids() {
+        let target_id = Uuid::from_u128(24);
+        let other_id = Uuid::from_u128(25);
+
+        let error = validate_reorder_target(target_id, None, Some(&[other_id]))
+            .expect_err("reorder-only call must identify the target in its order list");
+
+        assert!(error.0.contains("point_id"));
+        assert!(error.0.contains("ordered_point_ids"));
+    }
+
+    #[test]
+    fn combined_move_allows_reorder_list_without_day_moved_target() {
+        let target_id = Uuid::from_u128(26);
+        let other_id = Uuid::from_u128(27);
+
+        validate_reorder_target(target_id, Some(2), Some(&[other_id]))
+            .expect("day move already establishes the moved target");
     }
 
     #[tokio::test]
