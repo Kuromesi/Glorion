@@ -42,7 +42,7 @@ export default function InvitePage() {
                 ? '已处理'
                 : '❌'}
       </h2>
-      <p style={{ color: status === 'error' ? 'var(--accent)' : 'var(--primary)', marginTop: 12 }}>{message}</p>
+      <p style={{ color: status === 'error' ? 'var(--error)' : 'var(--primary)', marginTop: 12 }}>{message}</p>
       {status === 'idle' && (
         <div style={{ display: 'flex', justifyContent: 'center', gap: 10, marginTop: 24 }}>
           <button
@@ -68,8 +68,8 @@ export default function InvitePage() {
               padding: '0 24px',
               borderRadius: 10,
               border: 'none',
-              background: 'var(--primary)',
-              color: '#fff',
+              background: 'var(--btn-solid)',
+              color: 'var(--btn-solid-fg)',
               fontWeight: 700,
               cursor: 'pointer',
             }}
@@ -86,8 +86,8 @@ export default function InvitePage() {
             marginTop: 24,
             minHeight: 44,
             padding: '0 24px',
-            background: 'var(--primary)',
-            color: '#fff',
+            background: 'var(--btn-solid)',
+            color: 'var(--btn-solid-fg)',
             border: 'none',
             borderRadius: 10,
             cursor: 'pointer',

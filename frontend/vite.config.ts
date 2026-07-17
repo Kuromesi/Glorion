@@ -5,8 +5,11 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   test: {
+    // Default to node; component tests opt into jsdom via a per-file
+    // `// @vitest-environment jsdom` pragma. The .test.tsx glob is required or
+    // JSX component tests (AppSheet, AgentSheet) are silently never collected.
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
   },
   server: {
     port: 5173,

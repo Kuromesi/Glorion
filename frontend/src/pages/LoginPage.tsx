@@ -2,15 +2,10 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { authApi } from '../api/auth'
 import { useAuthStore } from '../stores/auth-store'
+import RevealText from '../components/RevealText'
+import { useReveal } from '../hooks/use-reveal'
 import './LoginPage.css'
 
-/**
- * Login / register page — aurora glass card design.
- *
- * The card floats over four animated color blobs that use the active
- * theme's `--primary`, `--accent`, `--info`, and `--primary-hover` tokens,
- * so the page is automatically theme-adaptive without extra logic.
- */
 export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -20,6 +15,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
   const setAuth = useAuthStore(s => s.setAuth)
+  const revealRef = useReveal<HTMLDivElement>({ immediate: true })
 
   useEffect(() => {
     if (sessionStorage.getItem('auth_expired')) {
@@ -74,98 +70,108 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="login-page">
-      {/* Aurora background — four animated blobs */}
-      <div className="login-aurora" aria-hidden>
-        <div className="login-blob login-blob--1" />
-        <div className="login-blob login-blob--2" />
-        <div className="login-blob login-blob--3" />
-        <div className="login-blob login-blob--4" />
-      </div>
-
-      {/* Glass card */}
-      <main className="login-card">
-        {/* Brand mark */}
-        <div className="login-mark" aria-hidden>
-          <svg viewBox="0 0 48 46" fill="none">
-            <path
-              fill="#fff"
-              d="M25.9 44.9c-.7.8-2 .4-2-.7V33.9a2.3 2.3 0 0 0-2.3-2.3H10.3c-.9 0-1.5-1-.9-1.8l7.5-10.5c1-1.5 0-3.6-1.9-3.6H1.2c-.9 0-1.5-1-.9-1.8L10 .5c.2-.3.6-.5.9-.5h28.9c.9 0 1.5 1 .9 1.8l-7.5 10.5c-1 1.5 0 3.6 1.9 3.6h11.4c.9 0 1.4 1 .9 1.8L25.9 44.9z"
-            />
-          </svg>
+    <div className="login-page" ref={revealRef}>
+      <main className="login-shell">
+        <div className="login-brand" data-reveal style={{ '--i': 0 } as React.CSSProperties}>
+          <span className="login-brand__mark" aria-hidden>
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 1.5 13.9 10 22.5 12 13.9 14 12 22.5 10.1 14 1.5 12l8.6-2z" />
+            </svg>
+          </span>
+          <span>Glorion</span>
         </div>
 
-        <h1 className="login-title">Glorion</h1>
-        <p className="login-tagline">Plan, pin, and explore.</p>
+        <section className="login-content">
+          <h1 className="login-title" aria-label="想去哪，说一句就好。">
+            <RevealText text="想去哪，" />
+            <br />
+            <RevealText className="login-title__accent" text="说一句就好。" start={4} />
+          </h1>
+          <p className="login-lead" data-reveal style={{ '--i': 2 } as React.CSSProperties}>
+            和同行的人一起，把一句念头变成一段真正走得成的旅程。
+          </p>
 
-        <form onSubmit={handleSubmit}>
-          <div className="login-field">
-            <input
-              className="login-field__input"
-              type="email"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              required
-              placeholder=" "
-              autoComplete="email"
-            />
-            <label className="login-field__label">邮箱</label>
-          </div>
-
-          <div className="login-field">
-            <input
-              className="login-field__input"
-              type="password"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              required
-              minLength={6}
-              placeholder=" "
-              autoComplete={isRegister ? 'new-password' : 'current-password'}
-            />
-            <label className="login-field__label">密码</label>
-          </div>
-
-          {isRegister && (
-            <div className="login-field">
+          <form className="login-form" data-reveal style={{ '--i': 3 } as React.CSSProperties} onSubmit={handleSubmit}>
+            <label className="login-field" htmlFor="login-email">
+              <span className="login-field__label">邮箱</span>
               <input
+                id="login-email"
                 className="login-field__input"
-                type="text"
-                value={displayName}
-                onChange={e => setDisplayName(e.target.value)}
+                type="email"
+                value={email}
+                onChange={e => setEmail(e.target.value)}
                 required
-                placeholder=" "
-                autoComplete="nickname"
+                placeholder="name@example.com"
+                autoComplete="email"
               />
-              <label className="login-field__label">昵称</label>
-            </div>
-          )}
+            </label>
 
-          {error && <p className="login-error">{error}</p>}
+            <label className="login-field" htmlFor="login-password">
+              <span className="login-field__label">密码</span>
+              <input
+                id="login-password"
+                className="login-field__input"
+                type="password"
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                required
+                minLength={6}
+                placeholder={isRegister ? '至少 6 位' : '输入密码'}
+                autoComplete={isRegister ? 'new-password' : 'current-password'}
+              />
+            </label>
 
-          <button type="submit" className="login-btn" disabled={loading}>
-            {loading ? '处理中...' : isRegister ? '注册' : '登录'}
+            {isRegister ? (
+              <label className="login-field" htmlFor="login-name">
+                <span className="login-field__label">昵称</span>
+                <input
+                  id="login-name"
+                  className="login-field__input"
+                  type="text"
+                  value={displayName}
+                  onChange={e => setDisplayName(e.target.value)}
+                  required
+                  placeholder="旅途里怎么称呼你"
+                  autoComplete="nickname"
+                />
+              </label>
+            ) : null}
+
+            {error ? (
+              <p className="login-error" role="alert">
+                {error}
+              </p>
+            ) : null}
+
+            <button type="submit" className="login-btn" disabled={loading}>
+              {loading ? '处理中...' : isRegister ? '注册' : '登录'}
+            </button>
+          </form>
+
+          <button
+            type="button"
+            className="login-toggle"
+            data-reveal
+            style={{ '--i': 4 } as React.CSSProperties}
+            onClick={() => {
+              setIsRegister(!isRegister)
+              setError('')
+            }}
+          >
+            {isRegister ? (
+              <>
+                已有账号？<b>登录</b>
+              </>
+            ) : (
+              <>
+                还没有账号？<b>注册</b>
+              </>
+            )}
           </button>
-        </form>
+        </section>
 
-        <button
-          className="login-toggle"
-          onClick={() => {
-            setIsRegister(!isRegister)
-            setError('')
-          }}
-        >
-          {isRegister ? (
-            <>已有账号？<b>登录</b></>
-          ) : (
-            <>还没有账号？<b>注册</b></>
-          )}
-        </button>
-
-        <p className="login-footer">
-          登录即表示同意{' '}
-          <a href="/terms">服务条款</a> 和{' '}
-          <a href="/privacy">隐私政策</a>
+        <p className="login-footer" data-reveal style={{ '--i': 5 } as React.CSSProperties}>
+          登录即表示同意 <a href="/terms">服务条款</a> 和 <a href="/privacy">隐私政策</a>
         </p>
       </main>
     </div>

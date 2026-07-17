@@ -42,38 +42,38 @@ beforeEach(() => stubEnv())
 afterEach(() => vi.unstubAllGlobals())
 
 describe('getStoredTheme', () => {
-  it('defaults to warmth + OS light preference on first run', () => {
-    expect(getStoredTheme()).toEqual({ palette: 'warmth', mode: 'light' })
+  it('defaults to claude + OS light preference on first run', () => {
+    expect(getStoredTheme()).toEqual({ palette: 'claude', mode: 'light' })
   })
 
   it('honors the OS dark preference when nothing is stored', () => {
     stubEnv(true)
-    expect(getStoredTheme()).toEqual({ palette: 'warmth', mode: 'dark' })
+    expect(getStoredTheme()).toEqual({ palette: 'claude', mode: 'dark' })
   })
 
-  it('reads a saved palette + mode', () => {
-    store['theme-palette'] = 'ocean'
+  it('reads a saved mode', () => {
+    store['theme-palette'] = 'claude'
     store['theme-mode'] = 'dark'
-    expect(getStoredTheme()).toEqual({ palette: 'ocean', mode: 'dark' })
+    expect(getStoredTheme()).toEqual({ palette: 'claude', mode: 'dark' })
   })
 
-  it('migrates the legacy `theme` key into mode, defaulting palette to warmth', () => {
+  it('migrates the legacy `theme` key into mode, defaulting palette to claude', () => {
     store['theme'] = 'dark'
-    expect(getStoredTheme()).toEqual({ palette: 'warmth', mode: 'dark' })
+    expect(getStoredTheme()).toEqual({ palette: 'claude', mode: 'dark' })
   })
 
-  it('falls back to warmth for an unknown palette id', () => {
-    store['theme-palette'] = 'neon'
+  it('migrates a retired palette id (warmth/ocean/sunset) to claude', () => {
+    store['theme-palette'] = 'ocean'
     store['theme-mode'] = 'light'
-    expect(getStoredTheme().palette).toBe('warmth')
+    expect(getStoredTheme().palette).toBe('claude')
   })
 })
 
 describe('setTheme', () => {
   it('persists both keys and clears the legacy key', () => {
     store['theme'] = 'light'
-    setTheme({ palette: 'sunset', mode: 'dark' })
-    expect(store['theme-palette']).toBe('sunset')
+    setTheme({ palette: 'claude', mode: 'dark' })
+    expect(store['theme-palette']).toBe('claude')
     expect(store['theme-mode']).toBe('dark')
     expect('theme' in store).toBe(false)
   })
@@ -81,19 +81,21 @@ describe('setTheme', () => {
 
 describe('applyTheme', () => {
   it('injects the palette tokens as CSS vars and sets data attributes', () => {
-    applyTheme({ palette: 'ocean', mode: 'dark' })
-    expect(cssVars['--primary']).toBe(palettes.ocean.dark.primary)
-    expect(cssVars['--bg']).toBe(palettes.ocean.dark.bg)
-    expect(cssVars['--text-muted']).toBe(palettes.ocean.dark.textMuted)
+    applyTheme({ palette: 'claude', mode: 'dark' })
+    expect(cssVars['--primary']).toBe(palettes.claude.dark.primary)
+    expect(cssVars['--bg']).toBe(palettes.claude.dark.bg)
+    expect(cssVars['--text-muted']).toBe(palettes.claude.dark.textMuted)
+    expect(cssVars['--btn-solid']).toBe(palettes.claude.dark.btnSolid)
+    expect(cssVars['--surface-dark']).toBe(palettes.claude.dark.surfaceDark)
     expect(attrs['data-theme']).toBe('dark')
-    expect(attrs['data-palette']).toBe('ocean')
+    expect(attrs['data-palette']).toBe('claude')
   })
 })
 
 describe('getActiveColors', () => {
   it('returns the resolved token set for the stored theme', () => {
-    store['theme-palette'] = 'sunset'
+    store['theme-palette'] = 'claude'
     store['theme-mode'] = 'light'
-    expect(getActiveColors()).toEqual(palettes.sunset.light)
+    expect(getActiveColors()).toEqual(palettes.claude.light)
   })
 })

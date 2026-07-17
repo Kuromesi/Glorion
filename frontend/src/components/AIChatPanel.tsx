@@ -441,15 +441,14 @@ export default function AIChatPanel({
 
   return (
     <section className="ai-chat-shell" aria-label="AI 旅行规划助手">
-      <div className="ai-chat-shell__grabber" aria-hidden="true" />
       <header className="ai-chat-header">
         <span className="ai-chat-header__mark" aria-hidden="true">
-          <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8">
-            <path d="M4 4h12v10H9l-4 3V4Z" />
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff">
+            <path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z" />
           </svg>
         </span>
         <div className="ai-chat-header__identity">
-          <strong>Glorion 规划搭档</strong>
+          <strong>Glorion 规划助手</strong>
           <span>{plan.title}</span>
         </div>
         {models.length > 0 ? (
@@ -504,7 +503,9 @@ export default function AIChatPanel({
               key={i}
               className={`ai-chat-message-row ai-chat-message-row--${msg.role === 'user' ? 'user' : 'assistant'}`}
             >
-              <div className={`ai-chat-message ai-chat-message--${msg.role === 'user' ? 'user' : 'assistant'}`}>
+              <div
+                className={`ai-chat-message ai-chat-message--${msg.role === 'user' ? 'user' : 'assistant'}${msg.streaming ? ' is-streaming' : ''}`}
+              >
                 {msg.role === 'user' ? (
                   msg.text
                 ) : (
@@ -667,7 +668,7 @@ export default function AIChatPanel({
               }
             }}
             placeholder="继续调整，或说说你想怎样旅行…"
-            rows={2}
+            rows={1}
           />
           <div className="ai-chat-composer__tools">
             <span>Enter 发送 · Shift + Enter 换行</span>

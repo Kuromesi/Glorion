@@ -6,7 +6,7 @@ use axum::{
     Json,
     extract::{Path, State},
 };
-use domain::plan_route::CalculateRouteRequest;
+use domain::plan_route::{CalculateRouteRequest, CalculateSegmentRequest};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -18,6 +18,24 @@ pub async fn calculate_route(
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
     let route = svc.calculate_route(plan_id, user_id, req).await?;
     Ok(ApiCreated(route))
+}
+
+pub async fn calculate_segment(
+    State(svc): State<Arc<RouteService>>,
+    AuthUser(user_id): AuthUser,
+    Path(plan_id): Path<Uuid>,
+    Json(req): Json<CalculateSegmentRequest>,
+) -> Result<impl axum::response::IntoResponse, ApiError> {
+    let result = svc
+        .calculate_segment(
+            plan_id,
+            user_id,
+            req.from_point_id,
+            req.to_point_id,
+            req.mode,
+        )
+        .await?;
+    Ok(ApiResponse(result))
 }
 
 pub async fn get_routes(

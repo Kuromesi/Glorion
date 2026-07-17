@@ -22,6 +22,7 @@ interface Props {
   onDeleteDay: (dayIndex: number) => void
   /** Broadcast this client's focus when a point row is hovered. */
   setFocus: (pointId: string | null) => void
+  forceExpanded?: boolean
 }
 
 function addDaysLabel(startISO: string | null, offset: number): string | null {
@@ -49,6 +50,7 @@ export default function PlanDrawer({
   onAddDay,
   onDeleteDay,
   setFocus,
+  forceExpanded = false,
 }: Props) {
   const [expanded, setExpanded] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -61,6 +63,7 @@ export default function PlanDrawer({
   }, [plan.day_count])
 
   const days = groupByDay(points, plan.day_count)
+  const isExpanded = forceExpanded || expanded
 
   const currentDayOf = (pointId: string): number => {
     for (let i = 0; i < days.length; i++) {
@@ -117,6 +120,7 @@ export default function PlanDrawer({
 
   return (
     <div
+      className={`plan-drawer${forceExpanded ? ' plan-drawer--workspace' : ''}`}
       style={{
         background: 'var(--surface)',
         borderRadius: '24px 24px 0 0',
@@ -124,9 +128,9 @@ export default function PlanDrawer({
         position: 'relative',
         zIndex: 15,
         boxShadow: '0 -8px 30px rgba(0,0,0,0.06)',
-        flex: expanded ? '0 1 auto' : '0 0 auto',
-        maxHeight: expanded ? '62vh' : undefined,
-        overflow: expanded ? 'auto' : 'hidden',
+        flex: isExpanded ? '0 1 auto' : '0 0 auto',
+        maxHeight: isExpanded ? '62vh' : undefined,
+        overflow: isExpanded ? 'auto' : 'hidden',
         transition: 'flex 0.3s ease',
         display: 'flex',
         flexDirection: 'column',
@@ -136,7 +140,7 @@ export default function PlanDrawer({
       <div style={{ width: 36, height: 4, background: 'var(--text-faint)', borderRadius: 2, margin: '10px auto 0' }} />
 
       {/* ---- PEEK ---- */}
-      {!expanded && (
+      {!isExpanded && (
         <button
           type="button"
           aria-label="展开行程"
@@ -164,7 +168,7 @@ export default function PlanDrawer({
       )}
 
       {/* ---- EXPANDED ---- */}
-      {expanded && (
+      {isExpanded && (
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
           {/* Header */}
           <div
@@ -191,20 +195,22 @@ export default function PlanDrawer({
                 {plan.day_count} 天 · {points.length} 标点
               </small>
             </span>
-            <button
-              aria-label="收起行程"
-              onClick={() => setExpanded(false)}
-              style={{
-                fontSize: 12,
-                color: 'var(--text-muted)',
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer',
-                padding: 6,
-              }}
-            >
-              收起 ↓
-            </button>
+            {!forceExpanded && (
+              <button
+                aria-label="收起行程"
+                onClick={() => setExpanded(false)}
+                style={{
+                  fontSize: 12,
+                  color: 'var(--text-muted)',
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  padding: 6,
+                }}
+              >
+                收起 ↓
+              </button>
+            )}
           </div>
 
           {/* Scrollable day cards */}

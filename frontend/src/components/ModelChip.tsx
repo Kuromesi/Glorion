@@ -35,7 +35,7 @@ export default function ModelChip({ models, currentModel, defaultModel, onChange
     if (model.is_custom) return 'var(--accent)'
     if (model.provider === 'Anthropic') return 'var(--primary)'
     if (model.provider === 'OpenAI') return 'var(--info)'
-    return 'var(--accent)'
+    return 'var(--text-faint)'
   }
 
   return (

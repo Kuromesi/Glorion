@@ -1,5 +1,7 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, type CSSProperties } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
+import RevealText from '../components/RevealText'
+import { useReveal } from '../hooks/use-reveal'
 import { useAuthStore } from '../stores/auth-store'
 import { canAccessAdmin } from '../lib/admin-access'
 import { authApi } from '../api/auth'
@@ -10,7 +12,6 @@ import { useAiModels, useAiSettings, useSetDefaultModelCache } from '../hooks/us
 import ModelSelector from '../components/ModelSelector'
 import type { CustomModel } from '../types/settings'
 import { useThemeStore } from '../stores/theme-store'
-import { paletteList } from '../utils/themes'
 import './tab-page.css'
 import './SettingsPage.css'
 
@@ -26,6 +27,7 @@ function StatCard({ value, label, tone }: { value: number; label: string; tone?:
 }
 
 export default function SettingsPage() {
+  const revealRef = useReveal<HTMLDivElement>({ immediate: true })
   const navigate = useNavigate()
   const { user, token, setAuth, logout } = useAuthStore()
 
@@ -44,7 +46,7 @@ export default function SettingsPage() {
   const { data: aiSettings } = useAiSettings()
   const selectedModel = aiSettings?.default_model ?? ''
   const setDefaultModelCache = useSetDefaultModelCache()
-  const { palette, mode, setPalette, toggleMode } = useThemeStore()
+  const { mode, toggleMode } = useThemeStore()
 
   useEffect(() => {
     customModelsApi
@@ -69,16 +71,18 @@ export default function SettingsPage() {
 
   return (
     <div className="tab-page">
-      <div className="tab-page__shell settings-page">
+      <div className="tab-page__shell settings-page" ref={revealRef}>
         <header className="tab-page__head">
-          <div>
+          <div data-reveal style={{ '--i': 0 } as CSSProperties}>
             <p className="tab-page__kicker">账户与偏好</p>
-            <h1 className="tab-page__title">我的</h1>
+            <h1 className="tab-page__title">
+              <RevealText text="我的" />
+            </h1>
           </div>
         </header>
 
         {/* Profile card */}
-        <div className="tab-card settings-profile">
+        <div className="tab-card settings-profile" data-reveal style={{ '--i': 1 } as CSSProperties}>
           <div className="settings-profile__top">
             <div className="tab-page__avatar settings-profile__avatar">
               {user?.avatar_url ? (
@@ -110,47 +114,23 @@ export default function SettingsPage() {
         </div>
 
         {/* Travel stats */}
-        <div className="settings-stats">
+        <div className="settings-stats" data-reveal style={{ '--i': 2 } as CSSProperties}>
           <StatCard value={plans.length} label="规划" />
           <StatCard value={cityCount} label="城市" tone="var(--accent)" />
           <StatCard value={dayTotal} label="天旅程" tone="var(--info)" />
           <StatCard value={publicCount} label="已公开" tone="var(--primary-hover)" />
         </div>
 
-        {/* Theme palette picker */}
-        <div className="tab-sec">
-          <h2>主题配色</h2>
-        </div>
-        <div className="tab-card settings-palette">
-          {paletteList.map(p => {
-            const active = p.id === palette
-            return (
-              <button
-                key={p.id}
-                onClick={() => setPalette(p.id)}
-                aria-label={`切换到${p.name}配色`}
-                aria-pressed={active}
-                className={`settings-palette__swatch${active ? ' is-active' : ''}`}
-              >
-                <span className="settings-palette__dots" aria-hidden="true">
-                  <span style={{ background: p.light.primary }} />
-                  <span style={{ background: p.light.accent }} />
-                  <span style={{ background: p.light.info }} />
-                </span>
-                <span className="settings-palette__name">{p.name}</span>
-              </button>
-            )
-          })}
-        </div>
-
-        {/* Appearance — dark mode toggle */}
-        <div className="tab-sec">
+        {/* Appearance — dark mode toggle (heading + toggle share one reveal beat) */}
+        <div className="tab-sec" data-reveal style={{ '--i': 3 } as CSSProperties}>
           <h2>外观</h2>
         </div>
         <button
           onClick={toggleMode}
           aria-label={mode === 'dark' ? '切换到浅色模式' : '切换到深色模式'}
           className="tab-card settings-row settings-row--button"
+          data-reveal
+          style={{ '--i': 3 } as CSSProperties}
         >
           <span className="settings-row__label">{mode === 'dark' ? '深色模式' : '浅色模式'}</span>
           <span className={`settings-toggle${mode === 'dark' ? ' is-on' : ''}`} aria-hidden="true">
@@ -159,7 +139,7 @@ export default function SettingsPage() {
         </button>
 
         {models.length > 0 && (
-          <div className="settings-model">
+          <div className="settings-model" data-reveal style={{ '--i': 4 } as CSSProperties}>
             <ModelSelector
               models={[
                 ...models,
@@ -182,7 +162,12 @@ export default function SettingsPage() {
 
         {/* Admin entry — only visible to active admins */}
         {canAccessAdmin(user) && (
-          <Link to="/admin" className="tab-card settings-row settings-row--link">
+          <Link
+            to="/admin"
+            className="tab-card settings-row settings-row--link"
+            data-reveal
+            style={{ '--i': 5 } as CSSProperties}
+          >
             <span className="settings-row__label">管理后台</span>
             <span className="settings-row__chevron">→</span>
           </Link>
@@ -195,6 +180,8 @@ export default function SettingsPage() {
             navigate('/login')
           }}
           className="tab-card settings-row settings-row--button settings-logout"
+          data-reveal
+          style={{ '--i': 6 } as CSSProperties}
         >
           退出登录
         </button>

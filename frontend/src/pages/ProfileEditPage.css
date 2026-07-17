@@ -23,12 +23,11 @@
   height: 38px;
   display: grid;
   place-items: center;
-  border: 1px solid var(--glass-edge);
+  border: 1px solid var(--border);
   border-radius: 50%;
-  background: var(--tab-glass);
+  background: var(--surface);
   color: var(--text);
   cursor: pointer;
-  backdrop-filter: blur(16px);
   transition: transform 0.18s var(--ease-out);
 }
 
@@ -111,7 +110,7 @@
 
 .profile-edit-page__avatar-error {
   margin-top: 6px;
-  color: var(--accent);
+  color: var(--error);
   font-size: 11px;
 }
 
@@ -149,7 +148,7 @@
   width: 100%;
   border: 1px solid var(--border);
   border-radius: 13px;
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  background: var(--surface);
   color: var(--text);
   padding: 13px 14px;
   outline: none;
@@ -174,7 +173,7 @@
 
 .profile-edit-field input[aria-invalid='true'],
 .profile-edit-field textarea[aria-invalid='true'] {
-  border-color: var(--accent);
+  border-color: var(--error);
 }
 
 .profile-edit-field__count {
@@ -188,7 +187,7 @@
 .profile-edit-field__error {
   display: block;
   margin-top: 5px;
-  color: var(--accent);
+  color: var(--error);
   font-size: 11px;
 }
 
@@ -196,8 +195,8 @@
   margin: 16px 0 0;
   padding: 11px 13px;
   border-radius: 12px;
-  background: var(--accent-10);
-  color: var(--accent);
+  background: color-mix(in srgb, var(--error) 10%, transparent);
+  color: var(--error);
   font-size: 12px;
 }
 
@@ -218,20 +217,19 @@
 
 .profile-edit-form__save {
   border: 0;
-  background: var(--primary);
-  color: #fff;
-  box-shadow: 0 10px 22px color-mix(in srgb, var(--primary) 20%, transparent);
+  background: var(--btn-solid);
+  color: var(--btn-solid-fg);
 }
 
 .profile-edit-form__save:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: 0.4;
 }
 
 .profile-edit-form__cancel {
-  border: 1px solid var(--primary);
+  border: 1px solid var(--border);
   background: transparent;
-  color: var(--primary);
+  color: var(--text);
 }
 
 .profile-edit-form__privacy {

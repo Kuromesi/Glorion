@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { plansApi } from '../api/plans'
 import { usePlans, usePlansCache } from '../hooks/use-plans'
@@ -6,11 +6,29 @@ import type { TripPlan } from '../types/api'
 import { useAuthStore } from '../stores/auth-store'
 import Modal from '../components/Modal'
 import { useToast } from '../components/toast-context'
+import { useReveal } from '../hooks/use-reveal'
+import RevealText from '../components/RevealText'
 import { greeting } from '../utils/greeting'
 import { PlanListSkeleton } from '../components/Skeleton'
 import PlanJournalCard from '../components/plans/PlanJournalCard'
+import JourneyHero from '../components/plans/JourneyHero'
+import { journeyPhaseFor } from '../components/plans/journey-phase'
 import './tab-page.css'
 import './PlansPage.css'
+
+function todayLabel(now = new Date()): string {
+  const week = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][now.getDay()]
+  return `${now.getMonth() + 1} 月 ${now.getDate()} 日 · ${week}`
+}
+
+function plansLead(plans: TripPlan[], ownerId: string | undefined, hasLiveJourney: boolean): string {
+  const drafts = plans.filter(plan => plan.owner_id === ownerId && plan.visibility === 'private').length
+  if (hasLiveJourney) {
+    return `一段旅程正在进行，${drafts} 份草稿等你继续。`
+  }
+  if (plans.length === 0) return '从一句想法开始，把下一段旅程慢慢写下来。'
+  return `${plans.length} 段旅程已经收好，${drafts} 份草稿等你继续。`
+}
 
 export default function PlansPage() {
   const { data: plans = [], isLoading: loading, isError } = usePlans()
@@ -23,10 +41,22 @@ export default function PlansPage() {
   const navigate = useNavigate()
   const { user } = useAuthStore()
   const { showToast } = useToast()
+  const revealRef = useReveal<HTMLDivElement>({ immediate: true })
 
   useEffect(() => {
     if (isError) showToast('规划列表加载失败', 'error')
   }, [isError, showToast])
+
+  // The single in-progress / imminent owned trip earns the dark hero; it's then
+  // lifted out of the ordinary list below so it isn't shown twice.
+  const { heroPlan, heroPhase, listPlans } = useMemo(() => {
+    for (const p of plans) {
+      if (p.owner_id !== user?.id) continue
+      const phase = journeyPhaseFor(p)
+      if (phase) return { heroPlan: p, heroPhase: phase, listPlans: plans.filter(x => x.id !== p.id) }
+    }
+    return { heroPlan: null, heroPhase: null, listPlans: plans }
+  }, [plans, user?.id])
 
   const handleCreate = async () => {
     const title = createTitle.trim()
@@ -67,60 +97,72 @@ export default function PlansPage() {
   }
 
   const initial = (user?.display_name || '用')[0]
+  const name = user?.display_name || '朋友'
 
   return (
     <main className="tab-page plans-page">
-      <div className="tab-page__shell">
+      <div className="tab-page__shell" ref={revealRef}>
         <header className="plans-page__header">
-          <div className="tab-page__head">
-            <div>
-              <p className="tab-page__kicker">{greeting()}</p>
-              <h1 className="tab-page__title">我的规划</h1>
-            </div>
-            <div className="tab-page__avatar" aria-label="当前用户">
-              {user?.avatar_url ? <img src={user.avatar_url} alt={`${user.display_name}的头像`} /> : initial}
-            </div>
+          <div className="plans-page__greet" data-reveal style={{ '--i': 0 } as CSSProperties}>
+            <p className="plans-page__eyebrow">{todayLabel()}</p>
+            <h1 className="plans-page__hello">
+              <RevealText text={`${greeting()}，`} />
+              <RevealText text={name} start={greeting().length + 1} />
+            </h1>
+            <p className="plans-page__lead">{plansLead(plans, user?.id, heroPhase?.live === true)}</p>
           </div>
-          <div className="plans-page__actions">
-            <span className="plans-page__count">
-              <strong>{loading ? '—' : plans.length}</strong> 个规划
-            </span>
-            <button
-              type="button"
-              className="plans-page__create"
-              aria-label="新建规划"
-              onClick={() => setShowCreateModal(true)}
-            >
-              <svg viewBox="0 0 20 20" aria-hidden="true">
-                <path d="M10 4v12M4 10h12" />
-              </svg>
-              新建
-            </button>
+          <div className="plans-page__avatar" aria-label="当前用户">
+            {user?.avatar_url ? <img src={user.avatar_url} alt={`${user.display_name}的头像`} /> : initial}
           </div>
         </header>
 
+        {heroPlan && heroPhase ? (
+          <div data-reveal style={{ '--i': 1 } as CSSProperties}>
+            <JourneyHero plan={heroPlan} phase={heroPhase} onOpen={() => navigate(`/plans/${heroPlan.id}/edit`)} />
+          </div>
+        ) : null}
+
+        <div className="plans-page__secline" data-reveal style={{ '--i': 2 } as CSSProperties}>
+          <h2>我的规划</h2>
+          <span className="plans-page__count">{loading ? '—' : `${plans.length} 个`}</span>
+          <button
+            type="button"
+            className="plans-page__new"
+            aria-label="新建规划"
+            onClick={() => setShowCreateModal(true)}
+          >
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M10 4v12M4 10h12" />
+            </svg>
+            新建
+          </button>
+        </div>
+
         {loading ? (
           <PlanListSkeleton count={3} />
-        ) : plans.length === 0 ? (
-          <div className="plans-page__empty">
+        ) : listPlans.length === 0 ? (
+          <div className="plans-page__empty" data-reveal style={{ '--i': 3 } as CSSProperties}>
             <svg viewBox="0 0 48 48" aria-hidden="true">
               <path d="m5 10 11-5 16 6 11-5v32l-11 5-16-6-11 5zM16 5v32M32 11v32" />
               <path d="M21 19c4-4 7 4 11 0" />
             </svg>
-            <p>还没有规划，点上方「新建」或右下角问 Glorion 开始</p>
+            <p>
+              {heroPlan
+                ? '暂无其他规划，点上方「新建」或问 Glorion 开始'
+                : '还没有规划，点上方「新建」或问 Glorion 开始一段旅程'}
+            </p>
           </div>
         ) : (
           <section className="plans-page__list" aria-label="规划列表">
-            {plans.map((plan, index) => (
-              <PlanJournalCard
-                key={plan.id}
-                plan={plan}
-                featured={index === 0}
-                index={index}
-                isOwner={plan.owner_id === user?.id}
-                onOpen={() => navigate(`/plans/${plan.id}/edit`)}
-                onDelete={() => handleDelete(plan.id)}
-              />
+            {listPlans.map((plan, index) => (
+              <div key={plan.id} data-reveal style={{ '--i': 3 + index } as CSSProperties}>
+                <PlanJournalCard
+                  plan={plan}
+                  isOwner={plan.owner_id === user?.id}
+                  onOpen={() => navigate(`/plans/${plan.id}/edit`)}
+                  onDelete={() => handleDelete(plan.id)}
+                />
+              </div>
             ))}
           </section>
         )}

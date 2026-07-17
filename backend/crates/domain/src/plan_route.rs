@@ -63,6 +63,13 @@ pub struct CalculateRouteRequest {
     pub mode: RouteMode,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct CalculateSegmentRequest {
+    pub from_point_id: Uuid,
+    pub to_point_id: Uuid,
+    pub mode: RouteMode,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct RouteCalculationResult {
     pub distance_meters: i32,

@@ -15,6 +15,14 @@ export function formatDistance(meters: number): string {
   return `${(meters / 1000).toFixed(1)} km`
 }
 
+export function formatDuration(seconds: number): string {
+  const totalMin = Math.max(1, Math.round(seconds / 60))
+  if (totalMin < 60) return `${totalMin} 分钟`
+  const h = Math.floor(totalMin / 60)
+  const m = totalMin % 60
+  return m === 0 ? `${h} 小时` : `${h} 小时 ${m} 分钟`
+}
+
 // Total great-circle distance along an ordered list of points (metres). Segments
 // with a non-finite coordinate are skipped.
 export function planWalkingMeters(points: PendingAiPoint[]): number {

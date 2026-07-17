@@ -15,7 +15,10 @@
 }
 
 .input-field--error {
-  border-color: var(--accent);
+  border-color: var(--error);
+}
+.input-field--error:focus {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--error) 15%, transparent);
 }
 
 .input-helper {
@@ -25,5 +28,5 @@
 
 .input-error {
   font-size: var(--text-sm);
-  color: var(--accent);
+  color: var(--error);
 }

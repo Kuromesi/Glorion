@@ -6,8 +6,7 @@ import PlanEditPage from './pages/PlanEditPage'
 import InvitePage from './pages/InvitePage'
 import AdminPage from './pages/AdminPage'
 import ExploreDetailPage from './pages/ExploreDetailPage'
-// TODO: re-enable once polished
-// import ExplorePage from './pages/ExplorePage'
+import ExplorePage from './pages/ExplorePage'
 import ProfilePage from './pages/ProfilePage'
 import ProfileEditPage from './pages/ProfileEditPage'
 import SettingsPage from './pages/SettingsPage'
@@ -32,6 +31,7 @@ const router = createBrowserRouter(
         }
       >
         <Route path="/plans" element={<PlansPage />} />
+        <Route path="/explore" element={<ExplorePage />} />
         <Route path="/friends" element={<FriendsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
       </Route>
@@ -43,8 +43,6 @@ const router = createBrowserRouter(
           </ProtectedRoute>
         }
       />
-      {/* TODO: re-enable once polished */}
-      {/* <Route path="/explore" element={<ExplorePage />} /> */}
       <Route
         path="/u/:userId"
         element={

@@ -69,7 +69,7 @@ async fn main() {
     let point_service = Arc::new(PointService::new(
         point_repo.clone(),
         plan_repo.clone(),
-        member_repo,
+        member_repo.clone(),
         connection_repo,
     ));
     let route_service = Arc::new(RouteService::new(
@@ -77,6 +77,7 @@ async fn main() {
         plan_repo,
         point_repo,
         map_provider.clone(),
+        member_repo,
     ));
     let runtime = Arc::new(ToolRuntime::new(
         map_provider,

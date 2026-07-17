@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Glorion · Claude 风格重构方向</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Noto+Serif+SC:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --canvas:#faf9f5; --surface-soft:#f5f0e8; --surface-card:#efe9de; --cream-strong:#e8e0d2;
+    --ink:#141413; --body:#3d3d3a; --body-strong:#252523; --muted:#6c6a64; --muted-soft:#8e8b82;
+    --hairline:#e6dfd8; --hairline-soft:#ebe6df;
+    --coral:#cc785c; --coral-active:#a9583e;
+    --dark:#181715; --dark-elev:#252320; --dark-soft:#1f1e1b; --on-dark:#faf9f5; --on-dark-soft:#a09d96;
+    --teal:#5db8a6; --success:#5db872; --amber:#e8a55a;
+    --serif:"Noto Serif SC","Newsreader",Georgia,serif;
+    --latin-serif:"Newsreader",Georgia,serif;
+    --body-font:"Inter",-apple-system,system-ui,sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{
+    background:#2c2a26;
+    font-family:var(--body-font);
+    color:#e8e4da;
+    padding:48px 32px 64px;
+    -webkit-font-smoothing:antialiased;
+  }
+  .page-head{max-width:1240px;margin:0 auto 40px;}
+  .page-head h1{font-family:var(--latin-serif);font-weight:400;font-size:40px;letter-spacing:-1px;color:#faf9f5;}
+  .page-head p{margin-top:10px;color:#a8a298;font-size:15px;max-width:640px;line-height:1.6;}
+  .row{display:flex;gap:44px;justify-content:center;flex-wrap:wrap;max-width:1300px;margin:0 auto;}
+  .col{display:flex;flex-direction:column;align-items:center;gap:18px;}
+  .col-label{text-align:center;max-width:360px;}
+  .col-label .tag{font-family:var(--body-font);font-size:11px;font-weight:600;letter-spacing:1.6px;text-transform:uppercase;color:var(--coral);}
+  .col-label h2{font-family:var(--latin-serif);font-weight:400;font-size:26px;color:#faf9f5;margin-top:6px;letter-spacing:-0.4px;}
+  .col-label p{color:#9d978d;font-size:13px;line-height:1.55;margin-top:8px;}
+
+  /* Phone frame */
+  .phone{
+    width:390px;height:800px;border-radius:44px;background:#000;
+    padding:10px;box-shadow:0 40px 80px -20px rgba(0,0,0,.55);position:relative;
+  }
+  .screen{
+    width:100%;height:100%;border-radius:36px;overflow:hidden;position:relative;
+    background:var(--canvas);display:flex;flex-direction:column;
+  }
+  .notch{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:120px;height:26px;background:#000;border-radius:0 0 16px 16px;z-index:40;}
+  .statusbar{height:44px;display:flex;align-items:flex-end;justify-content:space-between;padding:0 26px 4px;font-size:13px;font-weight:600;color:var(--ink);flex-shrink:0;}
+  .scroll{flex:1;overflow:hidden;position:relative;}
+  .scroll-inner{padding:8px 20px 24px;}
+
+  /* tab bar shared */
+  .tabbar{height:76px;flex-shrink:0;display:flex;justify-content:space-around;align-items:flex-start;padding-top:12px;
+    background:color-mix(in srgb,var(--canvas) 88%,transparent);backdrop-filter:blur(14px);border-top:1px solid var(--hairline);}
+  .tab{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:11px;font-weight:500;color:var(--muted-soft);}
+  .tab.active{color:var(--coral);}
+  .tab svg{width:24px;height:24px;}
+
+  .eyebrow{font-size:11px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted-soft);}
+  .serif{font-family:var(--serif);font-weight:600;}
+  .mono-num{font-family:var(--latin-serif);font-weight:400;font-style:italic;}
+
+  /* status pills */
+  .pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:4px 11px;border-radius:999px;}
+  .pill-live{background:color-mix(in srgb,var(--coral) 14%,var(--canvas));color:var(--coral-active);}
+  .pill-draft{background:var(--surface-card);color:var(--muted);}
+  .pill-public{background:color-mix(in srgb,var(--teal) 18%,var(--canvas));color:#2f7d6f;}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--coral);}
+
+  /* ============ DIRECTION A ============ */
+  .a-head{padding:14px 0 20px;}
+  .a-head .eyebrow{margin-bottom:8px;}
+  .a-head h1{font-family:var(--serif);font-weight:600;font-size:30px;line-height:1.2;letter-spacing:-0.5px;color:var(--ink);}
+  .a-head .sub{margin-top:8px;color:var(--muted);font-size:14px;}
+  .a-ai{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0 22px;padding:15px 18px;border:1px solid var(--hairline);border-radius:12px;background:var(--canvas);}
+  .a-ai .txt{font-size:14px;color:var(--body);}
+  .a-ai .txt b{color:var(--ink);font-weight:600;}
+  .a-ai-btn{background:var(--coral);color:#fff;font-size:13px;font-weight:600;padding:9px 15px;border-radius:8px;border:none;white-space:nowrap;}
+  .a-secline{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:14px;}
+  .a-secline h3{font-family:var(--serif);font-weight:600;font-size:17px;color:var(--body-strong);}
+  .a-secline span{font-size:12px;color:var(--muted-soft);}
+  .jcard{border:1px solid var(--hairline);border-radius:14px;background:var(--surface-card);padding:18px;margin-bottom:14px;}
+  .jcard.feature{position:relative;}
+  .jcard .top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px;}
+  .jcard h4{font-family:var(--serif);font-weight:600;font-size:19px;color:var(--ink);letter-spacing:-0.3px;line-height:1.25;}
+  .jcard .route{font-size:13px;color:var(--muted);margin-top:5px;}
+  .jcard .meta{display:flex;gap:16px;margin-top:14px;padding-top:13px;border-top:1px solid var(--hairline-soft);}
+  .jcard .meta .m{display:flex;flex-direction:column;gap:2px;}
+  .jcard .meta .m .k{font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--muted-soft);}
+  .jcard .meta .m .v{font-size:14px;color:var(--body-strong);font-weight:500;}
+  .jcard .meta .m .v em{font-family:var(--latin-serif);font-style:italic;font-size:17px;}
+  .miniroute{width:100%;height:64px;margin-top:14px;}
+
+  /* ============ DIRECTION B ============ */
+  .b-head{padding:14px 0 18px;}
+  .b-head .eyebrow{margin-bottom:6px;}
+  .b-head h1{font-family:var(--serif);font-weight:600;font-size:26px;color:var(--ink);letter-spacing:-0.4px;}
+  .darkcard{background:var(--dark);border-radius:18px;padding:20px;color:var(--on-dark);margin-bottom:20px;position:relative;overflow:hidden;}
+  .darkcard .dc-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;}
+  .darkcard .dc-live{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:var(--coral);}
+  .darkcard .dc-live .rdot{width:7px;height:7px;border-radius:50%;background:var(--coral);box-shadow:0 0 0 0 color-mix(in srgb,var(--coral) 60%,transparent);animation:ring 1.8s infinite;}
+  @keyframes ring{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--coral) 55%,transparent);}100%{box-shadow:0 0 0 9px transparent;}}
+  .darkcard h3{font-family:var(--serif);font-weight:600;font-size:23px;margin-top:12px;letter-spacing:-0.3px;}
+  .darkcard .dc-route{color:var(--on-dark-soft);font-size:13px;margin-top:5px;}
+  .darkcard .dc-map{margin:16px 0;background:var(--dark-soft);border-radius:12px;height:120px;position:relative;overflow:hidden;border:1px solid #302d28;}
+  .darkcard .dc-days{display:flex;gap:8px;margin-top:14px;}
+  .daychip{flex:1;background:var(--dark-elev);border-radius:9px;padding:9px 6px;text-align:center;}
+  .daychip .d{font-size:9px;letter-spacing:.5px;color:var(--on-dark-soft);text-transform:uppercase;}
+  .daychip .n{font-family:var(--latin-serif);font-size:16px;color:var(--on-dark);margin-top:2px;}
+  .daychip.on{background:color-mix(in srgb,var(--coral) 22%,var(--dark-elev));}
+  .daychip.on .n{color:var(--coral);}
+  .darkcard .dc-foot{display:flex;justify-content:space-between;align-items:center;margin-top:16px;padding-top:15px;border-top:1px solid #302d28;}
+  .darkcard .dc-foot .who{font-size:12px;color:var(--on-dark-soft);}
+  .dc-btn{background:var(--dark-elev);color:var(--on-dark);border:none;font-size:13px;font-weight:600;padding:9px 15px;border-radius:8px;}
+  .b-sec{font-family:var(--serif);font-weight:600;font-size:15px;color:var(--body-strong);margin:0 0 12px 2px;}
+  .bcard{display:flex;gap:14px;align-items:center;border:1px solid var(--hairline);border-radius:13px;background:var(--surface-card);padding:14px;margin-bottom:12px;}
+  .bcard .thumb{width:56px;height:56px;border-radius:10px;background:var(--cream-strong);flex-shrink:0;display:flex;align-items:center;justify-content:center;overflow:hidden;}
+  .bcard .bc-body{flex:1;min-width:0;}
+  .bcard h4{font-family:var(--serif);font-weight:600;font-size:16px;color:var(--ink);}
+  .bcard .bc-sub{font-size:12px;color:var(--muted);margin-top:3px;}
+  .bcard .bc-meta{font-size:12px;color:var(--muted-soft);margin-top:6px;}
+
+  /* ============ DIRECTION C ============ */
+  .c-hero{background:var(--coral);margin:8px 0 22px;border-radius:20px;padding:24px 22px 22px;color:#fff;position:relative;overflow:hidden;}
+  .c-hero .spark{position:absolute;right:-30px;top:-30px;width:150px;height:150px;border-radius:50%;background:color-mix(in srgb,#fff 12%,transparent);}
+  .c-hero .eyebrow{color:color-mix(in srgb,#fff 78%,transparent);}
+  .c-hero h1{font-family:var(--serif);font-weight:600;font-size:27px;line-height:1.25;margin-top:10px;letter-spacing:-0.4px;position:relative;}
+  .c-hero p{color:color-mix(in srgb,#fff 85%,transparent);font-size:14px;line-height:1.55;margin-top:10px;position:relative;}
+  .c-hero-btn{margin-top:18px;background:var(--canvas);color:var(--coral-active);border:none;font-size:14px;font-weight:600;padding:12px 18px;border-radius:10px;display:inline-flex;align-items:center;gap:8px;position:relative;}
+  .c-secline{display:flex;align-items:baseline;justify-content:space-between;margin:0 2px 14px;}
+  .c-secline h3{font-family:var(--serif);font-weight:600;font-size:17px;color:var(--body-strong);}
+  .c-secline a{font-size:13px;color:var(--coral);font-weight:500;}
+  .ccard{border:1px solid var(--hairline);border-radius:14px;background:var(--canvas);padding:16px;margin-bottom:13px;box-shadow:0 1px 2px rgba(20,20,19,.03);}
+  .ccard .ct{display:flex;justify-content:space-between;align-items:flex-start;}
+  .ccard h4{font-family:var(--serif);font-weight:600;font-size:18px;color:var(--ink);letter-spacing:-0.3px;}
+  .ccard .croute{font-size:13px;color:var(--muted);margin-top:4px;}
+  .ccard .cmeta{display:flex;align-items:center;gap:14px;margin-top:13px;font-size:12px;color:var(--muted-soft);}
+  .ccard .cmeta em{font-family:var(--latin-serif);font-style:italic;font-size:15px;color:var(--body);}
+  .avatars{display:flex;}
+  .avatars i{width:22px;height:22px;border-radius:50%;border:2px solid var(--canvas);margin-left:-7px;display:block;}
+</style>
+</head>
+<body>
+  <div class="page-head">
+    <h1>Glorion — 三个 Claude 风格重构方向</h1>
+    <p>同一块「规划」主页，三种把 Claude 的 cream / coral / 衬线编辑气质 落到移动端的方式。都用暖米画布、衬线中文标题、珊瑚强调；区别在于「把胆量花在哪」。</p>
+  </div>
+
+  <div class="row">
+
+    <!-- ============ A ============ -->
+    <div class="col">
+      <div class="phone"><div class="notch"></div><div class="screen">
+        <div class="statusbar"><span>9:41</span><span>􀙇 􀋉 􀛨</span></div>
+        <div class="scroll"><div class="scroll-inner">
+
+          <div class="a-head">
+            <div class="eyebrow">7 月 15 日 · 晴 24°</div>
+            <h1>晚上好，序</h1>
+            <div class="sub">两段旅程正在进行，一份草稿等你继续。</div>
+          </div>
+
+          <div class="a-ai">
+            <div class="txt"><b>让 AI 陪你规划</b><br/>说一句想去哪，剩下的交给它。</div>
+            <button class="a-ai-btn">开始</button>
+          </div>
+
+          <div class="a-secline"><h3>我的规划</h3><span>共 3 个</span></div>
+
+          <div class="jcard feature">
+            <div class="top">
+              <div>
+                <h4>京都红叶五日</h4>
+                <div class="route">京都 · 大阪 · 奈良</div>
+              </div>
+              <span class="pill pill-live"><span class="dot"></span>进行中</span>
+            </div>
+            <svg class="miniroute" viewBox="0 0 300 64" fill="none">
+              <path d="M12 46 C 70 10, 120 58, 170 26 S 260 20, 288 40" stroke="#cc785c" stroke-width="2" stroke-dasharray="4 5" stroke-linecap="round"/>
+              <circle cx="12" cy="46" r="4.5" fill="#cc785c"/><circle cx="120" cy="46" r="3.5" fill="#e0b6a6"/><circle cx="288" cy="40" r="4.5" fill="#141413"/>
+            </svg>
+            <div class="meta">
+              <div class="m"><span class="k">行程</span><span class="v"><em>5</em> 天</span></div>
+              <div class="m"><span class="k">出发</span><span class="v">11 月 3 日</span></div>
+              <div class="m"><span class="k">同行</span><span class="v">3 人</span></div>
+            </div>
+          </div>
+
+          <div class="jcard">
+            <div class="top">
+              <div>
+                <h4>川西环线自驾</h4>
+                <div class="route">成都 · 稻城亚丁</div>
+              </div>
+              <span class="pill pill-draft">草稿</span>
+            </div>
+            <div class="meta">
+              <div class="m"><span class="k">行程</span><span class="v"><em>7</em> 天</span></div>
+              <div class="m"><span class="k">出发</span><span class="v">未定</span></div>
+              <div class="m"><span class="k">同行</span><span class="v">仅自己</span></div>
+            </div>
+          </div>
+
+          <div class="jcard">
+            <div class="top">
+              <div>
+                <h4>东京城市漫步</h4>
+                <div class="route">东京 · 横滨</div>
+              </div>
+              <span class="pill pill-public">已公开</span>
+            </div>
+            <div class="meta">
+              <div class="m"><span class="k">行程</span><span class="v"><em>4</em> 天</span></div>
+              <div class="m"><span class="k">收藏</span><span class="v">128</span></div>
+              <div class="m"><span class="k">同行</span><span class="v">2 人</span></div>
+            </div>
+          </div>
+
+        </div></div>
+        <div class="tabbar">
+          <div class="tab active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 20l-5.5 2.5V6L9 3.5m0 16.5l6-2.5m-6 2.5V3.5m6 14l5.5 2.5V4L15 6.5m0 11V6.5m0 0L9 3.5"/></svg>规划</div>
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><path d="M16 6.5a3 3 0 010 6M20.5 19c0-2.4-1.4-4.2-3.5-4.8"/></svg>好友</div>
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.5 3-6 7-6s7 2.5 7 6"/></svg>我的</div>
+        </div>
+      </div></div>
+      <div class="col-label">
+        <div class="tag">Direction A</div>
+        <h2>编辑纸本</h2>
+        <p>最忠实的 Claude 移动化。衬线大标题 + 发丝线分隔的「日志卡」，珊瑚只落在一个 CTA 上。像一本文学化的旅行手账。</p>
+      </div>
+    </div>
+
+    <!-- ============ B ============ -->
+    <div class="col">
+      <div class="phone"><div class="notch"></div><div class="screen">
+        <div class="statusbar"><span>9:41</span><span>􀙇 􀋉 􀛨</span></div>
+        <div class="scroll"><div class="scroll-inner">
+
+          <div class="b-head">
+            <div class="eyebrow">进行中的旅程</div>
+            <h1>还有 2 天，出发京都</h1>
+          </div>
+
+          <div class="darkcard">
+            <div class="dc-top">
+              <span class="dc-live"><span class="rdot"></span>Live · 第 2 天</span>
+              <span style="font-size:12px;color:var(--on-dark-soft)">11/3–11/7</span>
+            </div>
+            <h3>京都红叶五日</h3>
+            <div class="dc-route">京都 · 大阪 · 奈良 · 12 个地点</div>
+            <div class="dc-map">
+              <svg viewBox="0 0 320 120" width="100%" height="100%" fill="none">
+                <rect width="320" height="120" fill="#1f1e1b"/>
+                <path d="M20 90 C 80 40, 130 100, 180 55 S 280 30, 305 70" stroke="#cc785c" stroke-width="2.5" stroke-linecap="round"/>
+                <circle cx="20" cy="90" r="5" fill="#cc785c"/><circle cx="130" cy="80" r="4" fill="#a09d96"/><circle cx="180" cy="55" r="4" fill="#5db8a6"/><circle cx="305" cy="70" r="5" fill="#faf9f5"/>
+              </svg>
+            </div>
+            <div class="dc-days">
+              <div class="daychip"><div class="d">Day 1</div><div class="n">3</div></div>
+              <div class="daychip on"><div class="d">Today</div><div class="n">4</div></div>
+              <div class="daychip"><div class="d">Day 3</div><div class="n">5</div></div>
+              <div class="daychip"><div class="d">Day 4</div><div class="n">6</div></div>
+              <div class="daychip"><div class="d">Day 5</div><div class="n">7</div></div>
+            </div>
+            <div class="dc-foot">
+              <div class="who">序 · 阿澈 · 林 一同前往</div>
+              <button class="dc-btn">打开行程</button>
+            </div>
+          </div>
+
+          <div class="b-sec">其他规划</div>
+
+          <div class="bcard">
+            <div class="thumb"><svg viewBox="0 0 56 56" fill="none"><path d="M8 40 C20 20 34 44 48 22" stroke="#cc785c" stroke-width="2" stroke-dasharray="3 4"/><circle cx="8" cy="40" r="3" fill="#cc785c"/><circle cx="48" cy="22" r="3" fill="#141413"/></svg></div>
+            <div class="bc-body">
+              <h4>川西环线自驾</h4>
+              <div class="bc-sub">成都 · 稻城亚丁</div>
+              <div class="bc-meta">7 天 · 草稿 · 仅自己</div>
+            </div>
+            <span class="pill pill-draft">草稿</span>
+          </div>
+
+          <div class="bcard">
+            <div class="thumb"><svg viewBox="0 0 56 56" fill="none"><path d="M8 34 C22 46 32 18 48 30" stroke="#5db8a6" stroke-width="2" stroke-dasharray="3 4"/><circle cx="8" cy="34" r="3" fill="#5db8a6"/><circle cx="48" cy="30" r="3" fill="#141413"/></svg></div>
+            <div class="bc-body">
+              <h4>东京城市漫步</h4>
+              <div class="bc-sub">东京 · 横滨</div>
+              <div class="bc-meta">4 天 · 128 收藏 · 2 人</div>
+            </div>
+            <span class="pill pill-public">公开</span>
+          </div>
+
+        </div></div>
+        <div class="tabbar">
+          <div class="tab active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 20l-5.5 2.5V6L9 3.5m0 16.5l6-2.5m-6 2.5V3.5m6 14l5.5 2.5V4L15 6.5m0 11V6.5m0 0L9 3.5"/></svg>规划</div>
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><path d="M16 6.5a3 3 0 010 6M20.5 19c0-2.4-1.4-4.2-3.5-4.8"/></svg>好友</div>
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.5 3-6 7-6s7 2.5 7 6"/></svg>我的</div>
+        </div>
+      </div></div>
+      <div class="col-label">
+        <div class="tag">Direction B</div>
+        <h2>暗房产品</h2>
+        <p>把 Claude 的深色产品面拉到主角位。当前旅程是一张深墨卡，路线作为「产品 chrome」呈现，珊瑚做 Live 呼吸点。对比强、最有产品感。</p>
+      </div>
+    </div>
+
+    <!-- ============ C ============ -->
+    <div class="col">
+      <div class="phone"><div class="notch"></div><div class="screen">
+        <div class="statusbar"><span>9:41</span><span>􀙇 􀋉 􀛨</span></div>
+        <div class="scroll"><div class="scroll-inner">
+
+          <div class="c-hero">
+            <div class="spark"></div>
+            <div class="eyebrow">✦ Glorion AI</div>
+            <h1>想去哪，<br/>说一句就好。</h1>
+            <p>告诉我目的地和天数，我来搭好行程、连好路线、约上同行的人。</p>
+            <button class="c-hero-btn">✦ 开始规划一段旅程</button>
+          </div>
+
+          <div class="c-secline"><h3>我的规划</h3><a>全部 ›</a></div>
+
+          <div class="ccard">
+            <div class="ct">
+              <div>
+                <h4>京都红叶五日</h4>
+                <div class="croute">京都 · 大阪 · 奈良</div>
+              </div>
+              <span class="pill pill-live"><span class="dot"></span>进行中</span>
+            </div>
+            <div class="cmeta">
+              <span><em>5</em> 天</span><span>·</span><span>11 月 3 日出发</span>
+              <div class="avatars" style="margin-left:auto">
+                <i style="background:#cc785c"></i><i style="background:#5db8a6"></i><i style="background:#e8a55a"></i>
+              </div>
+            </div>
+          </div>
+
+          <div class="ccard">
+            <div class="ct">
+              <div>
+                <h4>川西环线自驾</h4>
+                <div class="croute">成都 · 稻城亚丁</div>
+              </div>
+              <span class="pill pill-draft">草稿</span>
+            </div>
+            <div class="cmeta"><span><em>7</em> 天</span><span>·</span><span>出发未定</span><span>·</span><span>仅自己</span></div>
+          </div>
+
+          <div class="ccard">
+            <div class="ct">
+              <div>
+                <h4>东京城市漫步</h4>
+                <div class="croute">东京 · 横滨</div>
+              </div>
+              <span class="pill pill-public">已公开</span>
+            </div>
+            <div class="cmeta"><span><em>4</em> 天</span><span>·</span><span>128 收藏</span><span>·</span><span>2 人同行</span></div>
+          </div>
+
+        </div></div>
+        <div class="tabbar">
+          <div class="tab active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 20l-5.5 2.5V6L9 3.5m0 16.5l6-2.5m-6 2.5V3.5m6 14l5.5 2.5V4L15 6.5m0 11V6.5m0 0L9 3.5"/></svg>规划</div>
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><path d="M16 6.5a3 3 0 010 6M20.5 19c0-2.4-1.4-4.2-3.5-4.8"/></svg>好友</div>
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.5 3-6 7-6s7 2.5 7 6"/></svg>我的</div>
+        </div>
+      </div></div>
+      <div class="col-label">
+        <div class="tag">Direction C</div>
+        <h2>珊瑚暖流</h2>
+        <p>品牌电压最高。顶部一块珊瑚 hero 承载问候 + AI 入口（Claude 的 coral callout 时刻），下面是干净的米色卡片。最暖、最亲和。</p>
+      </div>
+    </div>
+
+  </div>
+</body>
+</html>

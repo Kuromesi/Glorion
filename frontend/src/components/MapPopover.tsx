@@ -12,6 +12,7 @@ import {
   type PointTypeKey,
 } from '../utils/constants'
 import Dropdown from './Dropdown'
+import RouteDetail from './RouteDetail'
 import BubbleTypeSelector from './BubbleTypeSelector'
 import { usePoiDetail } from '../hooks/use-poi-detail'
 import { useBubbleClamp } from '../hooks/use-bubble-clamp'
@@ -33,6 +34,7 @@ export type PopoverContent =
 
 interface Props {
   content: PopoverContent
+  planId: string
   x: number
   y: number
   dayCount: number
@@ -65,6 +67,7 @@ const closeBtn: CSSProperties = {
 
 export default function MapPopover({
   content,
+  planId,
   x,
   y,
   dayCount,
@@ -200,7 +203,16 @@ export default function MapPopover({
             </button>
           </div>
           {(detail?.address || point.address) && (
-            <div style={{ display: 'flex', gap: 5, marginTop: 8, fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.4 }}>
+            <div
+              style={{
+                display: 'flex',
+                gap: 5,
+                marginTop: 8,
+                fontSize: 11,
+                color: 'var(--text-muted)',
+                lineHeight: 1.4,
+              }}
+            >
               <span>📍</span>
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {detail?.address || point.address}
@@ -211,7 +223,14 @@ export default function MapPopover({
           {/* Type selector */}
           <div style={{ height: 1, background: 'var(--border)', margin: '10px 0 12px' }} />
           <div
-            style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-faint)', marginBottom: 6 }}
+            style={{
+              fontSize: 10,
+              fontWeight: 700,
+              letterSpacing: '0.06em',
+              textTransform: 'uppercase',
+              color: 'var(--text-faint)',
+              marginBottom: 6,
+            }}
           >
             类型
           </div>
@@ -222,7 +241,14 @@ export default function MapPopover({
 
           {/* Day selector */}
           <div
-            style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-faint)', margin: '12px 0 6px' }}
+            style={{
+              fontSize: 10,
+              fontWeight: 700,
+              letterSpacing: '0.06em',
+              textTransform: 'uppercase',
+              color: 'var(--text-faint)',
+              margin: '12px 0 6px',
+            }}
           >
             所属天
           </div>
@@ -294,9 +320,9 @@ export default function MapPopover({
                 flex: 1,
                 minHeight: 38,
                 borderRadius: 10,
-                border: '1.5px solid var(--accent-20)',
-                background: 'var(--accent-10)',
-                color: 'var(--accent)',
+                border: '1px solid color-mix(in srgb, var(--error) 24%, transparent)',
+                background: 'color-mix(in srgb, var(--error) 10%, transparent)',
+                color: 'var(--error)',
                 fontSize: 11.5,
                 fontWeight: 700,
                 cursor: 'pointer',
@@ -362,13 +388,44 @@ export default function MapPopover({
           </button>
         </div>
 
+        <div style={{ display: 'flex', gap: 5, marginBottom: 8 }}>
+          {MODE_OPTIONS.map(opt => {
+            const active = connection.mode === opt.key
+            return (
+              <button
+                key={opt.key}
+                aria-label={opt.label}
+                aria-pressed={active}
+                onClick={() => {
+                  if (!active) onSetConnectionMode(connId, opt.key)
+                }}
+                style={{
+                  flex: 1,
+                  padding: '7px 2px',
+                  borderRadius: 9,
+                  border: 'none',
+                  cursor: 'pointer',
+                  background: active ? 'var(--primary)' : 'var(--surface)',
+                  color: active ? '#fff' : 'var(--text-muted)',
+                  fontSize: 11,
+                  fontWeight: 600,
+                }}
+              >
+                <span style={{ fontSize: 15, display: 'block' }}>{opt.icon}</span>
+                {opt.label}
+              </button>
+            )
+          })}
+        </div>
+
         <div style={{ marginBottom: 10 }}>
-          <Dropdown
-            value={connection.mode}
-            options={MODE_OPTIONS}
-            onChange={val => {
-              if (val) onSetConnectionMode(connId, val)
-            }}
+          <RouteDetail
+            planId={planId}
+            fromId={connection.fromId}
+            toId={connection.toId}
+            mode={connection.mode}
+            fromName={fromPoint.name}
+            toName={toPoint.name}
           />
         </div>
 
@@ -385,8 +442,8 @@ export default function MapPopover({
             borderRadius: 10,
             border: 'none',
             cursor: 'pointer',
-            background: 'var(--accent-10)',
-            color: 'var(--accent)',
+            background: 'color-mix(in srgb, var(--error) 10%, transparent)',
+            color: 'var(--error)',
             fontSize: 11,
             fontWeight: 600,
           }}

@@ -1,0 +1,238 @@
+.plan-editor {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.plan-editor__itinerary {
+  display: contents;
+}
+
+.plan-editor__ai {
+  min-height: 0;
+  flex: 1;
+}
+
+/* Desktop AI panel: only visible on desktop */
+.plan-editor__ai--desktop {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .plan-editor__ai--desktop {
+    display: flex;
+  }
+}
+
+/* Mobile AI FAB */
+.plan-editor__ai-fab {
+  display: none;
+}
+
+.plan-editor__mobile-nav {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .plan-editor {
+    height: 100dvh !important;
+    min-height: 100dvh;
+    padding-bottom: calc(var(--editor-nav-h) + 12px + env(safe-area-inset-bottom));
+  }
+
+  .plan-editor__toolbar {
+    top: 0 !important;
+    right: 10px !important;
+    left: 10px !important;
+    padding-top: max(10px, env(safe-area-inset-top)) !important;
+  }
+
+  .plan-editor__toolbar-surface {
+    display: grid !important;
+    min-height: 58px;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    gap: 8px !important;
+    padding: 6px !important;
+    border: 1px solid var(--border);
+    border-radius: 14px !important;
+  }
+
+  .plan-editor__toolbar-surface > button:first-child {
+    width: 40px !important;
+    height: 40px !important;
+  }
+
+  .plan-editor__identity {
+    padding: 0 !important;
+  }
+
+  .plan-editor__identity > div:first-child {
+    font-size: 12px !important;
+  }
+
+  .plan-editor__meta {
+    min-width: 0;
+    gap: 3px !important;
+    overflow: hidden;
+    font-size: 9px !important;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .plan-editor__actions {
+    gap: 4px !important;
+  }
+
+  .plan-editor__utility--history {
+    width: 36px !important;
+    height: 36px !important;
+  }
+
+  .plan-editor__utility--visibility {
+    display: none !important;
+  }
+
+  .plan-editor__utility--share {
+    width: 40px;
+    min-height: 40px !important;
+    padding: 0 !important;
+    border-radius: 10px !important;
+  }
+
+  .plan-editor__utility--share .plan-share-trigger__label,
+  .plan-editor__add-place > span {
+    display: none;
+  }
+
+  .plan-editor__add-place {
+    width: 40px;
+    min-height: 40px !important;
+    justify-content: center;
+    padding: 0 !important;
+    border-radius: 10px !important;
+  }
+
+  .plan-editor__map,
+  .plan-editor__itinerary {
+    display: none !important;
+    width: 100%;
+    min-height: 0 !important;
+    flex: 1 1 auto !important;
+  }
+
+  .plan-editor--mode-map .plan-editor__map {
+    /* Absolute: fill entire editor, ignoring the flex padding-bottom
+       that reserves space for the floating nav bar. The nav sits on top
+       via z-index, so the map is visible behind it. */
+    display: block !important;
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+  }
+
+  /* Shift AMap attribution above the floating nav bar so logo, copyright
+     and scale bar remain visible when the map fills the full viewport. */
+  .plan-editor--mode-map .amap-logo {
+    bottom: calc(var(--editor-nav-h) + 24px + env(safe-area-inset-bottom)) !important;
+  }
+
+  .plan-editor--mode-map .amap-copyright {
+    bottom: calc(var(--editor-nav-h) + 24px + env(safe-area-inset-bottom)) !important;
+  }
+
+  .plan-editor--mode-map .amap-scalecontrol {
+    bottom: calc(var(--editor-nav-h) + 48px + env(safe-area-inset-bottom)) !important;
+  }
+
+  .plan-editor--mode-itinerary .plan-editor__itinerary {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    padding-top: calc(78px + env(safe-area-inset-top));
+    overflow: hidden;
+    background: var(--surface);
+  }
+
+  /* Hide desktop AI panel on mobile (use MobileAISheet instead) */
+  .plan-editor__ai--desktop {
+    display: none !important;
+  }
+
+  .plan-drawer--workspace {
+    width: 100%;
+    height: 100%;
+    max-height: none !important;
+    min-height: 0;
+    flex: 1 1 auto !important;
+    margin-top: 0 !important;
+    /* Reserve space above the fixed bottom nav so last day card stays visible. */
+    padding-bottom: calc(var(--editor-nav-h) + 12px + env(safe-area-inset-bottom)) !important;
+    overflow: hidden !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .plan-drawer--workspace > div:first-child {
+    display: none;
+  }
+
+  .plan-editor .agent-fab--map {
+    display: flex;
+  }
+
+  /* Floating capsule matching the home tab bar (.tab-nav__rail): same surface,
+     radius, shadow and active-pill so the two menus read as one system. */
+  .plan-editor__mobile-nav {
+    position: fixed;
+    z-index: 50;
+    right: 16px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    left: 16px;
+    display: grid;
+    height: var(--editor-nav-h);
+    grid-template-columns: repeat(2, 1fr);
+    gap: 4px;
+    padding: 6px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 28px;
+    box-shadow: 0 4px 20px color-mix(in srgb, var(--shadow) 70%, transparent);
+  }
+
+  .plan-editor__mobile-nav button {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    color: var(--text-faint);
+    background: transparent;
+    border: 0;
+    border-radius: 22px;
+    font-family: var(--font-body);
+    font-size: 10px;
+    font-weight: 500;
+    transition:
+      background 0.2s var(--ease-out),
+      color 0.2s var(--ease-out);
+  }
+
+  .plan-editor__mobile-nav button span {
+    font-size: 18px;
+  }
+
+  .plan-editor__mobile-nav button.is-active {
+    color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+    font-weight: 700;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plan-editor__mobile-nav button {
+    transition: none;
+  }
+}

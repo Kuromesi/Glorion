@@ -1,0 +1,186 @@
+/* Connection route info: real duration + a transit-line diagram of which
+   bus/metro to ride. Themed via CSS vars so it works in light and dark. */
+
+.rd-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 6px 2px 2px;
+}
+.rd-dur {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.rd-transfers {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--surface);
+  padding: 3px 9px;
+  border-radius: var(--radius-pill, 999px);
+}
+
+.rd-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin: 10px 0 2px;
+  padding: 8px;
+  border: none;
+  border-radius: 9px;
+  cursor: pointer;
+  background: var(--primary-10);
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ----- the route rail ----- */
+.rd-route {
+  margin-top: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+  /* keep wheel/touch scroll inside the bubble instead of panning/zooming the map */
+  overscroll-behavior: contain;
+}
+.rd-row {
+  display: flex;
+  gap: 10px;
+}
+.rd-railcol {
+  position: relative;
+  width: 42px; /* wide enough to fully contain the line badge (min 24px + 14px padding) */
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start; /* keep bullets their natural height, not stretched to row */
+}
+/* connector below this row's marker → the segment travelled to the next marker */
+.rd-railcol::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-1px);
+  width: 3px;
+  top: 13px;
+  bottom: -2px;
+  border-radius: 2px;
+  background: var(--rd-conn, transparent);
+}
+.rd-row:last-child .rd-railcol::before {
+  display: none;
+}
+.rd-row--dashed .rd-railcol::before {
+  width: 2px;
+  border-radius: 0;
+  background: repeating-linear-gradient(var(--text-faint) 0 3px, transparent 3px 7px);
+}
+
+/* markers */
+.rd-term {
+  margin-top: 5px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid var(--text-faint);
+  background: var(--surface);
+  z-index: 1;
+}
+.rd-xnode {
+  margin-top: 4px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid var(--text-faint);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--surface);
+  z-index: 1;
+}
+.rd-bullet {
+  margin-top: 3px;
+  z-index: 1;
+  min-width: 24px;
+  padding: 3px 7px;
+  border-radius: 7px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* content */
+.rd-body {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 0 16px;
+}
+.rd-row:last-child .rd-body {
+  padding-bottom: 2px;
+}
+.rd-line1 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.rd-lname {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.rd-time {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.rd-dir {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+.rd-endlbl {
+  align-self: center;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.rd-xlbl {
+  align-self: center;
+  font-size: 10.5px;
+  letter-spacing: 1px;
+  color: var(--text-faint);
+}
+
+/* states */
+.rd-loading,
+.rd-error {
+  font-size: 12px;
+  padding: 6px 2px;
+}
+.rd-loading {
+  color: var(--text-muted);
+}
+.rd-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rd-error span {
+  color: var(--error);
+}
+.rd-retry {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--primary);
+  background: var(--primary-10);
+  border: none;
+  border-radius: 8px;
+  padding: 4px 10px;
+  cursor: pointer;
+}

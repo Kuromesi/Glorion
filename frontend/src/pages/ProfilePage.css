@@ -6,12 +6,10 @@
    ============================================================ */
 
 .profile-page .glass-card {
-  background: var(--tab-glass);
-  border: 1px solid var(--tab-glass-border);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 20px;
   box-shadow: var(--tab-glass-shadow);
-  backdrop-filter: blur(20px) saturate(1.2);
-  -webkit-backdrop-filter: blur(20px) saturate(1.2);
 }
 
 /* ---- top bar (standalone route needs its own nav) ---- */
@@ -28,10 +26,8 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  border: 1px solid var(--glass-edge);
-  background: var(--tab-glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border);
+  background: var(--surface);
   cursor: pointer;
   color: var(--text);
   transition: transform 0.2s var(--ease-out);
@@ -192,22 +188,20 @@
 }
 
 .btn--primary {
-  background: var(--primary);
-  color: #fff;
-  box-shadow: 0 10px 22px -10px color-mix(in srgb, var(--primary) 60%, transparent);
+  background: var(--btn-solid);
+  color: var(--btn-solid-fg);
 }
 
 .btn--primary:hover {
-  background: var(--primary-hover);
+  background: color-mix(in srgb, var(--btn-solid) 86%, var(--text-faint));
 }
 
 .btn--ghost {
   flex: 0 0 auto;
   width: 46px;
-  background: var(--tab-glass);
-  border: 1px solid var(--glass-edge);
+  background: var(--surface);
+  border: 1px solid var(--border);
   color: var(--text);
-  backdrop-filter: blur(16px);
 }
 
 .btn--soft {

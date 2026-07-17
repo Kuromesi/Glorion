@@ -144,53 +144,6 @@
   color: var(--text-muted);
 }
 
-/* ---- theme palette picker ---- */
-.settings-palette {
-  display: flex;
-  gap: 10px;
-  padding: 14px 16px;
-}
-
-.settings-palette__swatch {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 8px;
-  border-radius: 14px;
-  cursor: pointer;
-  background: color-mix(in srgb, var(--surface) 55%, transparent);
-  border: 2px solid transparent;
-  font-family: var(--font-body);
-  transition:
-    border-color 0.2s,
-    box-shadow 0.2s;
-}
-
-.settings-palette__swatch.is-active {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px var(--primary-10);
-}
-
-.settings-palette__dots {
-  display: flex;
-  gap: 4px;
-}
-
-.settings-palette__dots span {
-  display: block;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-}
-
-.settings-palette__name {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-}
-
 /* ---- generic row (dark toggle / admin link / logout) ---- */
 .settings-row {
   display: flex;
@@ -265,6 +218,6 @@
 /* ---- logout ---- */
 .settings-logout {
   justify-content: center;
-  color: var(--accent);
+  color: var(--error);
   font-weight: 600;
 }

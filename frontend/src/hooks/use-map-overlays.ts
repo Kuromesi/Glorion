@@ -187,7 +187,7 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
             <div style="font-size:10px;color:#6B6860;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${subtitle}</div>
           </div>
           <button data-action="accept" aria-label="接受 AI 推荐地点" style="width:34px;height:34px;border-radius:50%;border:none;background:var(--primary);color:#fff;font-size:18px;font-weight:800;line-height:34px;cursor:pointer;">✓</button>
-          <button data-action="reject" aria-label="拒绝 AI 推荐地点" style="width:34px;height:34px;border-radius:50%;border:none;background:var(--accent);color:#fff;font-size:18px;font-weight:800;line-height:34px;cursor:pointer;">×</button>
+          <button data-action="reject" aria-label="拒绝 AI 推荐地点" style="width:34px;height:34px;border-radius:50%;border:none;background:var(--error);color:#fff;font-size:18px;font-weight:800;line-height:34px;cursor:pointer;">×</button>
         </div>
       </div>`
 
@@ -245,11 +245,11 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
     previewPoints.forEach((pt, index) => {
       const title = escapeHtml(pt.name)
       const html = `<div style="position:relative;width:118px;height:72px;pointer-events:none;user-select:none;-webkit-user-drag:none;">
-        <div style="position:absolute;left:42px;top:0;width:34px;height:34px;border-radius:50% 50% 50% 0;background:color-mix(in srgb, var(--accent) 88%, transparent);transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;border:2px solid rgba(255,255,255,.96);box-shadow:0 8px 18px rgba(43,45,46,.2);outline:7px solid color-mix(in srgb, var(--accent) 18%, transparent);">
+        <div style="position:absolute;left:42px;top:0;width:34px;height:34px;border-radius:50% 50% 50% 0;background:color-mix(in srgb, var(--primary) 88%, transparent);transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;border:2px solid rgba(255,255,255,.96);box-shadow:0 8px 18px rgba(43,45,46,.2);outline:7px solid color-mix(in srgb, var(--primary) 18%, transparent);">
           <span style="transform:rotate(45deg);color:#fff;font-weight:900;font-size:11px;letter-spacing:0;">${index + 1}</span>
         </div>
         <div style="position:absolute;left:0;right:0;top:42px;text-align:center;">
-          <span style="display:inline-block;max-width:118px;background:rgba(255,255,255,.92);border:1px solid color-mix(in srgb, var(--accent) 28%, transparent);border-radius:9px;padding:3px 7px;color:#7A3328;font-size:11px;font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 6px 14px rgba(43,45,46,.12);">${title}</span>
+          <span style="display:inline-block;max-width:118px;background:rgba(255,255,255,.92);border:1px solid color-mix(in srgb, var(--primary) 28%, transparent);border-radius:9px;padding:3px 7px;color:#7A3328;font-size:11px;font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 6px 14px rgba(43,45,46,.12);">${title}</span>
         </div>
       </div>`
 
@@ -283,7 +283,7 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
       if (isSource) {
         html = `<div style="position:relative;display:inline-flex;align-items:center;justify-content:center;user-select:none;-webkit-user-drag:none;">
           <style>@keyframes cpulse{0%,100%{transform:scale(1);opacity:.35}50%{transform:scale(1.7);opacity:0}}</style>
-          <div style="position:absolute;width:48px;height:48px;border-radius:50%;background:var(--accent);animation:cpulse 1.2s ease-out infinite;"></div>
+          <div style="position:absolute;width:48px;height:48px;border-radius:50%;background:var(--primary);animation:cpulse 1.2s ease-out infinite;"></div>
           <div style="position:relative;z-index:1;">${halo}</div>
         </div>`
       } else {
@@ -435,7 +435,7 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
         const label = new M.Marker({
           position: [midLng, midLat],
           content,
-          offset: new M.Pixel(0, 0),
+          offset: new M.Pixel(0, -16),
           anchor: 'center',
           zIndex: 10,
           draggable: false,
@@ -475,7 +475,7 @@ export function useMapOverlays(opts: UseMapOverlaysOptions) {
         const midLng = (fromLng + toLng) / 2
         const midLat = (fromLat + toLat) / 2
 
-        const content = `<div style="background:var(--glass-bg);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid color-mix(in srgb, var(--accent) 32%, var(--glass-border));border-radius:10px;padding:2px 8px;display:flex;align-items:center;gap:5px;box-shadow:0 3px 10px rgba(43,45,46,.10);white-space:nowrap;pointer-events:none;user-select:none;-webkit-user-drag:none;"><span style="width:6px;height:6px;border-radius:50%;background:var(--accent);flex-shrink:0;"></span><span style="font-size:10px;font-weight:700;color:var(--accent);">~${formatDistance(dist)}</span></div>`
+        const content = `<div style="background:var(--glass-bg);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid color-mix(in srgb, var(--primary) 32%, var(--glass-border));border-radius:10px;padding:2px 8px;display:flex;align-items:center;gap:5px;box-shadow:0 3px 10px rgba(43,45,46,.10);white-space:nowrap;pointer-events:none;user-select:none;-webkit-user-drag:none;"><span style="width:6px;height:6px;border-radius:50%;background:var(--primary);flex-shrink:0;"></span><span style="font-size:10px;font-weight:700;color:var(--primary);">~${formatDistance(dist)}</span></div>`
 
         const label = new M.Marker({
           position: [midLng, midLat],

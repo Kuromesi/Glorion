@@ -33,7 +33,7 @@ function formatDateRange(start: string | null, end: string | null): string {
 }
 
 function initialOf(name: string | undefined | null): string {
-  return (name?.charAt(0)) || '?'
+  return name?.charAt(0) || '?'
 }
 
 function pointTypeClass(pt: string | null): string {
@@ -177,7 +177,9 @@ export default function ExploreDetailPage() {
       <div className="explore-detail">
         <div className="ed-error-card" role="status">
           <p>这份规划未公开或你无权查看</p>
-          <button type="button" onClick={() => navigate(-1)}>返回</button>
+          <button type="button" onClick={() => navigate(-1)}>
+            返回
+          </button>
         </div>
       </div>
     )
@@ -188,7 +190,9 @@ export default function ExploreDetailPage() {
       <div className="explore-detail">
         <div className="ed-error-card" role="status">
           <p>加载失败，请稍后重试</p>
-          <button type="button" onClick={() => navigate(-1)}>返回</button>
+          <button type="button" onClick={() => navigate(-1)}>
+            返回
+          </button>
         </div>
       </div>
     )
@@ -237,7 +241,9 @@ export default function ExploreDetailPage() {
   const datesLine = formatDateRange(plan.start_date, plan.end_date)
   const dayCountLabel = plan.day_count ? `${plan.day_count} 天` : ''
   const pointCountLabel = totalPoints > 0 ? `${totalPoints} 个地点` : ''
-  const metaParts = [citiesLine, datesLine, [dayCountLabel, pointCountLabel].filter(Boolean).join(' · ')].filter(Boolean)
+  const metaParts = [citiesLine, datesLine, [dayCountLabel, pointCountLabel].filter(Boolean).join(' · ')].filter(
+    Boolean,
+  )
 
   return (
     <div className="explore-detail">
@@ -252,34 +258,28 @@ export default function ExploreDetailPage() {
           <path
             d="M40 190 C110 120, 150 170, 210 110 S320 70, 350 120"
             fill="none"
-            stroke="#fff"
-            strokeOpacity="0.85"
+            stroke="var(--primary)"
+            strokeOpacity="1"
             strokeWidth="3"
             strokeDasharray="3 9"
             strokeLinecap="round"
           />
-          <circle cx="40" cy="190" r="7" fill="#fff" />
-          <circle cx="210" cy="110" r="6" fill="var(--accent)" stroke="#fff" strokeWidth="2" />
-          <circle cx="350" cy="120" r="7" fill="#fff" />
+          <circle cx="40" cy="190" r="7" fill="var(--primary)" />
+          <circle cx="210" cy="110" r="6" fill="var(--accent)" stroke="var(--surface-dark)" strokeWidth="2" />
+          <circle cx="350" cy="120" r="7" fill="var(--on-dark)" />
         </svg>
 
         {/* Top bar: back + bookmark stub */}
         <div className="ed-hero__top">
-          <button
-            type="button"
-            className="ed-iconbtn"
-            aria-label="返回"
-            onClick={() => navigate(-1)}
-          >
-            <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></svg>
+          <button type="button" className="ed-iconbtn" aria-label="返回" onClick={() => navigate(-1)}>
+            <svg viewBox="0 0 24 24">
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
           </button>
-          <button
-            type="button"
-            className="ed-iconbtn"
-            aria-label="收藏"
-            onClick={handleCopyStub}
-          >
-            <svg viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" /></svg>
+          <button type="button" className="ed-iconbtn" aria-label="收藏" onClick={handleCopyStub}>
+            <svg viewBox="0 0 24 24">
+              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+            </svg>
           </button>
         </div>
 
@@ -373,7 +373,9 @@ export default function ExploreDetailPage() {
                       {pt.address && <div className="addr">{pt.address}</div>}
                       {tagItems.length > 0 && (
                         <div className="tags">
-                          {tagItems.map((t, ti) => <span key={ti}>{t}</span>)}
+                          {tagItems.map((t, ti) => (
+                            <span key={ti}>{t}</span>
+                          ))}
                         </div>
                       )}
                     </div>
@@ -409,9 +411,7 @@ export default function ExploreDetailPage() {
             ))}
           </div>
           <div className="ed-rate-score">{myRating > 0 ? `${myRating}.0` : '–'}</div>
-          <div className="ed-rate-hint">
-            {token ? '轻点星星为这份规划打分' : '登录后可评分'}
-          </div>
+          <div className="ed-rate-hint">{token ? '轻点星星为这份规划打分' : '登录后可评分'}</div>
         </div>
 
         {/* ===== COMMENTS ===== */}
@@ -447,13 +447,10 @@ export default function ExploreDetailPage() {
               aria-label="评论内容"
               onKeyDown={e => e.key === 'Enter' && handleComment()}
             />
-            <button
-              type="button"
-              aria-label="发送"
-              disabled={submitting || !newComment.trim()}
-              onClick={handleComment}
-            >
-              <svg viewBox="0 0 24 24"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z" /></svg>
+            <button type="button" aria-label="发送" disabled={submitting || !newComment.trim()} onClick={handleComment}>
+              <svg viewBox="0 0 24 24">
+                <path d="M22 2L11 13M22 2l-7 20-4-9-9-4z" />
+              </svg>
             </button>
           </div>
         ) : (

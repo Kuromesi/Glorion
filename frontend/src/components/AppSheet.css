@@ -1,0 +1,224 @@
+/* ============================================================
+   AppSheet — shared bottom-sheet shell for every AI surface.
+   One chrome recipe (surface / radius / grip / open animation);
+   the modal vs draggable behaviours are modifier classes so the
+   home launcher and the plan-editor chat can never drift apart.
+   ============================================================ */
+
+.app-sheet {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px 20px 0 0;
+}
+
+/* ---- grip (visual in modal, draggable handle in draggable mode) ---- */
+.app-sheet__grip-zone {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.app-sheet__grip {
+  width: 40px;
+  height: 4px;
+  background: var(--border);
+  border-radius: 999px;
+  transition:
+    width 0.22s var(--ease-out),
+    background 0.22s var(--ease-out);
+}
+
+/* ---- header / content / footer slots ---- */
+.app-sheet__header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 18px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.app-sheet__content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.app-sheet__footer {
+  flex: 0 0 auto;
+  padding: 12px 18px max(14px, env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+/* ============================================================
+   Modal mode — scrim + focus-trapped dialog (home). Bottom sheet
+   on mobile, centered dialog on desktop.
+   ============================================================ */
+.app-sheet__scrim {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  align-items: end;
+  padding-top: max(12px, env(safe-area-inset-top));
+  background: color-mix(in srgb, var(--surface-dark) 42%, transparent);
+  backdrop-filter: blur(4px);
+  animation: scrimIn 0.2s ease;
+}
+
+.app-sheet--modal {
+  width: min(100%, 620px);
+  max-height: calc(100dvh - max(12px, env(safe-area-inset-top)));
+  margin: 0 auto;
+  overflow: hidden;
+  border-bottom: 0;
+  box-shadow: 0 -18px 54px var(--shadow);
+  animation: sheetUp 0.3s var(--ease-out);
+}
+
+/* The modal grip is decorative only; padding for the body lives in its content. */
+.app-sheet--modal .app-sheet__content {
+  padding: 18px;
+}
+
+/* ============================================================
+   Draggable mode — non-modal sheet anchored above a nav bar
+   (plan editor). Background stays live behind it.
+   ============================================================ */
+.app-sheet--draggable {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--sheet-bottom, 0px);
+  z-index: 100;
+  background: var(--surface-bright);
+  border: 0;
+  border-top: 1px solid var(--border);
+  transition: height 0.35s var(--ease-out);
+}
+
+.app-sheet--half {
+  height: calc((100dvh - var(--sheet-bottom, 0px)) * 0.64);
+}
+
+.app-sheet--full {
+  height: calc(100dvh - var(--sheet-bottom, 0px));
+}
+
+/* While dragging: transition off, height tracks the pointer directly. */
+.app-sheet--dragging {
+  transition: none !important;
+  height: var(--sheet-height);
+}
+
+.app-sheet--draggable .app-sheet__grip-zone {
+  cursor: grab;
+  touch-action: none;
+}
+
+.app-sheet--draggable .app-sheet__grip-zone:active {
+  cursor: grabbing;
+}
+
+.app-sheet--draggable .app-sheet__grip-zone:hover .app-sheet__grip,
+.app-sheet--draggable .app-sheet__grip-zone:active .app-sheet__grip {
+  width: 52px;
+  background: var(--text-muted, var(--border));
+}
+
+.app-sheet--draggable .app-sheet__grip-zone:focus-visible {
+  outline: none;
+}
+
+.app-sheet--draggable .app-sheet__grip-zone:focus-visible .app-sheet__grip {
+  width: 52px;
+  background: var(--accent, var(--text-muted));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #fff) 30%, transparent);
+}
+
+.app-sheet--draggable .app-sheet__content {
+  touch-action: pan-y;
+}
+
+/* AIChatPanel fills the draggable sheet (it brings its own header/composer). */
+.app-sheet--draggable .ai-chat-shell {
+  margin-top: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  height: 100%;
+}
+
+/* Prevent iOS Safari zoom on inputs inside the sheet. */
+.app-sheet textarea,
+.app-sheet input[type='text'] {
+  font-size: 16px;
+}
+
+/* Keep the AMap watermark below the sheet. */
+.amap-logo,
+.amap-copyright {
+  z-index: 10 !important;
+}
+
+/* ---- desktop: modal becomes a centered dialog; draggable never shows ---- */
+@media (min-width: 768px) {
+  .app-sheet__scrim {
+    place-items: center;
+    padding: 32px;
+  }
+
+  .app-sheet--modal {
+    max-height: min(720px, calc(100dvh - 64px));
+    border-bottom: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: 0 28px 80px color-mix(in srgb, var(--surface-dark) 35%, transparent);
+    animation: appSheetDialogIn 0.22s var(--ease-out);
+  }
+
+  .app-sheet--modal .app-sheet__grip-zone {
+    display: none;
+  }
+
+  .app-sheet--modal .app-sheet__header {
+    padding-top: 20px;
+    padding-bottom: 20px;
+  }
+
+  .app-sheet--modal .app-sheet__content {
+    padding: 20px 22px;
+  }
+
+  .app-sheet--draggable {
+    display: none;
+  }
+}
+
+@keyframes appSheetDialogIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-sheet__scrim,
+  .app-sheet {
+    animation: none !important;
+    transition: none !important;
+  }
+}

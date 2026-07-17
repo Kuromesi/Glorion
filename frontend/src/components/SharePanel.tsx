@@ -383,9 +383,7 @@ export default function SharePanel({ planId, canManage, onClose, initialTab = 'f
               >
                 {c.display_name}
               </div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                {c.role === 'owner' ? '拥有者' : '可编辑'}
-              </div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{c.role === 'owner' ? '拥有者' : '可编辑'}</div>
             </div>
           </div>
         ))
@@ -421,7 +419,9 @@ export default function SharePanel({ planId, canManage, onClose, initialTab = 'f
             <h2 id={titleId}>{canManage ? '邀请搭子共同编辑' : '协作成员'}</h2>
             <p>{canManage ? '选择已有搭子，或通过邮箱邀请新成员。' : '查看正在共同编辑这份规划的成员。'}</p>
           </div>
-          <button className="share-panel__close" aria-label="关闭共享面板" onClick={onClose}>×</button>
+          <button className="share-panel__close" aria-label="关闭共享面板" onClick={onClose}>
+            ×
+          </button>
         </header>
 
         {trip?.city ? (
@@ -429,7 +429,8 @@ export default function SharePanel({ planId, canManage, onClose, initialTab = 'f
             <span>本次规划</span>
             <strong>{trip.city}</strong>
             <span className="share-panel__trip-meta">
-              {trip.days ? `${trip.days} 天 · ` : ''}{VISIBILITY_LABEL[trip.visibility ?? 'private']}
+              {trip.days ? `${trip.days} 天 · ` : ''}
+              {VISIBILITY_LABEL[trip.visibility ?? 'private']}
             </span>
           </div>
         ) : null}
@@ -522,7 +523,7 @@ export default function SharePanel({ planId, canManage, onClose, initialTab = 'f
                 <p style={{ padding: '0 20px 12px', margin: 0, fontSize: 11, color: 'var(--text-muted)' }}>
                   创建邀请后，复制链接发送给对方完成接受。
                 </p>
-                {error && <p style={{ padding: '0 20px', color: 'var(--accent)', fontSize: 13, margin: 0 }}>{error}</p>}
+                {error && <p style={{ padding: '0 20px', color: 'var(--error)', fontSize: 13, margin: 0 }}>{error}</p>}
                 {memberRoster}
               </div>
             )}

@@ -1,8 +1,4 @@
 .ai-chat-shell {
-  --ai-product-surface: #181715;
-  --ai-product-line: #302e29;
-  --ai-product-text: #faf9f5;
-  --ai-product-muted: #a09d96;
   position: relative;
   z-index: 15;
   display: flex;
@@ -12,18 +8,9 @@
   margin-top: -16px;
   overflow: hidden;
   color: var(--text);
-  background: var(--surface);
+  background: var(--surface-bright);
   border-radius: 18px 18px 0 0;
   box-shadow: var(--shadow-lg);
-}
-
-.ai-chat-shell__grabber {
-  width: 36px;
-  height: 4px;
-  flex: 0 0 auto;
-  margin: 9px auto 4px;
-  border-radius: 999px;
-  background: var(--border);
 }
 
 .ai-chat-header {
@@ -37,13 +24,13 @@
 }
 
 .ai-chat-header__mark {
-  width: 31px;
-  height: 31px;
+  width: 34px;
+  height: 34px;
   display: grid;
   place-items: center;
   flex: 0 0 auto;
   color: #fff;
-  background: var(--accent);
+  background: #141413;
   border-radius: 10px;
 }
 
@@ -168,9 +155,9 @@
 .ai-chat-message--user {
   max-width: 84%;
   padding: 10px 13px;
-  color: var(--text);
+  color: var(--on-dark);
   white-space: pre-wrap;
-  background: var(--text-05);
+  background: var(--surface-dark);
   border-radius: 13px 13px 3px 13px;
 }
 
@@ -189,7 +176,24 @@
   left: 0;
   width: 24px;
   height: 2px;
-  background: var(--accent);
+  background: var(--primary);
+}
+
+.ai-chat-message--assistant .ai-markdown {
+  font-family: var(--font-display);
+  font-size: 13px;
+  line-height: 1.78;
+}
+
+.ai-chat-message--assistant.is-streaming .ai-markdown::after {
+  content: '';
+  width: 2px;
+  height: 1em;
+  display: inline-block;
+  margin-left: 3px;
+  vertical-align: -0.08em;
+  background: var(--primary);
+  animation: ai-cursor-blink 0.9s steps(1, end) infinite;
 }
 
 .ai-markdown {
@@ -289,8 +293,8 @@
   flex: 1;
 }
 .ai-question-option--selected {
-  background: var(--accent-10);
-  border-color: var(--accent);
+  background: var(--primary-10);
+  border-color: var(--primary);
 }
 .ai-question-option--custom {
   color: var(--text-muted);
@@ -313,8 +317,8 @@
 }
 
 .ai-question-option--selected .ai-question-option__radio {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--primary);
+  border-color: var(--primary);
 }
 
 .ai-question-custom-answer {
@@ -334,13 +338,13 @@
   font-size: 12px;
 }
 .ai-question-custom-answer input:focus {
-  border-color: var(--accent);
+  border-color: var(--primary);
 }
 .ai-question-custom-answer button {
   min-height: 42px;
   padding: 0 14px;
   color: #fff;
-  background: var(--accent);
+  background: var(--primary);
   border: 0;
   border-radius: 9px;
   font-size: 11px;
@@ -384,7 +388,7 @@
   content: '';
   position: absolute;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--primary);
 }
 .ai-process__orb::before {
   inset: 5px;
@@ -529,8 +533,8 @@
 .ai-plan-card__status {
   min-width: max-content;
   padding: 4px 8px;
-  color: var(--accent);
-  background: var(--accent-10);
+  color: var(--primary);
+  background: var(--primary-10);
   border-radius: 999px;
   font-size: 8px;
   font-weight: 700;
@@ -614,8 +618,8 @@
 }
 .ai-plan-card__action--primary {
   color: #fff;
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--primary);
+  border-color: var(--primary);
 }
 .ai-plan-card__action:disabled {
   color: var(--text-muted);
@@ -695,8 +699,8 @@
   font-size: 11px;
 }
 .ai-plan-inspector__search input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-10);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-10);
 }
 .ai-plan-inspector__days {
   margin-top: 10px;
@@ -791,8 +795,8 @@
   border-radius: 11px;
 }
 .ai-plan-compare-card--active {
-  border-color: var(--accent);
-  box-shadow: inset 3px 0 var(--accent);
+  border-color: var(--primary);
+  box-shadow: inset 3px 0 var(--primary);
 }
 .ai-plan-compare-card__heading {
   display: flex;
@@ -802,7 +806,7 @@
 .ai-plan-compare-card__heading span {
   display: block;
   margin-bottom: 4px;
-  color: var(--accent);
+  color: var(--primary);
   font-size: 8px;
   font-weight: 700;
 }
@@ -813,7 +817,7 @@
   font-weight: 600;
 }
 .ai-plan-compare-card__heading b {
-  color: var(--accent);
+  color: var(--primary);
   font-size: 8px;
 }
 .ai-plan-compare-card__metrics {
@@ -864,8 +868,8 @@
 }
 .ai-plan-compare-card__actions .ai-plan-compare-card__adopt {
   color: #fff;
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--primary);
+  border-color: var(--primary);
 }
 .ai-plan-compare-card__actions button:disabled {
   color: var(--text-muted);
@@ -875,21 +879,21 @@
 
 .ai-chat-composer-wrap {
   flex: 0 0 auto;
-  padding: 8px 12px 10px;
-  background: var(--surface);
+  padding: 5px 10px 6px;
+  background: var(--surface-bright);
   border-top: 1px solid var(--border);
 }
 .ai-chat-composer {
-  min-height: 78px;
-  padding: 10px 10px 7px;
-  background: var(--surface);
+  min-height: 34px;
+  padding: 5px 8px 4px;
+  background: var(--surface-bright);
   border: 1px solid var(--border);
   border-radius: 13px;
   box-shadow: var(--shadow-sm);
 }
 .ai-chat-composer textarea {
   width: 100%;
-  min-height: 34px;
+  min-height: 22px;
   display: block;
   resize: none;
   padding: 0;
@@ -899,6 +903,7 @@
   outline: 0;
   font-size: 11px;
   line-height: 1.5;
+  field-sizing: content;
 }
 .ai-chat-composer textarea::placeholder {
   color: var(--text-faint);
@@ -924,8 +929,8 @@
   place-items: center;
   flex: 0 0 auto;
   padding: 0;
-  color: #fff;
-  background: var(--accent);
+  color: var(--btn-solid-fg);
+  background: var(--btn-solid);
   border: 0;
   border-radius: 8px;
 }
@@ -944,7 +949,7 @@
   border-radius: 2px;
 }
 .ai-chat-composer__note {
-  margin: 5px 0 0;
+  margin: 2px 0 0;
   color: var(--text-faint);
   font-size: 7.5px;
   text-align: center;
@@ -958,6 +963,17 @@
   85%,
   100% {
     transform: scale(1.25);
+    opacity: 0;
+  }
+}
+
+@keyframes ai-cursor-blink {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  46%,
+  100% {
     opacity: 0;
   }
 }
@@ -1007,5 +1023,8 @@
   }
   .ai-process__chevron {
     transition: none;
+  }
+  .ai-chat-message--assistant.is-streaming .ai-markdown::after {
+    animation: none;
   }
 }

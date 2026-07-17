@@ -257,7 +257,9 @@ struct AMapTransit {
 
 #[derive(Deserialize)]
 struct AMapTransitSegment {
+    #[serde(default, deserialize_with = "opt_struct_or_empty")]
     walking: Option<AMapTransitWalking>,
+    #[serde(default, deserialize_with = "opt_struct_or_empty")]
     bus: Option<AMapTransitBus>,
 }
 
@@ -281,6 +283,23 @@ struct AMapBusLine {
     distance: Option<serde_json::Value>,
     duration: Option<serde_json::Value>,
     polyline: Option<String>,
+}
+
+/// AMap 对缺失的嵌套字段返回空数组 `[]` 而非 null/对象。将 `[]` 与 null 归一为
+/// None，否则按目标结构体反序列化。
+fn opt_struct_or_empty<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    match value {
+        serde_json::Value::Null => Ok(None),
+        serde_json::Value::Array(a) if a.is_empty() => Ok(None),
+        other => serde_json::from_value(other)
+            .map(Some)
+            .map_err(serde::de::Error::custom),
+    }
 }
 
 fn json_to_f64(v: &serde_json::Value) -> f64 {
@@ -630,10 +649,13 @@ impl AMapProvider {
         &self,
         route: AMapRoute,
     ) -> Result<RouteCalculationResult, DomainError> {
+        // Empty `transits` is an expected outcome (no public-transit route between the
+        // two points, e.g. cross-city or too close), not a server fault — surface it as
+        // a client-facing NotFound (404) rather than a logged 500 Internal.
         let transit = route
             .transits
             .and_then(|t| t.into_iter().next())
-            .ok_or_else(|| DomainError::Internal("no transit in route".into()))?;
+            .ok_or_else(|| DomainError::NotFound("未找到公共交通路线".into()))?;
 
         let distance_meters = transit.distance.as_ref().map(json_to_f64).unwrap_or(0.0) as i32;
         let duration_seconds = transit.duration.as_ref().map(json_to_f64).unwrap_or(0.0) as i32;
@@ -726,5 +748,62 @@ mod tests {
         assert_eq!(f64_opt(""), None);
         assert_eq!(f64_opt("abc"), None);
         assert_eq!(f64_opt("4.6"), Some(4.6));
+    }
+
+    #[test]
+    fn transit_response_tolerates_empty_array_walking() {
+        // Real AMap transit responses return `[]` (empty array) instead of an
+        // object/null for absent nested legs like `walking`/`bus`.
+        let json = r#"{
+            "status": "1",
+            "info": "OK",
+            "infocode": "10000",
+            "route": {
+                "transits": [
+                    {
+                        "distance": "7477",
+                        "duration": "2522",
+                        "segments": [
+                            {
+                                "bus": {
+                                    "buslines": [
+                                        {
+                                            "name": "906路",
+                                            "distance": "7477",
+                                            "duration": "2522",
+                                            "polyline": "117.2,39.1;117.3,39.2"
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "walking": []
+                            }
+                        ]
+                    }
+                ]
+            }
+        }"#;
+
+        // Before the fix, deserializing `"walking": []` into
+        // Option<AMapTransitWalking> fails and this is an Err.
+        let response = serde_json::from_str::<AMapDirectionResponse>(json)
+            .expect("transit response with empty-array walking should deserialize");
+
+        let route = response.route.expect("response should contain a route");
+        let result = AMapProvider::new("test".into())
+            .parse_transit_response(route)
+            .expect("parse_transit_response should succeed");
+
+        assert!(
+            result
+                .steps
+                .iter()
+                .any(|s| s.instruction.starts_with("乘坐")),
+            "expected a bus step whose instruction starts with 乘坐, got {:?}",
+            result.steps
+        );
+        assert!(result.duration_seconds > 0, "duration should be populated");
+        assert!(result.distance_meters > 0, "distance should be populated");
     }
 }
