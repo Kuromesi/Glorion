@@ -422,6 +422,7 @@ async fn main() {
         public_service,
         settings_service,
         ai_service,
+        memory_service,
         weather_provider,
         custom_model_service,
         admin_service,

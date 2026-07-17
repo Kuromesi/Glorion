@@ -15,6 +15,7 @@ pub struct UserSettings {
 pub struct UpdateSettingsRequest {
     #[validate(length(min = 1, max = 100))]
     pub default_model: String,
+    pub ai_memory_enabled: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -92,6 +92,7 @@ pub fn create_router(
     public_service: Arc<PublicService>,
     settings_service: Arc<SettingsService>,
     ai_service: Arc<AiService>,
+    memory_service: Arc<application::memory_service::MemoryService>,
     weather_provider: Arc<dyn WeatherProvider>,
     custom_model_service: Arc<CustomModelService>,
     admin_service: Arc<AdminService>,
@@ -298,6 +299,22 @@ pub fn create_router(
         .route("/plan-title", post(routes::ai::generate_plan_title))
         .with_state(ai_service);
 
+    let memory_routes = Router::new()
+        .route(
+            "/travel-profile",
+            get(routes::memory::get_profile).put(routes::memory::put_profile),
+        )
+        .route(
+            "/memories",
+            get(routes::memory::list_memories).post(routes::memory::create_memory),
+        )
+        .route(
+            "/memories/{id}",
+            axum::routing::patch(routes::memory::update_memory)
+                .delete(routes::memory::delete_memory),
+        )
+        .with_state(memory_service);
+
     let user_settings_routes = Router::new()
         .route(
             "/me/settings",
@@ -362,6 +379,7 @@ pub fn create_router(
         .nest("/api/v1/plans", review_routes)
         .nest("/api/v1/ai", ai_model_routes.merge(ai_chat_routes))
         .nest("/api/v1/ai/custom-models", custom_model_routes)
+        .nest("/api/v1/memory", memory_routes)
         .nest("/api/v1/weather", weather_routes)
         .nest("/api/v1/users", user_settings_routes)
         .nest("/api/v1/admin", admin_routes)

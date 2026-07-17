@@ -98,12 +98,13 @@ impl SettingsService {
             )));
         }
 
-        let memory_enabled = self
+        let existing_value = self
             .settings_repo
             .get(user_id)
             .await?
             .map(|s| s.ai_memory_enabled)
             .unwrap_or(true);
+        let memory_enabled = req.ai_memory_enabled.unwrap_or(existing_value);
         self.settings_repo
             .upsert(user_id, &req.default_model, memory_enabled)
             .await
