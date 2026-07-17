@@ -7,6 +7,7 @@ use validator::Validate;
 pub struct UserSettings {
     pub user_id: Uuid,
     pub default_model: String,
+    pub ai_memory_enabled: bool,
     pub updated_at: DateTime<Utc>,
 }
 
