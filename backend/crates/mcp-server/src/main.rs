@@ -1,14 +1,16 @@
 use std::sync::Arc;
 
 use application::{
-    auth_service::AuthService, plan_service::PlanService, point_service::PointService,
-    route_service::RouteService, tool_kernel::runtime::ToolRuntime,
+    auth_service::AuthService, memory_service::MemoryService, plan_service::PlanService,
+    point_service::PointService, route_service::RouteService, tool_kernel::runtime::ToolRuntime,
 };
 use infrastructure::{
     amap_provider::AMapProvider, connection_repo::PgConnectionRepository, db,
-    member_repo::PgMemberRepository, open_meteo_provider::OpenMeteoProvider,
+    member_repo::PgMemberRepository, memory_repo::PgMemoryRepository,
+    memory_search::KeywordMemorySearch, open_meteo_provider::OpenMeteoProvider,
     plan_repo::PgPlanRepository, point_repo::PgPointRepository, route_repo::PgRouteRepository,
-    system_settings_repo::PgSystemSettingsRepository, user_repo::PgUserRepository,
+    system_settings_repo::PgSystemSettingsRepository,
+    travel_profile_repo::PgTravelProfileRepository, user_repo::PgUserRepository,
 };
 use mcp_server::{
     adapter::CatalogMcpServer,
@@ -79,12 +81,21 @@ async fn main() {
         map_provider.clone(),
         member_repo,
     ));
+    let travel_profile_repo = Arc::new(PgTravelProfileRepository::new(pool.clone()));
+    let memory_repo = Arc::new(PgMemoryRepository::new(pool.clone()));
+    let memory_search = Arc::new(KeywordMemorySearch::new(pool.clone()));
+    let memory_service = Arc::new(MemoryService::new(
+        travel_profile_repo,
+        memory_repo,
+        memory_search,
+    ));
     let runtime = Arc::new(ToolRuntime::new(
         map_provider,
         weather_provider,
         plan_service,
         point_service,
         route_service,
+        memory_service,
     ));
     let config = McpConfig::from_env().expect("invalid MCP transport configuration");
     match config.transport {

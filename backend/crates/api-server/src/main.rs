@@ -4,6 +4,7 @@ use application::{
     connection_service::ConnectionService,
     friend_service::FriendService,
     member_service::MemberService,
+    memory_service::MemoryService,
     plan_service::PlanService,
     point_service::PointService,
     public_service::PublicService,
@@ -16,11 +17,13 @@ use infrastructure::{
     ai_usage_repo::PgAiUsageRepository, amap_provider::AMapProvider,
     comment_repo::PgCommentRepository, connection_repo::PgConnectionRepository,
     custom_model_repo::PgCustomModelRepository, db, friend_repo::PgFriendRepository,
-    member_repo::PgMemberRepository, open_meteo_provider::OpenMeteoProvider,
+    member_repo::PgMemberRepository, memory_repo::PgMemoryRepository,
+    memory_search::KeywordMemorySearch, open_meteo_provider::OpenMeteoProvider,
     openweathermap_provider::OpenWeatherMapProvider, operation_log_repo::PgOperationLogRepository,
     plan_repo::PgPlanRepository, point_repo::PgPointRepository, rating_repo::PgRatingRepository,
     route_repo::PgRouteRepository, settings_repo::PgSettingsRepository,
-    undo_tx_repo::PgUndoTxRepository, user_repo::PgUserRepository,
+    travel_profile_repo::PgTravelProfileRepository, undo_tx_repo::PgUndoTxRepository,
+    user_repo::PgUserRepository,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -375,6 +378,14 @@ async fn main() {
     let ai_usage_repo = Arc::new(PgAiUsageRepository::new(pool.clone()));
     let ai_daily_limit = config.ai.daily_limit;
 
+    let travel_profile_repo = Arc::new(PgTravelProfileRepository::new(pool.clone()));
+    let memory_repo = Arc::new(PgMemoryRepository::new(pool.clone()));
+    let memory_search = Arc::new(KeywordMemorySearch::new(pool.clone()));
+    let memory_service = Arc::new(MemoryService::new(
+        travel_profile_repo,
+        memory_repo,
+        memory_search,
+    ));
     let ai_service = Arc::new(application::ai_service::AiService::new(
         conversation_repo,
         message_repo,
@@ -394,6 +405,7 @@ async fn main() {
             .unwrap_or_else(|| models_config.default_model.clone()),
         llm_providers,
         default_provider,
+        memory_service.clone(),
     ));
 
     let app = api_server::create_router(

@@ -23,6 +23,7 @@ use rig_core::streaming::{StreamedAssistantContent, StreamingChat};
 
 use crate::ai_tools::PendingAiPoints;
 use crate::custom_model_service::CustomModelService;
+use crate::memory_service::MemoryService;
 use crate::plan_service::PlanService;
 use crate::point_service::PointService;
 use crate::ports::{
@@ -104,6 +105,8 @@ pub struct AiService {
     message_repo: Arc<dyn MessageRepository>,
     point_service: Arc<PointService>,
     tool_runtime: Arc<ToolRuntime>,
+    #[allow(dead_code)]
+    memory_service: Arc<MemoryService>,
     settings_service: Arc<SettingsService>,
     plan_service: Arc<PlanService>,
     custom_model_service: Arc<CustomModelService>,
@@ -151,6 +154,7 @@ impl AiService {
         fast_model_id: String,
         providers: HashMap<String, LlmProviderConfig>,
         default_provider: LlmProviderConfig,
+        memory_service: Arc<MemoryService>,
     ) -> Self {
         let tool_runtime = Arc::new(ToolRuntime::new(
             map_provider.clone(),
@@ -158,12 +162,14 @@ impl AiService {
             plan_service.clone(),
             point_service.clone(),
             route_service.clone(),
+            memory_service.clone(),
         ));
         Self {
             conversation_repo,
             message_repo,
             point_service,
             tool_runtime,
+            memory_service,
             settings_service,
             plan_service,
             custom_model_service,

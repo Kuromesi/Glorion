@@ -50,6 +50,8 @@ pub struct ToolRuntime {
     plan_service: Arc<PlanService>,
     point_service: Arc<PointService>,
     route_service: Arc<RouteService>,
+    #[allow(dead_code)]
+    memory_service: Arc<crate::memory_service::MemoryService>,
     map_kernel: Arc<MapToolKernel>,
 }
 
@@ -60,6 +62,7 @@ impl ToolRuntime {
         plan_service: Arc<PlanService>,
         point_service: Arc<PointService>,
         route_service: Arc<RouteService>,
+        memory_service: Arc<crate::memory_service::MemoryService>,
     ) -> Self {
         let map_kernel = Arc::new(MapToolKernel::new(map_provider.clone()));
         Self {
@@ -68,6 +71,7 @@ impl ToolRuntime {
             plan_service,
             point_service,
             route_service,
+            memory_service,
             map_kernel,
         }
     }
