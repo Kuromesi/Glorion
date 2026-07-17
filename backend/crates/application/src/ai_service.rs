@@ -702,7 +702,7 @@ impl AiService {
                         .await
                     })
                     .await;
-                    if let Err(e) = refresh_result {
+                    if let Some(Err(e)) = refresh_result {
                         tracing::warn!(
                             %conversation_id,
                             error = %e,
@@ -1165,13 +1165,13 @@ async fn send_done_then<F, Fut, T>(
     tx: &tokio::sync::mpsc::Sender<SseEvent>,
     content: String,
     after_done: F,
-) -> T
+) -> Option<T>
 where
     F: FnOnce() -> Fut,
     Fut: std::future::Future<Output = T>,
 {
-    let _ = tx.send(SseEvent::Done(content)).await;
-    after_done().await
+    tx.send(SseEvent::Done(content)).await.ok()?;
+    Some(after_done().await)
 }
 
 /// How the stream terminated. `Failed` carries a user-facing (already sanitized)
@@ -1787,12 +1787,31 @@ mod tests {
     async fn done_is_dispatched_before_summary_hook_starts() {
         let (tx, mut rx) = tokio::sync::mpsc::channel(1);
 
-        send_done_then(&tx, "完成".into(), || async {
+        let result = send_done_then(&tx, "完成".into(), || async {
             assert!(
                 matches!(rx.try_recv(), Ok(super::SseEvent::Done(content)) if content == "完成")
             );
+            "hook-ran"
         })
         .await;
+
+        assert_eq!(result, Some("hook-ran"));
+    }
+
+    #[tokio::test]
+    async fn closed_done_receiver_skips_summary_hook() {
+        let (tx, rx) = tokio::sync::mpsc::channel(1);
+        drop(rx);
+        let hook_called = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let hook_called_inside = hook_called.clone();
+
+        let result = send_done_then(&tx, "完成".into(), move || async move {
+            hook_called_inside.store(true, std::sync::atomic::Ordering::SeqCst);
+        })
+        .await;
+
+        assert!(result.is_none(), "closed receiver must report send failure");
+        assert!(!hook_called.load(std::sync::atomic::Ordering::SeqCst));
     }
 
     #[test]
