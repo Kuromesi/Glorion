@@ -68,7 +68,10 @@ pub struct LlmProviderConfig {
     pub format: LlmApiFormat,
     pub api_key: String,
     pub base_url: Option<String>,
+    /// Maximum output tokens requested from the provider.
     pub max_tokens: u64,
+    /// Total model context capacity shared by input and output tokens.
+    pub context_window: u64,
 }
 
 /// Streaming events produced by AiService and converted to axum SSE events by api-server.
@@ -128,6 +131,7 @@ pub struct AiService {
 }
 
 const LLM_TOOL_MAX_TURNS: usize = 20;
+pub const DEFAULT_LLM_CONTEXT_WINDOW: u64 = 8_192;
 const RECENT_HISTORY_MESSAGE_LIMIT: usize = 10;
 const SUMMARY_REFRESH_MIN_NEW_MESSAGES: usize = 4;
 /// Abort the stream if no item arrives within this window. Covers a hung LLM
@@ -156,6 +160,35 @@ schema_version、covered_message_count、original_goal、locked_decisions、reje
 /// Persona + language contract prepended to every planning preamble.
 const PLANNER_PERSONA: &str =
     "你是一个旅行规划助手，帮助用户搜索地点、规划并优化行程。请用中文、简洁作答。\n\n";
+
+pub const fn resolve_context_window(configured: Option<u64>) -> u64 {
+    match configured {
+        Some(value) if value > 0 => value,
+        _ => DEFAULT_LLM_CONTEXT_WINDOW,
+    }
+}
+
+fn resolve_provider_config(
+    platform: Option<&LlmProviderConfig>,
+    custom: Option<(&domain::custom_model::CustomModel, &str)>,
+    default: &LlmProviderConfig,
+) -> LlmProviderConfig {
+    if let Some(config) = platform {
+        return config.clone();
+    }
+
+    if let Some((model, api_key)) = custom {
+        return LlmProviderConfig {
+            format: LlmApiFormat::from_config(&model.api_format),
+            api_key: api_key.to_string(),
+            base_url: model.base_url.clone(),
+            max_tokens: default.max_tokens,
+            context_window: DEFAULT_LLM_CONTEXT_WINDOW,
+        };
+    }
+
+    default.clone()
+}
 
 impl AiService {
     #[allow(clippy::too_many_arguments)]
@@ -211,24 +244,28 @@ impl AiService {
     async fn provider_for(&self, model: &str, user_id: Uuid) -> LlmProviderConfig {
         // 1. Check platform providers map
         if let Some(cfg) = self.providers.get(model) {
-            return cfg.clone();
+            return resolve_provider_config(Some(cfg), None, &self.default_provider);
         }
 
         // 2. Look up custom model by model_id and user_id
-        if let Ok(custom_models) = self.custom_model_service.list(user_id).await
+        let custom_provider = if let Ok(custom_models) =
+            self.custom_model_service.list(user_id).await
             && let Some(cm) = custom_models.iter().find(|cm| cm.model_id == model)
             && let Ok(api_key) = self.custom_model_service.decrypt_key(cm.id, user_id).await
         {
-            return LlmProviderConfig {
-                format: LlmApiFormat::from_config(&cm.api_format),
-                api_key,
-                base_url: cm.base_url.clone(),
-                max_tokens: self.default_provider.max_tokens,
-            };
-        }
+            Some((cm.clone(), api_key))
+        } else {
+            None
+        };
 
         // 3. Fall back to default
-        self.default_provider.clone()
+        resolve_provider_config(
+            None,
+            custom_provider
+                .as_ref()
+                .map(|(config, api_key)| (config, api_key.as_str())),
+            &self.default_provider,
+        )
     }
 
     /// Returns true iff `model` matches one of the user's custom models (i.e.,
@@ -1541,11 +1578,12 @@ fn question_from_tool_args(args: &serde_json::Value) -> Option<SseQuestion> {
 #[cfg(test)]
 mod tests {
     use super::{
-        AiService, LLM_TOOL_MAX_TURNS, RECENT_HISTORY_MESSAGE_LIMIT, SseQuestion,
-        SseQuestionOption, StreamOutcome, StreamStatus, assistant_tool_calls, compact_chat_history,
-        format_user_profile, plan_options_from_tool_args, planner_guidance,
-        prepare_summary_refresh, question_from_tool_args, run_summary_refresh, sanitize_plan_title,
-        send_done_then, tool_status_label,
+        AiService, DEFAULT_LLM_CONTEXT_WINDOW, LLM_TOOL_MAX_TURNS, LlmApiFormat, LlmProviderConfig,
+        RECENT_HISTORY_MESSAGE_LIMIT, SseQuestion, SseQuestionOption, StreamOutcome, StreamStatus,
+        assistant_tool_calls, compact_chat_history, format_user_profile,
+        plan_options_from_tool_args, planner_guidance, prepare_summary_refresh,
+        question_from_tool_args, resolve_context_window, resolve_provider_config,
+        run_summary_refresh, sanitize_plan_title, send_done_then, tool_status_label,
     };
     use crate::context::summary::{
         ConversationSummaryV1, ParsedConversationSummary, SummaryItem, SummaryItemStatus,
@@ -1555,6 +1593,7 @@ mod tests {
     use async_trait::async_trait;
     use chrono::Utc;
     use domain::ai_conversation::{AiConversation, AiMessage};
+    use domain::custom_model::CustomModel;
     use domain::error::DomainError;
     use rig_core::completion::Message;
     use serde_json::json;
@@ -1693,6 +1732,68 @@ mod tests {
             LLM_TOOL_MAX_TURNS >= 16,
             "multi-day planning needs enough tool rounds for search, cleanup, save, and validation"
         );
+    }
+
+    fn provider_config(context_window: u64) -> LlmProviderConfig {
+        LlmProviderConfig {
+            format: LlmApiFormat::OpenAI,
+            api_key: "platform-key".into(),
+            base_url: None,
+            max_tokens: 4_096,
+            context_window,
+        }
+    }
+
+    fn custom_model() -> CustomModel {
+        let now = Utc::now();
+        CustomModel {
+            id: Uuid::new_v4(),
+            user_id: Uuid::new_v4(),
+            model_id: "custom-model".into(),
+            display_name: None,
+            api_format: "openai".into(),
+            base_url: Some("https://example.com/v1".into()),
+            key_hint: "key...hint".into(),
+            created_at: now,
+            updated_at: now,
+        }
+    }
+
+    #[test]
+    fn provider_resolution_preserves_configured_platform_context_window() {
+        let platform = provider_config(32_768);
+        let default = provider_config(65_536);
+
+        let resolved = resolve_provider_config(Some(&platform), None, &default);
+
+        assert_eq!(resolved.context_window, 32_768);
+    }
+
+    #[test]
+    fn provider_resolution_uses_named_default_for_custom_model_context_window() {
+        let custom = custom_model();
+        let default = provider_config(65_536);
+
+        let resolved = resolve_provider_config(None, Some((&custom, "custom-key")), &default);
+
+        assert_eq!(resolved.context_window, DEFAULT_LLM_CONTEXT_WINDOW);
+        assert_eq!(resolved.max_tokens, default.max_tokens);
+    }
+
+    #[test]
+    fn provider_resolution_preserves_default_provider_context_window_for_unknown_model() {
+        let default = provider_config(65_536);
+
+        let resolved = resolve_provider_config(None, None, &default);
+
+        assert_eq!(resolved.context_window, 65_536);
+    }
+
+    #[test]
+    fn nonpositive_configured_context_window_uses_named_default() {
+        assert_eq!(resolve_context_window(None), DEFAULT_LLM_CONTEXT_WINDOW);
+        assert_eq!(resolve_context_window(Some(0)), DEFAULT_LLM_CONTEXT_WINDOW);
+        assert_eq!(resolve_context_window(Some(16_384)), 16_384);
     }
 
     fn test_message(role: &str, content: &str) -> AiMessage {

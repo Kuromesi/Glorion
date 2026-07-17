@@ -51,7 +51,8 @@ default_model = "qwen3.7-plus"
 # (no list entry needed in that case).
 # fast_model = "qwen-turbo"
 # Global provider format fallback ("openai" or "anthropic"). Each model may
-# override it, along with base_url / api_key_env / max_tokens, so models from
+# override it, along with base_url / api_key_env / max_tokens / context_window,
+# so models from
 # different providers can coexist. Unset per-model fields fall back to this
 # api_format and the LLM_* env vars.
 api_format = "openai"
@@ -66,4 +67,5 @@ api_format = "openai"
   # api_format = "anthropic"
   # base_url = "https://api.anthropic.com"
   # api_key_env = "ANTHROPIC_API_KEY"   # name of the env var holding the key
-  # max_tokens = 8192
+  # max_tokens = 8192        # output-token cap
+  # context_window = 32768   # total input + output token capacity; default 8192
