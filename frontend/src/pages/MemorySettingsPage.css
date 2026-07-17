@@ -222,6 +222,13 @@
   font-size: 12px;
 }
 
+.memory-settings-page .profile-intro {
+  margin: -5px 2px 13px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .memory-settings-page .sec-gap {
   margin-top: 26px;
 }
@@ -245,12 +252,6 @@
   border-bottom: 0;
 }
 
-.memory-settings-page .frow.col-layout {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 10px;
-}
-
 .memory-settings-page .flabel {
   width: 60px;
   flex: none;
@@ -259,21 +260,21 @@
   font-weight: 600;
 }
 
-.memory-settings-page .flabel.full {
-  width: auto;
+.memory-settings-page .profile-value,
+.memory-settings-page .profile-placeholder {
+  margin-left: auto;
+  text-align: right;
 }
 
-.memory-settings-page .sel {
-  min-width: 98px;
-  margin-left: auto;
-  padding: 7px 32px 7px 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background-color: var(--bg);
+.memory-settings-page .profile-value {
   color: var(--text);
   font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
+  line-height: 1.55;
+}
+
+.memory-settings-page .profile-placeholder {
+  color: var(--text-muted);
+  font-size: 12px;
 }
 
 .memory-settings-page .chips {
@@ -288,8 +289,7 @@
 .memory-settings-page .chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 7px 5px 11px;
+  padding: 5px 11px;
   border: 0;
   border-radius: 999px;
   background: color-mix(in srgb, var(--accent) 15%, var(--bg));
@@ -301,89 +301,6 @@
 .memory-settings-page .chip.interest {
   background: color-mix(in srgb, var(--primary) 13%, var(--bg));
   color: var(--primary-hover);
-}
-
-.memory-settings-page .chip .x {
-  width: 18px;
-  height: 18px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: currentColor;
-  cursor: pointer;
-  opacity: 0.65;
-}
-
-.memory-settings-page .chip .x svg {
-  width: 9px;
-  height: 9px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.4;
-  stroke-linecap: round;
-}
-
-.memory-settings-page .chip-add {
-  width: 26px;
-  height: 26px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px dashed var(--text-muted);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-.memory-settings-page .chip-add svg {
-  width: 13px;
-  height: 13px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-}
-
-.memory-settings-page .chip-input {
-  width: 88px;
-  height: 26px;
-  padding: 0 9px;
-  border: 1px solid var(--primary);
-  border-radius: 999px;
-  background: var(--surface-bright);
-  color: var(--text);
-  font-size: 12px;
-  outline: none;
-}
-
-.memory-settings-page .ta {
-  width: 100%;
-  padding: 11px 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--font-body);
-  font-size: 13px;
-  line-height: 1.55;
-  resize: vertical;
-}
-
-.memory-settings-page .ta-single {
-  min-height: 42px;
-  resize: none;
-}
-
-.memory-settings-page .sel:focus-visible,
-.memory-settings-page .ta:focus-visible,
-.memory-settings-page .chip-input:focus-visible {
-  border-color: var(--primary);
-  outline: 2px solid color-mix(in srgb, var(--primary) 35%, transparent);
-  outline-offset: 1px;
 }
 
 .memory-settings-page .mgroup-label {

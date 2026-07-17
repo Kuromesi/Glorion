@@ -1,34 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { aiApi } from '../api/ai'
-import { memoryApi, type Memory, type MemoryCategory, type MemorySource, type TravelProfile } from '../api/memory'
+import { memoryApi, type Memory, type MemoryCategory, type MemorySource } from '../api/memory'
 import MemoryEditSheet from '../components/memory/MemoryEditSheet'
 import { useToast } from '../components/toast-context'
 import { aiSettingsQueryKey, useAiSettings } from '../hooks/use-ai'
-import { memoriesKey, travelProfileKey, useMemories, useTravelProfile } from '../hooks/use-memory'
+import { memoriesKey, useMemories, useTravelProfile } from '../hooks/use-memory'
 import './MemorySettingsPage.css'
-
-type ProfileDraft = {
-  budgetLevel: string
-  travelPace: string
-  dietary: string[]
-  interests: string[]
-  defaultCompanions: string
-  mobilityNotes: string
-}
-
-type TagField = 'dietary' | 'interests'
-type TextExtraField = 'default_companions' | 'mobility_notes'
-
-const emptyDraft: ProfileDraft = {
-  budgetLevel: '',
-  travelPace: '',
-  dietary: [],
-  interests: [],
-  defaultCompanions: '',
-  mobilityNotes: '',
-}
 
 const budgetOptions = [
   { value: 'budget', label: '经济型' },
@@ -65,18 +44,6 @@ function stringValue(extra: Record<string, unknown> | undefined, key: string) {
   return typeof value === 'string' ? value : ''
 }
 
-function draftFromProfile(profile: TravelProfile | null | undefined): ProfileDraft {
-  if (!profile) return emptyDraft
-  return {
-    budgetLevel: profile.budget_level ?? '',
-    travelPace: profile.travel_pace ?? '',
-    dietary: stringArray(profile.extra, 'dietary'),
-    interests: stringArray(profile.extra, 'interests'),
-    defaultCompanions: stringValue(profile.extra, 'default_companions'),
-    mobilityNotes: stringValue(profile.extra, 'mobility_notes'),
-  }
-}
-
 function optionLabel(options: { value: string; label: string }[], value: string) {
   return options.find(option => option.value === value)?.label ?? ''
 }
@@ -103,14 +70,6 @@ function PlusIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M12 5v14M5 12h14" />
-    </svg>
-  )
-}
-
-function CloseIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M6 6l12 12M18 6 6 18" />
     </svg>
   )
 }
@@ -150,80 +109,6 @@ function SourceIcon({ source }: { source: MemorySource }) {
   return <PlusIcon />
 }
 
-function TagEditor({
-  field,
-  label,
-  values,
-  disabled,
-  onChange,
-}: {
-  field: TagField
-  label: string
-  values: string[]
-  disabled: boolean
-  onChange: (next: string[]) => void
-}) {
-  const [adding, setAdding] = useState(false)
-  const [value, setValue] = useState('')
-
-  const finishAdding = () => {
-    const nextValue = value.trim()
-    if (nextValue && !values.includes(nextValue)) onChange([...values, nextValue])
-    setValue('')
-    setAdding(false)
-  }
-
-  return (
-    <div className="chips">
-      {values.map(item => (
-        <span key={item} className={`chip${field === 'interests' ? ' interest' : ''}`}>
-          {item}
-          <button
-            type="button"
-            className="x"
-            aria-label={`移除${label}：${item}`}
-            disabled={disabled}
-            onClick={() => onChange(values.filter(valueItem => valueItem !== item))}
-          >
-            <CloseIcon />
-          </button>
-        </span>
-      ))}
-      {adding ? (
-        <input
-          className="chip-input"
-          value={value}
-          aria-label={`添加${label}`}
-          autoFocus
-          disabled={disabled}
-          onChange={event => setValue(event.target.value)}
-          onBlur={finishAdding}
-          onKeyDown={event => {
-            if (event.key === 'Enter') {
-              event.preventDefault()
-              event.currentTarget.blur()
-            }
-            if (event.key === 'Escape') {
-              setValue('')
-              setAdding(false)
-            }
-          }}
-        />
-      ) : (
-        <button
-          type="button"
-          className="chip-add"
-          aria-label={`添加${label}`}
-          disabled={disabled}
-          onClick={() => setAdding(true)}
-        >
-          <PlusIcon />
-        </button>
-      )}
-    </div>
-  )
-}
-
 export default function MemorySettingsPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -231,20 +116,9 @@ export default function MemorySettingsPage() {
   const { data: profile } = useTravelProfile()
   const { data: memories = [], isLoading: memoriesLoading } = useMemories()
   const { data: settings } = useAiSettings()
-  const [draft, setDraft] = useState<ProfileDraft>(emptyDraft)
   const [editing, setEditing] = useState<Memory | 'new' | null>(null)
-  const [savingProfile, setSavingProfile] = useState(false)
   const [toggling, setToggling] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
-  const textSaveTimers = useRef<Partial<Record<TextExtraField, number>>>({})
-
-  useEffect(() => setDraft(draftFromProfile(profile)), [profile])
-  useEffect(
-    () => () => {
-      Object.values(textSaveTimers.current).forEach(timer => window.clearTimeout(timer))
-    },
-    [],
-  )
 
   const groupedMemories = useMemo(
     () =>
@@ -256,46 +130,18 @@ export default function MemorySettingsPage() {
   const populatedMemoryGroups = memoryGroups.filter(group => groupedMemories[group.category].length > 0)
 
   const memoryOn = settings?.ai_memory_enabled ?? true
-  const paceLabel = optionLabel(paceOptions, draft.travelPace)
-  const budgetLabel = optionLabel(budgetOptions, draft.budgetLevel)
+  const paceLabel = optionLabel(paceOptions, profile?.travel_pace ?? '')
+  const budgetLabel = optionLabel(budgetOptions, profile?.budget_level ?? '')
+  const dietary = stringArray(profile?.extra, 'dietary').filter(item => item.trim())
+  const interests = stringArray(profile?.extra, 'interests').filter(item => item.trim())
+  const defaultCompanions = stringValue(profile?.extra, 'default_companions').trim()
+  const mobilityNotes = stringValue(profile?.extra, 'mobility_notes').trim()
   const profileHighlights = [
     paceLabel ? `${paceLabel}节奏` : '',
-    draft.dietary[0] ?? '',
-    draft.interests[0] ?? '',
+    dietary[0] ?? '',
+    interests[0] ?? '',
     budgetLabel ? `${budgetLabel}预算` : '',
   ].filter(Boolean)
-
-  const persistProfile = async (patch: Parameters<typeof memoryApi.updateProfile>[0]) => {
-    setSavingProfile(true)
-    try {
-      await memoryApi.updateProfile(patch)
-      await queryClient.invalidateQueries({ queryKey: travelProfileKey })
-    } catch {
-      showToast('画像保存失败，请稍后重试', 'error')
-    } finally {
-      setSavingProfile(false)
-    }
-  }
-
-  const updateExtra = (key: 'dietary' | 'interests' | 'default_companions' | 'mobility_notes', value: unknown) =>
-    persistProfile({ extra: { [key]: value } })
-
-  const scheduleTextExtraUpdate = (key: TextExtraField, value: string) => {
-    const pending = textSaveTimers.current[key]
-    if (pending) window.clearTimeout(pending)
-    textSaveTimers.current[key] = window.setTimeout(() => {
-      delete textSaveTimers.current[key]
-      void updateExtra(key, value.trim())
-    }, 450)
-  }
-
-  const flushTextExtraUpdate = (key: TextExtraField, value: string) => {
-    const pending = textSaveTimers.current[key]
-    if (!pending) return
-    window.clearTimeout(pending)
-    delete textSaveTimers.current[key]
-    void updateExtra(key, value.trim())
-  }
 
   const toggleMemory = async () => {
     if (!settings) return
@@ -394,111 +240,63 @@ export default function MemorySettingsPage() {
 
         <div className={`memory-settings-content${memoryOn ? '' : ' dim'}`} aria-disabled={!memoryOn}>
           <div className="sec-head">
-            <h2>旅行画像</h2>
-            <span className="count">{savingProfile ? '保存中…' : '影响每次规划'}</span>
+            <h2>AI 学到的画像</h2>
+            <span className="count">影响每次规划</span>
           </div>
+          <p className="profile-intro">AI 会在对话中逐渐了解并更新你的画像。</p>
           <section className="form-card" aria-label="旅行画像">
-            <label className="frow">
+            <div className="frow">
               <span className="flabel">预算</span>
-              <select
-                className="sel"
-                value={draft.budgetLevel}
-                disabled={!memoryOn || savingProfile}
-                onChange={event => {
-                  const value = event.target.value
-                  setDraft(previous => ({ ...previous, budgetLevel: value }))
-                  void persistProfile({ budget_level: value })
-                }}
-              >
-                <option value="" disabled>
-                  请选择
-                </option>
-                {budgetOptions.map(option => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="frow">
+              <span className={budgetLabel ? 'profile-value' : 'profile-placeholder'}>
+                {budgetLabel || 'AI 尚未了解'}
+              </span>
+            </div>
+            <div className="frow">
               <span className="flabel">节奏</span>
-              <select
-                className="sel"
-                value={draft.travelPace}
-                disabled={!memoryOn || savingProfile}
-                onChange={event => {
-                  const value = event.target.value
-                  setDraft(previous => ({ ...previous, travelPace: value }))
-                  void persistProfile({ travel_pace: value })
-                }}
-              >
-                <option value="" disabled>
-                  请选择
-                </option>
-                {paceOptions.map(option => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <span className={paceLabel ? 'profile-value' : 'profile-placeholder'}>
+                {paceLabel || 'AI 尚未了解'}
+              </span>
+            </div>
             <div className="frow">
               <span className="flabel">饮食</span>
-              <TagEditor
-                field="dietary"
-                label="饮食偏好"
-                values={draft.dietary}
-                disabled={!memoryOn || savingProfile}
-                onChange={dietary => {
-                  setDraft(previous => ({ ...previous, dietary }))
-                  void updateExtra('dietary', dietary)
-                }}
-              />
+              {dietary.length > 0 ? (
+                <div className="chips">
+                  {dietary.map(item => (
+                    <span key={item} className="chip">
+                      {item}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <span className="profile-placeholder">AI 尚未了解</span>
+              )}
             </div>
             <div className="frow">
               <span className="flabel">兴趣</span>
-              <TagEditor
-                field="interests"
-                label="兴趣"
-                values={draft.interests}
-                disabled={!memoryOn || savingProfile}
-                onChange={interests => {
-                  setDraft(previous => ({ ...previous, interests }))
-                  void updateExtra('interests', interests)
-                }}
-              />
+              {interests.length > 0 ? (
+                <div className="chips">
+                  {interests.map(item => (
+                    <span key={item} className="chip interest">
+                      {item}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <span className="profile-placeholder">AI 尚未了解</span>
+              )}
             </div>
-            <label className="frow col-layout">
-              <span className="flabel full">常用同行</span>
-              <input
-                className="ta ta-single"
-                value={draft.defaultCompanions}
-                placeholder="例如：家人、朋友或独自旅行"
-                disabled={!memoryOn}
-                onChange={event => {
-                  const value = event.target.value
-                  setDraft(previous => ({ ...previous, defaultCompanions: value }))
-                  scheduleTextExtraUpdate('default_companions', value)
-                }}
-                onBlur={() => flushTextExtraUpdate('default_companions', draft.defaultCompanions)}
-              />
-            </label>
-            <label className="frow col-layout">
-              <span className="flabel full">行动备注</span>
-              <textarea
-                className="ta"
-                rows={2}
-                value={draft.mobilityNotes}
-                placeholder="例如：避免长时间徒步"
-                disabled={!memoryOn}
-                onChange={event => {
-                  const value = event.target.value
-                  setDraft(previous => ({ ...previous, mobilityNotes: value }))
-                  scheduleTextExtraUpdate('mobility_notes', value)
-                }}
-                onBlur={() => flushTextExtraUpdate('mobility_notes', draft.mobilityNotes)}
-              />
-            </label>
+            <div className="frow">
+              <span className="flabel">常用同行</span>
+              <span className={defaultCompanions ? 'profile-value' : 'profile-placeholder'}>
+                {defaultCompanions || 'AI 尚未了解'}
+              </span>
+            </div>
+            <div className="frow">
+              <span className="flabel">行动备注</span>
+              <span className={mobilityNotes ? 'profile-value' : 'profile-placeholder'}>
+                {mobilityNotes || 'AI 尚未了解'}
+              </span>
+            </div>
           </section>
 
           <div className="sec-head sec-gap">
