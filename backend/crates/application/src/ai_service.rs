@@ -234,8 +234,25 @@ fn turn_tool_context(conv: &AiConversation, user_id: Uuid) -> ToolContext {
     }
 }
 
-fn estimate_tool_protocol_tokens(definitions: &[ToolDefinition]) -> Result<u64, DomainError> {
-    let serialized = serde_json::to_string(definitions)
+fn estimate_tool_protocol_tokens(
+    format: LlmApiFormat,
+    definitions: &[ToolDefinition],
+) -> Result<u64, DomainError> {
+    let tools: Vec<serde_json::Value> = definitions
+        .iter()
+        .map(|definition| match format {
+            LlmApiFormat::OpenAI => serde_json::json!({
+                "type": "function",
+                "function": definition,
+            }),
+            LlmApiFormat::Anthropic => serde_json::json!({
+                "name": definition.name,
+                "description": definition.description,
+                "input_schema": definition.parameters,
+            }),
+        })
+        .collect();
+    let serialized = serde_json::to_string(&serde_json::json!({ "tools": tools }))
         .map_err(|_| DomainError::Internal("failed to serialize tool definitions".into()))?;
     Ok(u64::from(estimate_tokens(&serialized)))
 }
@@ -287,39 +304,46 @@ fn raw_context_segments(
         ParsedConversationSummary::V1(summary) => summary.covered_message_count.min(messages.len()),
         ParsedConversationSummary::None | ParsedConversationSummary::Legacy(_) => 0,
     };
-    let mut grouped: Vec<Vec<RawContextMessage>> = Vec::new();
-    let mut current = Vec::new();
+    let eligible = &messages[start..];
+    let mut grouped: Vec<(bool, Vec<RawContextMessage>)> = Vec::new();
+    let mut index = 0;
+    while index < eligible.len() {
+        let message = &eligible[index];
+        if message.role == "user"
+            && eligible
+                .get(index + 1)
+                .is_some_and(|next| next.role == "assistant")
+        {
+            grouped.push((
+                true,
+                vec![
+                    RawContextMessage::user(&message.content),
+                    RawContextMessage::assistant(&eligible[index + 1].content),
+                ],
+            ));
+            index += 2;
+            continue;
+        }
 
-    for message in &messages[start..] {
-        let converted = match message.role.as_str() {
+        let unmatched = match message.role.as_str() {
             "user" => Some(RawContextMessage::user(&message.content)),
             "assistant" => Some(RawContextMessage::assistant(&message.content)),
             "system" => Some(RawContextMessage::system(&message.content)),
             _ => None,
         };
-        let Some(converted) = converted else {
-            continue;
-        };
-
-        if message.role == "user" && !current.is_empty() {
-            grouped.push(std::mem::take(&mut current));
+        if let Some(unmatched) = unmatched {
+            grouped.push((false, vec![unmatched]));
         }
-        current.push(converted);
-        if matches!(message.role.as_str(), "assistant" | "system") {
-            grouped.push(std::mem::take(&mut current));
-        }
-    }
-    if !current.is_empty() {
-        grouped.push(current);
+        index += 1;
     }
 
-    let last = grouped.len().saturating_sub(1);
+    let newest_complete = grouped.iter().rposition(|(complete, _)| *complete);
     grouped
         .into_iter()
         .enumerate()
-        .map(|(index, messages)| {
+        .map(|(index, (_, messages))| {
             RawContextSegment::new(
-                if index == last {
+                if Some(index) == newest_complete {
                     RawContextPriority::Newest
                 } else {
                     RawContextPriority::Older
@@ -777,18 +801,19 @@ impl AiService {
                     return;
                 }
             };
-            let tool_protocol_tokens = match estimate_tool_protocol_tokens(&tool_definitions) {
-                Ok(tokens) => tokens,
-                Err(error) => {
-                    let _ = tx
-                        .send(SseEvent::Error(user_facing_error(
-                            "estimate tool definitions",
-                            error,
-                        )))
-                        .await;
-                    return;
-                }
-            };
+            let tool_protocol_tokens =
+                match estimate_tool_protocol_tokens(cfg.format, &tool_definitions) {
+                    Ok(tokens) => tokens,
+                    Err(error) => {
+                        let _ = tx
+                            .send(SseEvent::Error(user_facing_error(
+                                "estimate tool definitions",
+                                error,
+                            )))
+                            .await;
+                        return;
+                    }
+                };
 
             // ── Context preparation ──
             let db_messages = match svc.message_repo.list_by_conversation(conversation_id).await {
@@ -1410,17 +1435,14 @@ fn prepare_summary_refresh(
     messages: &[AiMessage],
     forced_minimum_target: Option<usize>,
 ) -> Option<SummaryRefreshJob> {
-    let normal_target = target_covered_message_count(messages.len(), RECENT_HISTORY_MESSAGE_LIMIT);
     let coverage = match parsed {
         ParsedConversationSummary::V1(summary) => summary.covered_message_count,
         ParsedConversationSummary::None | ParsedConversationSummary::Legacy(_) => 0,
     };
     let target = if let Some(forced) = forced_minimum_target {
-        // `messages` is re-read after record_turn. Keeping its final pair out of
-        // the forced rollup makes the just-completed turn available as raw
-        // context on the next request.
-        let before_current_pair = messages.len().saturating_sub(2);
-        normal_target.max(forced.min(before_current_pair))
+        // `messages` is re-read after record_turn and may include concurrent
+        // turns. Cover exactly the pre-read count; every later append stays raw.
+        forced.min(messages.len()).max(coverage.min(messages.len()))
     } else {
         if !should_refresh_summary(
             parsed,
@@ -1430,7 +1452,7 @@ fn prepare_summary_refresh(
         ) {
             return None;
         }
-        normal_target
+        target_covered_message_count(messages.len(), RECENT_HISTORY_MESSAGE_LIMIT)
     };
     if coverage >= target {
         return None;
@@ -1817,11 +1839,11 @@ mod tests {
         SseQuestion, SseQuestionOption, StreamOutcome, StreamStatus, assistant_tool_calls,
         build_turn_context, context_build_error_message, estimate_tool_protocol_tokens,
         format_profile_extras, format_structured_profile, plan_options_from_tool_args,
-        planner_guidance, prepare_summary_refresh, question_from_tool_args, resolve_context_window,
-        resolve_provider_config, run_summary_refresh, sanitize_plan_title, send_done_then,
-        tool_status_label,
+        planner_guidance, prepare_summary_refresh, question_from_tool_args, raw_context_segments,
+        resolve_context_window, resolve_provider_config, run_summary_refresh, sanitize_plan_title,
+        send_done_then, tool_status_label,
     };
-    use crate::context::builder::{ContextCounter, ContextParts};
+    use crate::context::builder::{ContextCounter, ContextParts, RawContextPriority};
     use crate::context::summary::{
         ConversationSummaryV1, ParsedConversationSummary, SummaryItem, SummaryItemStatus,
         parse_conversation_summary,
@@ -2141,13 +2163,27 @@ mod tests {
 
     #[test]
     fn serialized_tool_definitions_are_mandatory_budget_overhead() {
-        let definitions = vec![ToolDefinition {
+        let definition = ToolDefinition {
             name: "search_places".into(),
             description: "d".repeat(400),
             parameters: json!({"type": "object", "properties": {"keyword": {"type": "string"}}}),
-        }];
-        let tool_tokens = estimate_tool_protocol_tokens(&definitions).unwrap();
-        assert!(tool_tokens > 0);
+        };
+        let minimal = vec![definition.clone()];
+        let many = vec![definition; 24];
+        let bare_minimal = u64::from(crate::context::tokens::estimate_tokens(
+            &serde_json::to_string(&minimal).unwrap(),
+        ));
+        let bare_many = u64::from(crate::context::tokens::estimate_tokens(
+            &serde_json::to_string(&many).unwrap(),
+        ));
+        let minimal_openai = estimate_tool_protocol_tokens(LlmApiFormat::OpenAI, &minimal).unwrap();
+        let openai_tokens = estimate_tool_protocol_tokens(LlmApiFormat::OpenAI, &many).unwrap();
+        let anthropic_tokens =
+            estimate_tool_protocol_tokens(LlmApiFormat::Anthropic, &many).unwrap();
+
+        assert!(minimal_openai > bare_minimal);
+        assert!(openai_tokens > bare_many);
+        assert!(anthropic_tokens > bare_many);
 
         let counter = ContextCounter::new(
             |text: &str| text.split_whitespace().count() as u64,
@@ -2156,20 +2192,75 @@ mod tests {
         let parts = ContextParts {
             current_user: "current".into(),
             persona_guidance: "persona".into(),
-            tool_protocol_tokens: tool_tokens,
+            tool_protocol_tokens: openai_tokens,
             plan_snapshot: Some("optional snapshot".into()),
             ..ContextParts::default()
         };
         let budget = ContextBudget {
-            window: tool_tokens + 14,
+            window: openai_tokens + 14,
             output_reserve: 8,
             safety_margin: 4,
-            input_limit: tool_tokens + 2,
+            input_limit: openai_tokens + 2,
         };
 
         let built = crate::context::builder::build_context(parts, budget, &counter).unwrap();
         assert_eq!(built.preamble, "persona");
-        assert_eq!(built.estimated_input_tokens, tool_tokens + 2);
+        assert_eq!(built.estimated_input_tokens, openai_tokens + 2);
+        assert!(
+            built.estimated_input_tokens + built.max_output_tokens + built.safety_margin
+                <= built.window
+        );
+    }
+
+    #[test]
+    fn raw_segments_prioritize_only_the_newest_complete_adjacent_pair() {
+        let messages = vec![
+            test_message("user", "u0"),
+            test_message("user", "u1"),
+            test_message("assistant", "a1"),
+            test_message("assistant", "a2"),
+        ];
+
+        let segments = raw_context_segments(&messages, &ParsedConversationSummary::None);
+
+        assert_eq!(segments.len(), 3);
+        assert_eq!(segments[0].priority, RawContextPriority::Older);
+        assert_eq!(segments[0].messages.len(), 1);
+        assert_eq!(segments[0].messages[0].content, "u0");
+        assert_eq!(segments[1].priority, RawContextPriority::Newest);
+        assert_eq!(segments[1].messages.len(), 2);
+        assert_eq!(segments[1].messages[0].content, "u1");
+        assert_eq!(segments[1].messages[1].content, "a1");
+        assert_eq!(segments[2].priority, RawContextPriority::Older);
+        assert_eq!(segments[2].messages.len(), 1);
+        assert_eq!(segments[2].messages[0].content, "a2");
+    }
+
+    #[test]
+    fn raw_segments_pair_alternating_messages_and_respect_summary_coverage() {
+        let messages = vec![
+            test_message("user", "u0"),
+            test_message("assistant", "a0"),
+            test_message("user", "u1"),
+            test_message("assistant", "a1"),
+            test_message("system", "s2"),
+        ];
+
+        let all = raw_context_segments(&messages, &ParsedConversationSummary::None);
+        assert_eq!(all.len(), 3);
+        assert_eq!(all[0].priority, RawContextPriority::Older);
+        assert_eq!(all[1].priority, RawContextPriority::Newest);
+        assert_eq!(all[2].priority, RawContextPriority::Older);
+        assert_eq!(all[2].messages[0].content, "s2");
+
+        let uncovered =
+            raw_context_segments(&messages, &ParsedConversationSummary::V1(test_summary(2)));
+        assert_eq!(uncovered.len(), 2);
+        assert_eq!(uncovered[0].priority, RawContextPriority::Newest);
+        assert_eq!(uncovered[0].messages[0].content, "u1");
+        assert_eq!(uncovered[0].messages[1].content, "a1");
+        assert_eq!(uncovered[1].priority, RawContextPriority::Older);
+        assert_eq!(uncovered[1].messages[0].content, "s2");
     }
 
     #[test]
@@ -2252,6 +2343,27 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["message 6", "message 7"]
         );
+    }
+
+    #[test]
+    fn forced_summary_target_leaves_every_concurrently_appended_pair_raw() {
+        let pre_turn_count = 6;
+        let messages: Vec<_> = (0..pre_turn_count + 12)
+            .map(|index| {
+                test_message(
+                    if index % 2 == 0 { "user" } else { "assistant" },
+                    &format!("message {index}"),
+                )
+            })
+            .collect();
+        let parsed = ParsedConversationSummary::V1(test_summary(2));
+
+        let forced = prepare_summary_refresh(&parsed, &messages, Some(pre_turn_count)).unwrap();
+
+        assert_eq!(forced.target, pre_turn_count);
+        assert_eq!(forced.eligible.len(), pre_turn_count - 2);
+        assert_eq!(messages.len() - forced.target, 12);
+        assert_eq!(messages[forced.target].content, "message 6");
     }
 
     #[tokio::test]
