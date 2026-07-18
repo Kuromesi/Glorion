@@ -1727,6 +1727,7 @@ mod tests {
                 day_index: Some(1),
                 address: Some("杭州市西湖区龙井路1号".to_string()),
                 amap_poi_id: Some("B023B187XT".to_string()),
+                point_type: Some("scenic".to_string()),
                 city: Some("杭州".to_string()),
                 stay_minutes: Some(120),
                 note: Some("适合半天游览".to_string()),
