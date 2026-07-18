@@ -1,5 +1,7 @@
 use application::{
-    ai_service::{LlmApiFormat, LlmProviderConfig},
+    ai_service::{
+        DEFAULT_LLM_CONTEXT_WINDOW, LlmApiFormat, LlmProviderConfig, resolve_context_window,
+    },
     auth_service::AuthService,
     connection_service::ConnectionService,
     friend_service::FriendService,
@@ -369,6 +371,7 @@ async fn main() {
             .filter(|s| !s.is_empty())
             .or_else(|| llm_base_url.clone());
         let max_tokens = m.max_tokens.filter(|n| *n > 0).unwrap_or(llm_max_tokens);
+        let context_window = resolve_context_window(m.context_window);
         llm_providers.insert(
             m.id.clone(),
             LlmProviderConfig {
@@ -376,6 +379,7 @@ async fn main() {
                 api_key,
                 base_url,
                 max_tokens,
+                context_window,
             },
         );
     }
@@ -384,6 +388,7 @@ async fn main() {
         api_key: llm_api_key,
         base_url: llm_base_url,
         max_tokens: llm_max_tokens,
+        context_window: DEFAULT_LLM_CONTEXT_WINDOW,
     };
 
     let ai_usage_repo = Arc::new(PgAiUsageRepository::new(pool.clone()));

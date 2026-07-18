@@ -78,7 +78,13 @@ export default function PlanEditPage() {
   useEffect(() => {
     const st = location.state as { openAI?: boolean; initialPrompt?: string } | null
     if (st?.openAI) {
-      setShowAI(true)
+      // Desktop: the AI lives in the rail, so select its tab (and expand the rail
+      // if it was collapsed). Mobile: open the AI bottom sheet.
+      if (isMobile) setShowAI(true)
+      else {
+        setRailTab('ai')
+        setRailCollapsed(false)
+      }
     }
     if (st && (st.openAI || st.initialPrompt)) {
       navigate(location.pathname, { replace: true, state: null })
@@ -187,7 +193,12 @@ export default function PlanEditPage() {
 
   const [showSearch, setShowSearch] = useState(false)
   const [showShare, setShowShare] = useState(false)
+  // showAI drives the MOBILE AI bottom sheet only. On desktop the AI lives in the
+  // right rail, selected via railTab; the map is always visible beside it.
   const [showAI, setShowAI] = useState(false)
+  const [railTab, setRailTab] = useState<'itinerary' | 'ai'>('itinerary')
+  // Desktop only: the floating rail can be collapsed off-screen to free the map.
+  const [railCollapsed, setRailCollapsed] = useState(false)
   const [showGuide, setShowGuide] = useState(() => localStorage.getItem('plan_edit_guide_seen') !== '1')
   const [detailPoint, setDetailPoint] = useState<PlanPoint | null>(null)
   const [deletePointTarget, setDeletePointTarget] = useState<PlanPoint | null>(null)
@@ -828,7 +839,9 @@ export default function PlanEditPage() {
       style={{
         height: '100vh',
         display: 'flex',
-        flexDirection: 'column',
+        // Desktop: map (left) + right rail as a row. Mobile: single column with
+        // the bottom-nav workspace modes and AI sheet.
+        flexDirection: isMobile ? 'column' : 'row',
         position: 'relative',
         background: 'var(--bg)',
       }}
@@ -861,6 +874,8 @@ export default function PlanEditPage() {
           position: 'absolute',
           top: 0,
           left: 12,
+          // Full-bleed over the map. The rail floats as an overlay below the
+          // toolbar (not a column beside it), so the toolbar spans the top edge.
           right: 12,
           zIndex: 20,
           paddingTop: 48,
@@ -1104,24 +1119,19 @@ export default function PlanEditPage() {
         ref={containerRef}
         className="plan-editor__map"
         style={{
-          // Desktop: when AI panel is open, shrink map to share space.
+          // Desktop: map is full-bleed; the rail floats over it as an overlay.
           // Mobile: AI is a sheet overlay, map stays full height.
-          flex: showAI && !isMobile
-            ? (previewPlanOption ? '0 0 min(44%, 400px)' : '0 0 40%')
-            : '1',
+          flex: '1',
           minHeight: 200,
           transition: 'flex 0.3s ease',
           position: 'relative',
         }}
       >
         {/* Presence: compact map overlay with a detailed collaborator list on demand.
-            The owner also sees it when alone, as an in-canvas "邀请搭子" entry. */}
-        {!previewPlanOption && (otherUsers.length > 0 || canManageShare) && (
-          <PresenceCluster
-            users={otherUsers}
-            points={points}
-            onInvite={canManageShare ? () => setShowShare(true) : undefined}
-          />
+            Inviting lives on the toolbar "邀请搭子" button, so this only appears
+            once another collaborator is online. */}
+        {!previewPlanOption && otherUsers.length > 0 && (
+          <PresenceCluster users={otherUsers} points={points} />
         )}
 
         {/* Map popover */}
@@ -1213,11 +1223,14 @@ export default function PlanEditPage() {
           />
         )}
 
-        {/* Locate button */}
-        {!showAI && !connectingFrom && <LocateButton map={map} AMap={AMap} ready={ready} />}
+        {/* Locate button. Mobile hides it while the AI sheet is open; desktop
+            always shows it (moved bottom-left in CSS to clear the floating rail). */}
+        {(isMobile ? !showAI : true) && !connectingFrom && <LocateButton map={map} AMap={AMap} ready={ready} />}
 
-        {/* AI floating bubble */}
-        {!showAI && !connectingFrom && (
+        {/* AI floating bubble — mobile-only shortcut that opens the AI sheet. On
+            desktop the AI lives in the always-visible rail tab, so no bubble (it
+            would also fall under the floating rail). */}
+        {isMobile && !showAI && !connectingFrom && (
           <button
             aria-label="打开当前规划的 AI 搭档"
             className="agent-fab agent-fab--map"
@@ -1432,7 +1445,8 @@ export default function PlanEditPage() {
         )}
       </div>
 
-      {plan && (
+      {/* Mobile itinerary: full-screen workspace toggled by the bottom nav. */}
+      {plan && isMobile && (
         <div className="plan-editor__itinerary">
           <PlanDrawer
             points={points}
@@ -1452,24 +1466,95 @@ export default function PlanEditPage() {
         </div>
       )}
 
-      {/* AI panel: desktop side panel OR mobile bottom sheet — never both */}
+      {/* Desktop left rail: a floating glass card over the map, hosting the
+          itinerary and the AI assistant as two tabs. Both panes stay mounted
+          (toggled with `hidden`) so conversation and drawer state survive tab
+          switches. It can be collapsed off-screen to a reopen button. */}
       {plan && !isMobile && (
-        <div className="plan-editor__ai plan-editor__ai--desktop" style={{ display: showAI ? 'flex' : 'none' }} aria-hidden={!showAI}>
-          <AIChatPanel
-            plan={plan}
-            points={points}
-            initialPrompt={initialAiPrompt}
-            onClose={() => {
-              setShowAI(false)
-            }}
-            onPendingPoints={handleAiPendingPoints}
-            onPreviewPlanOption={handlePreviewPlanOption}
-            onAdoptPlanOption={handleAdoptPlanOption}
-            activePreviewPlanOptionId={previewPlanOption?.id ?? null}
-            adoptedPlanOptionId={adoptedPlanOptionId}
-            onRefreshPoints={reconnect}
-          />
-        </div>
+        <aside
+          className={`plan-editor__rail${railCollapsed ? ' plan-editor__rail--collapsed' : ''}`}
+          aria-label="行程与 AI 搭档"
+          aria-hidden={railCollapsed}
+        >
+          <div className="plan-editor__rail-tabs" role="tablist" aria-label="切换行程与 AI 搭档">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={railTab === 'itinerary'}
+              className={railTab === 'itinerary' ? 'is-active' : ''}
+              onClick={() => setRailTab('itinerary')}
+            >
+              行程
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={railTab === 'ai'}
+              className={railTab === 'ai' ? 'is-active' : ''}
+              onClick={() => setRailTab('ai')}
+            >
+              AI 搭档
+            </button>
+            <button
+              type="button"
+              className="plan-editor__rail-collapse"
+              aria-label="收起侧边栏"
+              onClick={() => setRailCollapsed(true)}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M15 6l-6 6 6 6" />
+              </svg>
+            </button>
+          </div>
+
+          <div className="plan-editor__rail-pane" hidden={railTab !== 'itinerary'}>
+            <PlanDrawer
+              points={points}
+              plan={plan}
+              usersOnline={otherUsers}
+              setFocus={setFocus}
+              onPatchPoint={handleDrawerPatchPoint}
+              onReorder={handleDrawerReorder}
+              onMovePointToDay={handleDrawerMovePointToDay}
+              onAddPhotos={handleDrawerAddPhotos}
+              onRemovePhoto={handleDrawerRemovePhoto}
+              onDeletePoint={handleDrawerDeletePoint}
+              onAddDay={handleDrawerAddDay}
+              onDeleteDay={requestDeleteDay}
+              variant="rail"
+            />
+          </div>
+
+          <div className="plan-editor__rail-pane" hidden={railTab !== 'ai'}>
+            <AIChatPanel
+              plan={plan}
+              points={points}
+              initialPrompt={initialAiPrompt}
+              onClose={() => setRailTab('itinerary')}
+              onPendingPoints={handleAiPendingPoints}
+              onPreviewPlanOption={handlePreviewPlanOption}
+              onAdoptPlanOption={handleAdoptPlanOption}
+              activePreviewPlanOptionId={previewPlanOption?.id ?? null}
+              adoptedPlanOptionId={adoptedPlanOptionId}
+              onRefreshPoints={reconnect}
+            />
+          </div>
+        </aside>
+      )}
+
+      {/* Reopen button shown when the desktop rail is collapsed. */}
+      {plan && !isMobile && railCollapsed && (
+        <button
+          type="button"
+          className="plan-editor__rail-reopen"
+          aria-label="展开侧边栏"
+          onClick={() => setRailCollapsed(false)}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M9 6l6 6-6 6" />
+          </svg>
+          <span>行程</span>
+        </button>
       )}
 
       {plan && isMobile && (

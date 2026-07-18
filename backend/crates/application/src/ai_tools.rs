@@ -174,6 +174,7 @@ impl Tool for PreviewPlanOptionsTool {
                                             "name": {"type": "string"},
                                             "address": {"type": ["string", "null"]},
                                             "amap_poi_id": {"type": ["string", "null"]},
+                                            "point_type": {"type": ["string", "null"], "enum": ["scenic", "food", "hotel", "transit", null], "description": "Category for the map icon: scenic (attraction), food (restaurant), hotel, transit"},
                                             "city": {"type": ["string", "null"]},
                                             "longitude": {"type": "number"},
                                             "latitude": {"type": "number"},
@@ -294,6 +295,7 @@ fn distance_meters(a: &PlanPoint, b: &PlanPoint) -> f64 {
 pub struct SearchPlacesTool {
     pub kernel: Arc<ToolKernel>,
     pub context: ToolContext,
+    pub effects: crate::context::effects::ToolTraceSink,
 }
 
 impl Tool for SearchPlacesTool {
@@ -331,6 +333,10 @@ impl Tool for SearchPlacesTool {
             .await
             .map_err(AiToolError::from)?;
 
+        crate::context::effects::record(
+            &self.effects,
+            crate::context::effects::ToolTrace::places_searched(&args.keyword, &results),
+        );
         serde_json::to_string(&results).map_err(|e| AiToolError(e.to_string()))
     }
 }
@@ -357,6 +363,8 @@ pub struct AddPointArgs {
     pub address: Option<String>,
     /// AMap POI ID (optional, from search_places results)
     pub amap_poi_id: Option<String>,
+    /// Category for the map icon: scenic | food | hotel | transit (optional)
+    pub point_type: Option<String>,
     /// City name (optional)
     pub city: Option<String>,
     /// Estimated minutes to stay (optional)
@@ -405,6 +413,11 @@ impl Tool for AddPointTool {
                         "type": "string",
                         "description": "AMap POI ID from search results"
                     },
+                    "point_type": {
+                        "type": "string",
+                        "enum": ["scenic", "food", "hotel", "transit"],
+                        "description": "Category for the map icon: scenic (attraction), food (restaurant), hotel, transit"
+                    },
                     "city": {
                         "type": "string",
                         "description": "City name for this place"
@@ -435,6 +448,7 @@ impl Tool for AddPointTool {
             name: args.name,
             address: args.address,
             amap_poi_id: args.amap_poi_id,
+            point_type: args.point_type,
             city: args.city,
             longitude: args.longitude,
             latitude: args.latitude,
@@ -555,6 +569,7 @@ pub struct UpdatePlanTool {
     pub user_id: Uuid,
     pub plan_id: Uuid,
     pub action_id: Uuid,
+    pub effects: crate::context::effects::ToolTraceSink,
 }
 
 #[derive(Debug, Deserialize)]
@@ -620,6 +635,10 @@ impl Tool for UpdatePlanTool {
             .await
             .map_err(|e| AiToolError(e.to_string()))?;
 
+        crate::context::effects::record(
+            &self.effects,
+            crate::context::effects::ToolTrace::plan_updated(&plan),
+        );
         serde_json::to_string(&plan).map_err(|e| AiToolError(e.to_string()))
     }
 }
@@ -631,6 +650,7 @@ pub struct SavePointTool {
     pub user_id: Uuid,
     pub plan_id: Uuid,
     pub action_id: Uuid,
+    pub effects: crate::context::effects::ToolTraceSink,
 }
 
 #[derive(Debug, Deserialize)]
@@ -704,6 +724,10 @@ impl Tool for SavePointTool {
             .await
             .map_err(|e| AiToolError(e.to_string()))?;
 
+        crate::context::effects::record(
+            &self.effects,
+            crate::context::effects::ToolTrace::point_saved(&point),
+        );
         serde_json::to_string(&point).map_err(|e| AiToolError(e.to_string()))
     }
 }
@@ -715,6 +739,7 @@ pub struct UpdatePointTool {
     pub user_id: Uuid,
     pub plan_id: Uuid,
     pub action_id: Uuid,
+    pub effects: crate::context::effects::ToolTraceSink,
 }
 
 #[derive(Debug, Deserialize)]
@@ -798,6 +823,10 @@ impl Tool for UpdatePointTool {
             .await
             .map_err(|e| AiToolError(e.to_string()))?;
 
+        crate::context::effects::record(
+            &self.effects,
+            crate::context::effects::ToolTrace::point_updated(&point),
+        );
         serde_json::to_string(&point).map_err(|e| AiToolError(e.to_string()))
     }
 }
@@ -809,6 +838,7 @@ pub struct DeletePointTool {
     pub user_id: Uuid,
     pub plan_id: Uuid,
     pub action_id: Uuid,
+    pub effects: crate::context::effects::ToolTraceSink,
 }
 
 #[derive(Debug, Deserialize)]
@@ -849,6 +879,10 @@ impl Tool for DeletePointTool {
             .await
             .map_err(|e| AiToolError(e.to_string()))?;
 
+        crate::context::effects::record(
+            &self.effects,
+            crate::context::effects::ToolTrace::point_deleted(point_id),
+        );
         serde_json::to_string(&serde_json::json!({"deleted": true, "point_id": point_id}))
             .map_err(|e| AiToolError(e.to_string()))
     }
@@ -861,6 +895,7 @@ pub struct MovePointTool {
     pub user_id: Uuid,
     pub plan_id: Uuid,
     pub action_id: Uuid,
+    pub effects: crate::context::effects::ToolTraceSink,
 }
 
 #[derive(Debug, Deserialize)]
@@ -868,6 +903,34 @@ pub struct MovePointArgs {
     pub point_id: String,
     pub day_index: Option<i32>,
     pub ordered_point_ids: Option<Vec<String>>,
+}
+
+fn trace_for_move(
+    point_id: Uuid,
+    moved_point: Option<&PlanPoint>,
+    points: &[PlanPoint],
+) -> Option<crate::context::effects::ToolTrace> {
+    points
+        .iter()
+        .find(|point| point.id == point_id)
+        .or_else(|| moved_point.filter(|point| point.id == point_id))
+        .map(crate::context::effects::ToolTrace::point_moved)
+}
+
+fn validate_reorder_target(
+    point_id: Uuid,
+    day_index: Option<i32>,
+    ordered_point_ids: Option<&[Uuid]>,
+) -> Result<(), AiToolError> {
+    if day_index.is_none()
+        && let Some(ordered_point_ids) = ordered_point_ids
+        && !ordered_point_ids.contains(&point_id)
+    {
+        return Err(AiToolError(
+            "point_id must be included in ordered_point_ids for a reorder-only move".to_string(),
+        ));
+    }
+    Ok(())
 }
 
 impl Tool for MovePointTool {
@@ -900,8 +963,19 @@ impl Tool for MovePointTool {
             ));
         }
 
-        let ctx = OpContext::with_action_id(self.action_id, self.user_id, ActorKind::Ai);
         let point_id = parse_uuid(&args.point_id, "point_id")?;
+        let ordered_ids = args
+            .ordered_point_ids
+            .as_ref()
+            .map(|ids| {
+                ids.iter()
+                    .map(|id| parse_uuid(id, "ordered_point_ids"))
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .transpose()?;
+        validate_reorder_target(point_id, args.day_index, ordered_ids.as_deref())?;
+
+        let ctx = OpContext::with_action_id(self.action_id, self.user_id, ActorKind::Ai);
         let mut moved_point = None;
 
         if let Some(day_index) = args.day_index {
@@ -915,11 +989,7 @@ impl Tool for MovePointTool {
             );
         }
 
-        if let Some(ids) = args.ordered_point_ids {
-            let ordered_ids = ids
-                .iter()
-                .map(|id| parse_uuid(id, "ordered_point_ids"))
-                .collect::<Result<Vec<_>, _>>()?;
+        if let Some(ordered_ids) = ordered_ids {
             self.point_service
                 .reorder_points(self.plan_id, self.user_id, ordered_ids, &ctx)
                 .await
@@ -932,6 +1002,9 @@ impl Tool for MovePointTool {
             .await
             .map_err(|e| AiToolError(e.to_string()))?;
 
+        if let Some(trace) = trace_for_move(point_id, moved_point.as_ref(), &points) {
+            crate::context::effects::record(&self.effects, trace);
+        }
         serde_json::to_string(&serde_json::json!({
             "moved_point": moved_point,
             "points": points,
@@ -946,6 +1019,7 @@ pub struct CalculateRouteTool {
     pub route_service: Arc<RouteService>,
     pub user_id: Uuid,
     pub plan_id: Uuid,
+    pub effects: crate::context::effects::ToolTraceSink,
 }
 
 #[derive(Debug, Deserialize)]
@@ -993,6 +1067,13 @@ impl Tool for CalculateRouteTool {
             .await
             .map_err(|e| AiToolError(e.to_string()))?;
 
+        crate::context::effects::record(
+            &self.effects,
+            crate::context::effects::ToolTrace::route_calculated(
+                route.day_index,
+                route.mode.as_str(),
+            ),
+        );
         serde_json::to_string(&route).map_err(|e| AiToolError(e.to_string()))
     }
 }
@@ -1463,7 +1544,173 @@ impl Tool for WebSearchTool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use async_trait::async_trait;
+    use domain::{
+        error::DomainError,
+        map::{GeocodeResult, PlaceResult, PoiDetail, ReverseGeocodeResult},
+        plan_route::{RouteCalculationResult, RouteMode},
+    };
     use std::sync::{Arc, Mutex};
+
+    struct SearchPlacesMapProvider;
+
+    #[async_trait]
+    impl MapProvider for SearchPlacesMapProvider {
+        async fn search_places(
+            &self,
+            _keyword: &str,
+            _city: &str,
+        ) -> Result<Vec<PlaceResult>, DomainError> {
+            Ok(vec![PlaceResult {
+                name: "西湖".into(),
+                address: "杭州市西湖区".into(),
+                poi_id: "B0POI1".into(),
+                longitude: 120.14,
+                latitude: 30.25,
+                city: "杭州".into(),
+                type_name: "风景名胜".into(),
+            }])
+        }
+
+        async fn poi_detail(&self, _poi_id: &str) -> Result<PoiDetail, DomainError> {
+            unreachable!("not used by this test")
+        }
+
+        async fn geocode(&self, _address: &str) -> Result<Vec<GeocodeResult>, DomainError> {
+            unreachable!("not used by this test")
+        }
+
+        async fn reverse_geocode(
+            &self,
+            _longitude: f64,
+            _latitude: f64,
+        ) -> Result<ReverseGeocodeResult, DomainError> {
+            unreachable!("not used by this test")
+        }
+
+        async fn calculate_route(
+            &self,
+            _origin: (f64, f64),
+            _destination: (f64, f64),
+            _waypoints: &[(f64, f64)],
+            _mode: RouteMode,
+        ) -> Result<RouteCalculationResult, DomainError> {
+            unreachable!("not used by this test")
+        }
+    }
+
+    fn tool_context() -> ToolContext {
+        use crate::tool_kernel::context::{Principal, ToolAudience, ToolPermissions};
+
+        ToolContext {
+            principal: Principal::User(Uuid::new_v4()),
+            bound_plan_id: None,
+            conversation_id: None,
+            action_id: Uuid::new_v4(),
+            audience: ToolAudience::InternalAgent,
+            permissions: ToolPermissions::internal(),
+        }
+    }
+
+    #[tokio::test]
+    async fn search_places_records_exactly_one_trace_after_typed_success() {
+        let effects = crate::context::effects::new_trace_sink();
+        let tool = SearchPlacesTool {
+            kernel: Arc::new(ToolKernel::new(Arc::new(SearchPlacesMapProvider))),
+            context: tool_context(),
+            effects: effects.clone(),
+        };
+
+        let output = tool
+            .call(SearchPlacesArgs {
+                keyword: "西湖".into(),
+                city: "杭州".into(),
+            })
+            .await
+            .expect("search succeeds");
+
+        assert!(output.contains("B0POI1"));
+        let traces = effects.lock().expect("trace sink");
+        assert_eq!(traces.len(), 1);
+        assert_eq!(traces[0].tool, "search_places");
+        assert!(traces[0].line.contains("西湖") && traces[0].line.contains("B0POI1"));
+    }
+
+    fn move_test_point(id: Uuid, day: i32, order: i32, revision: i32) -> PlanPoint {
+        PlanPoint {
+            id,
+            plan_id: Uuid::nil(),
+            day_index: day,
+            sort_order: order,
+            name: "西湖".into(),
+            address: None,
+            amap_poi_id: Some("B0POI1".into()),
+            city: Some("杭州".into()),
+            point_type: None,
+            longitude: Decimal::ZERO,
+            latitude: Decimal::ZERO,
+            stay_minutes: None,
+            tags: vec![],
+            photos: vec![],
+            note: None,
+            resource_version: revision,
+            created_by: Uuid::nil(),
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+            deleted_at: None,
+        }
+    }
+
+    #[test]
+    fn move_trace_uses_reordered_target_when_day_move_is_absent() {
+        let target_id = Uuid::from_u128(21);
+        let final_target = move_test_point(target_id, 1, 3, 8);
+        let other = move_test_point(Uuid::from_u128(22), 1, 1, 4);
+
+        let trace = trace_for_move(target_id, None, &[other, final_target])
+            .expect("reorder-only success records target");
+
+        assert_eq!(trace.point_id, Some(target_id));
+        assert_eq!(trace.plan_rev, Some(8));
+        assert!(trace.line.contains("day1 #3"));
+    }
+
+    #[test]
+    fn move_trace_prefers_one_final_reordered_point_for_combined_move() {
+        let target_id = Uuid::from_u128(23);
+        let day_move_result = move_test_point(target_id, 2, 1, 7);
+        let final_target = move_test_point(target_id, 2, 4, 9);
+
+        let traces: Vec<_> = trace_for_move(target_id, Some(&day_move_result), &[final_target])
+            .into_iter()
+            .collect();
+
+        assert_eq!(traces.len(), 1);
+        assert_eq!(traces[0].plan_rev, Some(9));
+        assert!(traces[0].line.contains("day2 #4"));
+        assert!(!traces[0].line.contains("day2 #1"));
+    }
+
+    #[test]
+    fn reorder_only_requires_target_in_ordered_point_ids() {
+        let target_id = Uuid::from_u128(24);
+        let other_id = Uuid::from_u128(25);
+
+        let error = validate_reorder_target(target_id, None, Some(&[other_id]))
+            .expect_err("reorder-only call must identify the target in its order list");
+
+        assert!(error.0.contains("point_id"));
+        assert!(error.0.contains("ordered_point_ids"));
+    }
+
+    #[test]
+    fn combined_move_allows_reorder_list_without_day_moved_target() {
+        let target_id = Uuid::from_u128(26);
+        let other_id = Uuid::from_u128(27);
+
+        validate_reorder_target(target_id, Some(2), Some(&[other_id]))
+            .expect("day move already establishes the moved target");
+    }
 
     #[tokio::test]
     async fn add_point_collects_pending_point_without_persisting() {
@@ -1480,6 +1727,7 @@ mod tests {
                 day_index: Some(1),
                 address: Some("杭州市西湖区龙井路1号".to_string()),
                 amap_poi_id: Some("B023B187XT".to_string()),
+                point_type: Some("scenic".to_string()),
                 city: Some("杭州".to_string()),
                 stay_minutes: Some(120),
                 note: Some("适合半天游览".to_string()),

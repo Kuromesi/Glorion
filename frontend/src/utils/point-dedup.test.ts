@@ -9,6 +9,7 @@ function candidate(overrides: Partial<PendingAiPoint> = {}): PendingAiPoint {
     name: '西湖',
     address: null,
     amap_poi_id: null,
+    point_type: null,
     city: null,
     longitude: 120.13,
     latitude: 30.25,

@@ -8,6 +8,7 @@ function point(name: string, dayIndex: number, city = '上海'): PendingAiPoint 
     name,
     address: `${name}地址`,
     amap_poi_id: null,
+    point_type: null,
     city,
     longitude: 121.48 + dayIndex * 0.01,
     latitude: 31.22 + dayIndex * 0.01,
@@ -17,7 +18,7 @@ function point(name: string, dayIndex: number, city = '上海'): PendingAiPoint 
 }
 
 describe('groupPlanPoints', () => {
-  const points = [point('外滩', 1), point('武康路', 0), point('西岸美术馆', 1)]
+  const points = [point('外滩', 2), point('武康路', 1), point('西岸美术馆', 2)]
 
   it('sorts points into one-based day groups', () => {
     expect(groupPlanPoints(points, '')).toEqual([

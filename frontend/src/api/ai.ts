@@ -31,6 +31,7 @@ export interface PendingAiPoint {
   name: string
   address: string | null
   amap_poi_id: string | null
+  point_type: string | null
   city: string | null
   longitude: number
   latitude: number

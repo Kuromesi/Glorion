@@ -73,7 +73,7 @@ export default function EditorialPlanCard({ view }: { view: PlanCardView }) {
               <span className="ai-plan-card__point-copy">
                 <strong>{point.name}</strong>
                 <small>
-                  DAY {String(point.day_index + 1).padStart(2, '0')}
+                  DAY {String(point.day_index).padStart(2, '0')}
                   {point.stay_minutes ? ` · 停留 ${point.stay_minutes} 分钟` : ''}
                 </small>
               </span>

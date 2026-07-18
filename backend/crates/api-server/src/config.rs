@@ -111,6 +111,7 @@ pub struct RawModel {
     pub base_url: Option<String>,
     pub api_key_env: Option<String>,
     pub max_tokens: Option<u64>,
+    pub context_window: Option<u64>,
 }
 
 /// The `[models]` section. Required — the app cannot resolve an LLM without it.
@@ -253,6 +254,13 @@ api_format = "openai"
   provider = "P"
   description = "d"
   tags = ["x"]
+  context_window = 16384
+
+  [[models.list]]
+  id = "m2"
+  name = "M2"
+  provider = "P"
+  description = "d2"
 "#;
 
     #[test]
@@ -266,8 +274,10 @@ api_format = "openai"
         assert_eq!(c.uploads.max_body_bytes, 2048);
         assert_eq!(c.auth.access_token_ttl_secs, 600);
         assert_eq!(c.models.default_model, "m1");
-        assert_eq!(c.models.list.len(), 1);
+        assert_eq!(c.models.list.len(), 2);
         assert_eq!(c.models.list[0].tags, vec!["x"]);
+        assert_eq!(c.models.list[0].context_window, Some(16_384));
+        assert_eq!(c.models.list[1].context_window, None);
     }
 
     #[test]
