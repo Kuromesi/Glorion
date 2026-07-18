@@ -108,6 +108,7 @@ export function useAiPlanWorkflow({
       name: point.name,
       address: optionalText(point.address),
       amap_poi_id: optionalText(point.amap_poi_id),
+      point_type: optionalText(point.point_type),
       city: optionalText(point.city ?? plan?.cities?.[0]),
       longitude: point.longitude,
       latitude: point.latitude,

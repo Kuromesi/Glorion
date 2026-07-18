@@ -12,14 +12,175 @@
   flex: 1;
 }
 
-/* Desktop AI panel: only visible on desktop */
-.plan-editor__ai--desktop {
-  display: none;
-}
-
+/* Desktop rail: a floating "lens" card hovering over a full-bleed map, pinned to
+   the left and inset from the top (below the toolbar) and bottom so the map shows
+   on all sides. Rendered only on desktop via the isMobile guard in PlanEditPage. */
 @media (min-width: 768px) {
-  .plan-editor__ai--desktop {
+  .plan-editor__rail {
+    position: absolute;
+    top: 112px; /* clear the floating toolbar */
+    left: 12px;
+    bottom: 12px;
+    width: 384px;
     display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border-radius: var(--radius-xl);
+    /* Same frosted glass as the top toolbar (--glass-bg), on a larger surface. */
+    background: var(--glass-bg);
+    backdrop-filter: blur(16px) saturate(1.15);
+    -webkit-backdrop-filter: blur(16px) saturate(1.15);
+    border: 1px solid var(--glass-edge);
+    box-shadow:
+      0 18px 44px -14px rgba(0, 0, 0, 0.4),
+      inset 0 1px 0 var(--glass-sheen);
+    overflow: hidden; /* clip children to the rounded corners */
+    z-index: 16; /* above map FABs (z:8), below toolbar (z:20) */
+    transition:
+      transform 0.32s cubic-bezier(0.4, 0, 0.2, 1),
+      opacity 0.26s ease,
+      visibility 0.32s;
+  }
+
+  /* Collapsed: slide off the left edge and drop out of the a11y/tab order. */
+  .plan-editor__rail--collapsed {
+    transform: translateX(calc(-100% - 16px));
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  /* Rail is on the left, so keep the locate control clear of it — top-right,
+     just under the toolbar. */
+  .plan-editor__map .locate-fab {
+    top: 120px;
+    right: 20px;
+    bottom: auto;
+    left: auto;
+  }
+
+  /* AMap attribution defaults to the bottom-left, which the left rail would
+     cover; move the logo, copyright and scale bar to the clear bottom-right. */
+  .plan-editor__map .amap-logo {
+    left: auto !important;
+    right: 96px !important;
+  }
+
+  .plan-editor__map .amap-copyright {
+    left: auto !important;
+    right: 12px !important;
+  }
+
+  .plan-editor__map .amap-scalecontrol {
+    left: auto !important;
+    right: 12px !important;
+  }
+
+  /* Segmented tabs share the mobile bottom-nav's active-pill language so the two
+     read as one system. Transparent so the glass card shows through. */
+  .plan-editor__rail-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 4px;
+    flex: 0 0 auto;
+    padding: 10px;
+    border-bottom: 1px solid var(--border);
+    background: transparent;
+  }
+
+  .plan-editor__rail-tabs button {
+    min-height: 40px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease;
+  }
+
+  .plan-editor__rail-tabs button.is-active {
+    color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+    font-weight: 700;
+  }
+
+  /* Collapse handle at the end of the tab row. */
+  .plan-editor__rail-collapse {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    min-height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition:
+      background 0.2s ease,
+      color 0.2s ease;
+  }
+
+  .plan-editor__rail-collapse:hover {
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+    color: var(--text);
+  }
+
+  /* Floating pill that brings the collapsed rail back; mirrors the toolbar glass. */
+  .plan-editor__rail-reopen {
+    position: absolute;
+    top: 120px;
+    left: 12px;
+    z-index: 16;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 40px;
+    padding: 0 14px 0 11px;
+    border: 1px solid var(--glass-edge);
+    border-radius: var(--radius-pill);
+    background: var(--glass-bg);
+    backdrop-filter: blur(16px) saturate(1.15);
+    -webkit-backdrop-filter: blur(16px) saturate(1.15);
+    box-shadow:
+      0 8px 24px -8px rgba(0, 0, 0, 0.4),
+      inset 0 1px 0 var(--glass-sheen);
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .plan-editor__rail-reopen:hover {
+    border-color: color-mix(in srgb, var(--primary) 40%, var(--glass-edge));
+  }
+
+  .plan-editor__rail-reopen svg {
+    color: var(--text-muted);
+  }
+
+  .plan-editor__rail-pane {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .plan-editor__rail-pane[hidden] {
+    display: none;
+  }
+
+  /* Strip the AI panel's bottom-sheet chrome when it lives inside the rail; the
+     rail's own glass card provides the surface, so keep this transparent. */
+  .plan-editor__rail .ai-chat-shell {
+    margin-top: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
   }
 }
 
@@ -233,6 +394,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .plan-editor__mobile-nav button {
+    transition: none;
+  }
+
+  .plan-editor__rail {
     transition: none;
   }
 }

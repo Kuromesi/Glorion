@@ -4,10 +4,44 @@ use domain::error::DomainError;
 use domain::map::{GeocodeResult, PlaceResult, PoiDetail, ReverseGeocodeResult};
 use domain::plan_route::{RouteCalculationResult, RouteMode, RouteStep};
 use serde::Deserialize;
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::time::Duration;
 
 pub struct AMapProvider {
     client: reqwest::Client,
     api_key: String,
+    /// Session cache of POI details, keyed by AMap poi_id. POI details are
+    /// effectively static, so once fetched we never hit AMap again for the same
+    /// id — this is what stops the editor's per-load burst of `PoiRatingTag`
+    /// lookups from repeatedly tripping AMap's per-second QPS limit.
+    poi_cache: Mutex<HashMap<String, PoiDetail>>,
+}
+
+/// Outcome of a single AMap POI-detail attempt, so the caller can decide whether
+/// to back off and retry (transient QPS) or fail fast (not found / quota / other).
+enum PoiFetchError {
+    /// Throttled by AMap. `retryable` is true for per-second QPS limits (clear
+    /// within ~1s) and false for daily/user quota (retrying only adds load).
+    RateLimited {
+        msg: String,
+        retryable: bool,
+    },
+    NotFound(String),
+    Other(String),
+}
+
+/// Per-second / concurrent QPS limits — transient, worth a short backoff retry.
+fn is_amap_qps_limited(code: &str) -> bool {
+    matches!(code, "10021" | "10019" | "10022" | "10029")
+}
+
+/// Any AMap throttle/quota rejection (per-second, per-minute, per-day, per-user).
+/// These should surface as 429, not 500.
+fn is_amap_rate_limited(code: &str, info: &str) -> bool {
+    is_amap_qps_limited(code)
+        || matches!(code, "10014" | "10020" | "10044" | "10045")
+        || info.to_ascii_uppercase().contains("LIMIT")
 }
 
 impl AMapProvider {
@@ -15,7 +49,79 @@ impl AMapProvider {
         Self {
             client: crate::http_client(),
             api_key,
+            poi_cache: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// One AMap POI-detail request + parse. Classifies failures so the caller can
+    /// retry transient throttling and cache only real successes.
+    async fn poi_detail_once(&self, poi_id: &str) -> Result<PoiDetail, PoiFetchError> {
+        let resp = self
+            .client
+            .get("https://restapi.amap.com/v5/place/detail")
+            .query(&[
+                ("key", self.api_key.as_str()),
+                ("id", poi_id),
+                ("show_fields", "business,photos"),
+            ])
+            .send()
+            .await
+            .map_err(|e| PoiFetchError::Other(format!("amap request failed: {e}")))?
+            .json::<AMapPoiDetailResponse>()
+            .await
+            .map_err(|e| PoiFetchError::Other(format!("amap parse failed: {e}")))?;
+
+        if resp.status != "1" {
+            let info = resp.info.as_deref().unwrap_or("unknown");
+            let code = resp.infocode.as_deref().unwrap_or("?");
+            let msg = format!("amap poi detail failed: infocode={code} info={info}");
+            return Err(if is_amap_rate_limited(code, info) {
+                PoiFetchError::RateLimited {
+                    msg,
+                    retryable: is_amap_qps_limited(code),
+                }
+            } else {
+                PoiFetchError::Other(msg)
+            });
+        }
+
+        let poi = resp
+            .pois
+            .and_then(|mut v| {
+                if v.is_empty() {
+                    None
+                } else {
+                    Some(v.remove(0))
+                }
+            })
+            .ok_or_else(|| PoiFetchError::NotFound("poi not found".into()))?;
+
+        let (lng, lat) =
+            parse_location(&poi.location).map_err(|e| PoiFetchError::Other(e.to_string()))?;
+        let business = poi.business.unwrap_or_default();
+        let open_time =
+            str_opt(&business.opentime_today).or_else(|| str_opt(&business.opentime_week));
+        let photos = poi
+            .photos
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|p| str_opt(&p.url))
+            .collect();
+
+        Ok(PoiDetail {
+            name: json_value_to_string(&poi.name),
+            address: json_value_to_string(&poi.address),
+            poi_id: poi.id,
+            longitude: lng,
+            latitude: lat,
+            city: json_value_to_string(&poi.cityname),
+            type_name: json_value_to_string(&poi.type_name),
+            tel: str_opt(&business.tel),
+            rating: f64_opt(&business.rating),
+            cost: f64_opt(&business.cost),
+            open_time,
+            photos,
+        })
     }
 }
 
@@ -363,65 +469,44 @@ impl MapProvider for AMapProvider {
     }
 
     async fn poi_detail(&self, poi_id: &str) -> Result<PoiDetail, DomainError> {
-        let resp = self
-            .client
-            .get("https://restapi.amap.com/v5/place/detail")
-            .query(&[
-                ("key", self.api_key.as_str()),
-                ("id", poi_id),
-                ("show_fields", "business,photos"),
-            ])
-            .send()
-            .await
-            .map_err(|e| DomainError::Internal(format!("amap request failed: {e}")))?
-            .json::<AMapPoiDetailResponse>()
-            .await
-            .map_err(|e| DomainError::Internal(format!("amap parse failed: {e}")))?;
-
-        if resp.status != "1" {
-            let info = resp.info.as_deref().unwrap_or("unknown");
-            let code = resp.infocode.as_deref().unwrap_or("?");
-            return Err(DomainError::Internal(format!(
-                "amap poi detail failed: infocode={code} info={info}"
-            )));
+        // Serve from the session cache when possible so repeated views of the same
+        // POI (e.g. re-rendering AI candidate cards) never re-hit AMap.
+        if let Some(cached) = self
+            .poi_cache
+            .lock()
+            .expect("poi_cache mutex poisoned")
+            .get(poi_id)
+            .cloned()
+        {
+            return Ok(cached);
         }
 
-        let poi = resp
-            .pois
-            .and_then(|mut v| {
-                if v.is_empty() {
-                    None
-                } else {
-                    Some(v.remove(0))
+        // Up to 3 attempts: a per-second QPS rejection usually clears within a
+        // second, so back off briefly and retry before surfacing 429.
+        const MAX_ATTEMPTS: u32 = 3;
+        let mut last_err = DomainError::Internal("amap poi detail failed".into());
+        for attempt in 0..MAX_ATTEMPTS {
+            match self.poi_detail_once(poi_id).await {
+                Ok(detail) => {
+                    self.poi_cache
+                        .lock()
+                        .expect("poi_cache mutex poisoned")
+                        .insert(poi_id.to_string(), detail.clone());
+                    return Ok(detail);
                 }
-            })
-            .ok_or_else(|| DomainError::NotFound("poi not found".into()))?;
-
-        let (lng, lat) = parse_location(&poi.location)?;
-        let business = poi.business.unwrap_or_default();
-        let open_time =
-            str_opt(&business.opentime_today).or_else(|| str_opt(&business.opentime_week));
-        let photos = poi
-            .photos
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|p| str_opt(&p.url))
-            .collect();
-
-        Ok(PoiDetail {
-            name: json_value_to_string(&poi.name),
-            address: json_value_to_string(&poi.address),
-            poi_id: poi.id,
-            longitude: lng,
-            latitude: lat,
-            city: json_value_to_string(&poi.cityname),
-            type_name: json_value_to_string(&poi.type_name),
-            tel: str_opt(&business.tel),
-            rating: f64_opt(&business.rating),
-            cost: f64_opt(&business.cost),
-            open_time,
-            photos,
-        })
+                Err(PoiFetchError::RateLimited { msg, retryable }) => {
+                    last_err = DomainError::RateLimited(msg);
+                    if retryable && attempt + 1 < MAX_ATTEMPTS {
+                        tokio::time::sleep(Duration::from_millis(250 * (attempt as u64 + 1))).await;
+                    } else {
+                        break;
+                    }
+                }
+                Err(PoiFetchError::NotFound(msg)) => return Err(DomainError::NotFound(msg)),
+                Err(PoiFetchError::Other(msg)) => return Err(DomainError::Internal(msg)),
+            }
+        }
+        Err(last_err)
     }
 
     async fn geocode(&self, address: &str) -> Result<Vec<GeocodeResult>, DomainError> {

@@ -12,7 +12,7 @@ export function groupPlanPoints(points: PendingAiPoint[], query: string): Array<
       continue
     }
 
-    const day = point.day_index + 1
+    const day = point.day_index
     const dayPoints = grouped.get(day)
     if (dayPoints) dayPoints.push(point)
     else grouped.set(day, [point])

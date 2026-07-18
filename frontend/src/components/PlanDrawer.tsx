@@ -23,6 +23,12 @@ interface Props {
   /** Broadcast this client's focus when a point row is hovered. */
   setFocus: (pointId: string | null) => void
   forceExpanded?: boolean
+  /**
+   * 'sheet' (default): bottom-sheet with a peek bar / expand-collapse (mobile
+   * workspace + legacy). 'rail': always-expanded, chrome-free panel that fills a
+   * desktop side rail.
+   */
+  variant?: 'sheet' | 'rail'
 }
 
 function addDaysLabel(startISO: string | null, offset: number): string | null {
@@ -51,7 +57,9 @@ export default function PlanDrawer({
   onDeleteDay,
   setFocus,
   forceExpanded = false,
+  variant = 'sheet',
 }: Props) {
+  const isRail = variant === 'rail'
   const [expanded, setExpanded] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [collapsedDays, setCollapsedDays] = useState<Set<number>>(new Set())
@@ -63,7 +71,8 @@ export default function PlanDrawer({
   }, [plan.day_count])
 
   const days = groupByDay(points, plan.day_count)
-  const isExpanded = forceExpanded || expanded
+  // Rail variant is a persistent side panel: always expanded, no peek/collapse.
+  const isExpanded = forceExpanded || expanded || isRail
 
   const currentDayOf = (pointId: string): number => {
     for (let i = 0; i < days.length; i++) {
@@ -120,24 +129,40 @@ export default function PlanDrawer({
 
   return (
     <div
-      className={`plan-drawer${forceExpanded ? ' plan-drawer--workspace' : ''}`}
-      style={{
-        background: 'var(--surface)',
-        borderRadius: '24px 24px 0 0',
-        marginTop: -16,
-        position: 'relative',
-        zIndex: 15,
-        boxShadow: '0 -8px 30px rgba(0,0,0,0.06)',
-        flex: isExpanded ? '0 1 auto' : '0 0 auto',
-        maxHeight: isExpanded ? '62vh' : undefined,
-        overflow: isExpanded ? 'auto' : 'hidden',
-        transition: 'flex 0.3s ease',
-        display: 'flex',
-        flexDirection: 'column',
-      }}
+      className={`plan-drawer${forceExpanded ? ' plan-drawer--workspace' : ''}${isRail ? ' plan-drawer--rail' : ''}`}
+      style={
+        isRail
+          ? {
+              // Desktop rail: fill the pane, no bottom-sheet chrome. Transparent
+              // so the rail's frosted-glass card shows through.
+              background: 'transparent',
+              flex: 1,
+              minHeight: 0,
+              height: '100%',
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+            }
+          : {
+              background: 'var(--surface)',
+              borderRadius: '24px 24px 0 0',
+              marginTop: -16,
+              position: 'relative',
+              zIndex: 15,
+              boxShadow: '0 -8px 30px rgba(0,0,0,0.06)',
+              flex: isExpanded ? '0 1 auto' : '0 0 auto',
+              maxHeight: isExpanded ? '62vh' : undefined,
+              overflow: isExpanded ? 'auto' : 'hidden',
+              transition: 'flex 0.3s ease',
+              display: 'flex',
+              flexDirection: 'column',
+            }
+      }
     >
-      {/* Grip */}
-      <div style={{ width: 36, height: 4, background: 'var(--text-faint)', borderRadius: 2, margin: '10px auto 0' }} />
+      {/* Grip — bottom-sheet affordance only; the rail has no drag handle. */}
+      {!isRail && (
+        <div style={{ width: 36, height: 4, background: 'var(--text-faint)', borderRadius: 2, margin: '10px auto 0' }} />
+      )}
 
       {/* ---- PEEK ---- */}
       {!isExpanded && (
@@ -195,7 +220,7 @@ export default function PlanDrawer({
                 {plan.day_count} 天 · {points.length} 标点
               </small>
             </span>
-            {!forceExpanded && (
+            {!forceExpanded && !isRail && (
               <button
                 aria-label="收起行程"
                 onClick={() => setExpanded(false)}

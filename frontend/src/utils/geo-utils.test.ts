@@ -8,6 +8,7 @@ function pt(longitude: number, latitude: number): PendingAiPoint {
     name: 'p',
     address: null,
     amap_poi_id: null,
+    point_type: null,
     city: null,
     longitude,
     latitude,

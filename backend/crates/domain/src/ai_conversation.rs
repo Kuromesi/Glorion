@@ -33,6 +33,9 @@ pub struct PendingAiPoint {
     pub name: String,
     pub address: Option<String>,
     pub amap_poi_id: Option<String>,
+    /// Category for the map/list icon: scenic | food | hotel | transit.
+    #[serde(default)]
+    pub point_type: Option<String>,
     pub city: Option<String>,
     pub longitude: f64,
     pub latitude: f64,

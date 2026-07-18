@@ -174,6 +174,7 @@ impl Tool for PreviewPlanOptionsTool {
                                             "name": {"type": "string"},
                                             "address": {"type": ["string", "null"]},
                                             "amap_poi_id": {"type": ["string", "null"]},
+                                            "point_type": {"type": ["string", "null"], "enum": ["scenic", "food", "hotel", "transit", null], "description": "Category for the map icon: scenic (attraction), food (restaurant), hotel, transit"},
                                             "city": {"type": ["string", "null"]},
                                             "longitude": {"type": "number"},
                                             "latitude": {"type": "number"},
@@ -362,6 +363,8 @@ pub struct AddPointArgs {
     pub address: Option<String>,
     /// AMap POI ID (optional, from search_places results)
     pub amap_poi_id: Option<String>,
+    /// Category for the map icon: scenic | food | hotel | transit (optional)
+    pub point_type: Option<String>,
     /// City name (optional)
     pub city: Option<String>,
     /// Estimated minutes to stay (optional)
@@ -410,6 +413,11 @@ impl Tool for AddPointTool {
                         "type": "string",
                         "description": "AMap POI ID from search results"
                     },
+                    "point_type": {
+                        "type": "string",
+                        "enum": ["scenic", "food", "hotel", "transit"],
+                        "description": "Category for the map icon: scenic (attraction), food (restaurant), hotel, transit"
+                    },
                     "city": {
                         "type": "string",
                         "description": "City name for this place"
@@ -440,6 +448,7 @@ impl Tool for AddPointTool {
             name: args.name,
             address: args.address,
             amap_poi_id: args.amap_poi_id,
+            point_type: args.point_type,
             city: args.city,
             longitude: args.longitude,
             latitude: args.latitude,

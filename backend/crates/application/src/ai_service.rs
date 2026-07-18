@@ -1725,6 +1725,12 @@ fn plan_options_from_tool_args(args: &serde_json::Value) -> Option<Vec<AiPlanOpt
                             .get("amap_poi_id")
                             .and_then(|value| value.as_str())
                             .map(ToString::to_string),
+                        point_type: point
+                            .get("point_type")
+                            .and_then(|value| value.as_str())
+                            .map(str::trim)
+                            .filter(|value| !value.is_empty())
+                            .map(ToString::to_string),
                         city: point
                             .get("city")
                             .and_then(|value| value.as_str())

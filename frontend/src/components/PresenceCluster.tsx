@@ -6,8 +6,6 @@ import './PresenceCluster.css'
 interface Props {
   users: OnlineUser[]
   points: PlanPoint[]
-  /** When provided (plan owner), a "邀请搭子" entry appears next to the cluster. */
-  onInvite?: () => void
 }
 
 const MAX_VISIBLE = 2
@@ -21,7 +19,7 @@ function avatarStyle(color: string): CSSProperties {
   return { '--presence-color': color } as CSSProperties
 }
 
-export default function PresenceCluster({ users, points, onInvite }: Props) {
+export default function PresenceCluster({ users, points }: Props) {
   const [expanded, setExpanded] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -56,9 +54,9 @@ export default function PresenceCluster({ users, points, onInvite }: Props) {
     }
   }, [expanded])
 
-  // Render while anyone else is online, or when the owner can invite (so a solo
-  // owner still gets an entry point instead of an empty canvas).
-  if (users.length === 0 && !onInvite) return null
+  // Pure presence display: only render while someone else is online. Inviting
+  // lives solely on the toolbar "邀请搭子" entry (PlanEditPage).
+  if (users.length === 0) return null
 
   return (
     <div ref={rootRef} className="presence-cluster">
@@ -86,20 +84,6 @@ export default function PresenceCluster({ users, points, onInvite }: Props) {
             ))}
             {overflow > 0 && <span className="presence-cluster__overflow">+{overflow}</span>}
           </span>
-        </button>
-      )}
-
-      {onInvite && !expanded && (
-        <button
-          type="button"
-          className="presence-cluster__invite"
-          aria-label="邀请搭子共同编辑"
-          title="邀请搭子共同编辑"
-          onClick={onInvite}
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" strokeLinecap="round" />
-          </svg>
         </button>
       )}
 
