@@ -681,11 +681,12 @@ impl AiService {
             .await
     }
 
-    async fn extract_memories_from_turn(&self, user_id: Uuid, user_msg: &str) {
+    /// 抽取本轮记忆并落库；返回本轮是否新增了记忆（用于触发画像归纳）。
+    async fn extract_memories_from_turn(&self, user_id: Uuid, user_msg: &str) -> bool {
         use crate::memory_service::is_statement_worthy;
 
         if !is_statement_worthy(user_msg) {
-            return;
+            return false;
         }
 
         let model = self.fast_model_id.clone();
@@ -693,7 +694,7 @@ impl AiService {
         let raw = match cfg.format {
             LlmApiFormat::Anthropic => {
                 let Ok(client) = build_anthropic_client(&cfg) else {
-                    return;
+                    return false;
                 };
                 let agent = client
                     .agent(&model)
@@ -702,12 +703,12 @@ impl AiService {
                     .build();
                 match agent.prompt(user_msg).await {
                     Ok(response) => response,
-                    Err(_) => return,
+                    Err(_) => return false,
                 }
             }
             LlmApiFormat::OpenAI => {
                 let Ok(client) = build_openai_client(&cfg) else {
-                    return;
+                    return false;
                 };
                 let agent = client
                     .agent(&model)
@@ -716,26 +717,30 @@ impl AiService {
                     .build();
                 match agent.prompt(user_msg).await {
                     Ok(response) => response,
-                    Err(_) => return,
+                    Err(_) => return false,
                 }
             }
         };
 
         let json_slice = match (raw.find('['), raw.rfind(']')) {
             (Some(start), Some(end)) if end > start => &raw[start..=end],
-            _ => return,
+            _ => return false,
         };
         let candidates = match serde_json::from_str::<Vec<SaveMemoryRequest>>(json_slice) {
             Ok(candidates) => candidates,
-            Err(_) => return,
+            Err(_) => return false,
         };
 
+        let mut inserted_any = false;
         for req in candidates.iter().take(5) {
             if MemoryCategory::from_str(&req.category).is_none() {
                 continue;
             }
-            let _ = self.memory_service.save_if_new(user_id, req, 0.8).await;
+            if let Ok(Some(_)) = self.memory_service.save_if_new(user_id, req, 0.8).await {
+                inserted_any = true;
+            }
         }
+        inserted_any
     }
 
     /// 从用户全部记忆归纳结构化画像并 upsert。fire-and-forget：任何失败只记日志。
@@ -1139,8 +1144,12 @@ impl AiService {
                     .await
                     .map(|s| s.ai_memory_enabled)
                     .unwrap_or(true);
-                if memory_on {
-                    svc.extract_memories_from_turn(user_id, &req.content).await;
+                if memory_on
+                    && svc
+                        .extract_memories_from_turn(user_id, &req.content)
+                        .await
+                {
+                    svc.synthesize_profile(user_id).await;
                 }
             }
         });
