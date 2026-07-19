@@ -29,6 +29,13 @@ interface AppSheetProps {
   modal?: boolean
   /** Grip drags between half/full snaps with tap-to-toggle. */
   draggable?: boolean
+  /**
+   * Draggable mode only: when closed, keep the sheet mounted (hidden) instead of
+   * unmounting it. Preserves the child's state across open/close — used by the plan
+   * editor's AI sheet so reopening never re-sends the initial prompt, recreates the
+   * conversation, or aborts an in-flight stream (matching the always-mounted desktop rail).
+   */
+  keepMounted?: boolean
   /** CSS length for the sheet's `bottom` anchor (draggable mode sits above a nav bar). */
   bottomOffset?: string
   /** id of the element naming the dialog (modal mode). */
@@ -58,6 +65,7 @@ export default function AppSheet({
   onClose,
   modal = false,
   draggable = false,
+  keepMounted = false,
   bottomOffset,
   ariaLabelledBy,
   ariaLabel,
@@ -72,11 +80,16 @@ export default function AppSheet({
   // ---- draggable snap state ----
   const [sheetState, setSheetState] = useState<SheetState>('half')
   const [isDragging, setIsDragging] = useState(false)
-  const [dragHeight, setDragHeight] = useState(0)
   const dragStartY = useRef(0)
   const dragDelta = useRef(0)
   const startHeight = useRef(0)
   const maxHeight = useRef(0)
+  // Live drag height is written straight to the sheet's `--sheet-height` CSS var via rAF
+  // (see writeDragHeight) rather than React state: a setState per pointermove reconciled
+  // the whole chat message list every frame and janked the drag on mobile. `--sheet-height`
+  // never appears in the React `style` prop, so React never clobbers these direct writes.
+  const dragHeightRef = useRef(0)
+  const rafId = useRef<number | null>(null)
 
   // Reset to the resting snap whenever a draggable sheet (re)opens.
   useEffect(() => {
@@ -124,6 +137,13 @@ export default function AppSheet({
     setSheetState(prev => (prev === 'full' ? 'half' : 'full'))
   }, [])
 
+  // rAF-coalesced write of the live drag height. Runs at most once per frame regardless
+  // of how many pointermove events fired, and touches only the DOM (no React render).
+  const writeDragHeight = useCallback(() => {
+    rafId.current = null
+    sheetRef.current?.style.setProperty('--sheet-height', `${dragHeightRef.current}px`)
+  }, [])
+
   const handlePointerDown = useCallback((e: PointerEvent) => {
     const rect = sheetRef.current?.getBoundingClientRect()
     if (!rect) return
@@ -132,8 +152,9 @@ export default function AppSheet({
     maxHeight.current = rect.bottom
     dragStartY.current = e.clientY
     dragDelta.current = 0
-    // Seed with the current height so the switch to the dragging class is seamless.
-    setDragHeight(rect.height)
+    // Seed the CSS var with the current height so the switch to the dragging class is seamless.
+    dragHeightRef.current = rect.height
+    sheetRef.current?.style.setProperty('--sheet-height', `${rect.height}px`)
     setIsDragging(true)
     e.currentTarget.setPointerCapture(e.pointerId)
   }, [])
@@ -143,14 +164,18 @@ export default function AppSheet({
       if (!isDragging) return
       const delta = e.clientY - dragStartY.current // dragging down is positive
       dragDelta.current = delta
-      const next = Math.max(0, Math.min(maxHeight.current, startHeight.current - delta))
-      setDragHeight(next)
+      dragHeightRef.current = Math.max(0, Math.min(maxHeight.current, startHeight.current - delta))
+      if (rafId.current == null) rafId.current = requestAnimationFrame(writeDragHeight)
     },
-    [isDragging],
+    [isDragging, writeDragHeight],
   )
 
   const endDrag = useCallback(() => {
     if (!isDragging) return
+    if (rafId.current != null) {
+      cancelAnimationFrame(rafId.current)
+      rafId.current = null
+    }
     setIsDragging(false)
     // Negligible travel → treat as a tap on the handle and toggle.
     if (Math.abs(dragDelta.current) < TAP_THRESHOLD) {
@@ -159,12 +184,17 @@ export default function AppSheet({
       return
     }
     const max = maxHeight.current || 1
-    const ratio = dragHeight / max
+    const ratio = dragHeightRef.current / max
     if (ratio <= CLOSE_SNAP) onClose()
     else if (ratio >= FULL_SNAP) setSheetState('full')
     else setSheetState('half')
     dragDelta.current = 0
-  }, [isDragging, dragHeight, onClose, toggleState])
+  }, [isDragging, onClose, toggleState])
+
+  // Cancel any pending drag frame if the sheet unmounts mid-drag.
+  useEffect(() => () => {
+    if (rafId.current != null) cancelAnimationFrame(rafId.current)
+  }, [])
 
   const handleGripKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -207,7 +237,10 @@ export default function AppSheet({
     [onClose],
   )
 
-  if (!open) return null
+  // Normally unmount when closed. In keepMounted draggable mode we instead render the sheet
+  // hidden (display:none) so the child component — and all its state — survives a close.
+  const renderHidden = !open && keepMounted && draggable
+  if (!open && !renderHidden) return null
 
   const className = [
     'app-sheet',
@@ -219,10 +252,10 @@ export default function AppSheet({
     .filter(Boolean)
     .join(' ')
 
-  const style: CSSProperties = {
-    ...(bottomOffset ? ({ '--sheet-bottom': bottomOffset } as CSSProperties) : {}),
-    ...(draggable && isDragging ? ({ '--sheet-height': `${dragHeight}px` } as CSSProperties) : {}),
-  }
+  // `--sheet-height` is intentionally absent here — it's written straight to the node
+  // during a drag (writeDragHeight). Keeping it out of the React style prop means React
+  // never diffs or clears it, so the direct DOM writes survive between renders.
+  const style: CSSProperties = bottomOffset ? ({ '--sheet-bottom': bottomOffset } as CSSProperties) : {}
 
   const gripInteractive = draggable
     ? {
@@ -247,6 +280,7 @@ export default function AppSheet({
       aria-describedby={ariaDescribedBy}
       className={className}
       style={style}
+      hidden={renderHidden}
       onKeyDown={modal ? handleDialogKeyDown : undefined}
     >
       <div className="app-sheet__grip-zone" {...gripInteractive}>

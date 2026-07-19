@@ -32,11 +32,8 @@ export default function CityWeatherCard({ city, weather, onClick }: CityWeatherC
     <div
       ref={ref}
       onClick={onClick}
+      className="city-weather-card"
       style={{
-        position: 'absolute',
-        top: 112,
-        left: 14,
-        zIndex: 20,
         width: 156,
         borderRadius: 16,
         overflow: 'hidden',

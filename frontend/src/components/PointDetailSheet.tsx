@@ -26,14 +26,14 @@ export default function PointDetailSheet({ point, onClose }: Props) {
       <div
         onClick={onClose}
         className="scrim-in"
-        style={{ position: 'absolute', inset: 0, background: 'rgba(43,45,46,0.28)' }}
+        style={{ position: 'absolute', inset: 0, background: 'color-mix(in srgb, var(--surface-dark) 28%, transparent)' }}
       />
       <div
         className="sheet-up"
         style={{
           position: 'relative',
           background: 'var(--surface)',
-          borderRadius: '22px 22px 0 0',
+          borderRadius: 'var(--radius-sheet) var(--radius-sheet) 0 0',
           boxShadow: '0 -12px 34px rgba(43,45,46,0.24)',
           padding: '8px 15px 16px',
           maxHeight: '88%',

@@ -533,7 +533,7 @@
 .memory-sheet {
   width: min(100%, 600px);
   padding: 8px 20px max(26px, env(safe-area-inset-bottom));
-  border-radius: 22px 22px 0 0;
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   background: var(--bg);
   box-shadow: 0 -18px 40px -18px var(--shadow);
   animation: memory-sheet-in 0.3s var(--ease-out) both;

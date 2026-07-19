@@ -78,7 +78,10 @@ export default function AIChatPanel({
   // rapid double-click can pass the loading guard twice before React re-renders.
   const sendingRef = useRef(false)
   const initialSentRef = useRef(false)
-  const messagesEndRef = useRef<HTMLDivElement>(null)
+  const conversationRef = useRef<HTMLDivElement>(null)
+  // Only follow new content when the reader is already near the bottom. Otherwise a user who
+  // scrolled up to re-read earlier messages would be yanked back down on every streamed token.
+  const pinnedToBottomRef = useRef(true)
   const { showToast } = useToast()
 
   // Models and default model come from shared React Query caches (see use-ai),
@@ -140,8 +143,21 @@ export default function AIChatPanel({
   }, [settingsLoaded, plan.id, showToast])
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+    if (!pinnedToBottomRef.current) return
+    const el = conversationRef.current
+    if (!el) return
+    // Scroll the conversation container itself — scrollIntoView walks every scrollable
+    // ancestor and can nudge the page/editor on mobile. Instant (not smooth) so a burst of
+    // streamed tokens doesn't queue a pile of competing smooth-scroll animations.
+    el.scrollTop = el.scrollHeight
   }, [messages, loading])
+
+  // Track whether the reader is pinned to the bottom (within 80px). Recomputed on each scroll.
+  const handleConversationScroll = () => {
+    const el = conversationRef.current
+    if (!el) return
+    pinnedToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+  }
 
   useEffect(() => () => abortRef.current?.abort(), [])
 
@@ -194,6 +210,8 @@ export default function AIChatPanel({
     const userMsg = text.trim()
     if (!userMsg || sendingRef.current || loading || historyLoading) return
     sendingRef.current = true
+    // Sending is an explicit intent to see the exchange — re-pin so the new turn is followed.
+    pinnedToBottomRef.current = true
     setMessages(prev => [...prev, { role: 'user', text: userMsg }, { role: 'ai', text: '', streaming: true }])
     setInput('')
     setLoading(true)
@@ -487,7 +505,12 @@ export default function AIChatPanel({
         </span>
       </div>
 
-      <div className="ai-chat-conversation" hidden={planInspection != null}>
+      <div
+        className="ai-chat-conversation"
+        hidden={planInspection != null}
+        ref={conversationRef}
+        onScroll={handleConversationScroll}
+      >
         {historyLoading && (
           <div className="ai-chat-history-loading">
             <span className="ai-process__orb" />
@@ -643,7 +666,6 @@ export default function AIChatPanel({
           elapsedSeconds={processSummary?.elapsedSeconds ?? null}
           isComplete={processSummary != null && !turnStreaming}
         />
-        <div ref={messagesEndRef} />
       </div>
 
       {planInspection ? (

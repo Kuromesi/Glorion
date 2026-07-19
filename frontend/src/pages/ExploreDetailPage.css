@@ -523,3 +523,17 @@
 .ed-skeleton {
   padding: 0 18px;
 }
+
+/* ---- desktop ----
+   This page is registered outside TabLayout (App.tsx), so it never gets the shell's
+   `width: min(100%, 1040px)` cap. Left unconstrained, the 252px hero and every timeline
+   card stretch across the full monitor. Constrain the mobile-designed column and center it
+   as a reader card instead. The comment bar and all content are in-flow, so capping the
+   root is enough. */
+@media (min-width: 768px) {
+  .explore-detail {
+    max-width: 640px;
+    margin-inline: auto;
+    box-shadow: 0 0 0 1px var(--border);
+  }
+}

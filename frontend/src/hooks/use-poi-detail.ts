@@ -22,12 +22,17 @@ export function usePoiDetail(poiId: string | null | undefined): { detail: PoiDet
     }
     let alive = true
     setLoading(true)
-    fetchPoiDetail(poiId).then(d => {
-      if (alive) {
-        setDetail(d)
-        setLoading(false)
-      }
-    })
+    fetchPoiDetail(poiId)
+      .then(d => {
+        if (alive) setDetail(d)
+      })
+      .catch(() => {
+        // Leave detail null; without this the promise rejects unhandled and loading
+        // never clears, pinning PointDetailSheet on "加载详情…" forever.
+      })
+      .finally(() => {
+        if (alive) setLoading(false)
+      })
     return () => {
       alive = false
     }
