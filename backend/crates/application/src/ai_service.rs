@@ -681,7 +681,8 @@ impl AiService {
             .await
     }
 
-    /// 抽取本轮记忆并落库；返回本轮是否新增了记忆（用于触发画像归纳）。
+    /// Extract and persist this turn's memories; returns whether any new memory
+    /// was inserted (used to trigger profile synthesis).
     async fn extract_memories_from_turn(&self, user_id: Uuid, user_msg: &str) -> bool {
         use crate::memory_service::is_statement_worthy;
 
@@ -743,7 +744,8 @@ impl AiService {
         inserted_any
     }
 
-    /// 从用户全部记忆归纳结构化画像并 upsert。fire-and-forget：任何失败只记日志。
+    /// Synthesize the structured profile from all of the user's memories and
+    /// upsert it. Fire-and-forget: any failure only logs and returns.
     async fn synthesize_profile(&self, user_id: Uuid) {
         let memories = match self.memory_service.list_memories(user_id, None).await {
             Ok(m) if !m.is_empty() => m,
@@ -1360,7 +1362,8 @@ struct SynthesizedProfile {
     mobility_notes: Option<String>,
 }
 
-/// 取 existing_extra[key] 的字符串数组与 new 的并集，去重保序（现值在前）。
+/// Union of `existing_extra[key]`'s string array with `new`, deduped and
+/// order-preserving (existing values first).
 fn merge_array(existing_extra: &serde_json::Value, key: &str, new: &[String]) -> Vec<String> {
     let mut out: Vec<String> = existing_extra
         .get(key)
@@ -1379,9 +1382,11 @@ fn merge_array(existing_extra: &serde_json::Value, key: &str, new: &[String]) ->
     out
 }
 
-/// 解析 fast-model 归纳输出，做 enum 校验、数组并集、空结果判定。
-/// 返回 None 表示无可写（解析失败或全空）。标量非 null 即覆盖，null 由调用方
-/// 的 upsert `COALESCE` 保留现值；数组与 existing_extra 取并集写回。
+/// Parse the fast-model synthesis output: validate enums, union arrays, and
+/// decide the empty case. Returns None when there is nothing to write (parse
+/// failure or all-empty). A non-null scalar overwrites; a null one is preserved
+/// by the caller's upsert `COALESCE`. Arrays are written back as a union with
+/// `existing_extra`.
 fn build_profile_patch(
     raw: &str,
     existing_extra: &serde_json::Value,
@@ -3526,9 +3531,9 @@ mod tests {
         assert_eq!(patch.budget_level.as_deref(), Some("comfort"));
         assert_eq!(patch.travel_pace.as_deref(), Some("relaxed"));
         let extra = patch.extra.expect("extra present");
-        // 并集去重、保序：existing 在前，新增在后
+        // union deduped and order-preserving: existing first, new appended
         assert_eq!(extra["interests"], serde_json::json!(["历史", "美食"]));
-        // dietary 为空数组 → 不写该键
+        // empty dietary array → key not written
         assert!(extra.get("dietary").is_none());
     }
 
@@ -3536,7 +3541,7 @@ mod tests {
     fn build_profile_patch_drops_invalid_enum_and_keeps_null_as_none() {
         let existing = serde_json::json!({});
         let raw = r#"{"budget_level":"cheap","travel_pace":null}"#;
-        // budget "cheap" 非法丢弃、pace null → 二者皆 None、extra 空 → 整体 None（无可写）
+        // invalid budget "cheap" dropped, pace null → both None, extra empty → overall None
         assert!(build_profile_patch(raw, &existing).is_none());
     }
 
