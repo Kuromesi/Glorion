@@ -1251,6 +1251,95 @@ fn format_profile_extras(p: &domain::user_memory::TravelProfile) -> Option<Strin
     render_profile_block("extra", lines)
 }
 
+const BUDGET_LEVELS: [&str; 4] = ["budget", "moderate", "comfort", "luxury"];
+const TRAVEL_PACES: [&str; 3] = ["relaxed", "balanced", "packed"];
+
+#[derive(serde::Deserialize)]
+struct SynthesizedProfile {
+    #[serde(default)]
+    budget_level: Option<String>,
+    #[serde(default)]
+    travel_pace: Option<String>,
+    #[serde(default)]
+    dietary: Option<Vec<String>>,
+    #[serde(default)]
+    interests: Option<Vec<String>>,
+    #[serde(default)]
+    default_companions: Option<String>,
+    #[serde(default)]
+    mobility_notes: Option<String>,
+}
+
+/// 取 existing_extra[key] 的字符串数组与 new 的并集，去重保序（现值在前）。
+fn merge_array(existing_extra: &serde_json::Value, key: &str, new: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = existing_extra
+        .get(key)
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    for s in new {
+        if !out.iter().any(|e| e == s) {
+            out.push(s.clone());
+        }
+    }
+    out
+}
+
+/// 解析 fast-model 归纳输出，做 enum 校验、数组并集、空结果判定。
+/// 返回 None 表示无可写（解析失败或全空）。标量非 null 即覆盖，null 由调用方
+/// 的 upsert `COALESCE` 保留现值；数组与 existing_extra 取并集写回。
+fn build_profile_patch(
+    raw: &str,
+    existing_extra: &serde_json::Value,
+) -> Option<domain::user_memory::UpsertProfileRequest> {
+    let json_slice = match (raw.find('{'), raw.rfind('}')) {
+        (Some(start), Some(end)) if end > start => &raw[start..=end],
+        _ => return None,
+    };
+    let syn: SynthesizedProfile = serde_json::from_str(json_slice).ok()?;
+
+    let budget_level = syn
+        .budget_level
+        .filter(|b| BUDGET_LEVELS.contains(&b.as_str()));
+    let travel_pace = syn
+        .travel_pace
+        .filter(|t| TRAVEL_PACES.contains(&t.as_str()));
+
+    let mut extra = serde_json::Map::new();
+    if let Some(d) = syn.dietary.filter(|v| !v.is_empty()) {
+        extra.insert(
+            "dietary".to_string(),
+            serde_json::json!(merge_array(existing_extra, "dietary", &d)),
+        );
+    }
+    if let Some(i) = syn.interests.filter(|v| !v.is_empty()) {
+        extra.insert(
+            "interests".to_string(),
+            serde_json::json!(merge_array(existing_extra, "interests", &i)),
+        );
+    }
+    if let Some(c) = syn.default_companions.filter(|s| !s.trim().is_empty()) {
+        extra.insert("default_companions".to_string(), serde_json::json!(c));
+    }
+    if let Some(m) = syn.mobility_notes.filter(|s| !s.trim().is_empty()) {
+        extra.insert("mobility_notes".to_string(), serde_json::json!(m));
+    }
+
+    if budget_level.is_none() && travel_pace.is_none() && extra.is_empty() {
+        return None;
+    }
+
+    Some(domain::user_memory::UpsertProfileRequest {
+        budget_level,
+        travel_pace,
+        extra: (!extra.is_empty()).then_some(serde_json::Value::Object(extra)),
+    })
+}
+
 fn escape_reference_text(value: &str) -> String {
     serde_json::to_string(value)
         .unwrap_or_else(|_| "\"\"".to_string())
@@ -1843,7 +1932,8 @@ mod tests {
         AiService, ContextPreambleParts, DEFAULT_LLM_CONTEXT_WINDOW, LLM_TOOL_MAX_TURNS,
         LlmApiFormat, LlmProviderConfig, PreparedProviderRequest, RECENT_HISTORY_MESSAGE_LIMIT,
         SseQuestion, SseQuestionOption, StreamOutcome, StreamStatus, assistant_tool_calls,
-        build_turn_context, context_build_error_message, estimate_tool_protocol_tokens,
+        build_profile_patch, build_turn_context, context_build_error_message,
+        estimate_tool_protocol_tokens,
         format_profile_extras, format_structured_profile, plan_options_from_tool_args,
         planner_guidance, prepare_summary_refresh, question_from_tool_args, raw_context_segments,
         resolve_context_window, resolve_provider_config, run_summary_refresh, sanitize_plan_title,
@@ -3336,5 +3426,43 @@ mod tests {
         let long = "城".repeat(60);
         let out = sanitize_plan_title(&long).expect("some");
         assert_eq!(out.chars().count(), 40);
+    }
+
+    #[test]
+    fn build_profile_patch_sets_valid_scalars_and_unions_arrays() {
+        let existing = serde_json::json!({ "interests": ["历史"] });
+        let raw = r#"{"budget_level":"comfort","travel_pace":"relaxed","interests":["历史","美食"],"dietary":[],"default_companions":null,"mobility_notes":null}"#;
+        let patch = build_profile_patch(raw, &existing).expect("should produce patch");
+        assert_eq!(patch.budget_level.as_deref(), Some("comfort"));
+        assert_eq!(patch.travel_pace.as_deref(), Some("relaxed"));
+        let extra = patch.extra.expect("extra present");
+        // 并集去重、保序：existing 在前，新增在后
+        assert_eq!(extra["interests"], serde_json::json!(["历史", "美食"]));
+        // dietary 为空数组 → 不写该键
+        assert!(extra.get("dietary").is_none());
+    }
+
+    #[test]
+    fn build_profile_patch_drops_invalid_enum_and_keeps_null_as_none() {
+        let existing = serde_json::json!({});
+        let raw = r#"{"budget_level":"cheap","travel_pace":null}"#;
+        // budget "cheap" 非法丢弃、pace null → 二者皆 None、extra 空 → 整体 None（无可写）
+        assert!(build_profile_patch(raw, &existing).is_none());
+    }
+
+    #[test]
+    fn build_profile_patch_handles_malformed_json() {
+        assert!(build_profile_patch("not json at all", &serde_json::json!({})).is_none());
+        assert!(build_profile_patch("", &serde_json::json!({})).is_none());
+    }
+
+    #[test]
+    fn build_profile_patch_sets_text_extra_fields() {
+        let raw = r#"{"default_companions":"家人","mobility_notes":"需无障碍"}"#;
+        let patch = build_profile_patch(raw, &serde_json::json!({})).expect("patch");
+        assert!(patch.budget_level.is_none());
+        let extra = patch.extra.expect("extra");
+        assert_eq!(extra["default_companions"], "家人");
+        assert_eq!(extra["mobility_notes"], "需无障碍");
     }
 }
