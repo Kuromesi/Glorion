@@ -5,7 +5,7 @@
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgba(43, 45, 46, 0.38);
+  background: var(--scrim);
   backdrop-filter: blur(2px);
   -webkit-backdrop-filter: blur(2px);
 }
@@ -190,7 +190,7 @@
   .share-panel__overlay { place-items: end center; padding: 0; }
   .share-panel__dialog {
     max-height: 88vh;
-    border-radius: 20px 20px 0 0;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     border-bottom: 0;
   }
   .share-panel__header { padding: 20px 20px 15px; }

@@ -12,7 +12,15 @@
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 20px 20px 0 0;
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+}
+
+/* keepMounted draggable sheets stay in the DOM when closed, rendered with the `hidden`
+   attr to preserve their child's state. `.app-sheet { display:flex }` above defeats the UA
+   `[hidden] { display:none }`, so restore it explicitly — otherwise a "closed" mobile sheet
+   stays fully visible and blocks the reopen control. (.app-sheet[hidden] outranks .app-sheet.) */
+.app-sheet[hidden] {
+  display: none;
 }
 
 /* ---- grip (visual in modal, draggable handle in draggable mode) ---- */
@@ -71,7 +79,7 @@
   display: grid;
   align-items: end;
   padding-top: max(12px, env(safe-area-inset-top));
-  background: color-mix(in srgb, var(--surface-dark) 42%, transparent);
+  background: var(--scrim);
   backdrop-filter: blur(4px);
   animation: scrimIn 0.2s ease;
 }

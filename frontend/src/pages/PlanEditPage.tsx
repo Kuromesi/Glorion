@@ -1348,7 +1348,9 @@ export default function PlanEditPage() {
           <div
             style={{
               position: 'absolute',
-              bottom: 12,
+              // Mobile: lift above the fixed bottom nav (--editor-nav-h) so the hint + 取消
+              // aren't hidden behind it. Desktop has no bottom nav, so sit near the edge.
+              bottom: isMobile ? 'calc(var(--editor-nav-h) + 24px + env(safe-area-inset-bottom))' : 12,
               left: 10,
               right: 10,
               zIndex: 8,
@@ -1398,7 +1400,7 @@ export default function PlanEditPage() {
           </div>
         )}
 
-        {showGuide && !showAI && !connectingFrom && (
+        {isMobile && showGuide && !showAI && !connectingFrom && (
           <div
             style={{
               position: 'absolute',

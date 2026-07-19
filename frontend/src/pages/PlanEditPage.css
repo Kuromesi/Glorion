@@ -12,6 +12,15 @@
   flex: 1;
 }
 
+/* City weather card — top-left over the full-bleed map on mobile. On desktop the left
+   rail owns that corner, so the desktop media query below shifts it clear of the rail. */
+.city-weather-card {
+  position: absolute;
+  top: 112px;
+  left: 14px;
+  z-index: 20;
+}
+
 /* Desktop rail: a floating "lens" card hovering over a full-bleed map, pinned to
    the left and inset from the top (below the toolbar) and bottom so the map shows
    on all sides. Rendered only on desktop via the isMobile guard in PlanEditPage. */
@@ -50,13 +59,20 @@
     pointer-events: none;
   }
 
-  /* Rail is on the left, so keep the locate control clear of it — top-right,
-     just under the toolbar. */
+  /* Rail is on the left, so keep the locate control clear of it — top-right. Sit it
+     BELOW the presence cluster (top:112, ~44px trigger) so the two don't overlap when
+     collaborators are online. */
   .plan-editor__map .locate-fab {
-    top: 120px;
+    top: 176px;
     right: 20px;
     bottom: auto;
     left: auto;
+  }
+
+  /* Desktop: clear the left rail (left:12 + width:384). Sit the weather card just to its
+     right so it never covers the rail's tabs / itinerary. */
+  .city-weather-card {
+    left: calc(12px + 384px + 12px);
   }
 
   /* AMap attribution defaults to the bottom-left, which the left rail would

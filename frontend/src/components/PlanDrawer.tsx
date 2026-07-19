@@ -151,9 +151,13 @@ export default function PlanDrawer({
               zIndex: 15,
               boxShadow: '0 -8px 30px rgba(0,0,0,0.06)',
               flex: isExpanded ? '0 1 auto' : '0 0 auto',
-              maxHeight: isExpanded ? '62vh' : undefined,
+              // Animate max-height (the real size driver) between two concrete values so the
+              // peek→expanded change grows smoothly. The old `flex` transition barely moved
+              // (basis was `auto` in both states) so the height jumped abruptly; and a bare
+              // `ease` isn't a design token. 140px comfortably clears the single-line peek.
+              maxHeight: isExpanded ? '62vh' : '140px',
               overflow: isExpanded ? 'auto' : 'hidden',
-              transition: 'flex 0.3s ease',
+              transition: 'max-height 0.32s var(--ease-out)',
               display: 'flex',
               flexDirection: 'column',
             }

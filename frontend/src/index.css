@@ -39,6 +39,7 @@
   --radius-xl: 20px;
   --radius-pill: 999px;
   --radius-circle: 50%;
+  --radius-sheet: 20px; /* bottom-sheet / drawer top corners — one source of truth */
 
   /* Height of the mobile plan-editor bottom nav (行程/地图). Shared so the AI
      sheet and editor padding stay in sync with a single source of truth. */
@@ -91,6 +92,10 @@
   /* Frosted-glass surfaces */
   --glass-bg: color-mix(in srgb, var(--surface-bright) 80%, transparent);
   --glass-border: color-mix(in srgb, var(--text) 8%, transparent);
+
+  /* Modal scrim — theme-aware (color-mix reads the flipped --surface-dark), so it no longer
+     needs the hardcoded rgba(43,45,46,…) that stayed identical in dark mode. */
+  --scrim: color-mix(in srgb, var(--surface-dark) 42%, transparent);
 
   /* Glass edge + top sheen — the frosted-white rim reads great on light paper but
      glares in dark mode, so these flip to a dim, near-invisible edge under
@@ -490,7 +495,10 @@ a {
   animation: modalPop 0.34s var(--ease-spring);
 }
 .sheet-up {
-  animation: sheetUp 0.42s var(--ease-spring);
+  /* --ease-out, not --ease-spring: the spring curve overshoots past translateY(0), which on
+     a bottom-anchored sheet momentarily lifts it above rest and reveals a gap at the bottom
+     edge. Reserve the overshoot for scale/pop (.modal-pop), not for slide-up translate. */
+  animation: sheetUp 0.42s var(--ease-out);
 }
 
 /* --- Ripple (FAB / buttons) --- */
