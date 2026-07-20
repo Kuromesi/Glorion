@@ -681,13 +681,14 @@ impl AiService {
             .await
     }
 
-    /// Extract and persist this turn's memories; returns whether any new memory
-    /// was inserted (used to trigger profile synthesis).
-    async fn extract_memories_from_turn(&self, user_id: Uuid, user_msg: &str) -> bool {
+    /// Extract and persist this turn's memories. The profile-synthesis trigger
+    /// lives in the caller, which compares the user's memory count before and
+    /// after this runs, so this only needs to persist.
+    async fn extract_memories_from_turn(&self, user_id: Uuid, user_msg: &str) {
         use crate::memory_service::is_statement_worthy;
 
         if !is_statement_worthy(user_msg) {
-            return false;
+            return;
         }
 
         let model = self.fast_model_id.clone();
@@ -695,7 +696,7 @@ impl AiService {
         let raw = match cfg.format {
             LlmApiFormat::Anthropic => {
                 let Ok(client) = build_anthropic_client(&cfg) else {
-                    return false;
+                    return;
                 };
                 let agent = client
                     .agent(&model)
@@ -704,12 +705,12 @@ impl AiService {
                     .build();
                 match agent.prompt(user_msg).await {
                     Ok(response) => response,
-                    Err(_) => return false,
+                    Err(_) => return,
                 }
             }
             LlmApiFormat::OpenAI => {
                 let Ok(client) = build_openai_client(&cfg) else {
-                    return false;
+                    return;
                 };
                 let agent = client
                     .agent(&model)
@@ -718,30 +719,26 @@ impl AiService {
                     .build();
                 match agent.prompt(user_msg).await {
                     Ok(response) => response,
-                    Err(_) => return false,
+                    Err(_) => return,
                 }
             }
         };
 
         let json_slice = match (raw.find('['), raw.rfind(']')) {
             (Some(start), Some(end)) if end > start => &raw[start..=end],
-            _ => return false,
+            _ => return,
         };
         let candidates = match serde_json::from_str::<Vec<SaveMemoryRequest>>(json_slice) {
             Ok(candidates) => candidates,
-            Err(_) => return false,
+            Err(_) => return,
         };
 
-        let mut inserted_any = false;
         for req in candidates.iter().take(5) {
             if MemoryCategory::from_str(&req.category).is_none() {
                 continue;
             }
-            if let Ok(Some(_)) = self.memory_service.save_if_new(user_id, req, 0.8).await {
-                inserted_any = true;
-            }
+            let _ = self.memory_service.save_if_new(user_id, req, 0.8).await;
         }
-        inserted_any
     }
 
     /// Synthesize the structured profile from all of the user's memories and
@@ -831,6 +828,10 @@ impl AiService {
         tokio::spawn(async move {
             // TODO: enforce a per-user rate limit here before spending LLM tokens.
             let started = Instant::now();
+            // Memory count at turn start. Profile synthesis fires when the set grows
+            // by ANY path this turn — the agent's own save_memory tool during the turn
+            // as well as our post-turn extraction — so neither shadows the other.
+            let mem_count_before = svc.memory_service.count(user_id).await.unwrap_or(0);
 
             // Flush a hint immediately so the client shows "working" within
             // ~one round-trip instead of waiting on the model's first token.
@@ -1146,12 +1147,18 @@ impl AiService {
                     .await
                     .map(|s| s.ai_memory_enabled)
                     .unwrap_or(true);
-                if memory_on
-                    && svc
-                        .extract_memories_from_turn(user_id, &req.content)
+                if memory_on {
+                    svc.extract_memories_from_turn(user_id, &req.content).await;
+                    // Synthesize when the memory set grew this turn — whether from the
+                    // agent's save_memory during the turn or our extraction after it.
+                    let mem_count_after = svc
+                        .memory_service
+                        .count(user_id)
                         .await
-                {
-                    svc.synthesize_profile(user_id).await;
+                        .unwrap_or(mem_count_before);
+                    if mem_count_after > mem_count_before {
+                        svc.synthesize_profile(user_id).await;
+                    }
                 }
             }
         });
