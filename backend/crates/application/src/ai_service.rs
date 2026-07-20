@@ -2038,11 +2038,11 @@ mod tests {
         LlmApiFormat, LlmProviderConfig, PreparedProviderRequest, RECENT_HISTORY_MESSAGE_LIMIT,
         SseQuestion, SseQuestionOption, StreamOutcome, StreamStatus, assistant_tool_calls,
         build_profile_patch, build_turn_context, context_build_error_message,
-        estimate_tool_protocol_tokens,
-        format_profile_extras, format_structured_profile, plan_options_from_tool_args,
-        planner_guidance, prepare_summary_refresh, question_from_tool_args, raw_context_segments,
-        resolve_context_window, resolve_provider_config, run_summary_refresh, sanitize_plan_title,
-        send_done_then, tool_status_label,
+        estimate_tool_protocol_tokens, format_profile_extras, format_structured_profile,
+        plan_options_from_tool_args, planner_guidance, prepare_summary_refresh,
+        question_from_tool_args, raw_context_segments, resolve_context_window,
+        resolve_provider_config, run_summary_refresh, sanitize_plan_title, send_done_then,
+        tool_status_label,
     };
     use crate::context::builder::{ContextCounter, ContextParts, RawContextPriority};
     use crate::context::summary::{
