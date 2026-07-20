@@ -183,6 +183,9 @@ const PROFILE_SYNTH_PREAMBLE: &str = "你根据用户的历史旅行记忆，归
 travel_pace(取值 relaxed|balanced|packed)、dietary(字符串数组)、interests(字符串数组)、\
 default_companions(字符串)、mobility_notes(字符串)。\
 只有记忆中有明确、反复出现的证据才填对应字段；证据不足的字段填 null（数组填 []）。\
+数组项用最精简的规范名词（如“博物馆”“温泉”），每项 2-6 字；\
+不要近义重复（“展览”与“参观展览”只留一个）、不要把同一偏好拆成多项、\
+不要臆造记忆中未提及的泛化标签（如“艺术”“文化”）；interests 最多 6 项、dietary 最多 5 项。\
 budget_level 和 travel_pace 尤其保守，拿不准一律填 null。不要输出多余文字。";
 
 const CONVERSATION_SUMMARY_MAX_TOKENS: u64 = 2_048;
